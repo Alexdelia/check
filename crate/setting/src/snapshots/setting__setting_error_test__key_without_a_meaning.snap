@@ -151,14 +151,14 @@ format = ["x", "-f={file}"]
 command = ["x"]
 warning_fails = true
 => check.toml:3:1: 'warning_fails' needs a 'parser' that reads warnings, 'raw' reads none
-  help: parsers: biome, cargo, cargo-deny, cargo-machete, cargo-outdated, deadnix, gcc, gitleaks, path-list, ruff, rustfmt, sarif, shellcheck, statix, typos, or { pattern = ".." }
+  help: parsers: biome, cargo, cargo-deny, cargo-machete, cargo-outdated, deadnix, doctest, gcc, gitleaks, hadolint, path-list, ruff, rustfmt, sarif, shellcheck, statix, typos, or { pattern = ".." }
 
 [check.x]
 command = ["x"]
 parser = "raw"
 warning_fails = true
 => check.toml:4:1: 'warning_fails' needs a 'parser' that reads warnings, 'raw' reads none
-  help: parsers: biome, cargo, cargo-deny, cargo-machete, cargo-outdated, deadnix, gcc, gitleaks, path-list, ruff, rustfmt, sarif, shellcheck, statix, typos, or { pattern = ".." }
+  help: parsers: biome, cargo, cargo-deny, cargo-machete, cargo-outdated, deadnix, doctest, gcc, gitleaks, hadolint, path-list, ruff, rustfmt, sarif, shellcheck, statix, typos, or { pattern = ".." }
 
 [check.x]
 command = ["x"]

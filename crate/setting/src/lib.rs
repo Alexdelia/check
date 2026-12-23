@@ -30,6 +30,8 @@ mod initial_file;
 mod initial_file_test;
 mod kind;
 mod lenient_shell;
+#[cfg(test)]
+mod lenient_shell_test;
 mod letter_set;
 mod load;
 #[cfg(test)]

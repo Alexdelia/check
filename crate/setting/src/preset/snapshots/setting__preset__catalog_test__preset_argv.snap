@@ -30,8 +30,8 @@ nix-flake: nix --extra-experimental-features nix-command flakes flake check --no
 rustfmt: rustfmt --emit stdout --color never < file
 clippy: cargo clippy --locked --message-format=json --workspace --all-targets {variant} -- --deny warnings
 	fix: cargo clippy --locked --fix --allow-dirty --allow-staged --allow-no-vcs --workspace --all-targets -- --deny warnings
-test: TestRule { argument_list: ["--workspace"], config: None, coverage: None, profile: None }
-coverage: TestRule { argument_list: ["--workspace"], config: None, coverage: Some(CoverageRule { function: 100.0, line: 100.0, region: 100.0 }), profile: None }
+test: TestRule { argument_list: ["--workspace"], config: None, coverage: None, profile: None, program_list: [] }
+coverage: TestRule { argument_list: ["--workspace"], config: None, coverage: Some(CoverageRule { function: 100.0, line: 100.0, region: 100.0 }), profile: None, program_list: [] }
 doctest: cargo test --doc --locked --workspace {variant}
 rustdoc: cargo doc --no-deps --locked --message-format=json --workspace {variant}
 deny: cargo-deny --locked --offline --format json --color never check bans licenses sources
