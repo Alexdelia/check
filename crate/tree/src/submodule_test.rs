@@ -79,7 +79,7 @@ fn change_hidden_from_the_status_of_the_submodule_is_seen() {
 		.inheriting("GIT_CONFIG_GLOBAL", repository.outside(".gitconfig"));
 	let git = Git::discover(&by_user, repository.root()).unwrap().unwrap();
 	let id_of_module = || {
-		let tree = git.worktree_tree().unwrap();
+		let tree = git.worktree_tree().unwrap().tree;
 		tree.get(Path::new("module")).map(|entry| entry.id)
 	};
 	assert_eq!(id_of_module(), clean);
@@ -138,6 +138,6 @@ fn hook_variables_do_not_reach_the_submodule() {
 		.inheriting("GIT_DIR", repository.path(".git"))
 		.inheriting("GIT_INDEX_FILE", ".git/index");
 	let git = Git::discover(&hook, repository.root()).unwrap().unwrap();
-	let tree = git.worktree_tree().unwrap();
+	let tree = git.worktree_tree().unwrap().tree;
 	assert_eq!(tree.get(Path::new("module")), Some(&expected));
 }

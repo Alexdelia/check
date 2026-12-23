@@ -1,19 +1,16 @@
+use crate::reference::{
+	BRANCH_PREFIX, REMOTE_HEAD, REMOTE_PREFIX, Reference, reference_list, short_name,
+};
 use crate::revision::parsed;
 use crate::{Git, GitError, ObjectId};
 
 const ANY_REVISION_PREFIX: &str = "";
-const BRANCH_PREFIX: &str = "refs/heads/";
-const CANDIDATE_LIST: [&str; 5] = [
+const LOCAL_CANDIDATE_LIST: [&str; 2] = ["refs/heads/main", "refs/heads/master"];
+const REMOTE_CANDIDATE_LIST: [&str; 3] = [
 	REMOTE_HEAD,
 	"refs/remotes/origin/main",
 	"refs/remotes/origin/master",
-	"refs/heads/main",
-	"refs/heads/master",
 ];
-const CONVENTIONAL_BRANCH_LIST: [&str; 2] = ["main", "master"];
-const REMOTE_HEAD: &str = "refs/remotes/origin/HEAD";
-const REMOTE_NAME_PREFIX: &str = "origin/";
-const REMOTE_PREFIX: &str = "refs/remotes/";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Base {
@@ -28,13 +25,6 @@ pub enum BaseSource {
 	Remote,
 }
 
-#[derive(Debug)]
-struct Reference {
-	commit: ObjectId,
-	name: String,
-	target: String,
-}
-
 pub(crate) fn base(
 	git: &Git<'_>,
 	configured: Option<&str>,
@@ -44,29 +34,34 @@ pub(crate) fn base(
 	let candidate_list = match (configured, source) {
 		(Some(name), BaseSource::Any) => vec![configured_base(git, name)?],
 		(Some(name), BaseSource::Remote) => remote_base(git, name)?.into_iter().collect(),
-		(None, _) => conventional_base_list(git, source)?,
+		(None, BaseSource::Any) => return conventional_base(git, head),
+		(None, BaseSource::Remote) => base_list(&existing_list(git, &REMOTE_CANDIDATE_LIST)?),
 	};
-	let Some(expected) = candidate_list.first() else {
-		return Ok(None);
-	};
-	let ancestor = best_common_ancestor(git, head, &candidate_list)?;
-	Ok(ancestor.map(|commit| Base {
-		commit,
-		name: expected.name.clone(),
-	}))
+	common_base(git, head, &candidate_list)
 }
 
-fn best_common_ancestor(
+fn base_list(reference_list: &[Reference]) -> Vec<Base> {
+	reference_list.iter().map(Reference::as_base).collect()
+}
+
+fn common_base(
 	git: &Git<'_>,
 	head: &ObjectId,
 	candidate_list: &[Base],
-) -> Result<Option<ObjectId>, GitError> {
+) -> Result<Option<Base>, GitError> {
+	let Some(expected) = candidate_list.first() else {
+		return Ok(None);
+	};
 	let call = git
 		.steady_call(&["merge-base", &head.to_string()])
 		.argument_list(candidate_list.iter().map(|base| base.commit.to_string()));
-	git.answer(&call)?
-		.map(|captured| parsed(&call, &captured.stdout))
-		.transpose()
+	let Some(captured) = git.answer(&call)? else {
+		return Ok(None);
+	};
+	Ok(Some(Base {
+		commit: parsed(&call, &captured.stdout)?,
+		name: expected.name.clone(),
+	}))
 }
 
 fn configured_base(git: &Git<'_>, name: &str) -> Result<Base, GitError> {
@@ -83,100 +78,63 @@ fn configured_base(git: &Git<'_>, name: &str) -> Result<Base, GitError> {
 	})
 }
 
-fn remote_base(git: &Git<'_>, name: &str) -> Result<Option<Base>, GitError> {
-	for prefix in [REMOTE_PREFIX, "refs/remotes/origin/"] {
-		if let Some(commit) = git.commit(&format!("{prefix}{name}"))? {
-			return Ok(Some(Base {
-				commit,
-				name: short_name(&format!("{prefix}{name}")),
-			}));
-		}
-	}
-	Ok(None)
+fn contains(git: &Git<'_>, commit: &ObjectId, head: &ObjectId) -> Result<bool, GitError> {
+	git.answer(&git.steady_call(&[
+		"merge-base",
+		"--is-ancestor",
+		&head.to_string(),
+		&commit.to_string(),
+	]))
+	.map(|answer| answer.is_some())
 }
 
-fn conventional_base_list(git: &Git<'_>, source: BaseSource) -> Result<Vec<Base>, GitError> {
-	let reference_list = reference_list(git, &CANDIDATE_LIST)?;
-	Ok(CANDIDATE_LIST
+fn conventional_base(git: &Git<'_>, head: &ObjectId) -> Result<Option<Base>, GitError> {
+	let mut candidate_list = existing_list(
+		git,
+		&[
+			REMOTE_CANDIDATE_LIST.as_slice(),
+			LOCAL_CANDIDATE_LIST.as_slice(),
+		]
+		.concat(),
+	)?;
+	let nearest = common_base(git, head, &base_list(&candidate_list))?;
+	if nearest.as_ref().is_none_or(|base| base.commit != *head) {
+		return Ok(nearest);
+	}
+	let mut merged_list = Vec::new();
+	for candidate in &candidate_list {
+		if candidate.name().starts_with(BRANCH_PREFIX) && contains(git, candidate.commit(), head)? {
+			merged_list.push(candidate.name().to_owned());
+		}
+	}
+	candidate_list.retain(|candidate| !merged_list.iter().any(|name| name == candidate.name()));
+	Ok(common_base(git, head, &base_list(&candidate_list))?.or(nearest))
+}
+
+fn existing_list(git: &Git<'_>, name_list: &[&str]) -> Result<Vec<Reference>, GitError> {
+	let found_list = reference_list(git, name_list)?;
+	Ok(name_list
 		.iter()
-		.filter(|candidate| source == BaseSource::Any || candidate.starts_with(REMOTE_PREFIX))
-		.filter_map(|candidate| {
-			reference_list
-				.iter()
-				.find(|reference| reference.name == *candidate)
-		})
-		.map(|reference| Base {
-			commit: reference.commit,
-			name: short_name(if reference.target.is_empty() {
-				&reference.name
-			} else {
-				&reference.target
-			}),
-		})
+		.filter_map(|name| found_list.iter().find(|found| found.name() == *name))
+		.cloned()
 		.collect())
 }
 
-pub(crate) fn is_default_branch(
-	git: &Git<'_>,
-	configured: Option<&str>,
-	branch: &str,
-) -> Result<bool, GitError> {
-	if let Some(name) = configured
-		&& without_remote(git, name)? == branch
-	{
-		return Ok(true);
-	}
-	Ok(reference_list(git, &[REMOTE_HEAD])?
-		.first()
-		.map(|reference| short_name(&reference.target))
-		.filter(|target| !target.is_empty())
-		.map_or_else(
-			|| CONVENTIONAL_BRANCH_LIST.contains(&branch),
-			|target| target.strip_prefix(REMOTE_NAME_PREFIX) == Some(branch),
-		))
-}
-
-fn reference(line: &str) -> Option<Reference> {
-	let mut field_list = line.split(' ');
-	Some(Reference {
-		commit: ObjectId::parse(field_list.next()?.as_bytes())?,
-		name: field_list.next()?.to_owned(),
-		target: field_list.next()?.to_owned(),
-	})
-}
-
-fn reference_list(git: &Git<'_>, name_list: &[&str]) -> Result<Vec<Reference>, GitError> {
-	let call = git
-		.steady_call(&[
-			"for-each-ref",
-			"--format=%(objectname) %(refname) %(symref)",
-		])
-		.argument_list(name_list.iter().copied());
-	let captured = git.passed(&call)?;
-	String::from_utf8_lossy(&captured.stdout)
-		.lines()
-		.map(reference)
-		.collect::<Option<_>>()
-		.ok_or_else(|| GitError::output(&call))
-}
-
-fn short_name(reference: &str) -> String {
-	reference
-		.strip_prefix(REMOTE_PREFIX)
-		.or_else(|| reference.strip_prefix(BRANCH_PREFIX))
-		.unwrap_or(reference)
-		.to_owned()
-}
-
-fn without_remote(git: &Git<'_>, configured: &str) -> Result<String, GitError> {
+fn remote_base(git: &Git<'_>, configured: &str) -> Result<Option<Base>, GitError> {
 	let name = short_name(configured);
-	if configured.starts_with(BRANCH_PREFIX) || !name.contains('/') {
-		return Ok(name);
-	}
-	let remote_text = git.passed(&git.steady_call(&["remote"]))?.text();
-	Ok(remote_text
-		.lines()
-		.find_map(|remote| name.strip_prefix(remote)?.strip_prefix('/'))
-		.unwrap_or(&name)
-		.to_owned())
+	let itself = format!("{REMOTE_PREFIX}{name}");
+	let of_any_remote = format!("{REMOTE_PREFIX}*/{name}");
+	let found_list = reference_list(git, &[&itself, &of_any_remote])?;
+	let of_origin = format!("{REMOTE_PREFIX}origin/{name}");
+	let head_of_remote = format!("{itself}/HEAD");
+	let same_name_suffix = format!("/{name}");
+	Ok([itself, head_of_remote, of_origin]
+		.iter()
+		.find_map(|place| found_list.iter().find(|found| found.name() == place))
+		.or_else(|| {
+			found_list
+				.iter()
+				.find(|found| found.name().ends_with(&same_name_suffix))
+		})
+		.map(Reference::as_base))
 }

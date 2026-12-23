@@ -65,15 +65,10 @@ fn letter_regex(regex: &str) -> String {
 		let (class, rest) = part
 			.split_at_checked(class_length(part))
 			.unwrap_or((part, ""));
-		if rest.starts_with('*') {
-			found.push_str(NEGATED_CLASS);
-			found.push_str(class);
-		} else {
-			found.push_str("(?u:");
-			found.push_str(NEGATED_CLASS);
-			found.push_str(class);
-			found.push(')');
-		}
+		found.push_str("(?u:");
+		found.push_str(NEGATED_CLASS);
+		found.push_str(class);
+		found.push(')');
 		found.push_str(rest);
 	}
 	found

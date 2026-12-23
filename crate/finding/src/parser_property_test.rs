@@ -32,7 +32,6 @@ const JSON_LIST: &[(&Parser, &[u8])] = &[
 	(&Parser::Ruff, sample::RUFF_JSON),
 	(&Parser::Sarif, NOTIFICATION),
 	(&Parser::Sarif, sample::HADOLINT_SARIF),
-	(&Parser::Sarif, sample::RUFF_SARIF),
 	(&Parser::Statix, sample::STATIX_JSON),
 ];
 

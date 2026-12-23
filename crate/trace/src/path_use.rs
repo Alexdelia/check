@@ -1,12 +1,15 @@
 use crate::Access;
 
-const NEVER: u64 = u64::MAX;
+pub(crate) const NEVER: u64 = u64::MAX;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Moment {
 	Absent,
 	Create,
+	Exist,
+	Keep,
 	List,
+	Mode,
 	Read,
 	Stat,
 	Write,
@@ -16,7 +19,10 @@ pub(crate) enum Moment {
 pub(crate) struct PathUse {
 	absent: u64,
 	create: u64,
+	exist: u64,
+	keep: u64,
 	list: u64,
+	mode: u64,
 	read: u64,
 	stat: u64,
 	write: u64,
@@ -27,7 +33,10 @@ impl Default for PathUse {
 		Self {
 			absent: NEVER,
 			create: NEVER,
+			exist: NEVER,
+			keep: NEVER,
 			list: NEVER,
+			mode: NEVER,
 			read: NEVER,
 			stat: NEVER,
 			write: NEVER,
@@ -42,25 +51,79 @@ impl PathUse {
 			Some(Access::List)
 		} else if self.read < own {
 			Some(Access::Read)
-		} else if self.stat < own {
+		} else if self.stat.min(self.mode) < own {
 			Some(Access::Stat)
-		} else if self.absent < own && own == NEVER {
+		} else if self.absent < own {
 			Some(Access::Absent)
 		} else {
 			None
 		}
 	}
 
-	pub(crate) const fn is_listed(&self) -> bool {
-		self.list != NEVER
+	fn first_change(&self) -> u64 {
+		self.write.min(self.create).min(self.keep)
+	}
+
+	pub(crate) fn first_moment(&self) -> u64 {
+		self.first_change()
+			.min(self.first_sight())
+			.min(self.absent)
+			.min(self.mode)
+	}
+
+	fn first_sight(&self) -> u64 {
+		self.exist.min(self.list).min(self.read).min(self.stat)
 	}
 
 	pub(crate) fn is_modified_input(&self) -> bool {
-		self.is_own() && self.read < self.own_since()
+		let own = self.own_since();
+		let judged = self.list.min(self.read).min(self.stat);
+		let is_content_changed = self.is_written() && judged < own;
+		let is_mode_changed = judged < self.mode && self.mode < own;
+		let was_needed = self.exist < self.first_change();
+		is_content_changed || is_mode_changed || was_needed
 	}
 
 	pub(crate) fn is_own(&self) -> bool {
 		self.own_since() != NEVER
+	}
+
+	pub(crate) fn is_written(&self) -> bool {
+		self.keep != NEVER || self.is_own()
+	}
+
+	pub(crate) const fn listed_since(&self) -> u64 {
+		self.list
+	}
+
+	pub(crate) fn may_have_appeared_after(&self, moment: u64) -> bool {
+		let change = self.first_change();
+		moment < change && change < self.first_sight() && self.new_since() == NEVER
+	}
+
+	pub(crate) fn merge(&mut self, other: &Self) {
+		self.list = self.list.min(other.list);
+		self.mode = self.mode.min(other.mode);
+		self.read = self.read.min(other.read);
+		self.stat = self.stat.min(other.stat);
+		self.merge_change(other);
+	}
+
+	pub(crate) fn merge_change(&mut self, other: &Self) {
+		self.absent = self.absent.min(other.absent);
+		self.create = self.create.min(other.create);
+		self.exist = self.exist.min(other.exist);
+		self.keep = self.keep.min(other.keep);
+		self.write = self.write.min(other.write);
+	}
+
+	pub(crate) fn new_since(&self) -> u64 {
+		let change = self.first_change();
+		if self.absent < change && change < self.first_sight() {
+			change
+		} else {
+			NEVER
+		}
 	}
 
 	pub(crate) fn note(&mut self, moment: Moment, line: u64) {
@@ -68,7 +131,10 @@ impl PathUse {
 		let first = match moment {
 			Moment::Absent => &mut self.absent,
 			Moment::Create => &mut self.create,
+			Moment::Exist => &mut self.exist,
+			Moment::Keep => &mut self.keep,
 			Moment::List => &mut self.list,
+			Moment::Mode => &mut self.mode,
 			Moment::Read => &mut self.read,
 			Moment::Stat => &mut self.stat,
 			Moment::Write => &mut self.write,
@@ -83,14 +149,18 @@ impl PathUse {
 			self.write
 		}
 	}
+
+	pub(crate) fn was_changed_before(&self, moment: u64) -> bool {
+		self.first_change() < moment
+	}
 }
 
 impl Moment {
 	const fn order_in_line(self, line: u64) -> u64 {
 		let order = match self {
 			Self::Create => 0,
-			Self::Absent | Self::List | Self::Read | Self::Stat => 1,
-			Self::Write => 2,
+			Self::Absent | Self::Exist | Self::List | Self::Read | Self::Stat => 1,
+			Self::Keep | Self::Mode | Self::Write => 2,
 		};
 		line.saturating_mul(4).saturating_add(order)
 	}

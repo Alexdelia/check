@@ -59,7 +59,10 @@ fn call_ignores_inherited_repository_variables() {
 		known.root().map(Path::to_path_buf),
 	);
 	assert_eq!(git.head().unwrap(), Some(head));
-	assert_eq!(git.worktree_tree().unwrap(), repository.worktree_tree());
+	assert_eq!(
+		git.worktree_tree().unwrap().tree,
+		repository.worktree_tree()
+	);
 	assert_eq!(git.index_tree(None).unwrap(), repository.worktree_tree());
 }
 

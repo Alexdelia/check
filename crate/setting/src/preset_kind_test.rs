@@ -96,6 +96,9 @@ fn warning_rule_of_a_preset_stays_until_it_is_given() {
 	assert!(fails("preset = [\"suite\"]\n"));
 	assert!(fails("[check.suite]\nhint = \"a\"\n"));
 	assert!(!fails("[check.suite]\nwarning_fails = false\n"));
+	assert!(!fails(
+		"[check.x]\ncommand = [\"x\"]\nwarning_fails = false\n"
+	));
 }
 
 #[test]

@@ -228,34 +228,6 @@ fn verdict_that_depends_on_the_neighbours_gets_1_file_per_process() {
 }
 
 #[test]
-fn formatter_that_misjudges_an_excluded_file_on_stdin_gets_copies() {
-	let copied = name_list(|preset| {
-		matches!(
-			Request::default().build(preset.name),
-			Ok(Kind::Format(format)) if !format.stdin
-		)
-	});
-
-	assert_eq!(copied, ["biome-format", "shfmt"]);
-	for name in copied {
-		let format = Request::default().format(name);
-
-		assert!(format.argv.contains(&"--write".to_owned()));
-		assert_eq!(format.argv.last().map(String::as_str), Some("--"));
-	}
-}
-
-#[test]
-fn excluded_shell_script_is_left_alone() {
-	assert!(
-		Request::default()
-			.format("shfmt")
-			.argv
-			.contains(&"--apply-ignore".to_owned())
-	);
-}
-
-#[test]
 fn warning_fails_when_the_exit_code_hides_it() {
 	let hidden: Vec<&str> = name_list(|preset| {
 		matches!(

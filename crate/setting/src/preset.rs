@@ -15,6 +15,8 @@ mod edition_test;
 #[cfg(test)]
 mod file_test;
 #[cfg(test)]
+mod format_test;
+#[cfg(test)]
 mod loader_test;
 #[cfg(test)]
 mod lookup_test;

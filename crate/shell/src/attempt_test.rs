@@ -19,6 +19,13 @@ fn bad() -> ShellError {
 	}
 }
 
+fn of_definition() -> BuildFailure {
+	BuildFailure {
+		error: bad(),
+		is_of_definition: true,
+	}
+}
+
 fn seen_by_a_waiter(
 	request: &ShellRequest<'_>,
 	waiting: &ShellRequest<'_>,
@@ -39,7 +46,7 @@ fn every_waiter_gets_the_failure_and_a_later_process_does_not() {
 	assert_eq!(first.shared_failure(), None);
 	first.begin();
 	let waiter_list = [(); 2].map(|()| Arrival::new(&request).unwrap());
-	first.end(Some(&BuildFailure::of_definition(bad())));
+	first.end(Some(&of_definition()));
 	for waiter in waiter_list {
 		let turn = waiter.turn().unwrap();
 		assert_eq!(turn.shared_failure(), Some(bad()));
@@ -55,7 +62,6 @@ fn every_waiter_gets_the_failure_and_a_later_process_does_not() {
 fn failure_of_1_process_or_of_another_folder_is_not_shared() {
 	let sandbox = sandbox();
 	let request = sandbox.request("key");
-	let of_definition = BuildFailure::of_definition(bad());
 	assert_eq!(
 		seen_by_a_waiter(&request, &request, &BuildFailure::from(bad())),
 		None
@@ -70,10 +76,10 @@ fn failure_of_1_process_or_of_another_folder_is_not_shared() {
 			..request
 		},
 	] {
-		assert_eq!(seen_by_a_waiter(&request, &waiting, &of_definition), None);
+		assert_eq!(seen_by_a_waiter(&request, &waiting, &of_definition()), None);
 	}
 	assert_eq!(
-		seen_by_a_waiter(&request, &request, &of_definition),
+		seen_by_a_waiter(&request, &request, &of_definition()),
 		Some(bad())
 	);
 }
@@ -102,6 +108,6 @@ fn waiter_that_came_before_the_attempt_was_noted_gets_the_failure() {
 	let first = Arrival::new(&request).unwrap().turn().unwrap();
 	let waiter = Arrival::new(&request).unwrap();
 	first.begin();
-	first.end(Some(&BuildFailure::of_definition(bad())));
+	first.end(Some(&of_definition()));
 	assert_eq!(waiter.turn().unwrap().shared_failure(), Some(bad()));
 }

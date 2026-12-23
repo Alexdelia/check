@@ -6,7 +6,7 @@ use capture::{Call, Capture, Captured};
 
 use crate::git_env::{Config, STEADY_CONFIG_LIST, scrubbed, with_config};
 use crate::{Base, BaseSource, GitError, ObjectFormat, ObjectId, Tree, WorktreeListing};
-use crate::{base, discovery, revision, stage, stored_tree, worktree};
+use crate::{base, default_branch, discovery, revision, stage, stored_tree, worktree};
 
 const NO_ANSWER_CODE: i32 = 1;
 
@@ -98,7 +98,7 @@ impl<'capture> Git<'capture> {
 		configured: Option<&str>,
 		branch: &str,
 	) -> Result<bool, GitError> {
-		base::is_default_branch(self, configured, branch)
+		default_branch::is_default_branch(self, configured, branch)
 	}
 
 	pub(crate) const fn new(

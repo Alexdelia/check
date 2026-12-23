@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use super::candidate::may_hold_comment;
 use super::comment::Comment;
 use super::{bash, nix, python, rust, toml, typescript, yaml};
 use crate::file_name::has_suffix;
@@ -31,6 +32,9 @@ pub(super) enum Language {
 
 impl Language {
 	pub(super) fn comment_list(self, content: &[u8]) -> Vec<Comment> {
+		if !may_hold_comment(content, self) {
+			return Vec::new();
+		}
 		match self {
 			Self::Bash => bash::comment_list(content),
 			Self::Nix => nix::comment_list(content),

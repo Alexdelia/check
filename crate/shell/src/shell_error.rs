@@ -1,6 +1,6 @@
 use std::error::Error;
 use std::fmt::{self, Display, Formatter};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use capture::Captured;
 
@@ -11,14 +11,6 @@ const TAIL_LINE_COUNT: usize = 40;
 pub struct ShellError {
 	pub message: String,
 	pub output: String,
-	pub place: Option<ShellPlace>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ShellPlace {
-	pub column: Option<u32>,
-	pub line: u32,
-	pub path: PathBuf,
 }
 
 impl ShellError {
@@ -46,7 +38,6 @@ impl ShellError {
 		Self {
 			message: lowercase_start(&message.lines().collect::<Vec<_>>().join(" ")),
 			output: String::new(),
-			place: None,
 		}
 	}
 }

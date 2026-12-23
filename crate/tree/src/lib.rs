@@ -1,9 +1,14 @@
 mod base;
 #[cfg(test)]
+mod base_source_test;
+#[cfg(test)]
 mod base_test;
 mod content;
 #[cfg(test)]
 mod content_test;
+mod default_branch;
+#[cfg(test)]
+mod default_branch_test;
 mod discovery;
 #[cfg(test)]
 mod discovery_test;
@@ -20,6 +25,9 @@ mod git_env_test;
 mod git_error;
 #[cfg(test)]
 mod git_error_test;
+mod git_listing;
+#[cfg(test)]
+mod git_listing_test;
 #[cfg(test)]
 mod git_test;
 mod object_id;
@@ -28,10 +36,14 @@ mod object_id_test;
 mod parallel;
 #[cfg(test)]
 mod parallel_test;
+mod placement;
+#[cfg(test)]
+mod placement_test;
 mod plain_tree;
 #[cfg(test)]
 mod plain_tree_test;
 mod record;
+mod reference;
 mod removal;
 #[cfg(test)]
 mod removal_test;
@@ -41,13 +53,19 @@ mod revision_test;
 mod snapshot;
 #[cfg(test)]
 mod snapshot_attribute_test;
+mod snapshot_commit;
 #[cfg(test)]
 mod snapshot_config_test;
 mod snapshot_leftover;
 #[cfg(test)]
 mod snapshot_leftover_test;
 #[cfg(test)]
+mod snapshot_rebuild_test;
+#[cfg(test)]
 mod snapshot_recovery_test;
+mod snapshot_repository;
+#[cfg(test)]
+mod snapshot_repository_test;
 mod snapshot_store;
 #[cfg(test)]
 mod snapshot_submodule_test;
@@ -72,8 +90,6 @@ mod tree_test;
 mod worktree;
 mod worktree_listing;
 #[cfg(test)]
-mod worktree_listing_test;
-#[cfg(test)]
 mod worktree_path_test;
 #[cfg(test)]
 mod worktree_race_test;
@@ -81,6 +97,8 @@ mod worktree_race_test;
 mod worktree_setting_test;
 #[cfg(test)]
 mod worktree_test;
+#[cfg(test)]
+mod worktree_untracked_test;
 
 pub use base::{Base, BaseSource};
 pub use content::Content;
@@ -91,4 +109,4 @@ pub use object_id::{ObjectFormat, ObjectId};
 pub use plain_tree::plain_tree;
 pub use snapshot::Snapshot;
 pub use tree::Tree;
-pub use worktree::WorktreeListing;
+pub use worktree_listing::WorktreeListing;

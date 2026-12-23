@@ -31,9 +31,13 @@ fn lint_name_and_help_are_read_from_the_body() {
 
 #[test]
 fn indented_text_that_is_no_status_stays_in_the_block() {
-	let text = "error: one\n  Permission denied (os error 13)\n  Connection refused\n    Finished `dev` profile\n  after";
+	let text = "error: one\n  Permission denied (os error 13)\n  Connection refused\n  Running the generator\n    Finished `dev` profile\n  after";
 	assert_eq!(
 		block_list(text, Margin::None)[0].body,
-		["  Permission denied (os error 13)", "  Connection refused"]
+		[
+			"  Permission denied (os error 13)",
+			"  Connection refused",
+			"  Running the generator"
+		]
 	);
 }

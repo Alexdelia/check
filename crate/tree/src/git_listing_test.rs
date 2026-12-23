@@ -4,9 +4,9 @@ use std::time::{Duration, UNIX_EPOCH};
 use capture::Captured;
 use capture::test_support::ScriptedCapture;
 
+use crate::git_listing::index_stamp;
 use crate::test_support::{Repository, file, tree_of};
-use crate::worktree_listing::index_stamp;
-use crate::{Git, ObjectFormat, Tree};
+use crate::{Git, ObjectFormat, Tree, WorktreeListing};
 
 const INDEX_CALL: [&str; 7] = [
 	"git",
@@ -30,14 +30,7 @@ const STATUS_CALL: [&str; 10] = [
 	"--no-renames",
 ];
 
-fn listed(index: &str, status: &str) -> Result<Tree, String> {
-	let capture = ScriptedCapture::default()
-		.stdout(&INDEX_CALL, index)
-		.stdout(&STATUS_CALL, status);
-	scripted(&capture)
-}
-
-fn scripted(capture: &ScriptedCapture) -> Result<Tree, String> {
+fn listing(capture: &ScriptedCapture) -> Result<WorktreeListing, String> {
 	Git::new(
 		capture,
 		ObjectFormat::Sha1,
@@ -49,6 +42,17 @@ fn scripted(capture: &ScriptedCapture) -> Result<Tree, String> {
 	.map_err(|error| error.to_string())
 }
 
+fn listed(index: &str, status: &str) -> Result<Tree, String> {
+	let capture = ScriptedCapture::default()
+		.stdout(&INDEX_CALL, index)
+		.stdout(&STATUS_CALL, status);
+	scripted(&capture)
+}
+
+fn scripted(capture: &ScriptedCapture) -> Result<Tree, String> {
+	listing(capture).map(|listed| listed.tree)
+}
+
 #[test]
 fn file_that_disappears_after_the_listing_is_deleted() {
 	let id = file("1").id;
@@ -58,6 +62,14 @@ fn file_that_disappears_after_the_listing_is_deleted() {
 		listed(&index, &status).unwrap(),
 		tree_of(&[("clean", file("1"))])
 	);
+}
+
+#[test]
+fn untracked_file_that_disappears_is_not_listed() {
+	let capture = ScriptedCapture::default()
+		.stdout(&INDEX_CALL, "")
+		.stdout(&STATUS_CALL, "? untracked\0");
+	assert_eq!(listing(&capture).unwrap(), WorktreeListing::default());
 }
 
 #[test]
@@ -114,7 +126,7 @@ fn clean_worktree_takes_2_calls() {
 	repository.commit("one");
 	let capture = repository.fresh_capture();
 	let git = Git::discover(&capture, repository.root()).unwrap().unwrap();
-	assert_eq!(git.worktree_tree().unwrap().len(), 1);
+	assert_eq!(git.worktree_tree().unwrap().tree.len(), 1);
 	assert_eq!(capture.call_list().len(), 3);
 }
 

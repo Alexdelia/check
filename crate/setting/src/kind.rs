@@ -21,6 +21,7 @@ pub struct ArgvGroup {
 pub enum FileArgument {
 	#[default]
 	Append,
+	Folder,
 	Placeholder,
 	Unused,
 }

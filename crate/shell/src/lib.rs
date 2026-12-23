@@ -5,6 +5,8 @@ mod build_env;
 #[cfg(test)]
 mod build_env_test;
 mod build_failure;
+#[cfg(test)]
+mod build_failure_test;
 mod builder_noise;
 #[cfg(test)]
 mod builder_noise_test;
@@ -23,7 +25,6 @@ mod git_folder_test;
 mod handed_path;
 #[cfg(test)]
 mod handed_path_test;
-mod inherited_env;
 mod key_file;
 #[cfg(test)]
 mod key_file_test;
@@ -46,7 +47,6 @@ mod printed_env_test;
 mod random_seed;
 #[cfg(test)]
 mod random_seed_test;
-mod rebased;
 mod search_path;
 #[cfg(test)]
 mod search_path_test;
@@ -79,7 +79,6 @@ mod work_folder_test;
 
 pub use build_env::build_env;
 pub use cached_env::cached_env;
-pub use inherited_env::inherited_env;
 pub use shell_env::ShellEnv;
-pub use shell_error::{ShellError, ShellPlace};
+pub use shell_error::ShellError;
 pub use shell_request::ShellRequest;

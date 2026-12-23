@@ -11,6 +11,10 @@ pub(crate) struct SnapshotDirectory {
 }
 
 impl SnapshotDirectory {
+	pub(crate) fn answer(&self, repository: &Repository, argument_list: &[&str]) -> String {
+		repository.answer_in(&self.path.join("tree"), argument_list)
+	}
+
 	pub(crate) fn assert_holds(&self, repository: &Repository, commit: &ObjectId) {
 		let _snapshot = self.open(repository, commit);
 		let expected = repository.git().commit_tree(commit).unwrap();
@@ -35,6 +39,10 @@ impl SnapshotDirectory {
 
 	pub(crate) fn path(&self) -> &Path {
 		&self.path
+	}
+
+	pub(crate) fn run(&self, repository: &Repository, argument_list: &[&str]) {
+		drop(self.answer(repository, argument_list));
 	}
 
 	pub(crate) fn stamp(&self, path: &str) -> (i64, i64, u64) {

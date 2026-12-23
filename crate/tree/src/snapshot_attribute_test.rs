@@ -24,23 +24,15 @@ fn with_text() -> (Repository, SnapshotDirectory, ObjectId) {
 }
 
 #[test]
-fn attributes_alone_rewrite_the_files_and_keep_the_ignored_ones() {
+fn attributes_alone_rewrite_the_files() {
 	let (repository, directory, plain) = with_text();
-	repository.write(".gitignore", "target\n");
-	repository.write("forced", "1");
-	let ignoring = repository.commit_id("ignore target");
 	repository.write(".gitattributes", CRLF_RULE);
 	let converted = repository.commit_id("convert");
-	assert_eq!(
-		text_after(&repository, &directory, &ignoring),
-		b"one\ntwo\n"
-	);
-	fs::write(directory.file("target"), "warm").unwrap();
+	assert_eq!(text_after(&repository, &directory, &plain), b"one\ntwo\n");
 	assert_eq!(
 		text_after(&repository, &directory, &converted),
 		b"one\r\ntwo\r\n"
 	);
-	assert!(directory.file("target").exists());
 	let before = directory.stamp("a.txt");
 	drop(directory.open(&repository, &converted));
 	assert_eq!(directory.stamp("a.txt"), before);

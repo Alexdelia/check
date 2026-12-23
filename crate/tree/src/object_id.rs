@@ -67,6 +67,11 @@ impl ObjectId {
 	}
 
 	#[must_use]
+	pub(crate) fn of_commit(format: ObjectFormat, content: &[u8]) -> Self {
+		Self::of_object(format, "commit", content)
+	}
+
+	#[must_use]
 	pub(crate) fn of_empty_tree(format: ObjectFormat) -> Self {
 		Self::of_object(format, "tree", &[])
 	}

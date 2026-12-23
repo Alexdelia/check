@@ -67,7 +67,10 @@ impl ShellBuild<'_> {
 			.map(|printed| printed_env(&printed))
 			.ok_or_else(|| {
 				let is_shell_started = KeyFile::of(request).has_profile();
-				BuildFailure::of_definition(ShellError::failed(&captured, is_shell_started))
+				BuildFailure {
+					error: ShellError::failed(&captured, is_shell_started),
+					is_of_definition: captured.code.is_some(),
+				}
 			})?;
 		let git = work.git_folder(request.root);
 		let known_list = known_path_list(request.root, &git, &work.temporary_list(&shell));

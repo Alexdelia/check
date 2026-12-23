@@ -56,9 +56,17 @@ fn double_star_beside_other_text_is_refused_with_the_right_form() {
 }
 
 #[test]
+fn repeated_double_star_is_the_same_as_one() {
+	let path_list = ["a/b", "a/b/c", "a", "b/a"];
+	assert_eq!(selected("a/**/**", &path_list), ["a/b", "a/b/c"]);
+	assert_eq!(selected("**/**", &path_list), path_list);
+}
+
+#[test]
 fn star_that_is_a_letter_is_no_double_star() {
 	assert_eq!(selected("/a\\**", &["a*b", "a*", "ab"]), ["a*b", "a*"]);
 	assert_eq!(selected("/a[**]", &["a*", "ab"]), ["a*"]);
+	assert_eq!(selected("/*\\a*", &["bac", "b/ac"]), ["bac"]);
 }
 
 #[test]
@@ -141,6 +149,7 @@ fn directory_named_with_a_wildcard_of_1_letter() {
 	assert_eq!(selected("/?/", &path_list), ["\u{e9}/a", "b/a/c"]);
 	assert_eq!(selected("?/a", &path_list), ["\u{e9}/a", "b/a/c"]);
 	assert_eq!(selected("?/**", &path_list), ["\u{e9}/a", "b/a/c"]);
+	assert_eq!(selected("?/**", &["b/x\ny"]), ["b/x\ny"]);
 }
 
 #[test]

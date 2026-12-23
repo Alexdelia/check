@@ -20,12 +20,14 @@ mod cargo_test;
 pub(crate) mod deadnix;
 #[cfg(test)]
 mod deadnix_test;
+pub(crate) mod doctest;
 pub(crate) mod gcc;
 #[cfg(test)]
 mod gcc_test;
 pub(crate) mod gitleaks;
 #[cfg(test)]
 mod gitleaks_test;
+pub(crate) mod hadolint;
 mod json;
 mod output;
 pub(crate) mod path_list;

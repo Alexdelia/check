@@ -2,16 +2,10 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use crate::disk::{self, OnDisk};
+use crate::git_listing::{Listing, Status, Tracked};
 use crate::record::path_of;
 use crate::submodule::submodule_id;
-use crate::worktree_listing::{Listing, Status, Tracked};
-use crate::{Entry, EntryKind, Git, GitError, ObjectId, Tree, parallel};
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct WorktreeListing {
-	pub tree: Tree,
-	pub untracked_set: BTreeSet<PathBuf>,
-}
+use crate::{Entry, EntryKind, Git, GitError, ObjectId, Tree, WorktreeListing, parallel};
 
 fn doubtful_set<'output>(
 	tracked_list: &[Tracked<'output>],
@@ -52,6 +46,17 @@ fn entry_on_disk(
 	}
 }
 
+fn untracked_set(status_list: &[Status<'_>], tree: &Tree) -> BTreeSet<PathBuf> {
+	status_list
+		.iter()
+		.filter_map(|status| match *status {
+			Status::Untracked(path) => Some(path_of(path)),
+			Status::Doubtful(_) | Status::Settled => None,
+		})
+		.filter(|path| tree.contains(path))
+		.collect()
+}
+
 pub(crate) fn worktree_tree(git: &Git<'_>) -> Result<WorktreeListing, GitError> {
 	let root = git.root().ok_or_else(|| GitError::WithoutWorktree {
 		git_dir: git.git_dir().to_path_buf(),
@@ -79,16 +84,8 @@ pub(crate) fn worktree_tree(git: &Git<'_>) -> Result<WorktreeListing, GitError> 
 		entry_list.extend(found?);
 	}
 	let tree = Tree::from_entry_list(entry_list);
-	let untracked_set = status_list
-		.iter()
-		.filter_map(|status| match *status {
-			Status::Untracked(path) => Some(path_of(path)),
-			Status::Doubtful(_) | Status::Settled => None,
-		})
-		.filter(|path| tree.contains(path))
-		.collect();
 	Ok(WorktreeListing {
+		untracked_set: untracked_set(&status_list, &tree),
 		tree,
-		untracked_set,
 	})
 }

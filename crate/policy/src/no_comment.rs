@@ -1,6 +1,7 @@
 mod bash;
 #[cfg(test)]
 mod bash_test;
+mod candidate;
 mod comment;
 mod cursor;
 mod exemption;

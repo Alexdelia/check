@@ -38,7 +38,6 @@ pub(crate) fn finished_report(part: &ReportPart<'_>) -> TestReport {
 			)
 			.cloned()
 			.collect(),
-		ignored_input_list: Vec::new(),
 		passed: part.execution.is_none_or(|done| done.passed)
 			&& part.coverage.is_none_or(|verdict| verdict.report.passed()),
 		test_failed: count(TestGroup::failed),

@@ -1,107 +1,105 @@
 use std::collections::BTreeMap;
-use std::ops::Bound;
 
-use crate::byte_path::{SEPARATOR, joined, normal, parent, path_buf};
+use crate::byte_path::{SEPARATOR, joined, normal, parent};
 use crate::never_input::is_never_input;
-use crate::path_use::{Moment, PathUse};
+use crate::path_use::Moment;
+use crate::real_folder::RealFolderSet;
 use crate::trace_text::Trace;
+use crate::use_map::UseMap;
+use crate::way::LONGEST_LINK_CHAIN;
 
-const LONGEST_LINK_CHAIN: usize = 40;
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Landing {
+	Exchange,
+	Fresh,
+	Replace,
+}
 
 #[derive(Debug, Default)]
 pub(crate) struct PathLog {
 	alias_map: BTreeMap<Vec<u8>, BTreeMap<Vec<u8>, u64>>,
 	own_link_map: BTreeMap<Vec<u8>, Vec<u8>>,
-	used: BTreeMap<Vec<u8>, PathUse>,
+	real_folder_set: RealFolderSet,
+	use_map: UseMap,
 }
 
 impl PathLog {
-	fn give_listing_to_every_name(&mut self) {
-		for (path, name_map) in &self.alias_map {
-			if self.used.get(path).is_some_and(PathUse::is_listed) {
-				for (name, line) in name_map {
-					self.used
-						.entry(name.clone())
-						.or_default()
-						.note(Moment::List, *line);
-				}
-			}
-		}
+	fn arrive(&mut self, path: Vec<u8>, line: u64) {
+		self.note(path.clone(), Moment::Absent, false, line);
+		self.note(path, Moment::Write, false, line);
 	}
 
 	pub(crate) fn into_trace(mut self) -> Trace {
-		self.give_listing_to_every_name();
-		let mut trace = Trace::default();
-		for (name, path_use) in self.used {
-			let path = path_buf(name);
-			if path_use.is_own() {
-				let _: bool = trace.written_set.insert(path.clone());
-			}
-			if path_use.is_modified_input() {
-				let _: bool = trace.modified_set.insert(path.clone());
-			}
-			if let Some(access) = path_use.access() {
-				let _: Option<_> = trace.access_map.insert(path, access);
+		for (path, name_map) in &self.alias_map {
+			for (name, line) in name_map {
+				self.use_map.share(path, name, *line);
 			}
 		}
-		trace
+		self.use_map.reduce(&self.real_folder_set);
+		self.use_map.into_trace()
+	}
+
+	pub(crate) fn know_folder(&mut self, folder: &[u8]) {
+		self.real_folder_set.know(folder);
+	}
+
+	fn leave(&mut self, path: Vec<u8>, line: u64) {
+		self.note(path.clone(), Moment::Exist, false, line);
+		self.note(path, Moment::Write, false, line);
+	}
+
+	fn name(&self, path: Vec<u8>) -> Vec<u8> {
+		self.real_folder_set.reduced(normal(path))
 	}
 
 	pub(crate) fn note(&mut self, path: Vec<u8>, moment: Moment, follows: bool, line: u64) {
-		let name = self.through_own_link(normal(path), follows);
-		if is_never_input(&name) {
-			return;
-		}
-		match self.used.get_mut(&name) {
-			Some(path_use) => path_use.note(moment, line),
-			None => self.used.entry(name).or_default().note(moment, line),
+		let name = self.through_own_link(self.name(path), follows);
+		if !is_never_input(&name) {
+			self.use_map.note(name, moment, line);
 		}
 	}
 
-	pub(crate) fn open_as(&mut self, name: Vec<u8>, path: Vec<u8>, line: u64) {
-		let normal_name = normal(name);
-		if normal_name == path || is_never_input(&path) || is_never_input(&normal_name) {
+	pub(crate) fn open_as(&mut self, path: Vec<u8>, real: Vec<u8>, line: u64) {
+		let name = self.name(path);
+		if name == real || is_never_input(&real) || is_never_input(&name) {
 			return;
 		}
 		let first = self
 			.alias_map
-			.entry(path)
+			.entry(real)
 			.or_default()
-			.entry(normal_name)
+			.entry(name)
 			.or_insert(line);
 		*first = line.min(*first);
 	}
 
 	pub(crate) fn remove(&mut self, path: Vec<u8>, line: u64) {
-		let name = normal(path);
+		let name = self.name(path);
 		drop(self.own_link_map.remove(&name));
-		self.note(name, Moment::Write, false, line);
+		self.leave(name, line);
 	}
 
-	pub(crate) fn rename(&mut self, source: Vec<u8>, target: Vec<u8>, line: u64) {
-		let from = normal(source);
-		let to = normal(target);
-		self.rename_own_child(&from, &to, line);
+	pub(crate) fn rename(
+		&mut self,
+		source: Vec<u8>,
+		target: Vec<u8>,
+		landing: Landing,
+		line: u64,
+	) {
+		let from = self.name(source);
+		let to = self.name(target);
+		for child in self.use_map.own_child_list(&from) {
+			self.arrive(joined(&to, &child), line);
+		}
 		drop(self.own_link_map.remove(&to));
 		if let Some(text) = self.own_link_map.remove(&from) {
 			drop(self.own_link_map.insert(to.clone(), text));
 		}
-		self.note(from, Moment::Write, false, line);
-		self.note(to, Moment::Write, false, line);
-	}
-
-	fn rename_own_child(&mut self, from: &[u8], to: &[u8], line: u64) {
-		let folder = [from, b"/"].concat();
-		let child_list: Vec<Vec<u8>> = self
-			.used
-			.range::<[u8], _>((Bound::Included(folder.as_slice()), Bound::Unbounded))
-			.take_while(|entry| entry.0.starts_with(&folder))
-			.filter(|entry| entry.1.is_own())
-			.filter_map(|entry| entry.0.strip_prefix(folder.as_slice()))
-			.map(|name| joined(to, name))
-			.collect();
-		for child in child_list {
-			self.note(child, Moment::Write, false, line);
+		self.leave(from, line);
+		match landing {
+			Landing::Exchange => self.leave(to, line),
+			Landing::Fresh => self.arrive(to, line),
+			Landing::Replace => self.note(to, Moment::Write, false, line),
 		}
 	}
 
@@ -120,9 +118,9 @@ impl PathLog {
 	}
 
 	pub(crate) fn symlink(&mut self, path: Vec<u8>, target: Vec<u8>, line: u64) {
-		let name = normal(path);
+		let name = self.name(path);
 		drop(self.own_link_map.insert(name.clone(), target));
-		self.note(name, Moment::Write, false, line);
+		self.arrive(name, line);
 	}
 
 	fn through_own_link(&self, path: Vec<u8>, follows: bool) -> Vec<u8> {

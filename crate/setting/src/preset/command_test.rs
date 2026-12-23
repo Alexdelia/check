@@ -118,25 +118,6 @@ fn nix_build_names_every_attribute_last() {
 }
 
 #[test]
-fn formatter_announces_the_path_in_1_argument_with_its_flag() {
-	for (name, flag) in [
-		("nixfmt", "--filename={file}"),
-		("ruff-format", "--stdin-filename={root}/{file}"),
-		("stylua", "--stdin-filepath={file}"),
-		("taplo-format", "--stdin-filepath={file}"),
-		("tombi-format", "--stdin-filename={file}"),
-	] {
-		assert!(
-			Request::default()
-				.format(name)
-				.argv
-				.contains(&flag.to_owned()),
-			"{name}"
-		);
-	}
-}
-
-#[test]
 fn no_tool_keeps_a_cache_or_reaches_the_network_on_commit() {
 	for (name, flag) in [
 		("deny", "--offline"),

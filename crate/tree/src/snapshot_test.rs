@@ -27,7 +27,7 @@ fn change(repository: &Repository) {
 }
 
 #[test]
-fn snapshot_holds_exactly_the_files_and_no_git_folder() {
+fn snapshot_holds_exactly_the_files() {
 	let repository = Repository::new();
 	let first = first_commit(&repository);
 	change(&repository);
@@ -38,7 +38,6 @@ fn snapshot_holds_exactly_the_files_and_no_git_folder() {
 	}
 	let snapshot = directory.open(&repository, &first);
 	assert_eq!(snapshot.root(), directory.path().join("tree"));
-	assert!(!directory.file(".git").exists());
 	assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 3);
 }
 
@@ -59,7 +58,7 @@ fn unchanged_files_keep_their_time_between_2_snapshots() {
 }
 
 #[test]
-fn what_a_tool_did_is_undone_except_ignored_files() {
+fn what_a_tool_did_is_undone_and_what_it_left_goes_away() {
 	let repository = Repository::new();
 	let first = first_commit(&repository);
 	let directory = SnapshotDirectory::new(&repository);
@@ -84,7 +83,7 @@ fn what_a_tool_did_is_undone_except_ignored_files() {
 	directory.assert_holds(&repository, &first);
 	assert!(!directory.file("new").exists());
 	assert!(!directory.file("nested").exists());
-	assert_eq!(fs::read(directory.file("target/object")).unwrap(), b"warm");
+	assert!(!directory.file("target").exists());
 	assert_eq!(fs::read(outside.join("same")).unwrap(), b"outside");
 }
 
@@ -126,7 +125,7 @@ fn lock_is_held_until_the_snapshot_is_dropped() {
 }
 
 #[test]
-fn unknown_tree_is_an_error_and_keeps_the_ignored_files() {
+fn unknown_tree_is_an_error_and_changes_nothing() {
 	let repository = Repository::new();
 	let first = first_commit(&repository);
 	let directory = SnapshotDirectory::new(&repository);
@@ -137,8 +136,8 @@ fn unknown_tree_is_an_error_and_keeps_the_ignored_files() {
 	let git = repository.git();
 	let error = Snapshot::open(&git, &unknown, directory.path()).unwrap_err();
 	assert!(error.to_string().starts_with("`git ls-tree"), "{error}");
-	directory.assert_holds(&repository, &first);
 	assert!(directory.file("target/object").exists());
+	directory.assert_holds(&repository, &first);
 }
 
 #[test]

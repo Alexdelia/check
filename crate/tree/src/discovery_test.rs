@@ -73,7 +73,7 @@ fn linked_worktree_shares_its_common_folder() {
 	assert_eq!(git.root(), Some(linked.as_path()));
 	assert_eq!(git.common_dir(), repository.path(".git"));
 	assert!(git.git_dir().starts_with(repository.path(".git/worktrees")));
-	assert!(git.worktree_tree().unwrap().is_empty());
+	assert!(git.worktree_tree().unwrap().tree.is_empty());
 }
 
 #[test]

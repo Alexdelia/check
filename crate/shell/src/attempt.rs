@@ -13,18 +13,18 @@ use crate::{ShellError, ShellRequest};
 
 #[derive(Debug)]
 pub(crate) struct Arrival<'request> {
+	earlier_text: Option<Vec<u8>>,
 	lock: Option<LockFile>,
 	path: PathBuf,
 	request: &'request ShellRequest<'request>,
-	text_at_arrival: Option<Vec<u8>>,
 }
 
 #[derive(Debug)]
 pub(crate) struct Turn<'request> {
+	earlier_text: Option<Vec<u8>>,
 	lock: LockFile,
 	path: PathBuf,
 	request: &'request ShellRequest<'request>,
-	text_at_arrival: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -46,12 +46,12 @@ impl<'request> Arrival<'request> {
 	pub(crate) fn new(request: &'request ShellRequest<'request>) -> io::Result<Self> {
 		let path = KeyFile::of(request).lock();
 		let lock = LockFile::try_exclusive(&path)?;
-		let text_at_arrival = lock.is_none().then(|| fs::read(&path).unwrap_or_default());
+		let earlier_text = lock.is_none().then(|| fs::read(&path).unwrap_or_default());
 		Ok(Self {
+			earlier_text,
 			lock,
 			path,
 			request,
-			text_at_arrival,
 		})
 	}
 
@@ -60,10 +60,10 @@ impl<'request> Arrival<'request> {
 			.lock
 			.map_or_else(|| LockFile::exclusive(&self.path), Ok)?;
 		Ok(Turn {
+			earlier_text: self.earlier_text,
 			lock,
 			path: self.path,
 			request: self.request,
-			text_at_arrival: self.text_at_arrival,
 		})
 	}
 }
@@ -94,14 +94,13 @@ impl Turn<'_> {
 
 	pub(crate) fn shared_failure(&self) -> Option<ShellError> {
 		let text = fs::read(&self.path).ok()?;
-		if self.text_at_arrival.as_ref()? == &text {
+		if self.earlier_text.as_ref()? == &text {
 			return None;
 		}
 		match serde_json::from_slice(&text).ok()? {
 			Attempt::Failed(failed) if failed.is_of(self.request) => Some(ShellError {
 				message: failed.message,
 				output: failed.output,
-				place: None,
 			}),
 			Attempt::Failed(_) | Attempt::Running => None,
 		}

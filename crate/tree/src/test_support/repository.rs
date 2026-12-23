@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
@@ -62,7 +63,24 @@ impl Repository {
 		Git::discover(&self.capture, &self.root).unwrap().unwrap()
 	}
 
-	fn head(&self) -> ObjectId {
+	pub(crate) fn git_folder_content(&self) -> BTreeMap<PathBuf, Vec<u8>> {
+		let mut content_map = BTreeMap::new();
+		let mut folder_list = vec![self.path(".git")];
+		while let Some(folder) = folder_list.pop() {
+			for entry in fs::read_dir(folder).unwrap() {
+				let path = entry.unwrap().path();
+				if path.is_dir() {
+					folder_list.push(path);
+				} else {
+					let content = fs::read(&path).unwrap();
+					drop(content_map.insert(path, content));
+				}
+			}
+		}
+		content_map
+	}
+
+	pub(crate) fn head(&self) -> ObjectId {
 		ObjectId::parse(self.answer(&["rev-parse", "HEAD"]).as_bytes()).unwrap()
 	}
 
@@ -94,6 +112,14 @@ impl Repository {
 		fs::set_permissions(self.path(path), fs::Permissions::from_mode(mode)).unwrap();
 	}
 
+	pub(crate) fn track(&self, name: &str, commit: &ObjectId) {
+		self.run(&[
+			"update-ref",
+			&format!("refs/remotes/{name}"),
+			&commit.to_string(),
+		]);
+	}
+
 	pub(crate) fn with_format(format: &str) -> Self {
 		let place = TempDir::new().unwrap();
 		let root = place.path().canonicalize().unwrap().join("work");
@@ -113,7 +139,7 @@ impl Repository {
 	}
 
 	pub(crate) fn worktree_tree(&self) -> Tree {
-		self.git().worktree_tree().unwrap()
+		self.git().worktree_tree().unwrap().tree
 	}
 
 	pub(crate) fn write(&self, path: &str, content: &str) {

@@ -58,7 +58,7 @@ fn leftover_hidden_by_the_rules_of_the_user_goes_away() {
 }
 
 #[test]
-fn cache_that_ignores_itself_or_is_ignored_by_the_tree_stays() {
+fn cache_that_ignores_itself_or_is_ignored_by_the_tree_goes_away() {
 	let (repository, directory, commit) = opened();
 	for path in [
 		"tool-cache/entry",
@@ -76,7 +76,7 @@ fn cache_that_ignores_itself_or_is_ignored_by_the_tree_stays() {
 		"target/entry",
 		"target/.gitignore",
 	] {
-		assert!(directory.file(path).exists(), "{path}");
+		assert!(!directory.file(path).exists(), "{path}");
 	}
 }
 
@@ -89,7 +89,6 @@ fn repository_created_by_a_tool_in_a_tracked_folder_goes_away() {
 		assert!(place.join(".git").exists());
 	}
 	directory.assert_holds(&repository, &commit);
-	assert!(!directory.file(".git").exists());
 	assert!(!directory.file("folder/.git").exists());
 }
 

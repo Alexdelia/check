@@ -71,3 +71,24 @@ fn advice_of_a_conflict_between_2_files_loads() {
 		["tidy", "own"]
 	);
 }
+
+#[test]
+fn later_of_2_extended_files_is_the_one_to_change() {
+	let own = "extend = [\"a.toml\", \"b.toml\"]\npreset = [\"tidy\"]\n";
+	assert_eq!(
+		failure_of(&[
+			(FILE_NAME, own),
+			("a.toml", "[check.x]\nformat = [\"x\"]\n"),
+			("b.toml", "[check.x]\ncommand = [\"x\"]\n"),
+		]),
+		"b.toml:2:1: check 'x' has both 'command' and 'format'\n  help: 'format' is given in a.toml:2, give this check another name, 'enable = false' under [check.x] drops the other"
+	);
+	assert_eq!(
+		failure_of(&[
+			(FILE_NAME, own),
+			("a.toml", "preset = [\"tidy\"]\n"),
+			("b.toml", "[check.tidy]\ncommand = [\"x\"]\n"),
+		]),
+		"check.toml:2:11: 'tidy' is in the list 'preset', its table cannot give 'command'\n  help: 'command' is given in b.toml:2, take 'tidy' out of this list, a table with another name can give preset = \"tidy\""
+	);
+}

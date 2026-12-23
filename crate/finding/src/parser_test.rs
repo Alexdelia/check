@@ -9,7 +9,7 @@ fn every_name_gives_its_own_parser() {
 		assert!(!seen_list.contains(&parser), "{name}");
 		seen_list.push(parser);
 	}
-	assert_eq!(seen_list.len(), 16);
+	assert_eq!(seen_list.len(), 18);
 	assert!(Parser::name_list().is_sorted());
 }
 

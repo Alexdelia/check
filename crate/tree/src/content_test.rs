@@ -36,7 +36,7 @@ fn stored_content_is_read_in_order_with_1_call() {
 	repository.write("b", "second b");
 	let capture = repository.fresh_capture();
 	let git = Git::discover(&capture, repository.root()).unwrap().unwrap();
-	let present = git.worktree_tree().unwrap();
+	let present = git.worktree_tree().unwrap().tree;
 	let committed = git.commit_tree(&head).unwrap();
 	let expected = [
 		"first a\n\n",
@@ -75,7 +75,7 @@ fn file_changed_after_the_listing_never_gives_the_wrong_content() {
 	repository.commit("one");
 	repository.write("untracked", "1");
 	let git = repository.git();
-	let tree = git.worktree_tree().unwrap();
+	let tree = git.worktree_tree().unwrap().tree;
 	repository.write("committed", "2");
 	repository.write("untracked", "2");
 	let content = Content::new(Some(&git), Some((repository.root(), &tree)));
@@ -151,7 +151,7 @@ fn converted_file_is_read_as_its_id_says() {
 	repository.write("a.txt", "one\r\n");
 	repository.commit("one");
 	let git = repository.git();
-	let tree = git.worktree_tree().unwrap();
+	let tree = git.worktree_tree().unwrap().tree;
 	let path = Path::new("a.txt");
 	let entry = tree.get(path).unwrap();
 	assert_eq!(entry.id, ObjectId::of_blob(ObjectFormat::Sha1, b"one\n"));

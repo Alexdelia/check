@@ -1,26 +1,10 @@
 use std::fs::{self, Permissions};
-use std::io::{self, ErrorKind};
+
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 
-use capture::{Call, Capture, Captured};
-
-use crate::test_support::{IsolatedCapture, Repository, SnapshotDirectory};
-use crate::{Git, ObjectId, Snapshot};
-
-#[derive(Debug)]
-struct KilledAtClean<'capture> {
-	capture: &'capture IsolatedCapture,
-}
-
-impl Capture for KilledAtClean<'_> {
-	fn run(&self, call: &Call) -> io::Result<Captured> {
-		if call.argv().iter().any(|argument| *argument == "clean") {
-			return Err(io::Error::from(ErrorKind::Interrupted));
-		}
-		self.capture.run(call)
-	}
-}
+use crate::ObjectId;
+use crate::test_support::{Repository, SnapshotDirectory};
 
 fn opened() -> (Repository, SnapshotDirectory, ObjectId) {
 	let repository = Repository::new();
@@ -90,19 +74,6 @@ fn folder_locked_by_a_tool_never_blocks_the_next_open() {
 		directory.assert_holds(&repository, &commit);
 		assert!(!directory.file("locked").exists());
 	}
-	let filled = fs::read(directory.path().join("lock")).unwrap();
-	assert_eq!(filled, b"");
-}
-
-#[test]
-fn interrupted_filling_recovers_from_a_locked_folder() {
-	let (repository, directory, commit) = opened();
-	let folder = directory.file("locked");
-	fs::create_dir_all(&folder).unwrap();
-	fs::write(folder.join("leftover"), "1").unwrap();
-	fs::set_permissions(&folder, Permissions::from_mode(0o555)).unwrap();
-	fs::write(directory.path().join("lock"), "filling").unwrap();
-	directory.assert_holds(&repository, &commit);
 }
 
 #[test]
@@ -112,20 +83,4 @@ fn missing_index_or_tree_is_rebuilt() {
 	directory.assert_holds(&repository, &commit);
 	fs::remove_dir_all(directory.path().join("tree")).unwrap();
 	directory.assert_holds(&repository, &commit);
-}
-
-#[test]
-fn interrupted_filling_leaves_nothing_even_ignored() {
-	let (repository, directory, commit) = opened();
-	let killed = KilledAtClean {
-		capture: repository.capture(),
-	};
-	let git = Git::discover(&killed, repository.root()).unwrap().unwrap();
-	drop(Snapshot::open(&git, &commit, directory.path()).unwrap_err());
-	fs::write(directory.file("tracked-elsewhere.generated"), "1").unwrap();
-	directory.assert_holds(&repository, &commit);
-	assert!(!directory.file("tracked-elsewhere.generated").exists());
-	fs::write(directory.file("ordinary.generated"), "1").unwrap();
-	directory.assert_holds(&repository, &commit);
-	assert!(directory.file("ordinary.generated").exists());
 }

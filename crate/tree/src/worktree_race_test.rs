@@ -57,8 +57,10 @@ fn runs(call: &Call, command: &str) -> bool {
 }
 
 fn tree_seen_by(capture: &dyn Capture, repository: &Repository) -> Result<Tree, GitError> {
-	Git::discover(capture, repository.root())?
-		.map_or_else(|| Ok(Tree::default()), |git| git.worktree_tree())
+	Git::discover(capture, repository.root())?.map_or_else(
+		|| Ok(Tree::default()),
+		|git| git.worktree_tree().map(|listing| listing.tree),
+	)
 }
 
 fn tree_when_moved(
