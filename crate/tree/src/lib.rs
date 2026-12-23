@@ -1,0 +1,94 @@
+mod base;
+#[cfg(test)]
+mod base_test;
+mod content;
+#[cfg(test)]
+mod content_test;
+mod discovery;
+#[cfg(test)]
+mod discovery_test;
+mod disk;
+#[cfg(test)]
+mod disk_test;
+mod entry;
+#[cfg(test)]
+mod entry_test;
+mod git;
+mod git_env;
+#[cfg(test)]
+mod git_env_test;
+mod git_error;
+#[cfg(test)]
+mod git_error_test;
+#[cfg(test)]
+mod git_test;
+mod object_id;
+#[cfg(test)]
+mod object_id_test;
+mod parallel;
+#[cfg(test)]
+mod parallel_test;
+mod plain_tree;
+#[cfg(test)]
+mod plain_tree_test;
+mod record;
+mod removal;
+#[cfg(test)]
+mod removal_test;
+mod revision;
+#[cfg(test)]
+mod revision_test;
+mod snapshot;
+#[cfg(test)]
+mod snapshot_attribute_test;
+#[cfg(test)]
+mod snapshot_config_test;
+mod snapshot_leftover;
+#[cfg(test)]
+mod snapshot_leftover_test;
+#[cfg(test)]
+mod snapshot_recovery_test;
+mod snapshot_store;
+#[cfg(test)]
+mod snapshot_submodule_test;
+#[cfg(test)]
+mod snapshot_test;
+mod stage;
+#[cfg(test)]
+mod stage_hook_test;
+#[cfg(test)]
+mod stage_test;
+mod stored_tree;
+#[cfg(test)]
+mod stored_tree_test;
+mod submodule;
+#[cfg(test)]
+mod submodule_test;
+#[cfg(test)]
+mod test_support;
+mod tree;
+#[cfg(test)]
+mod tree_test;
+mod worktree;
+mod worktree_listing;
+#[cfg(test)]
+mod worktree_listing_test;
+#[cfg(test)]
+mod worktree_path_test;
+#[cfg(test)]
+mod worktree_race_test;
+#[cfg(test)]
+mod worktree_setting_test;
+#[cfg(test)]
+mod worktree_test;
+
+pub use base::{Base, BaseSource};
+pub use content::Content;
+pub use entry::{Entry, EntryKind};
+pub use git::Git;
+pub use git_error::GitError;
+pub use object_id::{ObjectFormat, ObjectId};
+pub use plain_tree::plain_tree;
+pub use snapshot::Snapshot;
+pub use tree::Tree;
+pub use worktree::WorktreeListing;

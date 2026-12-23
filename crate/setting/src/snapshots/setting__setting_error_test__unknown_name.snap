@@ -1,0 +1,119 @@
+---
+source: crate/setting/src/setting_error_test.rs
+expression: shown
+---
+presets = ["newline"]
+=> check.toml:1:1: unknown key 'presets'
+  help: did you mean 'preset'? keys: base, check, exclude, extend, hook, preset, shell, timeout
+
+command = ["x"]
+=> check.toml:1:1: unknown key 'command'
+  help: 'command' belongs to a check, write it under [check.<name>]
+
+zzzzzz = 1
+=> check.toml:1:1: unknown key 'zzzzzz'
+  help: keys: base, check, exclude, extend, hook, preset, shell, timeout
+
+[shell]
+nixx = true
+=> check.toml:2:1: unknown key 'nixx'
+  help: did you mean 'nix'? keys: attribute, input, nix
+
+[shell]
+nix = true
+preset = ["newline"]
+=> check.toml:3:1: unknown key 'preset'
+  help: 'preset' belongs to the top of the file, move it above the first [table]
+
+[hook]
+fixes = true
+=> check.toml:2:1: unknown key 'fixes'
+  help: did you mean 'fix'? keys: fix
+
+[check.x]
+command = ["x"]
+files = ["*.sh"]
+=> check.toml:3:1: unknown key 'files'
+  help: did you mean 'file'? keys: after, cache, command, description, directory, enable, env, exclude, file, finding_exit, fix, hint, input, lane, marker, network, parser, pass_env, pass_exit, program, slot, stage, timeout, variant, warning_fails
+
+[check.x]
+command = ["x"]
+args = ["y"]
+=> check.toml:3:1: unknown key 'args'
+  help: put the arguments in 'command'
+
+[check.x]
+comand = ["x"]
+=> check.toml:2:1: unknown key 'comand'
+  help: did you mean 'command'? keys: after, argument, cache, command, config, description, directory, enable, env, exclude, file, finding_exit, fix, format, hint, input, lane, marker, network, parser, pass_env, pass_exit, preset, program, slot, stage, timeout, variant, warning_fails
+
+[check.x]
+command = ["x"]
+cwd = "a"
+=> check.toml:3:1: unknown key 'cwd'
+  help: did you mean 'directory'? keys: after, cache, command, description, directory, enable, env, exclude, file, finding_exit, fix, hint, input, lane, marker, network, parser, pass_env, pass_exit, program, slot, stage, timeout, variant, warning_fails
+
+[check.shell-lint]
+limit = 3
+=> check.toml:2:1: unknown key 'limit'
+  help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, finding_exit, fix, hint, input, lane, marker, network, parser, pass_env, pass_exit, preset, program, slot, stage, timeout, variant, warning_fails
+
+[check.limit]
+limt = 3
+=> check.toml:2:1: unknown key 'limt'
+  help: did you mean 'limit' or 'hint'? keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, limit
+
+preset = ["newline", "shel-lint"]
+=> check.toml:1:22: unknown preset 'shel-lint'
+  help: did you mean 'shell-lint'?
+
+preset = ["zzzzzz"]
+=> check.toml:1:11: unknown preset 'zzzzzz'
+  help: presets: 'newline', 'limit', 'message', 'pattern', 'shell-lint', 'tidy', 'suite', 'web', 'web-short', 'unit-test', 'reader'
+
+[check.x]
+preset = "tidi"
+=> check.toml:2:10: unknown preset 'tidi'
+  help: did you mean 'tidy'?
+
+[check.shell-lnt]
+hint = "a"
+=> check.toml:1:8: check 'shell-lnt' has nothing to run and is not the name of a preset
+  help: did you mean 'shell-lint'? otherwise add 'command', 'format' or 'preset'
+
+[check.zzzzzz]
+hint = "a"
+=> check.toml:1:8: check 'zzzzzz' has nothing to run and is not the name of a preset
+  help: add 'command', 'format' or 'preset'
+
+[check.zzzzzz]
+enable = false
+=> check.toml:1:8: there is no check 'zzzzzz' to disable
+
+[check.x]
+command = ["x"]
+parser = "shelcheck"
+=> check.toml:3:10: unknown parser 'shelcheck'
+  help: did you mean 'shellcheck'?
+
+[check.x]
+command = ["x"]
+parser = "zzzzzz"
+=> check.toml:3:10: unknown parser 'zzzzzz'
+  help: parsers: biome, cargo, cargo-deny, cargo-machete, cargo-outdated, deadnix, gcc, gitleaks, path-list, raw, ruff, rustfmt, sarif, shellcheck, statix, typos
+
+[check.x]
+command = ["x"]
+parser = { regex = "a" }
+=> check.toml:3:12: unknown key 'regex', the key of a parser is 'pattern'
+
+[check.x]
+command = ["x"]
+stage = "pre-commit"
+=> check.toml:3:9: unknown stage 'pre-commit'
+  help: stages: commit, push, manual, message
+
+[check.x]
+command = ["x", "{files}"]
+=> check.toml:2:17: unknown placeholder '{files}'
+  help: did you mean '{file}'?

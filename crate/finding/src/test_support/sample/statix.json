@@ -1,0 +1,73 @@
+{
+  "file": "a.nix",
+  "report": [
+    {
+      "name": "empty_let_in",
+      "note": "Useless let-in expression",
+      "code": 2,
+      "severity": "Warn",
+      "diagnostics": [
+        {
+          "at": {
+            "from": {
+              "line": 2,
+              "column": 26
+            },
+            "to": {
+              "line": 2,
+              "column": 45
+            }
+          },
+          "message": "This let-in expression has no entries",
+          "suggestion": {
+            "at": {
+              "from": {
+                "line": 2,
+                "column": 26
+              },
+              "to": {
+                "line": 2,
+                "column": 45
+              }
+            },
+            "fix": "{ b = (a); }"
+          }
+        }
+      ]
+    },
+    {
+      "name": "useless_parens",
+      "note": "These parentheses can be omitted",
+      "code": 8,
+      "severity": "Warn",
+      "diagnostics": [
+        {
+          "at": {
+            "from": {
+              "line": 2,
+              "column": 39
+            },
+            "to": {
+              "line": 2,
+              "column": 42
+            }
+          },
+          "message": "Useless parentheses around value in binding",
+          "suggestion": {
+            "at": {
+              "from": {
+                "line": 2,
+                "column": 39
+              },
+              "to": {
+                "line": 2,
+                "column": 42
+              }
+            },
+            "fix": "a"
+          }
+        }
+      ]
+    }
+  ]
+}

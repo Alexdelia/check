@@ -1,0 +1,170 @@
+use std::collections::HashMap;
+use std::io;
+use std::path::Path;
+use std::sync::OnceLock;
+
+use setting::{FileRule, PartialExclude};
+use tree::{Content, Entry, EntryKind};
+use workspace::View;
+
+use crate::config_name_index::ConfigNameIndex;
+use crate::disk_file::DiskFile;
+
+const FIRST_LINE_LIMIT: usize = 4096;
+
+#[derive(Debug)]
+pub(crate) struct Survey<'view> {
+	pub disk_file: DiskFile,
+	exclude: &'view PartialExclude,
+	pub file_list: Vec<SurveyedFile<'view>>,
+	first_line_map: OnceLock<HashMap<usize, Option<Vec<u8>>>>,
+	pub folder_list: Vec<Folder<'view>>,
+	folder_map: HashMap<&'view Path, usize>,
+	kept_list: OnceLock<Vec<bool>>,
+	name_index: OnceLock<ConfigNameIndex>,
+	pub view: View<'view>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SurveyedFile<'view> {
+	pub entry: &'view Entry,
+	pub folder: usize,
+	pub path: &'view Path,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Folder<'view> {
+	pub parent: Option<usize>,
+	pub path: &'view Path,
+}
+
+impl<'view> Survey<'view> {
+	fn add_folder(&mut self, path: &'view Path) -> usize {
+		if let Some(known) = self.folder_map.get(path) {
+			return *known;
+		}
+		let parent = path.parent().map(|parent| self.add_folder(parent));
+		let position = self.folder_list.len();
+		self.folder_list.push(Folder { parent, path });
+		let _: Option<usize> = self.folder_map.insert(path, position);
+		position
+	}
+
+	pub(crate) fn content_list(
+		&self,
+		file_list: &[(&Path, &Entry)],
+	) -> Vec<io::Result<Vec<u8>>> {
+		let view = self.view;
+		Content::new(view.git, Some((view.place, &view.listing.tree))).read_list(file_list)
+	}
+
+	fn first_line_map(&self) -> &HashMap<usize, Option<Vec<u8>>> {
+		self.first_line_map.get_or_init(|| {
+			let (position_list, script_list): (Vec<usize>, Vec<(&Path, &Entry)>) = self
+				.file_list
+				.iter()
+				.enumerate()
+				.filter(|&(_, file)| {
+					file.entry.kind == EntryKind::Executable && file.path.extension().is_none()
+				})
+				.map(|(position, file)| (position, (file.path, file.entry)))
+				.unzip();
+			position_list
+				.into_iter()
+				.zip(self.content_list(&script_list))
+				.map(|(position, content)| (position, content.ok().map(first_line)))
+				.collect()
+		})
+	}
+
+	pub(crate) fn folder(&self, path: &Path) -> Option<usize> {
+		self.folder_map.get(path).copied()
+	}
+
+	pub(crate) fn input_list(&self, rule: &FileRule) -> Vec<usize> {
+		self.file_list
+			.iter()
+			.enumerate()
+			.filter(|&(position, file)| self.selects(rule, position, file))
+			.map(|(position, _)| position)
+			.collect()
+	}
+
+	fn is_kept(&self, position: usize) -> bool {
+		self.kept_list
+			.get_or_init(|| {
+				self.file_list
+					.iter()
+					.map(|file| !self.exclude.excludes(file.path))
+					.collect()
+			})
+			.get(position)
+			.is_some_and(|kept| *kept)
+	}
+
+	pub(crate) fn name_index(&self) -> &ConfigNameIndex {
+		self.name_index.get_or_init(|| ConfigNameIndex::of(self))
+	}
+
+	pub(crate) fn new(view: View<'view>, exclude: &'view PartialExclude) -> Self {
+		let mut survey = Self {
+			disk_file: DiskFile::default(),
+			exclude,
+			file_list: Vec::with_capacity(view.listing.tree.len()),
+			first_line_map: OnceLock::new(),
+			folder_list: Vec::new(),
+			folder_map: HashMap::new(),
+			kept_list: OnceLock::new(),
+			name_index: OnceLock::new(),
+			view,
+		};
+		let _: usize = survey.add_folder(Path::new(""));
+		for (path, entry) in view.listing.tree.iter() {
+			let folder = survey.add_folder(path.parent().unwrap_or_else(|| Path::new("")));
+			survey.file_list.push(SurveyedFile {
+				entry,
+				folder,
+				path,
+			});
+		}
+		survey
+	}
+
+	pub(crate) fn position(&self, path: &Path) -> Option<usize> {
+		self.file_list
+			.binary_search_by(|file| file.path.as_os_str().cmp(path.as_os_str()))
+			.ok()
+	}
+
+	fn selects(&self, rule: &FileRule, position: usize, file: &SurveyedFile<'_>) -> bool {
+		rule.selects_kept(file.path)
+			|| (rule.needs_shebang(file.path, file.entry.kind == EntryKind::Executable)
+				&& self
+					.first_line_map()
+					.get(&position)
+					.is_none_or(|line| line.as_deref().is_none_or(|text| rule.shebang_selects(text))))
+	}
+
+	pub(crate) fn unit_file_list(&self, rule: &FileRule) -> Vec<usize> {
+		self.file_list
+			.iter()
+			.enumerate()
+			.filter(|&(position, file)| {
+				file.entry.kind.is_regular()
+					&& self.is_kept(position)
+					&& self.selects(rule, position, file)
+			})
+			.map(|(position, _)| position)
+			.collect()
+	}
+}
+
+fn first_line(mut content: Vec<u8>) -> Vec<u8> {
+	let end = content
+		.iter()
+		.take(FIRST_LINE_LIMIT)
+		.position(|byte| *byte == b'\n')
+		.unwrap_or(FIRST_LINE_LIMIT);
+	content.truncate(end);
+	content
+}

@@ -1,0 +1,42 @@
+---
+source: crate/setting/src/setting_error_test.rs
+expression: shown
+---
+[check.x]
+command = ["x"]
+after = ["y"]
+=> check.toml:3:9: check 'x' runs after 'y', which does not exist
+
+preset = ["newline"]
+[check.x]
+command = ["x"]
+after = ["newlin"]
+=> check.toml:4:9: check 'x' runs after 'newlin', which does not exist
+  help: did you mean 'newline'?
+
+[check.x]
+command = ["x"]
+after = ["x"]
+=> check.toml:3:9: cycle in 'after': x -> x
+  help: each check runs after the next one, break the chain at 1 place
+
+[check.a]
+command = ["x"]
+after = ["b"]
+[check.b]
+command = ["x"]
+after = ["c"]
+[check.c]
+command = ["x"]
+after = ["b"]
+=> check.toml:6:9: cycle in 'after': b -> c -> b
+  help: each check runs after the next one, break the chain at 1 place
+
+[check.x]
+command = ["x"]
+after = ["y"]
+[check.y]
+command = ["y"]
+enable = false
+=> check.toml:3:9: check 'x' runs after 'y', which is disabled
+  help: take 'y' out of 'after' or enable it

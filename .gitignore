@@ -1,0 +1,12 @@
+# cache
+/.cache/
+
+# nix
+/result
+/result-*
+
+# direnv
+/.direnv/
+
+# rust
+target/

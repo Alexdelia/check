@@ -1,0 +1,114 @@
+2331058 execve("/nix/store/bspf-shellcheck-0.11.0-bin/bin/shellcheck", ["/nix/store/bspf-shellcheck-0.11.0-bin/bin/shellcheck", "tool.sh"], 0x7fffa46080a8 /* 2 vars */) = 0
+2331058 newfstatat(AT_FDCWD</work>, "/nix/store/fnbh-glibc-2.44-79/etc/ld.so.cache", 0x7ffde6398330, 0) = -1 ENOENT (No such file or directory)
+2331058 access("/etc/ld-nix.so.preload", R_OK) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/sbki-libffi-3.8.1/lib/glibc-hwcaps/x86-64-v3/libm.so.6", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/nix/store/sbki-libffi-3.8.1/lib/glibc-hwcaps/x86-64-v3/", 0x7ffde63986d0, 0) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/sbki-libffi-3.8.1/lib/glibc-hwcaps/x86-64-v2/libm.so.6", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/nix/store/sbki-libffi-3.8.1/lib/glibc-hwcaps/x86-64-v2/", 0x7ffde63986d0, 0) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/sbki-libffi-3.8.1/lib/libm.so.6", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/nix/store/sbki-libffi-3.8.1/lib/", {st_mode=S_IFDIR|0555, st_size=4096, ...}, 0) = 0
+2331058 openat(AT_FDCWD</work>, "/nix/store/y9h6-elfutils-0.195/lib/glibc-hwcaps/x86-64-v3/libm.so.6", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/nix/store/y9h6-elfutils-0.195/lib/glibc-hwcaps/x86-64-v3/", 0x7ffde63986d0, 0) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/y9h6-elfutils-0.195/lib/glibc-hwcaps/x86-64-v2/libm.so.6", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/nix/store/y9h6-elfutils-0.195/lib/glibc-hwcaps/x86-64-v2/", 0x7ffde63986d0, 0) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/y9h6-elfutils-0.195/lib/libm.so.6", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/nix/store/y9h6-elfutils-0.195/lib/", {st_mode=S_IFDIR|0555, st_size=4096, ...}, 0) = 0
+2331058 openat(AT_FDCWD</work>, "/nix/store/lxqz-gmp-with-cxx-6.3.0/lib/glibc-hwcaps/x86-64-v3/libm.so.6", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/nix/store/lxqz-gmp-with-cxx-6.3.0/lib/glibc-hwcaps/x86-64-v3/", 0x7ffde63986d0, 0) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/lxqz-gmp-with-cxx-6.3.0/lib/glibc-hwcaps/x86-64-v2/libm.so.6", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/nix/store/lxqz-gmp-with-cxx-6.3.0/lib/glibc-hwcaps/x86-64-v2/", 0x7ffde63986d0, 0) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/lxqz-gmp-with-cxx-6.3.0/lib/libm.so.6", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/nix/store/lxqz-gmp-with-cxx-6.3.0/lib/", {st_mode=S_IFDIR|0555, st_size=4096, ...}, 0) = 0
+2331058 openat(AT_FDCWD</work>, "/nix/store/wv3v-numactl-2.0.18/lib/glibc-hwcaps/x86-64-v3/libm.so.6", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/nix/store/wv3v-numactl-2.0.18/lib/glibc-hwcaps/x86-64-v3/", 0x7ffde63986d0, 0) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/wv3v-numactl-2.0.18/lib/glibc-hwcaps/x86-64-v2/libm.so.6", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/nix/store/wv3v-numactl-2.0.18/lib/glibc-hwcaps/x86-64-v2/", 0x7ffde63986d0, 0) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/wv3v-numactl-2.0.18/lib/libm.so.6", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/nix/store/wv3v-numactl-2.0.18/lib/", {st_mode=S_IFDIR|0555, st_size=4096, ...}, 0) = 0
+2331058 openat(AT_FDCWD</work>, "/nix/store/fnbh-glibc-2.44-79/lib/glibc-hwcaps/x86-64-v3/libm.so.6", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/nix/store/fnbh-glibc-2.44-79/lib/glibc-hwcaps/x86-64-v3/", 0x7ffde63986d0, 0) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/fnbh-glibc-2.44-79/lib/glibc-hwcaps/x86-64-v2/libm.so.6", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/nix/store/fnbh-glibc-2.44-79/lib/glibc-hwcaps/x86-64-v2/", 0x7ffde63986d0, 0) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/fnbh-glibc-2.44-79/lib/libm.so.6", O_RDONLY|O_CLOEXEC) = 3</nix/store/fnbh-glibc-2.44-79/lib/libm.so.6>
+2331058 openat(AT_FDCWD</work>, "/nix/store/sbki-libffi-3.8.1/lib/libgmp.so.10", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/y9h6-elfutils-0.195/lib/libgmp.so.10", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/lxqz-gmp-with-cxx-6.3.0/lib/libgmp.so.10", O_RDONLY|O_CLOEXEC) = 3</nix/store/lxqz-gmp-with-cxx-6.3.0/lib/libgmp.so.10.5.0>
+2331058 openat(AT_FDCWD</work>, "/nix/store/sbki-libffi-3.8.1/lib/libc.so.6", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/y9h6-elfutils-0.195/lib/libc.so.6", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/lxqz-gmp-with-cxx-6.3.0/lib/libc.so.6", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/wv3v-numactl-2.0.18/lib/libc.so.6", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/fnbh-glibc-2.44-79/lib/libc.so.6", O_RDONLY|O_CLOEXEC) = 3</nix/store/fnbh-glibc-2.44-79/lib/libc.so.6>
+2331058 openat(AT_FDCWD</work>, "/nix/store/sbki-libffi-3.8.1/lib/librt.so.1", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/y9h6-elfutils-0.195/lib/librt.so.1", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/lxqz-gmp-with-cxx-6.3.0/lib/librt.so.1", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/wv3v-numactl-2.0.18/lib/librt.so.1", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/fnbh-glibc-2.44-79/lib/librt.so.1", O_RDONLY|O_CLOEXEC) = 3</nix/store/fnbh-glibc-2.44-79/lib/librt.so.1>
+2331058 openat(AT_FDCWD</work>, "/nix/store/sbki-libffi-3.8.1/lib/libffi.so.8", O_RDONLY|O_CLOEXEC) = 3</nix/store/sbki-libffi-3.8.1/lib/libffi.so.8.5.1>
+2331058 openat(AT_FDCWD</work>, "/nix/store/sbki-libffi-3.8.1/lib/libelf.so.1", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/y9h6-elfutils-0.195/lib/libelf.so.1", O_RDONLY|O_CLOEXEC) = 3</nix/store/y9h6-elfutils-0.195/lib/libelf-0.195.so>
+2331058 openat(AT_FDCWD</work>, "/nix/store/sbki-libffi-3.8.1/lib/libdw.so.1", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/y9h6-elfutils-0.195/lib/libdw.so.1", O_RDONLY|O_CLOEXEC) = 3</nix/store/y9h6-elfutils-0.195/lib/libdw-0.195.so>
+2331058 openat(AT_FDCWD</work>, "/nix/store/sbki-libffi-3.8.1/lib/libnuma.so.1", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/y9h6-elfutils-0.195/lib/libnuma.so.1", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/lxqz-gmp-with-cxx-6.3.0/lib/libnuma.so.1", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/wv3v-numactl-2.0.18/lib/libnuma.so.1", O_RDONLY|O_CLOEXEC) = 3</nix/store/wv3v-numactl-2.0.18/lib/libnuma.so.1.0.0>
+2331058 openat(AT_FDCWD</work>, "/nix/store/a355-zlib-1.4/lib/glibc-hwcaps/x86-64-v3/libz.so.1", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/nix/store/a355-zlib-1.4/lib/glibc-hwcaps/x86-64-v3/", 0x7ffde63985b0, 0) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/a355-zlib-1.4/lib/glibc-hwcaps/x86-64-v2/libz.so.1", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/nix/store/a355-zlib-1.4/lib/glibc-hwcaps/x86-64-v2/", 0x7ffde63985b0, 0) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/a355-zlib-1.4/lib/libz.so.1", O_RDONLY|O_CLOEXEC) = 3</nix/store/a355-zlib-1.4/lib/libz.so.1.4>
+2331058 openat(AT_FDCWD</work>, "/nix/store/a355-zlib-1.4/lib/libzstd.so.1", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/7ki4-zstd-1.6.0/lib/glibc-hwcaps/x86-64-v3/libzstd.so.1", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/nix/store/7ki4-zstd-1.6.0/lib/glibc-hwcaps/x86-64-v3/", 0x7ffde6398590, 0) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/7ki4-zstd-1.6.0/lib/glibc-hwcaps/x86-64-v2/libzstd.so.1", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/nix/store/7ki4-zstd-1.6.0/lib/glibc-hwcaps/x86-64-v2/", 0x7ffde6398590, 0) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/7ki4-zstd-1.6.0/lib/libzstd.so.1", O_RDONLY|O_CLOEXEC) = 3</nix/store/7ki4-zstd-1.6.0/lib/libzstd.so.1.6.0>
+2331058 openat(AT_FDCWD</work>, "/nix/store/a355-zlib-1.4/lib/liblzma.so.5", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/7ki4-zstd-1.6.0/lib/liblzma.so.5", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/pvha-bzip2-1.0.8/lib/glibc-hwcaps/x86-64-v3/liblzma.so.5", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/nix/store/pvha-bzip2-1.0.8/lib/glibc-hwcaps/x86-64-v3/", 0x7ffde6398570, 0) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/pvha-bzip2-1.0.8/lib/glibc-hwcaps/x86-64-v2/liblzma.so.5", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/nix/store/pvha-bzip2-1.0.8/lib/glibc-hwcaps/x86-64-v2/", 0x7ffde6398570, 0) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/pvha-bzip2-1.0.8/lib/liblzma.so.5", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/nix/store/pvha-bzip2-1.0.8/lib/", {st_mode=S_IFDIR|0555, st_size=4096, ...}, 0) = 0
+2331058 openat(AT_FDCWD</work>, "/nix/store/27a9-xz-5.8.4/lib/glibc-hwcaps/x86-64-v3/liblzma.so.5", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/nix/store/27a9-xz-5.8.4/lib/glibc-hwcaps/x86-64-v3/", 0x7ffde6398570, 0) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/27a9-xz-5.8.4/lib/glibc-hwcaps/x86-64-v2/liblzma.so.5", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/nix/store/27a9-xz-5.8.4/lib/glibc-hwcaps/x86-64-v2/", 0x7ffde6398570, 0) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/27a9-xz-5.8.4/lib/liblzma.so.5", O_RDONLY|O_CLOEXEC) = 3</nix/store/27a9-xz-5.8.4/lib/liblzma.so.5.8.4>
+2331058 openat(AT_FDCWD</work>, "/nix/store/a355-zlib-1.4/lib/libbz2.so.1", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/7ki4-zstd-1.6.0/lib/libbz2.so.1", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/pvha-bzip2-1.0.8/lib/libbz2.so.1", O_RDONLY|O_CLOEXEC) = 3</nix/store/pvha-bzip2-1.0.8/lib/libbz2.so.1.0.8>
+2331058 openat(AT_FDCWD</work>, "/nix/store/y9h6-elfutils-0.195/lib/libdl.so.2", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/a355-zlib-1.4/lib/libdl.so.2", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/7ki4-zstd-1.6.0/lib/libdl.so.2", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/pvha-bzip2-1.0.8/lib/libdl.so.2", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/27a9-xz-5.8.4/lib/libdl.so.2", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/fnbh-glibc-2.44-79/lib/libdl.so.2", O_RDONLY|O_CLOEXEC) = 3</nix/store/fnbh-glibc-2.44-79/lib/libdl.so.2>
+2331058 openat(AT_FDCWD</work>, "/nix/store/y9h6-elfutils-0.195/lib/libpthread.so.0", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/a355-zlib-1.4/lib/libpthread.so.0", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/7ki4-zstd-1.6.0/lib/libpthread.so.0", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/pvha-bzip2-1.0.8/lib/libpthread.so.0", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/27a9-xz-5.8.4/lib/libpthread.so.0", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331058 openat(AT_FDCWD</work>, "/nix/store/fnbh-glibc-2.44-79/lib/libpthread.so.0", O_RDONLY|O_CLOEXEC) = 3</nix/store/fnbh-glibc-2.44-79/lib/libpthread.so.0>
+2331058 rseq({cpu_id_start=0, cpu_id=RSEQ_CPU_ID_UNINITIALIZED, rseq_cs=NULL, flags=0, node_id=0, mm_cid=0, slice_ctrl={request=0, granted=0, __reserved=0}, __reserved=0}, 32, 0, 0x53053053) = 0
+2331058 openat(AT_FDCWD</work>, "/proc/self/status", O_RDONLY) = 3</proc/2331058/status>
+2331058 openat(AT_FDCWD</work>, "/sys/devices/system/node", O_RDONLY|O_NONBLOCK|O_CLOEXEC|O_DIRECTORY) = 3</sys/devices/system/node>
+2331058 getdents64(3</sys/devices/system/node>, 0x1147da30 /* 11 entries */, 32768) = 360
+2331058 getdents64(3</sys/devices/system/node>, 0x1147da30 /* 0 entries */, 32768) = 0
+2331058 openat(AT_FDCWD</work>, "/sys/devices/system/cpu/possible", O_RDONLY|O_CLOEXEC) = 3</sys/devices/system/cpu/possible>
+2331058 openat(AT_FDCWD</work>, "/proc/self/status", O_RDONLY) = 3</proc/2331058/status>
+2331058 clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x761783835ce8, parent_tid=0x761783835990, exit_signal=0, stack=0x761783035000, stack_size=0x7fff80, tls=0x7617838356c0} => {parent_tid=[2331065]}, 88) = 2331065
+2331065 rseq({cpu_id_start=0, cpu_id=RSEQ_CPU_ID_UNINITIALIZED, rseq_cs=NULL, flags=0, node_id=0, mm_cid=0, slice_ctrl={request=0, granted=0, __reserved=0}, __reserved=0}, 32, 0, 0x53053053) = 0
+2331058 newfstatat(AT_FDCWD</work>, "/work/tool.sh", {st_mode=S_IFREG|0644, st_size=30, ...}, 0) = 0
+2331058 newfstatat(AT_FDCWD</work>, "/work/tool.sh", {st_mode=S_IFREG|0644, st_size=30, ...}, 0) = 0
+2331058 openat(AT_FDCWD</work>, "tool.sh", O_RDONLY|O_NOCTTY|O_NONBLOCK) = 6</work/tool.sh>
+2331058 newfstatat(AT_FDCWD</work>, "/work/tool.sh", {st_mode=S_IFREG|0644, st_size=30, ...}, 0) = 0
+2331058 newfstatat(AT_FDCWD</work>, "/work/.shellcheckrc", 0x4200505560, 0) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/work/shellcheckrc", 0x4200505a00, 0) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/tmp/.shellcheckrc", 0x4200508bc0, 0) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/tmp/shellcheckrc", 0x4200508da0, 0) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/.shellcheckrc", 0x4200508f60, 0) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/shellcheckrc", 0x4200509100, 0) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/home/user/.shellcheckrc", 0x42005093f0, 0) = -1 ENOENT (No such file or directory)
+2331058 newfstatat(AT_FDCWD</work>, "/home/user/.config/shellcheckrc", 0x42005098b0, 0) = -1 ENOENT (No such file or directory)

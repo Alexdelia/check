@@ -1,0 +1,47 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::{self, BufRead, ErrorKind};
+use std::os::unix::ffi::OsStrExt as _;
+use std::path::{Path, PathBuf};
+
+use crate::recorder::{Recorder, is_abandoned};
+use crate::{Access, Unseen};
+
+const LONGEST_NAME: usize = 200;
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Trace {
+	pub access_map: BTreeMap<PathBuf, Access>,
+	pub modified_set: BTreeSet<PathBuf>,
+	pub unseen_list: Vec<Unseen>,
+	pub written_set: BTreeSet<PathBuf>,
+}
+
+impl Trace {
+	pub fn read<Source>(mut source: Source, directory: &Path) -> io::Result<Self>
+	where
+		Source: BufRead,
+	{
+		let mut recorder = Recorder::new(directory.as_os_str().as_bytes());
+		let mut line = Vec::new();
+		while source.read_until(b'\n', &mut line)? > 0 {
+			match line.strip_suffix(b"\n") {
+				Some(whole) => recorder.line(whole)?,
+				None if is_abandoned(&line) => {}
+				None => return Err(unusable("the last line is cut:", &line)),
+			}
+			line.clear();
+		}
+		recorder.into_trace()
+	}
+}
+
+pub(crate) fn unusable(reason: &str, name: &[u8]) -> io::Error {
+	let start = name.get(..LONGEST_NAME).unwrap_or(name);
+	let text = String::from_utf8_lossy(start);
+	io::Error::new(
+		ErrorKind::InvalidData,
+		format!("trace not usable: {reason} {text}")
+			.trim_end()
+			.to_owned(),
+	)
+}

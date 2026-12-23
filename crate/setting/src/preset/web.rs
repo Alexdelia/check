@@ -1,0 +1,108 @@
+use finding::Parser;
+
+use crate::preset::outline::{files, per_file};
+use crate::preset::tool_argv::{ToolArgv, config_path_list, owned};
+use crate::{Kind, Preset, PresetFile, PresetInput, ToolCommand, ToolFormat};
+
+const CONFIG: &[&str] = &[
+	".biome.json",
+	".biome.jsonc",
+	".editorconfig",
+	".gitignore",
+	".ignore",
+	"biome.json",
+	"biome.jsonc",
+	"package.json",
+	"tsconfig.json",
+];
+const DETECT: &[&str] = &[".biome.json", ".biome.jsonc", "biome.json", "biome.jsonc"];
+const HOME_CONFIG: &[&str] = &[
+	"$XDG_CONFIG_HOME/biome/.biome.json",
+	"$XDG_CONFIG_HOME/biome/.biome.jsonc",
+	"$XDG_CONFIG_HOME/biome/biome.json",
+	"$XDG_CONFIG_HOME/biome/biome.jsonc",
+];
+const WEB: PresetFile = files(&[
+	"*.cjs",
+	"*.css",
+	"*.cts",
+	"*.gql",
+	"*.graphql",
+	"*.js",
+	"*.json",
+	"*.jsonc",
+	"*.jsx",
+	"*.mjs",
+	"*.mts",
+	"*.ts",
+	"*.tsx",
+]);
+
+pub(super) const PRESET_LIST: &[Preset] = &[
+	Preset {
+		detect: DETECT,
+		file: WEB,
+		program: Some("biome"),
+		..per_file(
+			"biome",
+			"TypeScript, JavaScript, JSON and CSS lint",
+			|input| Ok(Kind::Command(biome(input))),
+		)
+	},
+	Preset {
+		detect: DETECT,
+		file: WEB,
+		program: Some("biome"),
+		..per_file(
+			"biome-format",
+			"TypeScript, JavaScript, JSON and CSS format",
+			|input| Ok(Kind::Format(biome_format(input))),
+		)
+	},
+];
+
+fn biome(input: &PresetInput<'_>) -> ToolCommand {
+	let argv = |mode: &[&str]| {
+		ToolArgv::new(
+			input,
+			&["biome", "lint", "--colors=off", "--no-errors-on-unmatched"],
+		)
+		.with(mode)
+		.config("--config-path")
+		.argument(&[])
+		.file_last()
+	};
+	ToolCommand {
+		argv: argv(&["--reporter=sarif", "--max-diagnostics=none"]),
+		config_name_list: owned(CONFIG),
+		config_path_list: config_path_list(input),
+		finding_exit_list: vec![1],
+		fix: Some(argv(&["--write"])),
+		home_config_list: owned(HOME_CONFIG),
+		parser: Parser::Biome,
+		pass_exit_list: vec![0],
+		..ToolCommand::default()
+	}
+}
+
+fn biome_format(input: &PresetInput<'_>) -> ToolFormat {
+	ToolFormat {
+		argv: ToolArgv::new(
+			input,
+			&[
+				"biome",
+				"format",
+				"--write",
+				"--colors=off",
+				"--no-errors-on-unmatched",
+			],
+		)
+		.config("--config-path")
+		.argument(&[])
+		.file_last(),
+		config_name_list: owned(CONFIG),
+		config_path_list: config_path_list(input),
+		home_config_list: owned(HOME_CONFIG),
+		..ToolFormat::default()
+	}
+}

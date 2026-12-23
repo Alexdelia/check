@@ -1,0 +1,118 @@
+2330960 execve("/nix/store/djs3-typos-1.53.0/bin/typos", ["/nix/store/djs3-typos-1.53.0/bin/typos", "."], 0x7fff6d5e7018 /* 2 vars */) = 0
+2330960 newfstatat(AT_FDCWD</work>, "/nix/store/fnbh-glibc-2.44-79/etc/ld.so.cache", 0x7ffec007dc40, 0) = -1 ENOENT (No such file or directory)
+2330960 access("/etc/ld-nix.so.preload", R_OK) = -1 ENOENT (No such file or directory)
+2330960 openat(AT_FDCWD</work>, "/nix/store/fnbh-glibc-2.44-79/lib/glibc-hwcaps/x86-64-v3/libgcc_s.so.1", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2330960 newfstatat(AT_FDCWD</work>, "/nix/store/fnbh-glibc-2.44-79/lib/glibc-hwcaps/x86-64-v3/", 0x7ffec007dfe0, 0) = -1 ENOENT (No such file or directory)
+2330960 openat(AT_FDCWD</work>, "/nix/store/fnbh-glibc-2.44-79/lib/glibc-hwcaps/x86-64-v2/libgcc_s.so.1", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2330960 newfstatat(AT_FDCWD</work>, "/nix/store/fnbh-glibc-2.44-79/lib/glibc-hwcaps/x86-64-v2/", 0x7ffec007dfe0, 0) = -1 ENOENT (No such file or directory)
+2330960 openat(AT_FDCWD</work>, "/nix/store/fnbh-glibc-2.44-79/lib/libgcc_s.so.1", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2330960 newfstatat(AT_FDCWD</work>, "/nix/store/fnbh-glibc-2.44-79/lib/", {st_mode=S_IFDIR|0555, st_size=4096, ...}, 0) = 0
+2330960 openat(AT_FDCWD</work>, "/nix/store/3r57-gcc-16.2.0-lib/lib/glibc-hwcaps/x86-64-v3/libgcc_s.so.1", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2330960 newfstatat(AT_FDCWD</work>, "/nix/store/3r57-gcc-16.2.0-lib/lib/glibc-hwcaps/x86-64-v3/", 0x7ffec007dfe0, 0) = -1 ENOENT (No such file or directory)
+2330960 openat(AT_FDCWD</work>, "/nix/store/3r57-gcc-16.2.0-lib/lib/glibc-hwcaps/x86-64-v2/libgcc_s.so.1", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2330960 newfstatat(AT_FDCWD</work>, "/nix/store/3r57-gcc-16.2.0-lib/lib/glibc-hwcaps/x86-64-v2/", 0x7ffec007dfe0, 0) = -1 ENOENT (No such file or directory)
+2330960 openat(AT_FDCWD</work>, "/nix/store/3r57-gcc-16.2.0-lib/lib/libgcc_s.so.1", O_RDONLY|O_CLOEXEC) = 3</nix/store/i2fn-gcc-16.2.0-libgcc/lib/libgcc_s.so.1>
+2330960 openat(AT_FDCWD</work>, "/nix/store/fnbh-glibc-2.44-79/lib/libc.so.6", O_RDONLY|O_CLOEXEC) = 3</nix/store/fnbh-glibc-2.44-79/lib/libc.so.6>
+2330960 rseq({cpu_id_start=0, cpu_id=RSEQ_CPU_ID_UNINITIALIZED, rseq_cs=NULL, flags=0, node_id=0, mm_cid=0, slice_ctrl={request=0, granted=0, __reserved=0}, __reserved=0}, 32, 0, 0x53053053) = 0
+2330960 openat(AT_FDCWD</work>, "/proc/self/maps", O_RDONLY|O_CLOEXEC) = 3</proc/2330960/maps>
+2330960 statx(AT_FDCWD</work>, ".", AT_STATX_SYNC_AS_STAT, STATX_ALL, {stx_mask=STATX_ALL|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFDIR|0755, stx_size=4096, ...}) = 0
+2330960 statx(AT_FDCWD</work>, "/work/typos.toml", AT_STATX_SYNC_AS_STAT, STATX_ALL, {stx_mask=STATX_ALL|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=10, ...}) = 0
+2330960 openat(AT_FDCWD</work>, "/work/typos.toml", O_RDONLY|O_CLOEXEC) = 3</work/typos.toml>
+2330960 statx(3</work/typos.toml>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_ALL|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=10, ...}) = 0
+2330960 statx(AT_FDCWD</work>, ".", AT_STATX_SYNC_AS_STAT, STATX_ALL, {stx_mask=STATX_ALL|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFDIR|0755, stx_size=4096, ...}) = 0
+2330960 openat(AT_FDCWD</work>, "/proc/self/cgroup", O_RDONLY|O_CLOEXEC) = 3</proc/2330960/cgroup>
+2330960 statx(3</proc/2330960/cgroup>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0444, stx_size=0, ...}) = 0
+2330960 statx(AT_FDCWD</work>, "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/swhkd.service/cgroup.controllers", AT_STATX_SYNC_AS_STAT, STATX_ALL, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0444, stx_size=0, ...}) = 0
+2330960 openat(AT_FDCWD</work>, "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/swhkd.service/cpu.max", O_RDONLY|O_CLOEXEC) = 3</sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/swhkd.service/cpu.max>
+2330960 statx(3</sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/swhkd.service/cpu.max>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=0, ...}) = 0
+2330960 openat(AT_FDCWD</work>, "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/cpu.max", O_RDONLY|O_CLOEXEC) = 3</sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/cpu.max>
+2330960 statx(3</sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/cpu.max>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=0, ...}) = 0
+2330960 openat(AT_FDCWD</work>, "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/cpu.max", O_RDONLY|O_CLOEXEC) = 3</sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/cpu.max>
+2330960 statx(3</sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/cpu.max>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=0, ...}) = 0
+2330960 openat(AT_FDCWD</work>, "/sys/fs/cgroup/user.slice/user-1000.slice/cpu.max", O_RDONLY|O_CLOEXEC) = 3</sys/fs/cgroup/user.slice/user-1000.slice/cpu.max>
+2330960 statx(3</sys/fs/cgroup/user.slice/user-1000.slice/cpu.max>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=0, ...}) = 0
+2330960 openat(AT_FDCWD</work>, "/sys/fs/cgroup/user.slice/cpu.max", O_RDONLY|O_CLOEXEC) = 3</sys/fs/cgroup/user.slice/cpu.max>
+2330960 statx(3</sys/fs/cgroup/user.slice/cpu.max>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=0, ...}) = 0
+2330960 openat(AT_FDCWD</work>, "/sys/fs/cgroup/cpu.max", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2330960 statx(1</dev/null>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_ALL|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFCHR|0666, stx_size=0, ...}) = 0
+2330960 statx(1</dev/null>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_ALL|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFCHR|0666, stx_size=0, ...}) = 0
+2330960 openat(AT_FDCWD</work>, "/home/user/.gitconfig", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2330960 openat(AT_FDCWD</work>, "/home/user/.config/git/config", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2330960 openat(AT_FDCWD</work>, "/etc/gitconfig", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2330960 statx(AT_FDCWD</work>, "/home/user/.config/git/ignore", AT_STATX_SYNC_AS_STAT, STATX_ALL, 0x7ffec007d450) = -1 ENOENT (No such file or directory)
+2330960 openat(AT_FDCWD</work>, "/proc/self/cgroup", O_RDONLY|O_CLOEXEC) = 3</proc/2330960/cgroup>
+2330960 statx(3</proc/2330960/cgroup>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0444, stx_size=0, ...}) = 0
+2330960 statx(AT_FDCWD</work>, "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/swhkd.service/cgroup.controllers", AT_STATX_SYNC_AS_STAT, STATX_ALL, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0444, stx_size=0, ...}) = 0
+2330960 openat(AT_FDCWD</work>, "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/swhkd.service/cpu.max", O_RDONLY|O_CLOEXEC) = 3</sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/swhkd.service/cpu.max>
+2330960 statx(3</sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/swhkd.service/cpu.max>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=0, ...}) = 0
+2330960 openat(AT_FDCWD</work>, "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/cpu.max", O_RDONLY|O_CLOEXEC) = 3</sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/cpu.max>
+2330960 statx(3</sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/cpu.max>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=0, ...}) = 0
+2330960 openat(AT_FDCWD</work>, "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/cpu.max", O_RDONLY|O_CLOEXEC) = 3</sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/cpu.max>
+2330960 statx(3</sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/cpu.max>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=0, ...}) = 0
+2330960 openat(AT_FDCWD</work>, "/sys/fs/cgroup/user.slice/user-1000.slice/cpu.max", O_RDONLY|O_CLOEXEC) = 3</sys/fs/cgroup/user.slice/user-1000.slice/cpu.max>
+2330960 statx(3</sys/fs/cgroup/user.slice/user-1000.slice/cpu.max>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=0, ...}) = 0
+2330960 openat(AT_FDCWD</work>, "/sys/fs/cgroup/user.slice/cpu.max", O_RDONLY|O_CLOEXEC) = 3</sys/fs/cgroup/user.slice/cpu.max>
+2330960 statx(3</sys/fs/cgroup/user.slice/cpu.max>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_BASIC_STATS|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=0, ...}) = 0
+2330960 openat(AT_FDCWD</work>, "/sys/fs/cgroup/cpu.max", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2330960 statx(AT_FDCWD</work>, ".", AT_STATX_SYNC_AS_STAT, STATX_ALL, {stx_mask=STATX_ALL|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFDIR|0755, stx_size=4096, ...}) = 0
+2330960 clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7b12751ffce8, parent_tid=0x7b12751ff990, exit_signal=0, stack=0x7b1274fff000, stack_size=0x1ffec0, tls=0x7b12751ff6c0} => {parent_tid=[2330995]}, 88) = 2330995
+2330995 rseq({cpu_id_start=0, cpu_id=RSEQ_CPU_ID_UNINITIALIZED, rseq_cs=NULL, flags=0, node_id=0, mm_cid=0, slice_ctrl={request=0, granted=0, __reserved=0}, __reserved=0}, 32, 0, 0x53053053) = 0
+2330960 clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7b1274ffece8, parent_tid=0x7b1274ffe990, exit_signal=0, stack=0x7b1274dfe000, stack_size=0x1ffec0, tls=0x7b1274ffe6c0} => {parent_tid=[2330996]}, 88) = 2330996
+2330996 rseq({cpu_id_start=0, cpu_id=RSEQ_CPU_ID_UNINITIALIZED, rseq_cs=NULL, flags=0, node_id=0, mm_cid=0, slice_ctrl={request=0, granted=0, __reserved=0}, __reserved=0}, 32, 0, 0x53053053) = 0
+2330995 statx(AT_FDCWD</work>, "/.git", AT_STATX_SYNC_AS_STAT, STATX_ALL, 0x7b12751fda00) = -1 ENOENT (No such file or directory)
+2330960 clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7b1274dfdce8, parent_tid=0x7b1274dfd990, exit_signal=0, stack=0x7b1274bfd000, stack_size=0x1ffec0, tls=0x7b1274dfd6c0} => {parent_tid=[2330997]}, 88) = 2330997
+2330995 statx(AT_FDCWD</work>, "/.jj", AT_STATX_SYNC_AS_STAT, STATX_ALL, 0x7b12751fda00) = -1 ENOENT (No such file or directory)
+2330995 statx(AT_FDCWD</work>, "/.ignore", AT_STATX_SYNC_AS_STAT, STATX_ALL, 0x7b12751fd6d0) = -1 ENOENT (No such file or directory)
+2330960 clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7b1274bfcce8, parent_tid=0x7b1274bfc990, exit_signal=0, stack=0x7b12749fc000, stack_size=0x1ffec0, tls=0x7b1274bfc6c0} => {parent_tid=[2330998]}, 88) = 2330998
+2330995 statx(AT_FDCWD</work>, "/.gitignore", AT_STATX_SYNC_AS_STAT, STATX_ALL, 0x7b12751fd6d0) = -1 ENOENT (No such file or directory)
+2330998 rseq({cpu_id_start=0, cpu_id=RSEQ_CPU_ID_UNINITIALIZED, rseq_cs=NULL, flags=0, node_id=0, mm_cid=0, slice_ctrl={request=0, granted=0, __reserved=0}, __reserved=0}, 32, 0, 0x53053053) = 0
+2330995 statx(AT_FDCWD</work>, "/.git/info/exclude", AT_STATX_SYNC_AS_STAT, STATX_ALL, 0x7b12751fd6d0) = -1 ENOENT (No such file or directory)
+2330960 clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7b12749fbce8, parent_tid=0x7b12749fb990, exit_signal=0, stack=0x7b12747fb000, stack_size=0x1ffec0, tls=0x7b12749fb6c0} => {parent_tid=[2330999]}, 88) = 2330999
+2330995 statx(AT_FDCWD</work>, "/tmp/.git", AT_STATX_SYNC_AS_STAT, STATX_ALL, 0x7b12751fda00) = -1 ENOENT (No such file or directory)
+2330960 clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7b12747face8, parent_tid=0x7b12747fa990, exit_signal=0, stack=0x7b12745fa000, stack_size=0x1ffec0, tls=0x7b12747fa6c0} => {parent_tid=[2331000]}, 88) = 2331000
+2330995 statx(AT_FDCWD</work>, "/tmp/.jj", AT_STATX_SYNC_AS_STAT, STATX_ALL, 0x7b12751fda00) = -1 ENOENT (No such file or directory)
+2330995 statx(AT_FDCWD</work>, "/tmp/.ignore", AT_STATX_SYNC_AS_STAT, STATX_ALL, 0x7b12751fd6d0) = -1 ENOENT (No such file or directory)
+2330960 clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7b12745f9ce8, parent_tid=0x7b12745f9990, exit_signal=0, stack=0x7b12743f9000, stack_size=0x1ffec0, tls=0x7b12745f96c0} => {parent_tid=[2331001]}, 88) = 2331001
+2330995 statx(AT_FDCWD</work>, "/tmp/.gitignore", AT_STATX_SYNC_AS_STAT, STATX_ALL, 0x7b12751fd6d0) = -1 ENOENT (No such file or directory)
+2330960 clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7b12743f8ce8, parent_tid=0x7b12743f8990, exit_signal=0, stack=0x7b12741f8000, stack_size=0x1ffec0, tls=0x7b12743f86c0} => {parent_tid=[2331002]}, 88) = 2331002
+2330995 statx(AT_FDCWD</work>, "/tmp/.git/info/exclude", AT_STATX_SYNC_AS_STAT, STATX_ALL, 0x7b12751fd6d0) = -1 ENOENT (No such file or directory)
+2331002 rseq({cpu_id_start=0, cpu_id=RSEQ_CPU_ID_UNINITIALIZED, rseq_cs=NULL, flags=0, node_id=0, mm_cid=0, slice_ctrl={request=0, granted=0, __reserved=0}, __reserved=0}, 32, 0, 0x53053053) = 0
+2331001 rseq({cpu_id_start=0, cpu_id=RSEQ_CPU_ID_UNINITIALIZED, rseq_cs=NULL, flags=0, node_id=0, mm_cid=0, slice_ctrl={request=0, granted=0, __reserved=0}, __reserved=0}, 32, 0, 0x53053053) = 0
+2330999 rseq({cpu_id_start=0, cpu_id=RSEQ_CPU_ID_UNINITIALIZED, rseq_cs=NULL, flags=0, node_id=0, mm_cid=0, slice_ctrl={request=0, granted=0, __reserved=0}, __reserved=0}, 32, 0, 0x53053053) = 0
+2330997 rseq({cpu_id_start=0, cpu_id=RSEQ_CPU_ID_UNINITIALIZED, rseq_cs=NULL, flags=0, node_id=0, mm_cid=0, slice_ctrl={request=0, granted=0, __reserved=0}, __reserved=0}, 32, 0, 0x53053053) = 0
+2330995 openat(AT_FDCWD</work>, ".", O_RDONLY|O_NONBLOCK|O_CLOEXEC|O_DIRECTORY) = 3</work>
+2330995 getdents64(3</work>, 0x7b1270004060 /* 13 entries */, 32768) = 392
+2331000 rseq({cpu_id_start=0, cpu_id=RSEQ_CPU_ID_UNINITIALIZED, rseq_cs=NULL, flags=0, node_id=0, mm_cid=0, slice_ctrl={request=0, granted=0, __reserved=0}, __reserved=0}, 32, 0, 0x53053053) = 0
+2330995 getdents64(3</work>, 0x7b1270004060 /* 0 entries */, 32768) = 0
+2330995 openat(AT_FDCWD</work>, "./folder name", O_RDONLY|O_NONBLOCK|O_CLOEXEC|O_DIRECTORY) = 3</work/folder name>
+2330995 getdents64(3</work/folder name>, 0x7b1270004060 /* 3 entries */, 32768) = 72
+2330995 getdents64(3</work/folder name>, 0x7b1270004060 /* 0 entries */, 32768) = 0
+2331002 openat(AT_FDCWD</work>, "./tool.sh", O_RDONLY|O_CLOEXEC) = 4</work/tool.sh>
+2331001 openat(AT_FDCWD</work>, "./listed", O_RDONLY|O_NONBLOCK|O_CLOEXEC|O_DIRECTORY) = 3</work/listed>
+2330999 openat(AT_FDCWD</work>, "./listing", O_RDONLY|O_CLOEXEC) = 5</work/listing>
+2330998 openat(AT_FDCWD</work>, "./source", O_RDONLY|O_NONBLOCK|O_CLOEXEC|O_DIRECTORY) = 6</work/source>
+2331001 getdents64(3</work/listed>, 0x7b12640015c0 /* 4 entries */, 32768) = 104
+2331000 openat(AT_FDCWD</work>, "/sys/devices/system/cpu/online", O_RDONLY|O_CLOEXEC) = 7</sys/devices/system/cpu/online>
+2330999 statx(5</work/listing>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_ALL|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=4, ...}) = 0
+2330995 openat(AT_FDCWD</work>, "./folder name/deep", O_RDONLY|O_CLOEXEC) = 8</work/folder name/deep>
+2331002 statx(4</work/tool.sh>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_ALL|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=30, ...}) = 0
+2330998 getdents64(6</work/source>, 0x7b126c0015c0 /* 3 entries */, 32768) = 80
+2330996 openat(AT_FDCWD</work>, "./run", O_RDONLY|O_CLOEXEC) = 5</work/run>
+2331001 getdents64(3</work/listed>, 0x7b12640015c0 /* 0 entries */, 32768) = 0
+2330999 openat(AT_FDCWD</work>, "./looked_at", O_RDONLY|O_CLOEXEC) = 4</work/looked_at>
+2330997 openat(AT_FDCWD</work>, "./read_file", O_RDONLY|O_CLOEXEC) = 9</work/read_file>
+2330995 statx(8</work/folder name/deep>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_ALL|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=2, ...}) = 0
+2331002 openat(AT_FDCWD</work>, "./flake.nix", O_RDONLY|O_CLOEXEC) = 10</work/flake.nix>
+2330998 getdents64(6</work/source>, 0x7b126c0015c0 /* 0 entries */, 32768) = 0
+2330996 statx(5</work/run>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_ALL|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=207, ...}) = 0
+2331001 openat(AT_FDCWD</work>, "./listed/output", O_RDONLY|O_CLOEXEC) = 3</work/listed/output>
+2330999 statx(4</work/looked_at>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_ALL|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=2, ...}) = 0
+2330997 statx(9</work/read_file>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_ALL|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=2, ...}) = 0
+2331002 statx(10</work/flake.nix>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_ALL|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=12, ...}) = 0
+2330995 openat(AT_FDCWD</work>, "./note.md", O_RDONLY|O_CLOEXEC) = 4</work/note.md>
+2331001 statx(3</work/listed/output>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_ALL|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=2, ...}) = 0
+2330998 openat(AT_FDCWD</work>, "./source/main.rs", O_RDONLY|O_CLOEXEC) = 5</work/source/main.rs>
+2330995 statx(4</work/note.md>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_ALL|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=11, ...}) = 0
+2330998 statx(5</work/source/main.rs>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_ALL|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=13, ...}) = 0
+2331000 openat(AT_FDCWD</work>, "./listed/one", O_RDONLY|O_CLOEXEC) = 3</work/listed/one>
+2331000 statx(3</work/listed/one>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_ALL|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=1, ...}) = 0

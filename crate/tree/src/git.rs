@@ -1,0 +1,204 @@
+use std::ffi::{OsStr, OsString};
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+use capture::{Call, Capture, Captured};
+
+use crate::git_env::{Config, STEADY_CONFIG_LIST, scrubbed, with_config};
+use crate::{Base, BaseSource, GitError, ObjectFormat, ObjectId, Tree, WorktreeListing};
+use crate::{base, discovery, revision, stage, stored_tree, worktree};
+
+const NO_ANSWER_CODE: i32 = 1;
+
+#[derive(Clone)]
+pub struct Git<'capture> {
+	capture: &'capture dyn Capture,
+	common_dir: PathBuf,
+	directory: PathBuf,
+	format: ObjectFormat,
+	root: Option<PathBuf>,
+}
+
+impl<'capture> Git<'capture> {
+	pub(crate) fn answer(&self, call: &Call) -> Result<Option<Captured>, GitError> {
+		let captured = captured(self.capture, call)?;
+		match captured.code {
+			Some(0) => Ok(Some(captured)),
+			Some(NO_ANSWER_CODE) => Ok(None),
+			_ => Err(GitError::failed(call, &captured)),
+		}
+	}
+
+	pub fn base(
+		&self,
+		configured: Option<&str>,
+		head: &ObjectId,
+		source: BaseSource,
+	) -> Result<Option<Base>, GitError> {
+		base::base(self, configured, head, source)
+	}
+
+	pub fn branch(&self) -> Result<Option<String>, GitError> {
+		revision::branch(self)
+	}
+
+	pub fn call(&self, argument_list: &[&str]) -> Result<Captured, GitError> {
+		self.passed(&self.plain_call(argument_list))
+	}
+
+	#[must_use]
+	pub(crate) const fn capture(&self) -> &'capture dyn Capture {
+		self.capture
+	}
+
+	pub fn commit(&self, revision: &str) -> Result<Option<ObjectId>, GitError> {
+		revision::commit(self, revision)
+	}
+
+	pub fn commit_tree(&self, commit: &ObjectId) -> Result<Tree, GitError> {
+		stored_tree::commit_tree(self, commit)
+	}
+
+	#[must_use]
+	pub fn common_dir(&self) -> &Path {
+		&self.common_dir
+	}
+
+	pub(crate) fn directory(&self) -> &Path {
+		self.root().unwrap_or(&self.directory)
+	}
+
+	pub fn discover(
+		capture: &'capture dyn Capture,
+		start: &Path,
+	) -> Result<Option<Self>, GitError> {
+		discovery::from_environment(capture, start)
+	}
+
+	#[must_use]
+	pub const fn format(&self) -> ObjectFormat {
+		self.format
+	}
+
+	#[must_use]
+	pub fn git_dir(&self) -> &Path {
+		&self.directory
+	}
+
+	pub fn head(&self) -> Result<Option<ObjectId>, GitError> {
+		revision::commit(self, "HEAD")
+	}
+
+	pub fn index_tree(&self, index_file: Option<&Path>) -> Result<Tree, GitError> {
+		stored_tree::index_tree(self, index_file)
+	}
+
+	pub fn is_default_branch(
+		&self,
+		configured: Option<&str>,
+		branch: &str,
+	) -> Result<bool, GitError> {
+		base::is_default_branch(self, configured, branch)
+	}
+
+	pub(crate) const fn new(
+		capture: &'capture dyn Capture,
+		format: ObjectFormat,
+		git_dir: PathBuf,
+		common_dir: PathBuf,
+		root: Option<PathBuf>,
+	) -> Self {
+		Self {
+			capture,
+			common_dir,
+			directory: git_dir,
+			format,
+			root,
+		}
+	}
+
+	pub(crate) fn passed(&self, call: &Call) -> Result<Captured, GitError> {
+		let captured = captured(self.capture, call)?;
+		if captured.passed() {
+			Ok(captured)
+		} else {
+			Err(GitError::failed(call, &captured))
+		}
+	}
+
+	pub(crate) fn plain_call(&self, argument_list: &[&str]) -> Call {
+		let place_list = [
+			Some(place("--git-dir=", &self.directory)),
+			self.root().map(|root| place("--work-tree=", root)),
+		];
+		scrubbed(
+			Call::new("git", self.directory())
+				.argument_list(place_list.into_iter().flatten())
+				.argument_list(argument_list.iter().copied()),
+		)
+	}
+
+	#[must_use]
+	pub fn root(&self) -> Option<&Path> {
+		self.root.as_deref()
+	}
+
+	pub fn stage(&self, index_file: Option<&Path>, path_list: &[PathBuf]) -> Result<(), GitError> {
+		stage::stage(self, index_file, path_list)
+	}
+
+	pub(crate) fn steady_call(&self, argument_list: &[&str]) -> Call {
+		self.steady_call_with(argument_list, &[])
+	}
+
+	pub(crate) fn steady_call_with(&self, argument_list: &[&str], extra_list: &[Config]) -> Call {
+		with_config(
+			self.plain_call(argument_list),
+			&[STEADY_CONFIG_LIST.as_slice(), extra_list].concat(),
+		)
+	}
+
+	pub fn tree_id(&self, commit: &ObjectId) -> Result<ObjectId, GitError> {
+		revision::tree_id(self, commit)
+	}
+
+	#[must_use]
+	pub(crate) fn with_root(&self, root: PathBuf) -> Self {
+		Self::new(
+			self.capture,
+			self.format,
+			self.common_dir.clone(),
+			self.common_dir.clone(),
+			Some(root),
+		)
+	}
+
+	pub fn worktree_tree(&self) -> Result<WorktreeListing, GitError> {
+		worktree::worktree_tree(self)
+	}
+
+	pub fn write_index(&self, index_file: Option<&Path>) -> Result<ObjectId, GitError> {
+		stored_tree::write_index(self, index_file)
+	}
+}
+
+impl fmt::Debug for Git<'_> {
+	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+		f.debug_struct("Git")
+			.field("common_dir", &self.common_dir)
+			.field("format", &self.format)
+			.field("git_dir", &self.directory)
+			.field("root", &self.root)
+			.finish_non_exhaustive()
+	}
+}
+
+pub(crate) fn captured(capture: &dyn Capture, call: &Call) -> Result<Captured, GitError> {
+	capture
+		.run(call)
+		.map_err(|source| GitError::spawn(call, source))
+}
+
+fn place(option: &str, path: &Path) -> OsString {
+	[OsStr::new(option), path.as_os_str()].into_iter().collect()
+}

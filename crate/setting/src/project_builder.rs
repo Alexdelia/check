@@ -1,0 +1,121 @@
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use crate::check_builder::CheckBuilder;
+use crate::entry::Entry;
+use crate::glob_cache::GlobCache;
+use crate::graph::{Graph, Node};
+use crate::merged::Merged;
+use crate::preset_kind::Read;
+use crate::value_reader::{extra_glob_list, only_negated, only_negated_error};
+use crate::{HookSetting, PartialExclude, Preset, Project, SettingError, ShellSetting};
+
+const DEFAULT_TIMEOUT: Duration = Duration::from_mins(10);
+const EMPTY_WARNING: &str = "no check to run: list presets in 'preset' or write a [check.<name>] table, 'check init' proposes some";
+
+pub(crate) fn project(
+	merged: &Merged<'_>,
+	preset_list: &[Preset],
+	read: Read<'_>,
+	source_list: Vec<PathBuf>,
+) -> Result<Project, SettingError> {
+	let cache = GlobCache::default();
+	let exclude = Arc::new(exclude(&cache, &merged.exclude_list)?);
+	let builder = CheckBuilder {
+		cache,
+		exclude: Arc::clone(&exclude),
+		preset_list,
+		read,
+		timeout: merged
+			.timeout
+			.map_or(Ok(DEFAULT_TIMEOUT), |entry| entry.duration())?,
+	};
+	let mut check_list = Vec::new();
+	let mut disabled_list = Vec::new();
+	let mut enabled_list = Vec::new();
+	for table in &merged.check_list {
+		if let Some(check) = builder.check(table)? {
+			check_list.push(check);
+			enabled_list.push(table);
+		} else {
+			disabled_list.push(table.name);
+		}
+	}
+	let node_list = check_list
+		.iter()
+		.zip(enabled_list)
+		.map(|(check, table)| Node {
+			after_list: &check.after_list,
+			table,
+		});
+	Graph::new(node_list, &disabled_list).verify()?;
+	Ok(Project {
+		base: merged.base.map(|entry| base(&entry)).transpose()?,
+		exclude,
+		hook: hook(merged)?,
+		shell: shell(merged)?,
+		source_list,
+		warning_list: check_list
+			.is_empty()
+			.then(|| EMPTY_WARNING.to_owned())
+			.into_iter()
+			.collect(),
+		check_list,
+	})
+}
+
+fn base(entry: &Entry<'_>) -> Result<String, SettingError> {
+	let name = entry.text()?;
+	if name.starts_with('-') || name.contains(char::is_whitespace) {
+		return Err(entry.error(format!("'{name}' cannot be the name of a branch")));
+	}
+	Ok(name)
+}
+
+fn exclude(cache: &GlobCache, entry_list: &[Entry<'_>]) -> Result<PartialExclude, SettingError> {
+	let pattern_list = entry_list
+		.iter()
+		.map(Entry::glob_list)
+		.collect::<Result<Vec<_>, _>>()?
+		.concat();
+	let Some(entry) = entry_list.first() else {
+		return Ok(PartialExclude::default());
+	};
+	if only_negated(&pattern_list) {
+		return Err(only_negated_error(entry));
+	}
+	PartialExclude::build(cache, &pattern_list).map_err(|cause| entry.error(cause))
+}
+
+fn hook(merged: &Merged<'_>) -> Result<HookSetting, SettingError> {
+	let default = HookSetting::default();
+	Ok(HookSetting {
+		fix: merged
+			.hook_map
+			.get("fix")
+			.map_or(Ok(default.fix), Entry::boolean)?,
+	})
+}
+
+fn shell(merged: &Merged<'_>) -> Result<ShellSetting, SettingError> {
+	let shell_map = &merged.shell_map;
+	let attribute = shell_map.get("attribute").map(Entry::text).transpose()?;
+	let input_list = shell_map
+		.get("input")
+		.map_or(Ok(Vec::new()), extra_glob_list)?;
+	let nix = shell_map.get("nix").map(Entry::boolean).transpose()?;
+	match shell_map.values().next() {
+		Some(entry) if nix.is_none() => Err(entry
+			.key_error(format!(
+				"key '{key}' of [shell] needs the key 'nix'",
+				key = entry.key
+			))
+			.with_help("add nix = true")),
+		_ => Ok(ShellSetting {
+			attribute,
+			input_list,
+			nix: nix.unwrap_or_default(),
+		}),
+	}
+}

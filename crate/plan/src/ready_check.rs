@@ -1,0 +1,51 @@
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use environment::CheckEnvironment;
+use once::Key;
+use verdict::{Failure, RunRecord, Subject};
+
+use crate::Reason;
+
+#[derive(Clone, Debug)]
+pub struct ReadyCheck {
+	pub age_limit: Option<Duration>,
+	pub environment: CheckEnvironment,
+	pub failed_list: Vec<StoredFailure>,
+	pub identity: Key,
+	pub ignored_list: Vec<PathBuf>,
+	pub input_set: BTreeSet<PathBuf>,
+	pub passed_count: usize,
+	pub reason: Option<Reason>,
+	pub record: RunRecord,
+	pub run_list: Vec<PlannedUnit>,
+	pub work: Key,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PlannedUnit {
+	pub key: Key,
+	pub subject: Subject,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StoredFailure {
+	pub failure: Failure,
+	pub subject: Subject,
+}
+
+impl ReadyCheck {
+	#[must_use]
+	pub fn flight(&self) -> Key {
+		unimplemented!()
+	}
+
+	#[must_use]
+	pub fn unit_count(&self) -> usize {
+		self.failed_list
+			.len()
+			.saturating_add(self.passed_count)
+			.saturating_add(self.run_list.len())
+	}
+}

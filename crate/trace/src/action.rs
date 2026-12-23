@@ -1,0 +1,50 @@
+use crate::byte_path::{is_absolute, joined};
+use crate::path_use::Moment;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Action {
+	pub kind: ActionKind,
+	pub path: Vec<u8>,
+	pub target: Vec<u8>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ActionKind {
+	Bind,
+	Connect,
+	Note { follows: bool, moment: Moment },
+	OpenAs,
+	Remove,
+	Rename,
+	Symlink,
+}
+
+impl Action {
+	pub(crate) fn is_absolute(&self) -> bool {
+		is_absolute(&self.path) && (self.kind != ActionKind::Rename || is_absolute(&self.target))
+	}
+
+	pub(crate) const fn new(kind: ActionKind, path: Vec<u8>) -> Self {
+		Self {
+			kind,
+			path,
+			target: Vec::new(),
+		}
+	}
+
+	pub(crate) const fn note(path: Vec<u8>, moment: Moment, follows: bool) -> Self {
+		Self::new(ActionKind::Note { follows, moment }, path)
+	}
+
+	pub(crate) fn with_target(self, target: Vec<u8>) -> Self {
+		Self { target, ..self }
+	}
+
+	pub(crate) fn within(mut self, folder: &[u8]) -> Self {
+		self.path = joined(folder, &self.path);
+		if self.kind == ActionKind::Rename {
+			self.target = joined(folder, &self.target);
+		}
+		self
+	}
+}

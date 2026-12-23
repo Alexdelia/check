@@ -1,0 +1,33 @@
+2331035 execve("/nix/store/k1zs-deadnix-1.3.2/bin/deadnix", ["/nix/store/k1zs-deadnix-1.3.2/bin/deadnix", "."], 0x7ffe953a7ae8 /* 2 vars */) = 0
+2331035 newfstatat(AT_FDCWD</work>, "/nix/store/fnbh-glibc-2.44-79/etc/ld.so.cache", 0x7ffd16fb1750, 0) = -1 ENOENT (No such file or directory)
+2331035 access("/etc/ld-nix.so.preload", R_OK) = -1 ENOENT (No such file or directory)
+2331035 openat(AT_FDCWD</work>, "/nix/store/fnbh-glibc-2.44-79/lib/glibc-hwcaps/x86-64-v3/libgcc_s.so.1", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331035 newfstatat(AT_FDCWD</work>, "/nix/store/fnbh-glibc-2.44-79/lib/glibc-hwcaps/x86-64-v3/", 0x7ffd16fb1af0, 0) = -1 ENOENT (No such file or directory)
+2331035 openat(AT_FDCWD</work>, "/nix/store/fnbh-glibc-2.44-79/lib/glibc-hwcaps/x86-64-v2/libgcc_s.so.1", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331035 newfstatat(AT_FDCWD</work>, "/nix/store/fnbh-glibc-2.44-79/lib/glibc-hwcaps/x86-64-v2/", 0x7ffd16fb1af0, 0) = -1 ENOENT (No such file or directory)
+2331035 openat(AT_FDCWD</work>, "/nix/store/fnbh-glibc-2.44-79/lib/libgcc_s.so.1", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331035 newfstatat(AT_FDCWD</work>, "/nix/store/fnbh-glibc-2.44-79/lib/", {st_mode=S_IFDIR|0555, st_size=4096, ...}, 0) = 0
+2331035 openat(AT_FDCWD</work>, "/nix/store/3r57-gcc-16.2.0-lib/lib/glibc-hwcaps/x86-64-v3/libgcc_s.so.1", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331035 newfstatat(AT_FDCWD</work>, "/nix/store/3r57-gcc-16.2.0-lib/lib/glibc-hwcaps/x86-64-v3/", 0x7ffd16fb1af0, 0) = -1 ENOENT (No such file or directory)
+2331035 openat(AT_FDCWD</work>, "/nix/store/3r57-gcc-16.2.0-lib/lib/glibc-hwcaps/x86-64-v2/libgcc_s.so.1", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2331035 newfstatat(AT_FDCWD</work>, "/nix/store/3r57-gcc-16.2.0-lib/lib/glibc-hwcaps/x86-64-v2/", 0x7ffd16fb1af0, 0) = -1 ENOENT (No such file or directory)
+2331035 openat(AT_FDCWD</work>, "/nix/store/3r57-gcc-16.2.0-lib/lib/libgcc_s.so.1", O_RDONLY|O_CLOEXEC) = 3</nix/store/i2fn-gcc-16.2.0-libgcc/lib/libgcc_s.so.1>
+2331035 openat(AT_FDCWD</work>, "/nix/store/fnbh-glibc-2.44-79/lib/libc.so.6", O_RDONLY|O_CLOEXEC) = 3</nix/store/fnbh-glibc-2.44-79/lib/libc.so.6>
+2331035 rseq({cpu_id_start=0, cpu_id=RSEQ_CPU_ID_UNINITIALIZED, rseq_cs=NULL, flags=0, node_id=0, mm_cid=0, slice_ctrl={request=0, granted=0, __reserved=0}, __reserved=0}, 32, 0, 0x53053053) = 0
+2331035 openat(AT_FDCWD</work>, "/proc/self/maps", O_RDONLY|O_CLOEXEC) = 3</proc/2331035/maps>
+2331035 statx(AT_FDCWD</work>, ".", AT_STATX_SYNC_AS_STAT, STATX_ALL, {stx_mask=STATX_ALL|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFDIR|0755, stx_size=4096, ...}) = 0
+2331035 statx(AT_FDCWD</work>, ".", AT_STATX_SYNC_AS_STAT|AT_SYMLINK_NOFOLLOW, STATX_ALL, {stx_mask=STATX_ALL|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFDIR|0755, stx_size=4096, ...}) = 0
+2331035 openat(AT_FDCWD</work>, ".", O_RDONLY|O_NONBLOCK|O_CLOEXEC|O_DIRECTORY) = 3</work>
+2331035 getdents64(3</work>, 0x5eefb1adaef0 /* 13 entries */, 32768) = 392
+2331035 openat(AT_FDCWD</work>, "./listed", O_RDONLY|O_NONBLOCK|O_CLOEXEC|O_DIRECTORY) = 4</work/listed>
+2331035 getdents64(4</work/listed>, 0x5eefb1ae2f30 /* 4 entries */, 32768) = 104
+2331035 getdents64(4</work/listed>, 0x5eefb1ae2f30 /* 0 entries */, 32768) = 0
+2331035 openat(AT_FDCWD</work>, "./source", O_RDONLY|O_NONBLOCK|O_CLOEXEC|O_DIRECTORY) = 4</work/source>
+2331035 getdents64(4</work/source>, 0x5eefb1ae2f30 /* 3 entries */, 32768) = 80
+2331035 getdents64(4</work/source>, 0x5eefb1ae2f30 /* 0 entries */, 32768) = 0
+2331035 openat(AT_FDCWD</work>, "./flake.nix", O_RDONLY|O_CLOEXEC) = 4</work/flake.nix>
+2331035 statx(4</work/flake.nix>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_ALL|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=12, ...}) = 0
+2331035 openat(AT_FDCWD</work>, "./folder name", O_RDONLY|O_NONBLOCK|O_CLOEXEC|O_DIRECTORY) = 4</work/folder name>
+2331035 getdents64(4</work/folder name>, 0x5eefb1ae2f30 /* 3 entries */, 32768) = 72
+2331035 getdents64(4</work/folder name>, 0x5eefb1ae2f30 /* 0 entries */, 32768) = 0
+2331035 getdents64(3</work>, 0x5eefb1adaef0 /* 0 entries */, 32768) = 0

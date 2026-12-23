@@ -1,0 +1,119 @@
+---
+source: crate/setting/src/setting_error_test.rs
+expression: shown
+---
+base = 1
+=> check.toml:1:8: key 'base' must be a string, not an integer
+
+exclude = "vendor"
+=> check.toml:1:11: key 'exclude' must be a list of patterns, not a string
+  help: write exclude = ["vendor"]
+
+preset = "newline"
+=> check.toml:1:10: key 'preset' must be a list of preset names, not a string
+  help: write preset = ["newline"]
+
+preset = ["newline", 1]
+=> check.toml:1:22: each value of 'preset' must be a preset name, not an integer
+
+check = true
+=> check.toml:1:9: key 'check' must be a table, written [check.<name>], not a boolean
+
+[[check]]
+name = "x"
+=> check.toml:1:1: key 'check' must be a table, written [check.<name>], not a list
+
+[check]
+x = true
+=> check.toml:2:5: key 'x' must be a table of keys, not a boolean
+
+[hook]
+fix = "yes"
+=> check.toml:2:7: key 'fix' must be true or false, not a string
+
+shell = true
+=> check.toml:1:9: key 'shell' must be a table, not a boolean
+
+[check.x]
+command = "x --all"
+=> check.toml:2:11: key 'command' must be a list of strings, not a string
+  help: write command = ["x", "--all"]
+
+[check.x]
+command = ["x", 1.5]
+=> check.toml:2:17: each value of 'command' must be a string, not a decimal number
+
+[check.x]
+command = ["x"]
+file = "*.sh *.bash"
+=> check.toml:3:8: key 'file' must be a list of patterns, not a string
+  help: write file = ["*.sh", "*.bash"]
+
+[check.x]
+command = ["x"]
+env = ["A=1"]
+=> check.toml:3:7: key 'env' must be a table of strings, not a list
+
+[check.x]
+command = ["x"]
+env = { A = 1 }
+=> check.toml:3:13: key 'A' must be a string, not an integer
+
+[check.x]
+command = ["x"]
+cache = 24
+=> check.toml:3:9: key 'cache' must be true, false or a duration such as '24h', not an integer
+
+[check.x]
+command = ["x"]
+slot = "2"
+=> check.toml:3:8: key 'slot' must be an integer, not a string
+
+[check.x]
+command = ["x"]
+pass_exit = 1
+=> check.toml:3:13: key 'pass_exit' must be a list of exit codes, not an integer
+
+[check.x]
+command = ["x"]
+variant = ["--a"]
+=> check.toml:3:12: each 'variant' must be a list of arguments
+  help: for example variant = [["--all-features"], ["--no-default-features"]]
+
+[check.x]
+command = ["x"]
+parser = 1
+=> check.toml:3:10: key 'parser' must be a parser name or { pattern = ".." }, not an integer
+
+[check.x]
+command = ["x"]
+parser = {}
+=> check.toml:3:10: a parser table needs the key 'pattern'
+  help: for example parser = { pattern = '(?P<path>.+):(?P<line>\d+): (?P<message>.+)' }
+
+[check.x]
+command = ["x"]
+parser = { pattern = "(?<message>a)", other = 1 }
+=> check.toml:3:39: unknown key 'other', the key of a parser is 'pattern'
+
+[check.x]
+command = ["x"]
+timeout = 10
+=> check.toml:3:11: key 'timeout' must be a duration such as '10m', not an integer
+  help: write a number and a unit: '90s', '10m', '24h', '7d'
+
+[check.x]
+command = ["x"]
+lane = 2026-01-01
+=> check.toml:3:8: key 'lane' must be a string, not a date
+
+[check.x.y]
+command = ["x"]
+=> check.toml:1:10: unknown key 'y'
+  help: a name with a dot is written [check."x.y"]
+
+[check.x]
+command = ["x"]
+option = { a = 1 }
+=> check.toml:3:1: unknown key 'option'
+  help: keys: after, cache, command, description, directory, enable, env, exclude, file, finding_exit, fix, hint, input, lane, marker, network, parser, pass_env, pass_exit, program, slot, stage, timeout, variant, warning_fails
