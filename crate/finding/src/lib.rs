@@ -1,3 +1,6 @@
+mod bare_message;
+#[cfg(test)]
+mod bare_message_test;
 mod byte_text;
 #[cfg(test)]
 mod byte_text_test;
@@ -43,6 +46,7 @@ mod uri;
 #[cfg(test)]
 mod uri_test;
 
+pub use bare_message::bare_message;
 pub use finding::Finding;
 pub use parsed::Parsed;
 pub use parser::Parser;

@@ -18,9 +18,6 @@ pub(super) const PRESET_LIST: &[Preset] = &[
 	Preset {
 		detect: SHELLCHECK_FILE.include,
 		file: SHELLCHECK_FILE,
-		hint: Some(
-			"to follow sourced files: `external-sources=true` in `.shellcheckrc`, every shell file is then read with each one",
-		),
 		program: Some("shellcheck"),
 		reach: source_reach,
 		..per_file("shellcheck", "shell script lint", |input| {

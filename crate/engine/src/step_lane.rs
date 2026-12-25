@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use capture::{Call, Captured, LocalFuture, Step, StepEnd, StepRunner};
 use pipeline::StopSignal;
-use proc::{BoundedRun, End, RunBound, RunHook, RunStop};
+use proc::{BoundedRun, End, RunBound, RunHook, RunStop, SpawnErrorKind};
 use trace::tracer_argument_list;
 use ui::{ChildExit, ChildLine, Label};
 
@@ -22,10 +22,16 @@ pub(crate) struct Tracer {
 	pub program: PathBuf,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum Refused {
+	BySystem,
+	NotExecutable(PathBuf),
+}
+
 pub(crate) struct StepLane<'run> {
 	pub name: &'run str,
 	pub record_list: RefCell<Vec<StepRecord>>,
-	pub refused: RefCell<Option<PathBuf>>,
+	pub refused: RefCell<Option<Refused>>,
 	pub run: &'run CheckRun<'run>,
 	pub started: Cell<usize>,
 	pub stop: &'run StopSignal,
@@ -63,7 +69,9 @@ impl<'run> StepLane<'run> {
 		let is_own = label
 			.strip_prefix(self.name)
 			.is_some_and(|rest| rest.is_empty() || rest.starts_with('.'));
-		let text = if is_own {
+		let text = if label == self.name {
+			format!("{label}.1")
+		} else if is_own {
 			label.to_owned()
 		} else {
 			format!("{name}.{label}", name = self.name)
@@ -117,7 +125,7 @@ impl<'run> StepLane<'run> {
 		match program.found() {
 			ProgramFound::Absent => Some("not found on the PATH of the check".to_owned()),
 			ProgramFound::NotExecutable(path) => {
-				drop(self.refused.replace(Some(path)));
+				drop(self.refused.replace(Some(Refused::NotExecutable(path))));
 				Some("it is not executable".to_owned())
 			}
 			ProgramFound::Ready => None,
@@ -164,6 +172,9 @@ impl<'run> StepLane<'run> {
 			if self.is_stopped() {
 				return StepEnd::Stopped;
 			}
+			if run.finished.end == End::SpawnFailed(SpawnErrorKind::Other) {
+				drop(self.refused.replace(Some(Refused::BySystem)));
+			}
 			step_end(&run)
 		})
 	}
@@ -209,8 +220,18 @@ fn step_end(run: &BoundedRun) -> StepEnd {
 		(Some(RunStop::TimedOut), _) => StepEnd::TimedOut(captured(None)),
 		(None, End::Exited(Some(ChildExit::Code(code)))) => StepEnd::Ran(captured(Some(code))),
 		(Some(RunStop::OutputLimit), _) | (None, End::Exited(_)) => StepEnd::Ran(captured(None)),
-		(None, End::SpawnFailed(kind)) => {
-			StepEnd::NotStarted(format!("the system refused to start it ({kind:?})"))
+		(None, End::SpawnFailed(kind)) => StepEnd::NotStarted(refusal_text(kind).to_owned()),
+	}
+}
+
+const fn refusal_text(kind: SpawnErrorKind) -> &'static str {
+	match kind {
+		SpawnErrorKind::LauncherMissing | SpawnErrorKind::NotFound => {
+			"the program of its first line is not found"
+		}
+		SpawnErrorKind::NotExecutable => "the system does not let it run",
+		SpawnErrorKind::Other | SpawnErrorKind::Unrecorded => {
+			"the system refused, the run log has its words"
 		}
 	}
 }

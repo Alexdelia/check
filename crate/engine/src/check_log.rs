@@ -1,5 +1,4 @@
 use std::fs;
-use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::check_end::{CheckEnd, Verdict, Warning};
@@ -7,10 +6,6 @@ use crate::check_job::CheckJob;
 use crate::check_run::CheckRun;
 use crate::execution::Execution;
 use crate::step_record::StepRecord;
-
-fn log_path(run_dir: &Path, name: &str) -> PathBuf {
-	run_dir.join(format!("{name}.log"))
-}
 
 pub(crate) fn logged(job: &CheckJob<'_>, execution: &Execution<'_>, end: CheckEnd) -> CheckEnd {
 	let variable_list: Vec<String> = execution
@@ -56,7 +51,7 @@ fn verdict_text(end: &CheckEnd) -> String {
 }
 
 pub(crate) fn written(run: &CheckRun<'_>, name: &str, head: &str, end: CheckEnd) -> CheckEnd {
-	let path = log_path(run.session.run_dir(), name);
+	let path = run.session.run_dir().join(run.ref_name.log(name));
 	let text = format!(
 		"{head}{verdict}\n\n{text}\n",
 		text = end.text,

@@ -83,15 +83,14 @@ fn place_comes_from_nix_and_never_from_the_hook() {
 }
 
 #[test]
-fn output_is_only_the_tail() {
+fn output_is_whole() {
 	let stderr = (1_i32..=100_i32)
 		.map(|number| format!("line {number}"))
 		.collect::<Vec<_>>()
 		.join("\n");
 	let output = failed(Some(1_i32), &stderr, false).output;
-	assert_eq!(output.lines().count(), 40);
-	assert!(output.starts_with("line 61\n"));
-	assert!(output.ends_with("line 100"));
+	assert_eq!(output, format!("hook says hi\n{stderr}"));
+	assert!(!ShellError::new("odd").is_without_nix());
 }
 
 #[test]

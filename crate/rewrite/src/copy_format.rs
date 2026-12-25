@@ -9,19 +9,19 @@ use tokio::sync::SemaphorePermit;
 
 use crate::batch::{batch_list, halves, share};
 use crate::command_line::{program, takes_one_file, template_of, with_file};
-use crate::copy_folder::{Companion, CopyFolder, CopyRequest, Made};
+use crate::copy_folder::{CopyFolder, CopyRequest, Made, ReadCompanion};
 use crate::difference::is_blank;
 use crate::judged_file::{JudgedFile, flat};
 use crate::tool_call::tool_call;
 use crate::tool_run::ToolRun;
 use crate::unread_encoding::unread_encoding;
-use crate::{FormatRequest, Reader};
+use crate::{Companion, FormatRequest, Reader};
 
 type FileList = Vec<Arc<JudgedFile>>;
 
 #[derive(Debug)]
 struct CopyJudge<'run> {
-	companion_list: Arc<[Companion]>,
+	companion_list: Arc<[ReadCompanion]>,
 	run: &'run ToolRun<'run>,
 }
 
@@ -168,28 +168,28 @@ fn group_map(
 	group_map
 }
 
-fn read_companion(reader: &Reader, path: PathBuf) -> Result<Option<Companion>, String> {
-	reader(&path)
-		.map_err(|cause| format!("cannot read {path}: {cause}", path = path.display()))
-		.map(|content| {
-			content.map(|known| Companion {
-				content: known,
-				path,
-			})
+fn read_companion(reader: &Reader, companion: Companion) -> Result<Option<ReadCompanion>, String> {
+	reader(&companion.path)
+		.map_err(|cause| {
+			format!(
+				"cannot read {path}: {cause}",
+				path = companion.path.display()
+			)
 		})
+		.map(|read| read.map(|content| ReadCompanion { companion, content }))
 }
 
 fn read_companion_list<'run>(
 	request: &'run FormatRequest<'run>,
-) -> LocalFuture<'run, Result<Vec<Companion>, String>> {
-	let path_list = request.companion_list.to_vec();
+) -> LocalFuture<'run, Result<Vec<ReadCompanion>, String>> {
+	let companion_list = request.companion_list.to_vec();
 	let reader = Arc::clone(request.reader);
 	Box::pin(async move {
 		flat(
 			on_thread(move || {
-				path_list
+				companion_list
 					.into_iter()
-					.filter_map(|path| read_companion(&reader, path).transpose())
+					.filter_map(|companion| read_companion(&reader, companion).transpose())
 					.collect()
 			})
 			.await,

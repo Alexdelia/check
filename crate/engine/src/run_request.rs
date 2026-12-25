@@ -9,6 +9,7 @@ pub struct RunRequest {
 	pub open: OpenRequest,
 	pub option: PlanOption,
 	pub run: RunOption,
+	pub typed: TypedScope,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -18,6 +19,12 @@ pub struct RunOption {
 	pub output: Output,
 	pub timeout: Option<Duration>,
 	pub verbose: bool,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct TypedScope {
+	pub file_list: Vec<String>,
+	pub has_stage: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

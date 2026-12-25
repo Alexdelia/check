@@ -1,6 +1,6 @@
+use capture::both;
 use tree::{Base, BaseSource, Git, GitError, ObjectId};
 
-use crate::both::both;
 use crate::open_error::OpenErrorKind;
 use crate::target_tree::{TargetTree, known_commit, needed};
 use crate::{BaseRule, OpenError, OpenRequest, Target};
@@ -34,9 +34,18 @@ impl BaseSearch {
 			|| is_default_branch(git, request, target, configured),
 			|| found_base(git, &request.base, target.head.as_ref(), configured),
 		);
+		let base = found?;
+		let is_default = is_default_branch?;
+		if let Some(revision) = contained_revision(request, target, base.as_ref()) {
+			return Ok(Self {
+				base: first_parent(git, revision)?,
+				is_default_branch: is_default,
+				warning: None,
+			});
+		}
 		let search = Self {
-			base: found?,
-			is_default_branch: is_default_branch?,
+			base,
+			is_default_branch: is_default,
 			warning: None,
 		};
 		Ok(Self {
@@ -59,6 +68,24 @@ impl BaseSearch {
 			|name| format!("no common commit with base '{name}', everything is checked"),
 		))
 	}
+}
+
+fn contained_revision<'request>(
+	request: &'request OpenRequest,
+	target: &TargetTree,
+	base: Option<&Base>,
+) -> Option<&'request str> {
+	match (&request.target, &request.base) {
+		(Target::Commit(revision), BaseRule::Configured) => base
+			.filter(|found| target.head.as_ref() == Some(&found.commit))
+			.map(|_| revision.as_str()),
+		_ => None,
+	}
+}
+
+fn first_parent(git: &Git<'static>, revision: &str) -> Result<Option<Base>, GitError> {
+	let name = format!("{revision}^");
+	Ok(git.commit(&name)?.map(|commit| Base { commit, name }))
 }
 
 fn found_base(

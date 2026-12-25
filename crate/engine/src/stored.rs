@@ -9,6 +9,7 @@ use once::Key;
 use plan::{PlanState, PlannedCheck, ReadyCheck};
 use setting::CacheRule;
 use verdict::{FailedUnit, Failure, JudgeEnd, Judgment, Recall, Subject, VerdictStore};
+use workspace::Workspace;
 
 use crate::opened::Opened;
 
@@ -103,7 +104,8 @@ pub(crate) fn recalled<'run>(
 	Box::pin(async move {
 		let store = opened.store.clone();
 		let known = Arc::clone(planned);
-		on_thread(move || recall_all(&store, &known, now))
+		let workspace = Arc::clone(&opened.workspace);
+		on_thread(move || recall_all(&store, &known, &workspace, now))
 			.await
 			.and_then(|recalled| recalled)
 			.unwrap_or(Recalled::Unknown)
@@ -113,6 +115,7 @@ pub(crate) fn recalled<'run>(
 fn recall_all(
 	store: &VerdictStore,
 	planned: &PlannedCheck,
+	workspace: &Workspace,
 	now: Timestamp,
 ) -> io::Result<Recalled> {
 	let PlanState::Ready(ready) = &planned.state else {
@@ -130,9 +133,12 @@ fn recall_all(
 			Recall::Passed => {}
 		}
 	}
-	Ok(if failure_list.is_empty() {
+	if !failure_list.is_empty() {
+		return Ok(Recalled::Failed(failure_list));
+	}
+	Ok(if planned.holds_record(store, workspace)? {
 		Recalled::Passed
 	} else {
-		Recalled::Failed(failure_list)
+		Recalled::Unknown
 	})
 }

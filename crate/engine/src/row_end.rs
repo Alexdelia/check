@@ -1,3 +1,4 @@
+use finding::bare_message;
 use finding::{Finding, Parser};
 use plan::{PlanState, PlannedCheck, Scope, SkipReason};
 use proc::ReportRowHandle;
@@ -10,17 +11,21 @@ use crate::cut_line::cut_line;
 use crate::finding_notice::finding_head;
 use crate::finding_view::FindingView;
 use crate::message::message;
+use crate::ref_name::RefName;
+use crate::run_hint::{RunHint, hinted};
+use crate::unmatched_pattern::is_pattern_unmatched;
 
 const TAIL_LINE_COUNT: usize = 20;
 
 pub(crate) struct RowTeller<'run> {
-	pub scope: &'run Scope,
+	pub hint: RunHint<'run>,
+	pub ref_name: RefName<'run>,
 	pub view: FindingView,
 }
 
 impl RowTeller<'_> {
 	pub(crate) fn is_touched(&self, finding: &Finding) -> bool {
-		is_touched(self.scope, finding)
+		is_touched(&self.hint.opened.scope, finding)
 	}
 
 	pub(crate) fn tell(&self, row: ReportRowHandle<'_>, planned: &PlannedCheck, end: &CheckEnd) {
@@ -40,8 +45,11 @@ impl RowTeller<'_> {
 		if end.shows_stored || (end.origin == Origin::Stored && end.is_failure()) {
 			row.warn(prose!(
 				"stored result, {} runs it again",
-				message(&format!("check --force {name}"))
+				hinted(&self.hint.force(name))
 			));
+		}
+		if let Some(whole) = self.ref_name.whole().filter(|_| end.is_failure()) {
+			row.warn(prose!("{}", message(&whole)));
 		}
 		if let Some(path) = end.log.as_ref().filter(|_| end.is_failure()) {
 			row.log_pointer(path);
@@ -52,7 +60,8 @@ impl RowTeller<'_> {
 	fn tell_failure(&self, row: &ReportRowHandle<'_>, planned: &PlannedCheck, end: &CheckEnd) {
 		let hint = planned.check.hint.as_deref();
 		if let Some(finding) = unread_finding(planned, end) {
-			tell_tail(row, finding_head(finding), &end.text, hint);
+			let text = without_line(&end.text, |line| line == finding.message);
+			tell_tail(row, finding_head(finding), &text, hint);
 		} else {
 			self.view.tell(
 				row,
@@ -64,6 +73,9 @@ impl RowTeller<'_> {
 		}
 		if let Verdict::Broken(breakage) = &end.verdict {
 			tell_broken(row, breakage, &end.text);
+		}
+		if is_pattern_unmatched(planned, end) {
+			row.warn(prose!("the pattern of 'parser' matches no line"));
 		}
 		for variable in &end.withheld_list {
 			row.warn(Notice {
@@ -126,7 +138,8 @@ fn tell_broken(row: &ReportRowHandle<'_>, breakage: &Breakage, text: &str) {
 			prose: prose!("{}", head),
 		});
 	} else {
-		tell_tail(row, head, text, None);
+		let rest = without_line(text, |line| breakage.message.ends_with(line));
+		tell_tail(row, head, &rest, None);
 	}
 }
 
@@ -163,6 +176,13 @@ fn unread_finding<'end>(planned: &PlannedCheck, end: &'end CheckEnd) -> Option<&
 		[finding] if is_raw && line_count > 1 && end.verdict == Verdict::Failed => Some(finding),
 		_ => None,
 	}
+}
+
+pub(crate) fn without_line(text: &str, is_told: impl Fn(&str) -> bool) -> String {
+	text.lines()
+		.filter(|line| line.trim().is_empty() || !is_told(bare_message(line)))
+		.collect::<Vec<_>>()
+		.join("\n")
 }
 
 fn warning_notice(name: &str, end: &CheckEnd, warning: &Warning) -> Notice {

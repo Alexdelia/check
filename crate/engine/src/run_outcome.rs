@@ -1,30 +1,25 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
-use std::time::Duration;
 
 use app::Exit;
 use plan::{Scope, SkipReason};
-use proc::{ReportRowHandle, Session};
-use setting::Kind;
-use shell::ShellError;
-use ui::{Label, Notice, Prose, ReportOutcome, prose};
-use workspace::{ShellState, Workspace};
+use ui::{Notice, prose};
 
 use crate::check_end::{CheckEnd, Verdict};
 use crate::check_run::CheckRun;
 use crate::finding_view::counted;
 use crate::message::message;
-use crate::opened::Opened;
-use crate::row_end::{skip_text, tell_tail};
-use crate::run_error::RunError;
+use crate::repair_hint::RepairHint;
+use crate::row_end::skip_text;
+use crate::run_hint::{RunHint, hinted};
+use crate::shell_row::shell_error;
 
 const FAILED: Exit = Exit::Code(1);
 
 pub(crate) struct RunOutcome<'run> {
 	pub end_map: &'run BTreeMap<String, Rc<CheckEnd>>,
 	pub hidden: usize,
-	pub is_repaired: bool,
-	pub opened: &'run Opened,
+	pub hint: RunHint<'run>,
 }
 
 impl RunOutcome<'_> {
@@ -34,17 +29,22 @@ impl RunOutcome<'_> {
 			.values()
 			.filter(|end| end.is_failure() || matches!(end.verdict, Verdict::NotRun(_)))
 			.collect();
-		if failed_list.is_empty() && shell_error(&self.opened.workspace).is_none() {
+		let is_shell_ready = shell_error(&self.hint.opened.workspace).is_none();
+		if failed_list.is_empty() && is_shell_ready {
 			return Exit::Ok;
 		}
-		let is_only_missing = !failed_list.is_empty()
-			&& failed_list.iter().all(|end| {
-				end.is_missing_program()
+		let is_only = |is_cause: fn(&CheckEnd) -> bool| {
+			failed_list.iter().all(|end| {
+				is_cause(end)
 					|| matches!(&end.verdict, Verdict::NotRun(reason) if reason.starts_with("after "))
-			})
-			&& failed_list.iter().any(|end| end.is_missing_program());
-		if is_only_missing && shell_error(&self.opened.workspace).is_none() {
+			}) && failed_list.iter().any(|end| is_cause(end))
+		};
+		if !is_shell_ready {
+			FAILED
+		} else if is_only(CheckEnd::is_missing_program) {
 			Exit::Unavailable
+		} else if is_only(|end| end.is_refused) {
+			Exit::OsError
 		} else {
 			FAILED
 		}
@@ -72,131 +72,77 @@ impl RunOutcome<'_> {
 			.collect()
 	}
 
-	fn repairable_list(&self) -> Vec<&str> {
-		self.opened
-			.check_list
-			.iter()
-			.filter(|planned| {
-				self.end_map
-					.get(&planned.check.name)
-					.is_some_and(|end| matches!(end.verdict, Verdict::Failed))
-			})
-			.filter(|planned| match &planned.check.kind {
-				Kind::Command(command) => command.fix.is_some(),
-				Kind::Format(_) => true,
-				Kind::Policy(policy) => policy.repairs(),
-				Kind::Test(_) => false,
-			})
-			.map(|planned| planned.check.name.as_str())
-			.collect()
-	}
-
 	pub(crate) fn tell(&self, run: &CheckRun<'_>) {
 		let not_run_list = self.not_run_list();
 		if !not_run_list.is_empty() {
+			let text = format!("not run: {names}", names = not_run_list.join(", "));
 			run.warn_run(&Notice::from(prose!(
-				"not run: {}",
-				message(&not_run_list.join(", "))
+				"{}",
+				message(&run.ref_name.named(&text))
+			)));
+		}
+		let manual_list = self.hint.manual_list().join(" ");
+		if !manual_list.is_empty() {
+			run.warn_run(&Notice::from(prose!(
+				"not run: {} (manual)",
+				message(&manual_list)
 			)));
 		}
 		if self.judged_count() == 0 {
-			run.warn_run(&unjudged_notice(
-				&self.opened.scope,
-				!not_run_list.is_empty(),
-			));
+			run.warn_run(&self.unjudged_notice(run, !not_run_list.is_empty()));
 		}
 		if self.hidden > 0 {
 			run.session.warn_with_help(
 				None,
 				prose!("findings not shown: {}", counted(self.hidden)),
-				prose!("{}", message(&report_command(run.session))),
+				prose!("{}", hinted(&report_command(run))),
 			);
 		}
-		self.tell_repairable(run);
+		RepairHint {
+			end_map: self.end_map,
+			hint: self.hint,
+			run,
+		}
+		.tell();
 	}
 
-	fn tell_repairable(&self, run: &CheckRun<'_>) {
-		let name_list = self.repairable_list().join(" ");
-		if name_list.is_empty() {
-			return;
+	fn unjudged_notice(&self, run: &CheckRun<'_>, is_left_out: bool) -> Notice {
+		let scope = &self.hint.opened.scope;
+		if scope.whole.is_some() || is_left_out {
+			let text = run.ref_name.named("nothing was judged");
+			return Notice::from(prose!("{}", message(&text)));
 		}
-		if self.is_repaired {
-			run.warn_run(&Notice::from(prose!(
-				"--fix did not repair all of {}",
-				message(&name_list)
-			)));
-		} else {
-			run.warn_run(&Notice::from(prose!(
-				"check --fix repairs {}",
-				message(&name_list)
-			)));
+		Notice {
+			help: Some(prose!("{}", hinted(&self.hint.full()))),
+			prose: prose!("{}", message(&run.ref_name.named(&untouched_text(scope)))),
 		}
 	}
 }
 
-fn report_command(session: &Session<'_>) -> String {
-	let name = session
+fn report_command(run: &CheckRun<'_>) -> Vec<String> {
+	let name = run
+		.session
 		.run_dir()
 		.file_name()
 		.unwrap_or_default()
 		.to_string_lossy()
 		.into_owned();
-	let run = name.split('+').next().unwrap_or_default();
-	format!("check report --all {run}")
+	["check", "report", "--all", &name]
+		.map(str::to_owned)
+		.to_vec()
 }
 
-pub(crate) const fn shell_error(workspace: &Workspace) -> Option<&ShellError> {
-	match &workspace.shell {
-		ShellState::Failed(error) => Some(error),
-		ShellState::None | ShellState::Ready(_) => None,
-	}
-}
-
-pub(crate) fn tell_shell(session: &Session<'_>, workspace: &Workspace) {
-	let Some(error) = shell_error(workspace) else {
-		return;
-	};
-	let label: Label = ui::label!("shell");
-	let Ok(row) = session.report_row(label) else {
-		return;
-	};
-	tell_shell_row(&row, error);
-	row.finished(ReportOutcome::Failed, Duration::ZERO);
-}
-
-fn tell_shell_row(row: &ReportRowHandle<'_>, error: &ShellError) {
-	tell_tail(
-		row,
-		message(&RunError::from(error).text()),
-		&error.output,
-		None,
-	);
-}
-
-fn unjudged_notice(scope: &Scope, is_left_out: bool) -> Notice {
-	if scope.whole.is_some() || is_left_out {
-		return Notice::from(prose!("nothing was judged"));
-	}
+fn untouched_text(scope: &Scope) -> String {
 	let since = scope
 		.base
 		.as_ref()
 		.map_or_else(String::new, |base| format!(" since {base}"));
-	let prose: Prose = if scope.is_empty() {
-		prose!(
-			"{}",
-			message(&format!("no file touched{since}: nothing was judged"))
-		)
+	if scope.is_empty() {
+		format!("no file touched{since}: nothing was judged")
 	} else {
-		prose!(
-			"{}",
-			message(&format!(
-				"no check is for the files touched{since} ({count}): nothing was judged",
-				count = scope.touched_set.len()
-			))
+		format!(
+			"no check is for the files touched{since} ({count}): nothing was judged",
+			count = scope.touched_set.len()
 		)
-	};
-	Notice {
-		help: Some(prose!("check --full")),
-		prose,
 	}
 }

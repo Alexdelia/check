@@ -4,7 +4,7 @@ use std::io;
 use std::path::Path;
 
 use setting::ShellSetting;
-use shell::{ShellEnv, ShellError, ShellRequest, build_env, cached_env, inherited_env};
+use shell::{ShellEnv, ShellError, ShellRequest, build_env, cached_env, has_nix, inherited_env};
 use tree::{GitError, ObjectId, Snapshot};
 
 use crate::disk_listing::disk_listing;
@@ -32,10 +32,10 @@ impl<'open> DevShell<'open> {
 		request: &ShellRequest<'_>,
 		current_key: &dyn Fn(&Path) -> Option<String>,
 	) -> Result<ShellEnv, ShellError> {
-		if !self.is_announced.replace(true) {
+		let caller = |name: &str| self.host.caller.variable(name).map(OsStr::to_owned);
+		if has_nix(&caller) && !self.is_announced.replace(true) {
 			(self.host.notice)(NOTICE);
 		}
-		let caller = |name: &str| self.host.caller.variable(name).map(OsStr::to_owned);
 		build_env(self.host.capture, request, &caller, current_key)
 	}
 

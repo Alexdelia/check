@@ -115,6 +115,7 @@ fn finding(file: &File, rule: &Rule, diagnostic: &Diagnostic) -> Finding {
 	let finding = Finding {
 		code: rule.name.clone(),
 		column: Some(diagnostic.at.from.column),
+		is_repairable: diagnostic.suggestion.is_some(),
 		line: Some(diagnostic.at.from.line),
 		path: source_path(&file.file),
 		severity: Severity::from_word(&rule.severity).unwrap_or_default(),

@@ -6,7 +6,6 @@ KO a TIME
 error: two
 $ tool
 one
-two
 exit code 1
 help: read the guide
 log: TOP/tmp/check-1000/log/RUN/a.log

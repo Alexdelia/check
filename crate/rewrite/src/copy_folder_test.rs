@@ -1,7 +1,8 @@
 use std::ffi::OsStr;
-use std::fs;
+use std::fs::{self, Permissions};
 use std::io::ErrorKind;
 use std::os::unix::ffi::OsStrExt as _;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -135,4 +136,30 @@ fn any_name_is_copied() {
 		assert_eq!(change.path.as_os_str(), OsStr::from_bytes(name));
 		assert_eq!(change.content, b"A\n");
 	}
+}
+
+#[test]
+fn program_of_the_project_can_start_in_the_copy() {
+	let project = Project::new(&[("a", "a\n"), ("bin/tool", "tool"), ("bin/note", "note")]);
+	fs::set_permissions(
+		project.root().join("bin/tool"),
+		Permissions::from_mode(0o755),
+	)
+	.unwrap();
+	let mut case = FormatCase::copy(&["{root}/bin/tool"]);
+	case.companion_list = vec!["bin/tool".into(), "bin/note".into()];
+	let step = ScriptedStep::new(|call| {
+		let mode = |name: &str| {
+			let place = call.directory().join(name);
+			fs::metadata(place).unwrap().permissions().mode() & 0o111
+		};
+		assert_ne!(mode("bin/tool"), 0);
+		assert_eq!(mode("bin/note"), 0);
+		exit(0, "")
+	});
+
+	let rewrite = case.judge(&project, &step, &["a"]);
+
+	assert!(rewrite.judgment.passed());
+	assert_eq!(step.count(), 1);
 }

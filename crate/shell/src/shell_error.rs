@@ -7,7 +7,7 @@ use capture::Captured;
 use crate::shell_place::{ShellPlace, innermost_place};
 
 const ERROR_KEYWORD: &str = "error:";
-const TAIL_LINE_COUNT: usize = 40;
+const WITHOUT_NIX: &str = "`nix` is not on the PATH";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ShellError {
@@ -35,10 +35,15 @@ impl ShellError {
 			)
 		};
 		Self {
-			output: tail(&[&String::from_utf8_lossy(&captured.stdout), &error_text]),
+			output: joined(&[&String::from_utf8_lossy(&captured.stdout), &error_text]),
 			place,
 			..Self::new(&message)
 		}
+	}
+
+	#[must_use]
+	pub fn is_without_nix(&self) -> bool {
+		self.message == WITHOUT_NIX
 	}
 
 	pub(crate) fn new(message: &str) -> Self {
@@ -70,6 +75,14 @@ fn hook_ending(code: Option<i32>, error_text: &str) -> String {
 	}
 }
 
+fn joined(text_list: &[&str]) -> String {
+	text_list
+		.iter()
+		.flat_map(|text| text.trim_end().lines())
+		.collect::<Vec<_>>()
+		.join("\n")
+}
+
 fn lowercase_start(message: &str) -> String {
 	let mut letter_list = message.chars();
 	match (letter_list.next(), letter_list.next()) {
@@ -95,15 +108,4 @@ fn nix_message(error_text: &str) -> Option<String> {
 		.map(|message| message.trim().trim_end_matches('.'))
 		.find(|message| !message.is_empty())
 		.map(str::to_owned)
-}
-
-fn tail(text_list: &[&str]) -> String {
-	let line_list: Vec<&str> = text_list
-		.iter()
-		.flat_map(|text| text.trim_end().lines())
-		.collect();
-	line_list
-		.get(line_list.len().saturating_sub(TAIL_LINE_COUNT)..)
-		.unwrap_or_default()
-		.join("\n")
 }

@@ -1,15 +1,26 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use crate::manifest::{excludes, holds_workspace, path_list, workspace};
-use crate::project_view::ProjectView;
+use crate::cargo_unit::hides_what_a_build_reads;
+use crate::manifest::{self, excludes, holds_workspace, path_list, workspace};
+use crate::preset::cargo::INPUT;
+use crate::project_view::{NameScope, ProjectView};
 use crate::{PresetInput, PresetReach};
 
-pub(super) fn cargo_reach(input: &PresetInput<'_>) -> PresetReach {
+pub(super) fn build_reach(input: &PresetInput<'_>) -> PresetReach {
+	let directory_list = directory_list(input.project, input.directory);
+	let whole = hides_what_a_build_reads(input.project, |directory| {
+		is_reached(directory_list.as_deref(), directory)
+	});
+	cargo_reach(directory_list, whole)
+}
+
+fn cargo_reach(directory_list: Option<Vec<PathBuf>>, whole: bool) -> PresetReach {
 	PresetReach {
-		directory_list: directory_list(input.project, input.directory),
-		named: true,
-		neighbour: false,
+		named: directory_list.is_some() || !whole,
+		directory_list,
+		whole,
+		..PresetReach::default()
 	}
 }
 
@@ -44,6 +55,23 @@ fn directory_list(project: &ProjectView<'_>, directory: &Path) -> Option<Vec<Pat
 	Some(found)
 }
 
+pub(super) fn example_reach(input: &PresetInput<'_>) -> PresetReach {
+	let reach = build_reach(input);
+	if reach.whole
+		|| !input
+			.project
+			.source_scan(NameScope::LeftOut(INPUT.exclude))
+			.walks_in_example
+	{
+		return reach;
+	}
+	cargo_reach(reach.directory_list, true)
+}
+
+fn is_reached(directory_list: Option<&[PathBuf]>, directory: &Path) -> bool {
+	directory_list.is_none_or(|found| found.iter().any(|reached| directory.starts_with(reached)))
+}
+
 fn manifest_directory_list(project: &ProjectView<'_>, base: &Path) -> Vec<PathBuf> {
 	project
 		.listed_manifest_map()
@@ -53,6 +81,19 @@ fn manifest_directory_list(project: &ProjectView<'_>, base: &Path) -> Vec<PathBu
 		.cloned()
 		.chain([base.to_path_buf()])
 		.collect()
+}
+
+pub(super) fn outside_list(input: &PresetInput<'_>) -> Vec<PathBuf> {
+	let directory_list = directory_list(input.project, input.directory);
+	let found: BTreeSet<PathBuf> = input
+		.project
+		.listed_manifest_map()
+		.into_iter()
+		.flatten()
+		.filter(|(directory, _)| is_reached(directory_list.as_deref(), directory))
+		.flat_map(|(directory, manifest)| manifest::outside_list(manifest, directory))
+		.collect();
+	found.into_iter().collect()
 }
 
 fn workspace_root(project: &ProjectView<'_>, directory: &Path) -> PathBuf {
@@ -71,4 +112,8 @@ fn workspace_root(project: &ProjectView<'_>, directory: &Path) -> PathBuf {
 		})
 		.map_or(package, |(ancestor, _)| *ancestor)
 		.to_path_buf()
+}
+
+pub(super) fn test_reach(input: &PresetInput<'_>) -> PresetReach {
+	cargo_reach(directory_list(input.project, input.directory), true)
 }

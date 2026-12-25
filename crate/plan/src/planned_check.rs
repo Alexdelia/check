@@ -4,11 +4,13 @@ use std::path::Path;
 
 use once::Key;
 use setting::Check;
-use workspace::View;
+use verdict::VerdictStore;
+use workspace::{View, Workspace};
 
 use crate::basis::Basis;
 use crate::check_survey::CheckSurvey;
 use crate::identity::Identity;
+use crate::recorded_memory::RecordedMemory;
 use crate::survey::Survey;
 use crate::unit::key_of;
 use crate::unit_key::UnitKey;
@@ -22,6 +24,17 @@ pub struct PlannedCheck {
 }
 
 impl PlannedCheck {
+	pub fn holds_record(&self, store: &VerdictStore, workspace: &Workspace) -> io::Result<bool> {
+		let PlanState::Ready(ready) = &self.state else {
+			return Ok(false);
+		};
+		if !self.check.recorded {
+			return Ok(true);
+		}
+		RecordedMemory::read(store, &ready.identity)
+			.map(|known| known.holds_in(workspace, self.basis.unrecorded()))
+	}
+
 	pub fn keep_recorded(&self, run: &RecordedRun<'_>) -> io::Result<RecordEnd> {
 		match &self.state {
 			PlanState::Ready(ready) if self.check.recorded => {

@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use setting::{FileRule, PartialExclude};
-use tree::{Content, Entry, EntryKind};
+use tree::{Content, Entry, EntryKind, Git};
 use workspace::View;
 
 use crate::config_name_index::ConfigNameIndex;
@@ -21,6 +21,7 @@ pub(crate) struct Survey<'view> {
 	pub first_line_map: OnceLock<HashMap<usize, Option<Vec<u8>>>>,
 	pub folder_list: Vec<Folder<'view>>,
 	pub folder_map: HashMap<&'view Path, usize>,
+	pub history: OnceLock<io::Result<String>>,
 	pub kept_list: OnceLock<Vec<bool>>,
 	pub link_text: OnceLock<LinkText>,
 	pub linked_value: OnceLock<io::Result<LinkedValue>>,
@@ -81,6 +82,18 @@ impl<'view> Survey<'view> {
 		self.folder_map.get(path).copied()
 	}
 
+	pub(crate) fn history(&self, git: &Git<'_>) -> io::Result<String> {
+		self.history
+			.get_or_init(|| {
+				git.history_id()
+					.map(|id| id.to_string())
+					.map_err(io::Error::other)
+			})
+			.as_ref()
+			.cloned()
+			.map_err(again)
+	}
+
 	pub(crate) fn input_list(&self, rule: &FileRule) -> Vec<usize> {
 		self.file_list
 			.iter()
@@ -102,7 +115,7 @@ impl<'view> Survey<'view> {
 			.is_some_and(|kept| *kept)
 	}
 
-	fn is_worktree(&self) -> bool {
+	pub(crate) fn is_worktree(&self) -> bool {
 		self.view.is_disk && self.view.place == self.view.worktree
 	}
 
@@ -133,6 +146,7 @@ impl<'view> Survey<'view> {
 			first_line_map: OnceLock::new(),
 			folder_list: Vec::new(),
 			folder_map: HashMap::new(),
+			history: OnceLock::new(),
 			kept_list: OnceLock::new(),
 			link_text: OnceLock::new(),
 			linked_value: OnceLock::new(),

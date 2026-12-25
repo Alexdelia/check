@@ -2,7 +2,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::process;
 
-use crate::draft::sweep;
+use crate::draft::{has_other_name, sweep};
 use crate::test_support::project::Project;
 
 const NO_PROCESS: u32 = u32::MAX;
@@ -48,4 +48,24 @@ fn held_file_is_removed_only_while_another_name_has_its_content() {
 		[PathBuf::from(&alone), PathBuf::from("a.lua")]
 	);
 	assert_eq!(project.read(&alone), b"maybe an edit\n");
+}
+
+#[test]
+fn name_held_by_a_repair_is_no_other_name() {
+	let project = Project::new(&[("a.lua", "a\n")]);
+	let place = project.root().join("a.lua");
+	let has_other = || has_other_name(project.root(), &fs::metadata(&place).unwrap());
+	assert!(!has_other());
+
+	fs::hard_link(
+		&place,
+		project
+			.root()
+			.join(format!(".check-{NO_PROCESS}-aaaaaa.held")),
+	)
+	.unwrap();
+	assert!(!has_other());
+
+	fs::hard_link(&place, project.root().join("b.lua")).unwrap();
+	assert!(has_other());
 }

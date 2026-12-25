@@ -5,7 +5,6 @@ expression: "project.shown(&[\"run\", \"full\"])"
 KO a TIME
 error: killed was killed by a signal: last words
 $ killed
-last words
 killed by a signal
 log: TOP/tmp/check-1000/log/RUN/a.log
 KO 0|1/1 TIME a

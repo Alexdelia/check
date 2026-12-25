@@ -12,7 +12,7 @@ use engine::TARGET_RUNNER;
 use jiff::Timestamp;
 use judge::{CommandRequest, StoredTestMemory, TestRuleRequest, judge_command, judge_test_rule};
 use plan::ReadyCheck;
-use rewrite::{FormatRequest, Reader, judge_format};
+use rewrite::{Companion, FormatRequest, Reader, judge_format};
 use setting::{Check, Kind, TestRule, ToolCommand, ToolFormat};
 use tokio::sync::Semaphore;
 use tree::Tree;
@@ -59,7 +59,7 @@ impl TracedRun<'_> {
 		})
 	}
 
-	fn companion_list(&self, format: &ToolFormat) -> Vec<PathBuf> {
+	fn companion_list(&self, format: &ToolFormat) -> Vec<Companion> {
 		let subject_list = self.subject_list();
 		let subject_set: BTreeSet<&Path> = subject_list.iter().filter_map(Subject::path).collect();
 		let folder_set: BTreeSet<&Path> = subject_set
@@ -79,6 +79,7 @@ impl TracedRun<'_> {
 			.filter(|path| self.tree.contains(path) && !subject_set.contains(path.as_path()))
 			.collect::<BTreeSet<_>>()
 			.into_iter()
+			.map(|path| Companion::found(self.root, path))
 			.collect()
 	}
 
@@ -161,6 +162,7 @@ impl TracedRun<'_> {
 			Ok(judge_test_rule(&TestRuleRequest {
 				check: self.check,
 				env_list: &self.env_list,
+				environment: "",
 				force: true,
 				identity: self.ready.identity,
 				memory: &StoredTestMemory {

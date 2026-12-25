@@ -18,11 +18,11 @@ pub(crate) struct Stored {
 }
 
 pub(crate) struct Storage<'run> {
-	pub ignored_input_list: &'run [PathBuf],
 	pub memory: &'run dyn TestMemory,
 	pub moved_input: Option<&'run Path>,
 	pub tool: Option<&'run LlvmTool>,
 	pub toolbox: &'run Toolbox<'run>,
+	pub unkeyed_input_list: &'run [PathBuf],
 }
 
 impl Storage<'_> {
@@ -33,9 +33,9 @@ impl Storage<'_> {
 				path = path.display()
 			));
 		}
-		let ignored = self.ignored_input_list.first()?;
+		let ignored = self.unkeyed_input_list.first()?;
 		Some(format!(
-			"nothing is stored: the build reads {path}, which git does not track",
+			"nothing is stored: the build reads {path}, which is no input of the check",
 			path = ignored.display()
 		))
 	}

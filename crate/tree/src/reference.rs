@@ -36,6 +36,19 @@ impl Reference {
 	}
 }
 
+pub(crate) fn history_id(git: &Git<'_>) -> Result<ObjectId, GitError> {
+	let call = git.steady_call(&[
+		"for-each-ref",
+		"--format=%(HEAD) %(objectname) %(refname) %(symref)",
+	]);
+	let captured = git.passed(&call)?;
+	let head = git.head()?.map_or_default(|id| id.to_string());
+	Ok(ObjectId::of_blob(
+		git.format(),
+		&[head.as_bytes(), b"\n", &captured.stdout].concat(),
+	))
+}
+
 fn parsed_line(line: &str) -> Option<Reference> {
 	let mut field_list = line.split(' ');
 	Some(Reference {

@@ -19,6 +19,13 @@ fn project() -> Project {
 	Project::new(&[("a.lua", "judged\n")])
 }
 
+fn ready<'change>(change: &'change FileChange, project: &Project) -> ReadyChange<'change> {
+	ReadyChange::new(change, project.root())
+		.unwrap()
+		.continue_value()
+		.unwrap()
+}
+
 #[test]
 fn edit_made_while_the_draft_is_written_survives() {
 	let edit_list: [fn(&Project); 4] = [
@@ -40,7 +47,7 @@ fn edit_made_while_the_draft_is_written_survives() {
 	for edit in edit_list {
 		let project = project();
 		let change = change();
-		let ready = ReadyChange::new(&change, project.root()).unwrap().unwrap();
+		let ready = ready(&change, &project);
 		edit(&project);
 		let edited = project.read("a.lua");
 
@@ -60,7 +67,7 @@ fn edit_made_while_the_draft_is_written_survives() {
 fn file_removed_while_the_draft_is_written_is_not_made_again() {
 	let project = project();
 	let change = change();
-	let ready = ReadyChange::new(&change, project.root()).unwrap().unwrap();
+	let ready = ready(&change, &project);
 	fs::remove_file(project.root().join("a.lua")).unwrap();
 
 	assert!(ready.replace().unwrap().is_none());
@@ -75,7 +82,7 @@ fn edit_in_place_at_the_very_moment_of_the_rename_is_put_back() {
 		.write(true)
 		.open(project.root().join("a.lua"))
 		.unwrap();
-	let ready = ReadyChange::new(&change, project.root()).unwrap().unwrap();
+	let ready = ready(&change, &project);
 	let replaced = ready.replace().unwrap().unwrap();
 	editor.set_len(0).unwrap();
 
@@ -91,7 +98,7 @@ fn edit_in_place_at_the_very_moment_of_the_rename_is_put_back() {
 fn mode_given_while_the_draft_is_written_is_kept() {
 	let project = project();
 	let change = change();
-	let ready = ReadyChange::new(&change, project.root()).unwrap().unwrap();
+	let ready = ready(&change, &project);
 	let place = project.root().join("a.lua");
 	fs::set_permissions(&place, Permissions::from_mode(0o755)).unwrap();
 

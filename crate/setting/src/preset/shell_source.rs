@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use crate::preset::extended_config::is_named;
 use crate::preset::nearest_config::NearestConfig;
 use crate::{PresetInput, PresetReach};
 
@@ -11,12 +12,14 @@ const SHORT_FLAG: char = 'x';
 const VALUE_FLAG_LIST: [char; 9] = ['C', 'P', 'S', 'W', 'e', 'f', 'i', 'o', 's'];
 
 pub(super) fn source_reach(input: &PresetInput<'_>) -> PresetReach {
-	PresetReach {
-		neighbour: input
-			.argument
-			.is_some_and(|argument| argument.iter().any(|text| asks_for_source(text)))
-			|| rc_allows_source(input),
-		..PresetReach::default()
+	let is_followed = input
+		.argument
+		.is_some_and(|argument| argument.iter().any(|text| asks_for_source(text)))
+		|| rc_allows_source(input);
+	if is_followed {
+		PresetReach::every_file()
+	} else {
+		PresetReach::default()
 	}
 }
 
@@ -50,7 +53,7 @@ fn rc_allows_source(input: &PresetInput<'_>) -> bool {
 			.project
 			.path_list()
 			.iter()
-			.filter(|path| RC_NAME_LIST.iter().any(|name| path.ends_with(name)))
+			.filter(|path| RC_NAME_LIST.iter().any(|name| is_named(path, name)))
 			.any(|path| reads_allowing(input, path))
 }
 

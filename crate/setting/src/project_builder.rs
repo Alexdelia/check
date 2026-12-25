@@ -35,13 +35,19 @@ pub(crate) fn project(
 	let mut check_list = Vec::new();
 	let mut disabled_list = Vec::new();
 	let mut enabled_list = Vec::new();
+	let mut error_list = Vec::new();
 	for table in &merged.check_list {
-		if let Some(check) = builder.check(table)? {
-			check_list.push(check);
-			enabled_list.push(table);
-		} else {
-			disabled_list.push(table.name);
+		match builder.check(table) {
+			Ok(Some(check)) => {
+				check_list.push(check);
+				enabled_list.push(table);
+			}
+			Ok(None) => disabled_list.push(table.name),
+			Err(error) => error_list.push(error),
 		}
+	}
+	if let Some(error) = SettingError::joined(error_list) {
+		return Err(error);
 	}
 	let node_list = check_list
 		.iter()

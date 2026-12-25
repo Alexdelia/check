@@ -28,6 +28,7 @@ fn judged(setting: &str, tool: &FakeTool<'_>) -> Judgment {
 	let request = TestRuleRequest {
 		check: &check,
 		env_list: &[(OsString::from("TOKEN"), OsString::from("hunter2"))],
+		environment: "",
 		force: false,
 		identity: key(),
 		memory: &memory(folder.path()),
@@ -45,7 +46,7 @@ fn judged(setting: &str, tool: &FakeTool<'_>) -> Judgment {
 	let judgment = block_on(judge_test_rule(&request));
 	let whole = block_on(judge_test(&request));
 	assert_eq!(whole.judgment.end, judgment.end);
-	assert_eq!(whole.ignored_input_list, Vec::<&Path>::new());
+	assert_eq!(whole.unkeyed_input_list, Vec::<&Path>::new());
 	judgment
 }
 

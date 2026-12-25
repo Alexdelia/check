@@ -16,6 +16,7 @@ pub(crate) struct PartDraft {
 	pub missing_file: Option<String>,
 	pub part_map: BTreeMap<String, String>,
 	pub path_set: BTreeSet<PathBuf>,
+	pub unkeyed: Option<PathBuf>,
 }
 
 impl PartDraft {
@@ -32,6 +33,7 @@ impl PartDraft {
 		self.folder_set.extend(value.folder);
 		self.path_set.extend(value.path_list);
 		self.ignored_set.extend(value.disk_path);
+		self.leave_unkeyed(value.unkeyed);
 	}
 
 	pub(crate) fn key(&self) -> Key {
@@ -41,6 +43,10 @@ impl PartDraft {
 			encoder.push_text(text);
 		}
 		encoder.key()
+	}
+
+	pub(crate) fn leave_unkeyed(&mut self, path: Option<PathBuf>) {
+		self.unkeyed = self.unkeyed.take().or(path);
 	}
 
 	pub(crate) fn miss(&mut self, path: &str) {

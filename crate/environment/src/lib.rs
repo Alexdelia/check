@@ -22,6 +22,9 @@ mod name_pattern;
 #[cfg(test)]
 mod name_pattern_test;
 mod nix_config;
+mod package_folder;
+#[cfg(test)]
+mod package_folder_test;
 mod path_part;
 #[cfg(test)]
 mod path_part_test;

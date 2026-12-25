@@ -34,6 +34,18 @@ fn a_usage_error_exits_64_and_says_what_to_type() {
 }
 
 #[test]
+fn a_refused_option_gives_no_tip_that_leads_to_a_second_error() {
+	let project = Project::sample();
+	for argument_list in [["--quiet"].as_slice(), &["--file", "-d"]] {
+		let refused = project.check(argument_list);
+		assert_eq!(refused.code, Some(64_i32), "{refused:?}");
+		assert!(refused.error.starts_with("error: "), "{refused:?}");
+		assert!(refused.error.contains("Usage: "), "{refused:?}");
+		assert!(!refused.error.contains("'-- "), "{refused:?}");
+	}
+}
+
+#[test]
 fn an_argument_that_is_no_text_is_refused() {
 	let project = Project::sample();
 	let name = OsString::from_vec(b"na\xffme".to_vec());

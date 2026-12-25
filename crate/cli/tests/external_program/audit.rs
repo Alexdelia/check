@@ -68,10 +68,10 @@ fn a_formatter_and_the_tests_are_traced_too() {
 	assert_eq!(format.code, Some(0_i32), "{format:?}");
 	assert!(format.output.contains("nothing more"), "{format:?}");
 	let test = project.check(&["audit", "test"]);
-	assert_eq!(test.code, Some(1_i32), "{test:?}");
+	assert_eq!(test.code, Some(0_i32), "{test:?}");
 	assert_eq!(
 		test.output,
-		"undeclared  data/a.md\nunread      script/a.sh\n"
+		"unread  check.toml\nunread  other.md\nunread  script/a.sh\n"
 	);
 	assert!(!project.root().join("target").exists());
 }

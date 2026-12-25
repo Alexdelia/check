@@ -77,7 +77,6 @@ shellcheck
 	shebang: bash dash ksh sh
 	content: any
 	detect: *.bash *.sh
-	hint: to follow sourced files: `external-sources=true` in `.shellcheckrc`, every shell file is then read with each one
 	config: .shellcheckrc shellcheckrc
 	home: $XDG_CONFIG_HOME/shellcheckrc .shellcheckrc
 	finding exit: 1
@@ -113,6 +112,7 @@ nix-build
 	file: **
 	content: any
 	env: NIX_CONFIG
+	program: git
 	finding exit: 1
 	parser: Pattern("^\\s*error: (?P<message>\\S.*)$")
 	warning fails: false
@@ -121,6 +121,7 @@ nix-flake
 	content: any
 	detect: /flake.nix
 	env: NIX_CONFIG
+	program: git
 	finding exit: 1
 	parser: Pattern("^\\s*error: (?P<message>\\S.*)$")
 	warning fails: false
@@ -133,7 +134,7 @@ rustfmt
 	home: $XDG_CONFIG_HOME/rustfmt/.rustfmt.toml $XDG_CONFIG_HOME/rustfmt/rustfmt.toml .rustfmt.toml rustfmt.toml
 clippy
 	file: **
-	exclude: *.md .envrc .gitattributes .gitignore /.github/** /check.toml LICENSE* !**/benches/** !**/examples/** !**/src/** !**/tests/** !README.md
+	exclude: *.md .envrc .gitattributes .gitignore /.github/** /check.toml LICENSE* !**/benches/** !**/examples/** !**/src/** !**/tests/**
 	content: any
 	detect: /Cargo.toml
 	env: AR BINDGEN_EXTRA_CLANG_ARGS CARGO_BUILD_RUSTDOCFLAGS CARGO_BUILD_RUSTFLAGS CARGO_BUILD_TARGET CARGO_ENCODED_RUSTDOCFLAGS CARGO_ENCODED_RUSTFLAGS CARGO_PROFILE_* CARGO_TARGET_*_LINKER CARGO_TARGET_*_RUNNER CARGO_TARGET_*_RUSTDOCFLAGS CARGO_TARGET_*_RUSTFLAGS CC CFLAGS CXX CXXFLAGS LDFLAGS LIBCLANG_PATH PKG_CONFIG* RUSTC RUSTC_BOOTSTRAP RUSTC_WORKSPACE_WRAPPER RUSTC_WRAPPER RUSTDOC RUSTDOCFLAGS RUSTFLAGS RUSTUP_TOOLCHAIN RUST_MIN_STACK
@@ -145,7 +146,7 @@ clippy
 	warning fails: true
 test
 	file: **
-	exclude: *.md .envrc .gitattributes .gitignore /.github/** /check.toml LICENSE* !**/benches/** !**/examples/** !**/src/** !**/tests/** !README.md
+	exclude: *.md .envrc .gitattributes .gitignore /.github/** /check.toml LICENSE* !**/benches/** !**/examples/** !**/src/** !**/tests/**
 	content: any
 	detect: /Cargo.toml
 	detected config: nextest.toml
@@ -153,12 +154,12 @@ test
 	env: AR BINDGEN_EXTRA_CLANG_ARGS CARGO_BUILD_RUSTDOCFLAGS CARGO_BUILD_RUSTFLAGS CARGO_BUILD_TARGET CARGO_ENCODED_RUSTDOCFLAGS CARGO_ENCODED_RUSTFLAGS CARGO_PROFILE_* CARGO_TARGET_*_LINKER CARGO_TARGET_*_RUNNER CARGO_TARGET_*_RUSTDOCFLAGS CARGO_TARGET_*_RUSTFLAGS CC CFLAGS CXX CXXFLAGS LDFLAGS LIBCLANG_PATH PKG_CONFIG* RUSTC RUSTC_BOOTSTRAP RUSTC_WORKSPACE_WRAPPER RUSTC_WRAPPER RUSTDOC RUSTDOCFLAGS RUSTFLAGS RUSTUP_TOOLCHAIN RUST_MIN_STACK
 coverage
 	file: **
-	exclude: *.md .envrc .gitattributes .gitignore /.github/** /check.toml LICENSE* !**/benches/** !**/examples/** !**/src/** !**/tests/** !README.md
+	exclude: *.md .envrc .gitattributes .gitignore /.github/** /check.toml LICENSE* !**/benches/** !**/examples/** !**/src/** !**/tests/**
 	content: any
 	env: AR BINDGEN_EXTRA_CLANG_ARGS CARGO_BUILD_RUSTDOCFLAGS CARGO_BUILD_RUSTFLAGS CARGO_BUILD_TARGET CARGO_ENCODED_RUSTDOCFLAGS CARGO_ENCODED_RUSTFLAGS CARGO_PROFILE_* CARGO_TARGET_*_LINKER CARGO_TARGET_*_RUNNER CARGO_TARGET_*_RUSTDOCFLAGS CARGO_TARGET_*_RUSTFLAGS CC CFLAGS CXX CXXFLAGS LDFLAGS LIBCLANG_PATH PKG_CONFIG* RUSTC RUSTC_BOOTSTRAP RUSTC_WORKSPACE_WRAPPER RUSTC_WRAPPER RUSTDOC RUSTDOCFLAGS RUSTFLAGS RUSTUP_TOOLCHAIN RUST_MIN_STACK
 doctest
 	file: **
-	exclude: *.md .envrc .gitattributes .gitignore /.github/** /check.toml LICENSE* !**/benches/** !**/examples/** !**/src/** !**/tests/** !README.md
+	exclude: *.md .envrc .gitattributes .gitignore /.github/** /check.toml LICENSE* !**/benches/** !**/examples/** !**/src/** !**/tests/**
 	content: any
 	env: AR BINDGEN_EXTRA_CLANG_ARGS CARGO_BUILD_RUSTDOCFLAGS CARGO_BUILD_RUSTFLAGS CARGO_BUILD_TARGET CARGO_ENCODED_RUSTDOCFLAGS CARGO_ENCODED_RUSTFLAGS CARGO_PROFILE_* CARGO_TARGET_*_LINKER CARGO_TARGET_*_RUNNER CARGO_TARGET_*_RUSTDOCFLAGS CARGO_TARGET_*_RUSTFLAGS CC CFLAGS CXX CXXFLAGS LDFLAGS LIBCLANG_PATH PKG_CONFIG* RUSTC RUSTC_BOOTSTRAP RUSTC_WORKSPACE_WRAPPER RUSTC_WRAPPER RUSTDOC RUSTDOCFLAGS RUSTFLAGS RUSTUP_TOOLCHAIN RUST_MIN_STACK
 	config: .cargo/config .cargo/config.toml rust-toolchain rust-toolchain.toml
@@ -169,7 +170,7 @@ doctest
 	warning fails: false
 rustdoc
 	file: **
-	exclude: *.md .envrc .gitattributes .gitignore /.github/** /check.toml LICENSE* !**/benches/** !**/examples/** !**/src/** !**/tests/** !README.md
+	exclude: *.md .envrc .gitattributes .gitignore /.github/** /check.toml LICENSE* !**/benches/** !**/examples/** !**/src/** !**/tests/**
 	content: any
 	env: AR BINDGEN_EXTRA_CLANG_ARGS CARGO_BUILD_RUSTDOCFLAGS CARGO_BUILD_RUSTFLAGS CARGO_BUILD_TARGET CARGO_ENCODED_RUSTDOCFLAGS CARGO_ENCODED_RUSTFLAGS CARGO_PROFILE_* CARGO_TARGET_*_LINKER CARGO_TARGET_*_RUNNER CARGO_TARGET_*_RUSTDOCFLAGS CARGO_TARGET_*_RUSTFLAGS CC CFLAGS CXX CXXFLAGS LDFLAGS LIBCLANG_PATH PKG_CONFIG* RUSTC RUSTC_BOOTSTRAP RUSTC_WORKSPACE_WRAPPER RUSTC_WRAPPER RUSTDOC RUSTDOCFLAGS RUSTFLAGS RUSTUP_TOOLCHAIN RUST_MIN_STACK
 	config: .cargo/config .cargo/config.toml rust-toolchain rust-toolchain.toml
@@ -255,7 +256,7 @@ biome
 	file: *.astro *.cjs *.code-workspace *.css *.cts *.gql *.graphql *.grit *.html *.js *.json *.jsonc *.jsx *.mjs *.mts *.scss *.svelte *.ts *.tsx *.vue *.webmanifest
 	content: any
 	detect: .biome.json .biome.jsonc biome.json biome.jsonc
-	config: .biome.json .biome.jsonc .editorconfig .gitignore .ignore biome.json biome.jsonc package.json tsconfig.json
+	config: .biome.json .biome.jsonc .editorconfig .gitignore .ignore biome.json biome.jsonc package.json tsconfig.json turbo.json turbo.jsonc
 	home: $XDG_CONFIG_HOME/biome/.biome.json $XDG_CONFIG_HOME/biome/.biome.jsonc $XDG_CONFIG_HOME/biome/biome.json $XDG_CONFIG_HOME/biome/biome.jsonc
 	finding exit: 1
 	parser: Biome
@@ -264,7 +265,7 @@ biome-format
 	file: *.astro *.cjs *.code-workspace *.css *.cts *.gql *.graphql *.grit *.html *.js *.json *.jsonc *.jsx *.mjs *.mts *.scss *.svelte *.ts *.tsx *.vue *.webmanifest
 	content: any
 	hint: the preset `biome` judges the format too, list 1 of them
-	config: .biome.json .biome.jsonc .editorconfig .gitignore .ignore biome.json biome.jsonc package.json tsconfig.json
+	config: .biome.json .biome.jsonc .editorconfig .gitignore .ignore biome.json biome.jsonc package.json tsconfig.json turbo.json turbo.jsonc
 	home: $XDG_CONFIG_HOME/biome/.biome.json $XDG_CONFIG_HOME/biome/.biome.jsonc $XDG_CONFIG_HOME/biome/biome.json $XDG_CONFIG_HOME/biome/biome.jsonc
 tombi
 	file: *.toml
@@ -273,6 +274,7 @@ tombi
 	config: .config/.tombi.toml .config/tombi.toml .tombi.toml pyproject.toml tombi.toml
 	home: $XDG_CONFIG_HOME/tombi/config.toml $XDG_CONFIG_HOME/tombi/tombi.toml
 	finding exit: 1
+	listing: **
 	parser: Sarif
 	warning fails: false
 tombi-format
@@ -332,5 +334,6 @@ actionlint
 	detect: /.github/workflows/*.yaml /.github/workflows/*.yml
 	program: pyflakes shellcheck
 	finding exit: 1
+	listing: **
 	parser: Gcc
 	warning fails: false

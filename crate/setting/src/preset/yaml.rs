@@ -3,9 +3,9 @@ use finding::Parser;
 use crate::preset::extended_config::{Anchor, ExtendRule};
 use crate::preset::outline::{files, per_file};
 use crate::preset::tool_argv::{ToolArgv, config_path_list, owned};
-use crate::{Kind, Preset, PresetFile, PresetInput, ToolCommand, ToolFormat};
+use crate::preset::yaml_name::named_list;
+use crate::{Kind, Preset, PresetFile, PresetInput, PresetReach, ToolCommand, ToolFormat};
 
-const EXTEND_KEY: &str = "extends";
 const YAML: PresetFile = files(&["*.yaml", "*.yml"]);
 const YAMLFMT_CONFIG: &[&str] = &[
 	".yamlfmt",
@@ -30,10 +30,11 @@ const YAMLLINT_DETECT: &[&str] = &[
 	"yamllint.yml",
 ];
 const YAMLLINT_EXTEND: ExtendRule = ExtendRule {
-	anchor: Anchor::RunFolder,
+	anchor: Anchor::Run,
 	name_list: YAMLLINT_CONFIG,
-	named: extended_by_yamllint,
+	named: named_by_yamllint,
 };
+const YAMLLINT_KEY_LIST: &[&str] = &["extends", "ignore-from-file"];
 const YAMLLINT_PLACE: &[&str] = &["/.yamllint", "/.yamllint.yaml", "/.yamllint.yml"];
 
 pub(super) const PRESET_LIST: &[Preset] = &[
@@ -43,6 +44,7 @@ pub(super) const PRESET_LIST: &[Preset] = &[
 		detect: YAMLLINT_DETECT,
 		file: YAML,
 		program: Some("yamllint"),
+		reach: yamllint_reach,
 		..per_file("yamllint", "YAML lint", |input| {
 			Ok(Kind::Command(yamllint(input)))
 		})
@@ -60,13 +62,11 @@ pub(super) const PRESET_LIST: &[Preset] = &[
 	},
 ];
 
-fn extended_by_yamllint(text: &str) -> Vec<String> {
-	text.split(EXTEND_KEY)
-		.skip(1)
-		.filter_map(|rest| rest.trim_start_matches(['"', '\'', ' ']).strip_prefix(':'))
-		.filter_map(|value| value.split(['\n', ',', '}', '#']).next())
-		.map(|value| value.trim().trim_matches(['"', '\'']).to_owned())
-		.filter(|value| !value.is_empty())
+fn named_by_yamllint(text: &str) -> Vec<String> {
+	YAMLLINT_KEY_LIST
+		.iter()
+		.filter_map(|key| named_list(text, key))
+		.flatten()
 		.collect()
 }
 
@@ -101,5 +101,18 @@ fn yamllint(input: &PresetInput<'_>) -> ToolCommand {
 		pass_exit_list: vec![0],
 		warning_fails: true,
 		..ToolCommand::default()
+	}
+}
+
+fn yamllint_reach(input: &PresetInput<'_>) -> PresetReach {
+	let is_strange = YAMLLINT_EXTEND.whole_list(input).iter().any(|config| {
+		YAMLLINT_KEY_LIST
+			.iter()
+			.any(|key| named_list(&config.text, key).is_none())
+	});
+	if is_strange {
+		PresetReach::every_file()
+	} else {
+		PresetReach::default()
 	}
 }

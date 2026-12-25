@@ -10,7 +10,7 @@ use crate::message::message;
 
 pub(crate) const CHECK_LIMIT: usize = 30;
 pub(crate) const RUN_LIMIT: usize = 60;
-const UNFORMATTED: &str = "not formatted";
+pub(crate) const UNFORMATTED: &str = "not formatted";
 const UNFORMATTED_LIMIT: usize = 10;
 
 type Told = (String, Option<String>, String);
@@ -111,11 +111,11 @@ impl FindingView {
 	}
 
 	fn teller(&self, name: &str, finding: &Finding) -> Option<String> {
-		let key = (
-			finding.place(),
-			finding.code.clone(),
-			finding.message.clone(),
-		);
+		let place = finding.place();
+		if place.is_empty() {
+			return None;
+		}
+		let key = (place, finding.code.clone(), finding.message.clone());
 		let mut told = self.told.borrow_mut();
 		if let Some(teller) = told.get(&key) {
 			return Some(teller.clone());

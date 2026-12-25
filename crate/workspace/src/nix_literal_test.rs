@@ -4,6 +4,12 @@ use crate::nix_literal::nix_literal_list;
 
 fn literal_list(text: &str) -> Vec<PathBuf> {
 	nix_literal_list(text.as_bytes())
+		.into_iter()
+		.map(|literal| {
+			assert!(!literal.is_from_root, "{text}");
+			literal.path
+		})
+		.collect()
 }
 
 fn assert_named(text: &str, expected: &[&str]) {

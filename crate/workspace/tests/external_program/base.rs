@@ -154,6 +154,29 @@ fn base_without_a_common_commit_is_told() {
 }
 
 #[test]
+fn commit_its_base_already_contains_is_compared_with_its_first_parent() {
+	let sandbox = Sandbox::new();
+	sandbox.write("check.toml", PLAIN);
+	sandbox.commit("first");
+	sandbox.write("a.txt", "a");
+	sandbox.commit("second");
+	sandbox.commit("third");
+
+	let second = sandbox.ready(&targeted(Target::Commit("HEAD~1".to_owned())));
+	let base = second.base.unwrap();
+	assert_eq!(base.name, "HEAD~1^");
+	assert_eq!(
+		base.commit.to_string(),
+		sandbox.git(&["rev-parse", "HEAD~2"])
+	);
+	assert_eq!(second.listing.tree.difference(&base.tree).len(), 1);
+
+	let root = sandbox.ready(&targeted(Target::Commit("HEAD~2".to_owned())));
+	assert!(root.base.is_none());
+	assert_eq!(root.warning_list, [""; 0]);
+}
+
+#[test]
 fn head_is_the_base_of_a_hook() {
 	let sandbox = branched(PLAIN);
 	sandbox.commit("second");

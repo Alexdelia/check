@@ -76,6 +76,7 @@ fn flake_command(argv: Vec<String>) -> ToolCommand {
 		finding_exit_list: vec![1],
 		parser: Parser::Pattern(NIX_ERROR.to_owned()),
 		pass_exit_list: vec![0],
+		program_list: owned(&["git"]),
 		..ToolCommand::default()
 	}
 }

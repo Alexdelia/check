@@ -7,7 +7,7 @@ use once::{Key, KeyEncoder};
 use trace::{Place, RecordedInput};
 use tree::EntryKind;
 use verdict::VerdictStore;
-use workspace::View;
+use workspace::{View, Workspace};
 
 use crate::entry_text::entry_text;
 use crate::part_draft::FORMAT_VERSION;
@@ -22,12 +22,29 @@ pub(crate) struct RecordedMemory {
 }
 
 impl RecordedMemory {
-	pub(crate) fn holds(&self, view: &View<'_>, unrecorded: &UnrecordedPath) -> bool {
+	fn holds(&self, view: &View<'_>, unrecorded: &UnrecordedPath) -> bool {
 		with_place(view, unrecorded, |place| {
 			self.recorded_list
 				.iter()
 				.rev()
 				.any(|recorded| matches!(recorded.difference(place), Ok(None)))
+		})
+	}
+
+	pub(crate) fn holds_in(&self, workspace: &Workspace, unrecorded: &UnrecordedPath) -> bool {
+		if self.recorded_list.is_empty() {
+			return false;
+		}
+		let place_unrecorded = unrecorded.at(&workspace.root, &[]);
+		if workspace.is_worktree() {
+			return self.holds(&workspace.view(), &place_unrecorded);
+		}
+		workspace.disk().is_ok_and(|disk| {
+			disk.tree == workspace.listing.tree
+				&& self.holds(
+					&workspace.view_of(&disk, &workspace.root),
+					&place_unrecorded,
+				)
 		})
 	}
 

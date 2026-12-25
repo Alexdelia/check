@@ -6,10 +6,11 @@ use std::path::{Path, PathBuf};
 use environment::Caller;
 use once::KeyEncoder;
 
-use crate::RepositoryFolder;
+use crate::{OpenError, RepositoryFolder};
 
 const KEY_DOMAIN: &str = "repository";
 const KEY_VERSION: u32 = 1;
+const OWN_VARIABLE: &str = "CHECK_CACHE_DIR";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CacheFolder {
@@ -17,16 +18,23 @@ pub struct CacheFolder {
 }
 
 impl CacheFolder {
-	#[must_use]
-	pub fn find(caller: &Caller) -> Option<Self> {
-		[
-			("CHECK_CACHE_DIR", ""),
+	pub fn find(caller: &Caller) -> Result<Option<Self>, OpenError> {
+		if let Some(own) = caller.variable(OWN_VARIABLE).filter(|own| !own.is_empty())
+			&& absolute(own).is_none()
+		{
+			return Err(OpenError::usage(&format!(
+				"{OWN_VARIABLE} is not an absolute path: {own}",
+				own = own.display()
+			)));
+		}
+		Ok([
+			(OWN_VARIABLE, ""),
 			("XDG_CACHE_HOME", "check"),
 			("HOME", ".cache/check"),
 		]
 		.into_iter()
 		.find_map(|(name, below)| Some(absolute(caller.variable(name)?)?.join(below)))
-		.map(|root| Self::new(root.components().collect()))
+		.map(|root| Self::new(root.components().collect())))
 	}
 
 	#[must_use]

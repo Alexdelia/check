@@ -6,6 +6,8 @@ use crate::source_path::source_path;
 use crate::tool::{Output, json};
 use crate::{Finding, Parsed, Severity};
 
+const SAFE: &str = "safe";
+
 #[derive(Debug, Deserialize)]
 struct Edit {
 	content: Option<String>,
@@ -15,6 +17,7 @@ struct Edit {
 
 #[derive(Debug, Deserialize)]
 struct Fix {
+	applicability: Option<String>,
 	edits: Vec<Edit>,
 	message: Option<String>,
 }
@@ -37,6 +40,14 @@ struct Violation {
 	severity: Option<String>,
 }
 
+impl Fix {
+	fn is_safe(&self) -> bool {
+		self.applicability
+			.as_ref()
+			.is_none_or(|word| word.eq_ignore_ascii_case(SAFE))
+	}
+}
+
 impl Place {
 	fn pair(&self) -> (u32, u32) {
 		(self.row.unwrap_or(1), self.column.unwrap_or(1))
@@ -56,6 +67,7 @@ fn finding(violation: Violation) -> Finding {
 	let finding = Finding {
 		code: violation.code,
 		column: place.column,
+		is_repairable: violation.fix.as_ref().is_some_and(Fix::is_safe),
 		line: place.row,
 		path: violation.filename.as_deref().and_then(source_path),
 		severity: violation

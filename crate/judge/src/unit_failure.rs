@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use finding::{Finding, Severity};
+use finding::{Finding, Severity, bare_message};
 use verdict::{FailedUnit, Failure, Subject};
 
 use crate::answer::Answer;
@@ -45,8 +45,9 @@ impl UnitFailure {
 			.into_iter()
 			.filter(|finding| seen_set.insert(finding.clone()))
 			.collect();
-		let is_proven = unique_list.iter().any(|finding| rule.proves(finding));
-		let mut finding_list = ranked(unique_list, rule);
+		let blamed_list = blamed(unique_list, rule);
+		let is_proven = blamed_list.iter().any(|finding| rule.proves(finding));
+		let mut finding_list = ranked(blamed_list, rule);
 		if finding_list.is_empty() {
 			let finding = unexplained(&self.text, self.code);
 			finding_list.push(match subject.path() {
@@ -65,19 +66,33 @@ impl UnitFailure {
 	}
 }
 
+fn blamed(finding_list: Vec<Finding>, rule: FindingRule) -> Vec<Finding> {
+	let fails_by_exit = !finding_list.iter().any(|finding| rule.fails(finding));
+	finding_list
+		.into_iter()
+		.map(|finding| Finding {
+			severity: if fails_by_exit || rule.fails(&finding) {
+				Severity::Error
+			} else {
+				finding.severity
+			},
+			..finding
+		})
+		.collect()
+}
+
 fn ranked(finding_list: Vec<Finding>, rule: FindingRule) -> Vec<Finding> {
 	let (failing_list, other_list): (Vec<Finding>, Vec<Finding>) = finding_list
 		.into_iter()
 		.partition(|finding| rule.fails(finding));
-	let (warning_list, info_list): (Vec<Finding>, Vec<Finding>) = other_list
+	failing_list
 		.into_iter()
-		.partition(|finding| finding.severity == Severity::Warning);
-	let shown_info_list = if failing_list.is_empty() {
-		info_list
-	} else {
-		Vec::new()
-	};
-	[failing_list, warning_list, shown_info_list].concat()
+		.chain(
+			other_list
+				.into_iter()
+				.filter(|finding| finding.severity == Severity::Warning),
+		)
+		.collect()
 }
 
 pub(crate) fn unexplained(text: &str, code: i32) -> Finding {
@@ -86,13 +101,19 @@ pub(crate) fn unexplained(text: &str, code: i32) -> Finding {
 		.map(str::trim_end)
 		.filter(|line| !line.is_empty())
 		.collect();
-	let Some(last) = line_list.last() else {
+	let is_error = |line: &&&str| bare_message(line) != line.trim();
+	let Some(head) = line_list.iter().find(is_error).or_else(|| line_list.last()) else {
 		return Finding::error(format!("exit code {code}"));
 	};
-	let finding = Finding::error(last.trim_start());
-	if line_list.len() == 1 {
+	let finding = Finding::error(bare_message(head));
+	let rest_list: Vec<&str> = line_list
+		.iter()
+		.filter(|line| *line != head)
+		.copied()
+		.collect();
+	if rest_list.is_empty() {
 		return finding;
 	}
-	let start = line_list.len().saturating_sub(DETAIL_LINE_COUNT);
-	finding.detailed(line_list.get(start..).unwrap_or_default().join("\n"))
+	let start = rest_list.len().saturating_sub(DETAIL_LINE_COUNT);
+	finding.detailed(rest_list.get(start..).unwrap_or_default().join("\n"))
 }

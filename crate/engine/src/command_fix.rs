@@ -110,7 +110,7 @@ impl CommandFix<'_> {
 				subject_list: &unpassed_list(self.ready),
 			})
 			.await;
-			cargo_settled(job, &execution)?;
+			cargo_settled(job, &execution, &[])?;
 			Ok(judgment)
 		})
 	}

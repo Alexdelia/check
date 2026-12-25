@@ -112,7 +112,7 @@ pub(crate) struct SelectionArgument {
 		long,
 		conflicts_with = "base",
 		display_order = 12,
-		help = "every file and every check, not only what the branch touched"
+		help = "every file, not only what the branch touched"
 	)]
 	pub full: bool,
 	#[arg(

@@ -2,7 +2,6 @@ mod base_project;
 mod base_reading;
 mod base_search;
 mod base_tree;
-mod both;
 mod cache_folder;
 #[cfg(test)]
 mod cache_folder_test;
@@ -17,6 +16,9 @@ mod named_file;
 mod nix_literal;
 #[cfg(test)]
 mod nix_literal_test;
+mod nix_root;
+#[cfg(test)]
+mod nix_root_test;
 mod open;
 mod open_error;
 mod open_request;
@@ -33,6 +35,9 @@ mod project_place;
 mod repository_folder;
 #[cfg(test)]
 mod repository_folder_test;
+mod scan_store;
+#[cfg(test)]
+mod scan_store_test;
 mod shared_content;
 #[cfg(test)]
 mod shared_content_test;

@@ -2,6 +2,9 @@ mod binary_key;
 mod binary_list;
 #[cfg(test)]
 mod binary_list_test;
+mod built_source;
+#[cfg(test)]
+mod built_source_test;
 mod cargo_clean;
 #[cfg(test)]
 mod cargo_clean_test;
@@ -37,6 +40,9 @@ mod dependency_graph_test;
 mod disk_input;
 #[cfg(test)]
 mod disk_input_test;
+mod document_reach;
+#[cfg(test)]
+mod document_reach_test;
 mod elf;
 mod failure_cause;
 #[cfg(test)]
@@ -54,9 +60,9 @@ mod gap_finding;
 #[cfg(test)]
 mod gap_finding_test;
 mod give_way;
-mod ignored_input;
+mod included_file;
 #[cfg(test)]
-mod ignored_input_test;
+mod included_file_test;
 mod input_digest;
 #[cfg(test)]
 mod input_digest_test;
@@ -96,9 +102,11 @@ mod seed_target_test;
 mod selection;
 #[cfg(test)]
 mod selection_test;
+mod source_mark;
 mod stale_guard;
 #[cfg(test)]
 mod stale_guard_test;
+mod staleness;
 mod storage;
 #[cfg(test)]
 mod storage_test;
@@ -129,6 +137,12 @@ mod toolbox;
 #[cfg(test)]
 mod toolbox_test;
 mod unit_folder;
+mod unkeyed_input;
+#[cfg(test)]
+mod unkeyed_input_test;
+mod untold_change;
+#[cfg(test)]
+mod untold_change_test;
 mod worker_count;
 mod workspace;
 mod workspace_read;
@@ -137,18 +151,22 @@ mod workspace_read_test;
 #[cfg(test)]
 mod workspace_test;
 
+pub use built_source::BuiltSource;
 pub use cargo_clean::clean_call_list;
 pub use coverage_count::CoverageCount;
 pub use coverage_floor::CoverageFloor;
 pub use coverage_report::CoverageReport;
+pub use included_file::included_file_set;
 pub use own_input::identity_with_input;
 pub use request::TestRequest;
 pub use seed_report::SeedReport;
 pub use seed_target::seed_target;
 pub use stale_guard::StaleGuard;
+pub use staleness::Staleness;
 pub use target_runner::target_runner_call;
 pub use test_end::TestEnd;
 pub use test_memory::TestMemory;
 pub use test_progress::TestProgress;
 pub use test_report::TestReport;
 pub use test_run::run_test;
+pub use unkeyed_input::KeyedPlace;

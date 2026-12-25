@@ -12,6 +12,13 @@ pub struct SettingError {
 }
 
 impl SettingError {
+	pub(crate) fn joined(error_list: Vec<Self>) -> Option<Self> {
+		error_list.into_iter().reduce(|first, other| Self {
+			message: format!("{message}; also {other}", message = first.message),
+			..first
+		})
+	}
+
 	pub(crate) const fn unplaced(path: PathBuf, message: String) -> Self {
 		Self {
 			column: None,

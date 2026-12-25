@@ -5,6 +5,7 @@ use toml::Table;
 
 use crate::PresetInput;
 
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct NearestConfig {
 	pub path: PathBuf,
 	pub text: String,
@@ -23,7 +24,7 @@ impl NearestConfig {
 		})
 	}
 
-	fn read(input: &PresetInput<'_>, path: &Path) -> Option<Self> {
+	pub(super) fn read(input: &PresetInput<'_>, path: &Path) -> Option<Self> {
 		(input.read)(path).map(|text| Self {
 			path: path.to_path_buf(),
 			text,

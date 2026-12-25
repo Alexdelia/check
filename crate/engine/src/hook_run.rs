@@ -1,23 +1,22 @@
-use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use app::{Context, Exit};
-use capture::{Call, Captured};
 use clock::Clock;
-use hook::{GUARD_VARIABLE, HookDirectory, HookEvent, push_update_list};
+use hook::{GUARD_VARIABLE, HookEvent};
 use plan::PlanOption;
 use setting::Stage;
 use ui::OutputOption;
 use workspace::{BaseRule, OpenRequest, Target};
 
 use crate::fix_pass::RepairRule;
-use crate::forwarded::forwarded;
-use crate::pinned::PINNED_VARIABLE;
-use crate::run::{Start, StartEnd};
+use crate::kept_hook::KeptHook;
+use crate::push_run::PushRun;
+use crate::ref_name::RefName;
+use crate::run::Start;
 use crate::run_error::RunError;
-use crate::{EngineHost, Output, RunOption, RunRequest};
+use crate::{EngineHost, Output, RunOption, RunRequest, TypedScope};
 
 const INDEX_VARIABLE: &str = "GIT_INDEX_FILE";
 const PARTIAL_INDEX_PREFIX: &str = "next-index-";
@@ -30,12 +29,12 @@ pub struct HookRequest {
 	pub stdin: Vec<u8>,
 }
 
-struct HookRun<'run> {
-	argument_list: &'run [OsString],
-	clock: &'run Arc<dyn Clock>,
-	host: &'run EngineHost<'run>,
-	option: OutputOption,
-	request: &'run HookRequest,
+pub(crate) struct HookRun<'run> {
+	pub argument_list: &'run [OsString],
+	pub clock: &'run Arc<dyn Clock>,
+	pub host: &'run EngineHost<'run>,
+	pub option: OutputOption,
+	pub request: &'run HookRequest,
 }
 
 impl HookRun<'_> {
@@ -47,22 +46,25 @@ impl HookRun<'_> {
 			.map(|value| self.host.caller.directory.join(value))
 	}
 
-	fn index_run(&self, context: &mut Context<'_>) -> Exit {
-		let index_file = self.index_file();
+	fn index_repair(&self, index_file: Option<&PathBuf>) -> RepairRule {
 		let is_partial = index_file
-			.as_ref()
 			.and_then(|path| path.file_name())
 			.is_some_and(|name| name.to_string_lossy().starts_with(PARTIAL_INDEX_PREFIX));
-		let repair = if is_partial {
+		if is_partial || self.request.event == HookEvent::PreMergeCommit {
 			RepairRule::Never
 		} else {
-			RepairRule::Index(index_file.clone())
-		};
+			RepairRule::Index(index_file.cloned())
+		}
+	}
+
+	fn index_run(&self, context: &mut Context<'_>) -> Exit {
+		let index_file = self.index_file();
+		let repair = self.index_repair(index_file.as_ref());
 		let open = OpenRequest {
 			base: BaseRule::Head,
 			target: Target::Index(index_file),
 		};
-		self.started(context, open, Stage::Commit, repair).exit()
+		self.started(context, open, Stage::Commit, repair)
 	}
 
 	fn is_set(&self, variable: &str) -> bool {
@@ -70,32 +72,6 @@ impl HookRun<'_> {
 			.caller
 			.variable(variable)
 			.is_some_and(|value| !value.is_empty())
-	}
-
-	fn legacy(&self) -> Result<Option<Captured>, RunError> {
-		if self.is_set(PINNED_VARIABLE) {
-			return Ok(None);
-		}
-		let unavailable = |message: String| RunError::new(Exit::Unavailable, message);
-		let directory = &self.host.caller.directory;
-		let found = HookDirectory::find_running(self.host.capture, directory).map_err(|error| {
-			RunError {
-				help: error.help.clone(),
-				..unavailable(error.message)
-			}
-		})?;
-		let Some(program) = found.legacy(self.request.event) else {
-			return Ok(None);
-		};
-		let call = Call::new(&program, directory)
-			.argument_list(&self.request.argument_list)
-			.with_stdin(self.request.stdin.as_slice());
-		self.host.capture.run(&call).map(Some).map_err(|error| {
-			unavailable(format!(
-				"cannot run {program}: {error}",
-				program = program.display()
-			))
-		})
 	}
 
 	fn message_run(&self, context: &mut Context<'_>) -> Exit {
@@ -111,42 +87,9 @@ impl HookRun<'_> {
 			target: Target::Message(self.host.caller.directory.join(path)),
 		};
 		self.started(context, open, Stage::Message, RepairRule::Never)
-			.exit()
 	}
 
-	fn push_run(&self, context: &mut Context<'_>) -> Exit {
-		let update_list = match push_update_list(&self.request.stdin) {
-			Ok(update_list) => update_list,
-			Err(error) => {
-				let refusal = RunError {
-					help: error.help.clone(),
-					..RunError::new(Exit::Usage, error.message)
-				};
-				return self.refused(context, &refusal);
-			}
-		};
-		let mut seen_set = BTreeSet::new();
-		let mut worst = Exit::Ok;
-		for update in update_list.iter().filter(|update| !update.is_deletion()) {
-			if !seen_set.insert(&update.local_id) {
-				continue;
-			}
-			let open = OpenRequest {
-				base: BaseRule::Remote,
-				target: Target::Commit(update.local_id.clone()),
-			};
-			match self.started(context, open, Stage::Push, RepairRule::Never) {
-				StartEnd::Pinned(exit) => return exit,
-				StartEnd::Ran(exit) => worst = worse(worst, exit),
-			}
-			if worst.code() > Exit::signaled(0).code() {
-				return worst;
-			}
-		}
-		worst
-	}
-
-	fn refused(&self, context: &mut Context<'_>, error: &RunError) -> Exit {
+	pub(crate) fn refused(&self, context: &mut Context<'_>, error: &RunError) -> Exit {
 		let request = self.run_request(
 			OpenRequest {
 				base: BaseRule::Head,
@@ -164,24 +107,23 @@ impl HookRun<'_> {
 			let _: Option<()> = context.stdio.machine().err(text).ok();
 			return Exit::Ok;
 		}
-		match self.legacy() {
+		let kept = KeptHook {
+			host: self.host,
+			request: self.request,
+		};
+		match kept.ended(context) {
 			Err(error) => return self.refused(context, &error),
-			Ok(Some(captured)) => {
-				let exit = forwarded(context.stdio, &captured);
-				if exit != Exit::Ok {
-					return exit;
-				}
-			}
-			Ok(None) => {}
+			Ok(Exit::Ok) => {}
+			Ok(exit) => return exit,
 		}
 		match self.request.event {
 			HookEvent::CommitMsg => self.message_run(context),
 			HookEvent::PreCommit | HookEvent::PreMergeCommit => self.index_run(context),
-			HookEvent::PrePush => self.push_run(context),
+			HookEvent::PrePush => PushRun { hook: self }.run(context),
 		}
 	}
 
-	fn run_request(&self, open: OpenRequest, stage: Stage) -> RunRequest {
+	pub(crate) fn run_request(&self, open: OpenRequest, stage: Stage) -> RunRequest {
 		RunRequest {
 			fix: false,
 			open,
@@ -201,6 +143,10 @@ impl HookRun<'_> {
 				timeout: None,
 				verbose: false,
 			},
+			typed: TypedScope {
+				file_list: Vec::new(),
+				has_stage: stage == Stage::Commit,
+			},
 		}
 	}
 
@@ -215,13 +161,18 @@ impl HookRun<'_> {
 			.collect()
 	}
 
-	fn start<'call>(&'call self, request: &'call RunRequest, repair: RepairRule) -> Start<'call> {
+	pub(crate) fn start<'call>(
+		&'call self,
+		request: &'call RunRequest,
+		repair: RepairRule,
+	) -> Start<'call> {
 		Start {
 			argument_list: self.argument_list,
 			clock: self.clock,
 			host: self.host,
 			needs_setting: false,
 			option: self.option,
+			ref_name: RefName::default(),
 			repair,
 			request,
 			stdin: &self.request.stdin,
@@ -234,17 +185,9 @@ impl HookRun<'_> {
 		open: OpenRequest,
 		stage: Stage,
 		repair: RepairRule,
-	) -> StartEnd {
+	) -> Exit {
 		let request = self.run_request(open, stage);
 		self.start(&request, repair).run(context)
-	}
-}
-
-pub(crate) fn worse(known: Exit, new: Exit) -> Exit {
-	if new == Exit::Ok || (known == Exit::Code(1) && new == Exit::Unavailable) {
-		known
-	} else {
-		new
 	}
 }
 

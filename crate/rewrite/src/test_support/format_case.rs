@@ -9,7 +9,7 @@ use tokio::sync::Semaphore;
 use verdict::{JudgeEnd, JudgeProgress, Subject};
 
 use crate::test_support::project::Project;
-use crate::{FormatRequest, Reader, Rewrite, judge_format};
+use crate::{Companion, FormatRequest, Reader, Rewrite, judge_format};
 
 const PERMIT_COUNT: usize = 4;
 
@@ -82,9 +82,14 @@ impl FormatCase {
 		act: impl FnOnce(&FormatRequest<'_>) -> T,
 	) -> T {
 		let progress = |progress| self.progress_list.borrow_mut().push(progress);
+		let companion_list: Vec<Companion> = self
+			.companion_list
+			.iter()
+			.map(|path| Companion::found(project.root(), path.clone()))
+			.collect();
 		act(&FormatRequest {
 			check: &self.check,
-			companion_list: &self.companion_list,
+			companion_list: &companion_list,
 			env_list: &self.env_list,
 			format: &self.format,
 			permit: &self.permit,

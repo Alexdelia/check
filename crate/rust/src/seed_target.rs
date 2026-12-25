@@ -4,7 +4,7 @@ use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::{Mutex, PoisonError};
-use std::thread;
+use std::thread::{self, Builder};
 
 use crate::SeedReport;
 use crate::folder_copy::{copy_file, entry_list};
@@ -101,27 +101,29 @@ fn filled(from: &Path, temporary: &Path, package_list: &[PackageFolder]) -> io::
 	let worker_count = worker_count();
 	let waiting = Mutex::new(package_list.iter());
 	let total = Mutex::new(Ok(SeedReport::default()));
-	thread::scope(|scope| {
-		for _ in 0..worker_count {
-			drop(scope.spawn(|| {
-				loop {
-					let next = waiting
-						.lock()
-						.unwrap_or_else(PoisonError::into_inner)
-						.next();
-					let Some(package) = next else {
-						return;
-					};
-					let copied = package.copy(from, temporary);
-					let mut known = total.lock().unwrap_or_else(PoisonError::into_inner);
-					match (known.as_ref(), copied) {
-						(Ok(report), Ok(more)) => *known = Ok(report.with(more)),
-						(Ok(_), Err(error)) => *known = Err(error),
-						(Err(_), _) => return,
-					}
-				}
-			}));
+	let work = || {
+		loop {
+			let next = waiting
+				.lock()
+				.unwrap_or_else(PoisonError::into_inner)
+				.next();
+			let Some(package) = next else {
+				return;
+			};
+			let copied = package.copy(from, temporary);
+			let mut known = total.lock().unwrap_or_else(PoisonError::into_inner);
+			match (known.as_ref(), copied) {
+				(Ok(report), Ok(more)) => *known = Ok(report.with(more)),
+				(Ok(_), Err(error)) => *known = Err(error),
+				(Err(_), _) => return,
+			}
 		}
+	};
+	thread::scope(|scope| {
+		for _ in 1..worker_count {
+			drop(Builder::new().spawn_scoped(scope, work));
+		}
+		work();
 	});
 	total.into_inner().unwrap_or_else(PoisonError::into_inner)
 }

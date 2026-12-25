@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use crate::PresetReach;
 use crate::preset::test_support::Request;
 
 fn path_list(request: &Request, name: &str) -> Vec<PathBuf> {
@@ -80,6 +81,29 @@ fn yamllint_configuration_is_followed_from_where_it_runs() {
 	}
 	let built_in = Request::default().file(".yamllint", "extends: default\n");
 	assert_eq!(path_list(&built_in, "yamllint"), Vec::<PathBuf>::new());
+}
+
+#[test]
+fn file_of_ignored_names_is_followed_by_yamllint() {
+	let request = Request::default()
+		.file(
+			"dx/yamllint.yaml",
+			"extends: base.yaml\nignore-from-file: [.lintignore]\n",
+		)
+		.config("dx/yamllint.yaml")
+		.file(
+			"base.yaml",
+			"rules:\n  colons:\n    ignore-from-file: old\n",
+		)
+		.file("old", "")
+		.file(".lintignore", "bad.yaml\n");
+	assert_eq!(
+		path_list(&request, "yamllint"),
+		paths(&[".lintignore", "base.yaml", "dx/yamllint.yaml", "old"])
+	);
+	assert_eq!(request.reach("yamllint"), PresetReach::default());
+	let strange = Request::default().file(".yamllint", "ignore-from-file: *place\n");
+	assert_eq!(strange.reach("yamllint"), PresetReach::every_file());
 }
 
 #[test]

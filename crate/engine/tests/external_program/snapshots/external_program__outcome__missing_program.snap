@@ -4,6 +4,6 @@ expression: "project.shown(&[\"run\", \"full\"])"
 ---
 KO a TIME
 error: absent-tool not found
-help: add absent-tool to the dev shell
+help: install absent-tool
 KO 0|1/1 TIME a
 exit Some(69)

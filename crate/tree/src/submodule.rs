@@ -3,6 +3,7 @@ use std::path::Path;
 
 use capture::Capture;
 
+use crate::resolved_tree::absent_id;
 use crate::{GitError, ObjectId, discovery, plain_tree};
 
 pub(crate) fn submodule_id(
@@ -17,7 +18,7 @@ pub(crate) fn submodule_id(
 	else {
 		let content = GitError::at(directory, plain_tree)?;
 		return Ok(if content.is_empty() {
-			recorded
+			absent_id(&recorded)
 		} else {
 			content.content_id(recorded.format())
 		});

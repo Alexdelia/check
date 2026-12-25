@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use finding::{Finding, Parser};
+use finding::{Finding, Parser, Severity};
 use setting::FileArgument;
 use verdict::{JudgeEnd, JudgeProgress, Judgment, Subject};
 
@@ -175,7 +175,24 @@ fn files_with_a_word_are_tried_apart_from_the_silent_ones() {
 		]
 	);
 	assert_eq!(failed_name_list(&judgment), ["d.sh"]);
-	assert!(!judgment.failed_list[0].is_proven);
+	let unit = &judgment.failed_list[0];
+	assert_eq!(unit.failure.finding_list[0].severity, Severity::Error);
+	assert!(unit.is_proven);
+}
+
+#[test]
+fn finding_that_did_not_fail_the_check_keeps_its_severity() {
+	let bench = Bench::of_file(&["tool"], &["a.sh"]);
+	let judgment = bench.judge(&FakeTool::new(|_| {
+		ran(1, "a.sh:1: error: bad\na.sh:2: warning: odd\n")
+	}));
+	let severity_list: Vec<Severity> = judgment.failed_list[0]
+		.failure
+		.finding_list
+		.iter()
+		.map(|finding| finding.severity)
+		.collect();
+	assert_eq!(severity_list, [Severity::Error, Severity::Warning]);
 }
 
 #[test]

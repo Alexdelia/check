@@ -9,6 +9,7 @@ pub enum Reason {
 	New,
 	NotStored,
 	Part { more: usize, name: String },
+	Recorded,
 }
 
 impl Display for Reason {
@@ -27,6 +28,7 @@ impl Display for Reason {
 				write!(f, "{name} changed")?;
 				write_more(f, *more)
 			}
+			Self::Recorded => f.write_str("recorded input changed"),
 		}
 	}
 }

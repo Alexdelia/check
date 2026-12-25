@@ -1,4 +1,7 @@
 mod biome_extend;
+mod biome_reach;
+#[cfg(test)]
+mod biome_reach_test;
 mod byte_size;
 mod cargo;
 mod cargo_reach;
@@ -30,11 +33,19 @@ mod file_test;
 #[cfg(test)]
 mod format_test;
 mod git_ignore;
+mod jsonc;
+#[cfg(test)]
+mod jsonc_test;
+mod license_file;
+#[cfg(test)]
+mod license_file_test;
 #[cfg(test)]
 mod loader_test;
 #[cfg(test)]
 mod lookup_test;
 mod lua;
+#[cfg(test)]
+mod naming_key_test;
 mod nearest_config;
 mod nix;
 #[cfg(test)]
@@ -54,11 +65,20 @@ mod taplo_config;
 #[cfg(test)]
 mod test_support;
 mod text;
+mod tombi_schema;
+#[cfg(test)]
+mod tombi_schema_test;
 mod toml_file;
 mod tool_argv;
 mod web;
 mod workflow;
+mod workflow_source;
+#[cfg(test)]
+mod workflow_source_test;
 mod yaml;
+mod yaml_name;
+#[cfg(test)]
+mod yaml_name_test;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -66,8 +86,10 @@ use std::path::{Path, PathBuf};
 
 use crate::{CacheRule, Kind, ProjectView, Stage, UnitRule};
 
+pub use cargo::cargo_code;
 pub use catalog::{preset, preset_list};
 
+const EVERY_FILE: &str = "**";
 pub const FILE_PLACEHOLDER: &str = "{file}";
 pub const ROOT_PLACEHOLDER: &str = "{root}";
 pub const VARIANT_PLACEHOLDER: &str = "{variant}";
@@ -111,8 +133,9 @@ pub struct PresetFile {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PresetReach {
 	pub directory_list: Option<Vec<PathBuf>>,
+	pub input_list: Vec<String>,
 	pub named: bool,
-	pub neighbour: bool,
+	pub whole: bool,
 }
 
 pub struct PresetInput<'input> {
@@ -122,6 +145,15 @@ pub struct PresetInput<'input> {
 	pub option_map: &'input BTreeMap<String, toml::Value>,
 	pub project: &'input ProjectView<'input>,
 	pub read: &'input dyn Fn(&Path) -> Option<String>,
+}
+
+impl PresetReach {
+	pub(crate) fn every_file() -> Self {
+		Self {
+			input_list: vec![EVERY_FILE.to_owned()],
+			..Self::default()
+		}
+	}
 }
 
 impl From<PresetUnit> for UnitRule {

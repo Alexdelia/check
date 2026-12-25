@@ -5,18 +5,24 @@ use capture::{LocalFuture, on_thread};
 use plan::RecordEnd;
 use setting::CacheRule;
 use verdict::{Breakage, Failure, JudgeEnd, Judgment, SharedEnd, SharedState};
+use workspace::ShellState;
 
 use crate::check_end::{CheckEnd, Verdict, Warning};
 use crate::check_job::CheckJob;
 use crate::execution::Execution;
 use crate::flight_turn::duration_text;
 use crate::judged::Judged;
+use crate::missing_program::program_help;
 use crate::moved_input::{moved_input, moved_message};
 use crate::recorded::keep_recorded;
+use crate::step_lane::Refused;
 use crate::stored::{Keeping, unjudged_count};
+use crate::unkeyed_input::unkeyed_message;
 use crate::untracked_input::untracked_warning;
 
 const OUTPUT_LIMIT_MESSAGE: &str = "stopped after 64 MiB of output";
+const SNAPSHOT_HISTORY_MESSAGE: &str =
+	"it reads git history, which its copy of the files does not have: result not stored";
 
 pub(crate) fn concluded<'call>(
 	job: &'call CheckJob<'call>,
@@ -53,6 +59,13 @@ fn kept<'call>(
 		let moved = moved_input(job, place, scratch, &execution.prepared.stamp).await;
 		if let Some(message) = moved_message(moved) {
 			end.warning_list.push(Warning::new(message));
+			return end;
+		}
+		if let Some(variable) = &job.ready.environment.package_variable {
+			end.note = Some(format!(
+				"{variable} leads out of /nix/store, its packages are not compared: result not stored"
+			));
+			share(job, &end).await;
 			return end;
 		}
 		match unstorable(job, execution, &judged).await {
@@ -111,11 +124,20 @@ fn unstorable<'call>(
 	judged: &'call Judged,
 ) -> LocalFuture<'call, io::Result<Option<String>>> {
 	Box::pin(async move {
-		if let Some(path) = judged.ignored_input_list.first() {
-			return Ok(Some(format!(
-				"git ignores {path}, which the build reads: result not stored",
-				path = path.display()
+		if let Some(path) = judged.unkeyed_input_list.first() {
+			return Ok(Some(unkeyed_message(
+				path,
+				&job.run.opened.workspace.listing.tree,
 			)));
+		}
+		if let Some(link) = &job.ready.unkeyed {
+			return Ok(Some(format!(
+				"{link} leads to a folder too large to compare: result not stored",
+				link = link.display()
+			)));
+		}
+		if job.ready.reads_history && execution.admission.place.is_snapshot {
+			return Ok(Some(SNAPSHOT_HISTORY_MESSAGE.to_owned()));
 		}
 		let check = &job.planned.check;
 		if !check.recorded || !judged.judgment.passed() || check.cache == CacheRule::Never {
@@ -131,6 +153,7 @@ fn unstorable<'call>(
 }
 
 fn verdict_end(job: &CheckJob<'_>, execution: &Execution<'_>, judgment: &Judgment) -> CheckEnd {
+	let shell = &job.run.opened.workspace.shell;
 	let failure_list: Vec<Failure> = judgment
 		.failed_list
 		.iter()
@@ -145,7 +168,7 @@ fn verdict_end(job: &CheckJob<'_>, execution: &Execution<'_>, judgment: &Judgmen
 			} else {
 				breakage.message.clone()
 			},
-			..explained(execution, breakage)
+			..explained(shell, execution, breakage)
 		}),
 		JudgeEnd::Judged if execution.step.output_limit_reached() => {
 			broken(OUTPUT_LIMIT_MESSAGE.to_owned())
@@ -166,6 +189,7 @@ fn verdict_end(job: &CheckJob<'_>, execution: &Execution<'_>, judgment: &Judgmen
 			.iter()
 			.all(|finding| finding.line.is_none() && finding.code.is_none());
 	CheckEnd {
+		is_refused: *execution.step.refused.borrow() == Some(Refused::BySystem),
 		note: judgment.note.clone(),
 		text: judgment.text.clone(),
 		verdict,
@@ -186,12 +210,17 @@ const fn broken(message: String) -> Verdict {
 	})
 }
 
-fn explained(execution: &Execution<'_>, breakage: &Breakage) -> Breakage {
-	if let Some(path) = execution.step.refused.borrow().as_ref() {
+fn explained(shell: &ShellState, execution: &Execution<'_>, breakage: &Breakage) -> Breakage {
+	if let Some(refused) = execution.step.refused.borrow().as_ref() {
 		let root = &execution.admission.place.root;
-		let shown = path.strip_prefix(root).unwrap_or(path);
 		return Breakage {
-			help: Some(format!("chmod +x {path}", path = shown.display())),
+			help: match refused {
+				Refused::BySystem => None,
+				Refused::NotExecutable(path) => Some(format!(
+					"chmod +x {path}",
+					path = path.strip_prefix(root).unwrap_or(path).display()
+				)),
+			},
 			missing_program: None,
 			..breakage.clone()
 		};
@@ -201,7 +230,7 @@ fn explained(execution: &Execution<'_>, breakage: &Breakage) -> Breakage {
 			breakage
 				.missing_program
 				.as_ref()
-				.map(|program| format!("add {program} to the dev shell"))
+				.map(|program| program_help(shell, program))
 		}),
 		..breakage.clone()
 	}

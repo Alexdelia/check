@@ -11,6 +11,7 @@ use crate::kept_input::KeptInput;
 fn every_path_survives_the_file() {
 	let id = ObjectId::of_blob(ObjectFormat::Sha256, b"x");
 	let kept = KeptInput {
+		environment: "path".to_owned(),
 		input_map: [b"plain".as_slice(), "\u{e9}".as_bytes(), b"\xff\x00\""]
 			.map(|name| (PathBuf::from(OsString::from_vec(name.to_vec())), id))
 			.into(),

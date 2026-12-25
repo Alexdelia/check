@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use app::{Context, Exit};
 use clock::{Clock as _, SystemClock};
-use engine::{EngineHost, Output, RunOption, RunRequest};
+use engine::{EngineHost, Output, RunOption, RunRequest, TypedScope};
 use plan::PlanOption;
 use setting::Stage;
 use ui::OutputOption;
@@ -86,6 +86,15 @@ pub(crate) fn request(
 			},
 			timeout: run.action.timeout,
 			verbose: run.output.verbose,
+		},
+		typed: TypedScope {
+			file_list: run
+				.selection
+				.file_list
+				.iter()
+				.map(|path| path.display().to_string())
+				.collect(),
+			has_stage: run.selection.stage.is_some(),
 		},
 	}
 }

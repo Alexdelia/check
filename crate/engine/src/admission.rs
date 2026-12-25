@@ -44,11 +44,14 @@ pub(crate) fn grant<'call>(job: &'call CheckJob<'call>) -> LocalFuture<'call, Op
 		let slot_holder =
 			|| (job.run.executing.get() == 0).then(|| "a free processor slot".to_owned());
 		let share = || job.run.job_count.div_ceil(wanted).max(1);
-		let taken = if wanted == 1 {
-			job.run.budget.acquire(1)
-		} else {
-			job.run.budget.acquire_at_least(1, &share)
-		};
+		let taken: LocalFuture<'_, io::Result<Grant>> = Box::pin(async {
+			let _turn = job.run.queue.acquire().await;
+			if wanted == 1 {
+				job.run.budget.acquire(1).await
+			} else {
+				job.run.budget.acquire_at_least(1, &share).await
+			}
+		});
 		match patient(job, &slot_holder, taken).await {
 			Ok(grant) => Some(grant),
 			Err(error) => {

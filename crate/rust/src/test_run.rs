@@ -10,7 +10,6 @@ use crate::disk_input::DiskInput;
 use crate::failure_finding::ProjectFolder;
 use crate::failure_list::failure_list;
 use crate::finished_report::{ReportPart, finished_report};
-use crate::ignored_input::ignored_input_list;
 use crate::input_digest::{InputDigest, InputSource};
 use crate::instrumentation::instrumented_env;
 use crate::llvm_tool::LlvmTool;
@@ -24,7 +23,7 @@ use crate::test_execution::{TestExecution, execute};
 use crate::toolbox::{EnvMap, Toolbox};
 use crate::workspace::Workspace;
 use crate::workspace_read::{read_metadata, read_workspace};
-use crate::{TestEnd, TestMemory, TestProgress, TestReport, TestRequest};
+use crate::{KeyedPlace, TestEnd, TestMemory, TestProgress, TestReport, TestRequest};
 
 struct TestRun<'run> {
 	memory: &'run dyn TestMemory,
@@ -38,10 +37,10 @@ struct Prepared<'run> {
 	choice_list: Vec<Choice<'run>>,
 	disk: &'run DiskInput,
 	hash_map: &'run ObjectHashMap,
-	ignored_input_list: Vec<PathBuf>,
 	input_list: &'run [PathBuf],
 	metadata: Option<Vec<u8>>,
 	tool: Option<LlvmTool>,
+	unkeyed_input_list: Vec<PathBuf>,
 	workspace: &'run Workspace,
 }
 
@@ -124,7 +123,7 @@ impl TestRun<'_> {
 			};
 			let execution = self.execute(&prepared, &selected_list).await?;
 			let storage = Storage {
-				ignored_input_list: &prepared.ignored_input_list,
+				unkeyed_input_list: &prepared.unkeyed_input_list,
 				memory: self.memory,
 				moved_input: prepared.disk.moved(self.request.root, prepared.input_list),
 				tool: prepared.tool.as_ref(),
@@ -145,8 +144,8 @@ impl TestRun<'_> {
 				failure_list: execution
 					.as_ref()
 					.map_or_else(Vec::new, |done| failure_list(done, &selected_list, folder)),
-				ignored_input_list: &prepared.ignored_input_list,
 				note_list: &stored.note_list,
+				unkeyed_input_list: &prepared.unkeyed_input_list,
 			}))
 		})
 	}
@@ -159,13 +158,7 @@ impl TestRun<'_> {
 			prepare_target(&self.toolbox, &workspace, &disk, started).await?;
 			let build = self.build(&workspace).await?;
 			settle_target(self.request)?;
-			let tool = self
-				.request
-				.coverage
-				.map(|_| {
-					LlvmTool::find(self.request, build.binary_list.library_directory.as_deref())
-				})
-				.transpose()?;
+			let tool = llvm_tool(self.request, &build)?;
 			let hash_map = object_hash_map(&build.binary_list.object_list(), self.memory).await?;
 			let root = fs::canonicalize(self.request.root)
 				.unwrap_or_else(|_| self.request.root.to_path_buf());
@@ -191,7 +184,13 @@ impl TestRun<'_> {
 				choice_list,
 				disk: &disk,
 				hash_map: &hash_map,
-				ignored_input_list: ignored_input_list(&compiled_set, self.request.tree, &root),
+				unkeyed_input_list: KeyedPlace {
+					input: self.request.input,
+					outside_list: self.request.outside_list,
+					root: &root,
+					tree: self.request.tree,
+				}
+				.unkeyed_input_list(&compiled_set),
 				input_list: &maker.input.path_list,
 				metadata,
 				tool,
@@ -200,6 +199,13 @@ impl TestRun<'_> {
 			.await
 		})
 	}
+}
+
+fn llvm_tool(request: &TestRequest<'_>, build: &TestBuild) -> Halted<Option<LlvmTool>> {
+	request
+		.coverage
+		.map(|_| LlvmTool::find(request, build.binary_list.library_directory.as_deref()))
+		.transpose()
 }
 
 pub fn run_test<'run>(

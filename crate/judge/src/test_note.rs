@@ -8,7 +8,7 @@ pub(crate) fn test_note(report: &TestReport) -> Option<String> {
 		report
 			.coverage
 			.map(|coverage| format!("lines {percent}", percent = coverage.line.percent())),
-		ignored_input(report),
+		unkeyed_input(report),
 	]
 	.into_iter()
 	.flatten()
@@ -26,15 +26,15 @@ fn binary(report: &TestReport) -> Option<String> {
 	})
 }
 
-fn ignored_input(report: &TestReport) -> Option<String> {
+fn unkeyed_input(report: &TestReport) -> Option<String> {
 	let path_list: Vec<String> = report
-		.ignored_input_list
+		.unkeyed_input_list
 		.iter()
 		.map(|path| path.display().to_string())
 		.collect();
 	(!path_list.is_empty()).then(|| {
 		format!(
-			"not stored: reads {list}, ignored by git",
+			"not stored: reads {list}, no input of the check",
 			list = path_list.join(" ")
 		)
 	})

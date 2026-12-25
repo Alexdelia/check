@@ -2,14 +2,16 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use plan::ReadyCheck;
+use rewrite::Companion;
 use setting::ToolFormat;
 use verdict::Subject;
 
 pub(crate) fn companion_list(
 	format: &ToolFormat,
 	ready: &ReadyCheck,
+	root: &Path,
 	subject_list: &[Subject],
-) -> Vec<PathBuf> {
+) -> Vec<Companion> {
 	let subject_set: BTreeSet<&Path> = subject_list.iter().filter_map(Subject::path).collect();
 	let run_set: BTreeSet<&Path> = ready
 		.run_list
@@ -33,5 +35,8 @@ pub(crate) fn companion_list(
 		.chain(ready.input_set.iter().cloned())
 		.filter(|path| !subject_set.contains(path.as_path()) && !run_set.contains(path.as_path()))
 		.collect();
-	found_set.into_iter().collect()
+	found_set
+		.into_iter()
+		.map(|path| Companion::found(root, path))
+		.collect()
 }

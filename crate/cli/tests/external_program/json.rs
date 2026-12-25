@@ -59,6 +59,24 @@ fn every_exit_prints_1_document() {
 }
 
 #[test]
+fn a_finding_that_fails_the_check_is_an_error_and_is_stored() {
+	let project = Project::new(&[
+		(
+			"check.toml",
+			"[check.note]\ncommand = [\"bash\", \"-c\", \"echo 'data.txt:1:1: note: odd'; exit 1\"]\ninput = [\"data.txt\"]\nparser = \"gcc\"\n",
+		),
+		("data.txt", "fine\n"),
+	]);
+	for is_stored in [false, true] {
+		let ended = project.check(&["--full", "--json"]);
+		assert_eq!(ended.code, Some(1_i32), "{ended:?}");
+		let check = &ended.document()["check"][0];
+		assert_eq!(check["finding"][0]["severity"], "error", "{ended:?}");
+		assert_eq!(check["cached"], is_stored, "{ended:?}");
+	}
+}
+
+#[test]
 fn a_bad_setting_file_is_a_document_too() {
 	for (setting, code) in [("preset = [", 78_i32), ("preset = [\"nope\"]", 78_i32)] {
 		let project = Project::new(&[("check.toml", setting)]);
@@ -84,6 +102,21 @@ fn a_plan_and_a_list_are_documents() {
 		project.check(&["list", "--json", "--forse"]).code,
 		Some(64_i32)
 	);
+}
+
+#[test]
+fn the_document_of_a_past_run_is_printed_again() {
+	let project = Project::sample();
+	project.write("data.txt", "forbidden\n");
+	assert_eq!(project.check(&["report", "--json"]).code, Some(69_i32));
+	let run = project.check(&["--json"]);
+	let report = project.check(&["report", "--json"]);
+	assert_eq!(report.code, Some(0_i32), "{report:?}");
+	assert_eq!(report.output, run.output);
+	assert_eq!(report.error, "");
+	let missing = project.check(&["report", "--json", "2020-01-01T00:00:00"]);
+	assert_eq!(missing.code, Some(69_i32), "{missing:?}");
+	assert_eq!(key_list(&missing.document()), KEY_LIST);
 }
 
 #[test]

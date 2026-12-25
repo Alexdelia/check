@@ -1,17 +1,18 @@
 use std::fs::{self, Metadata};
 use std::io;
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
-use tempfile::{NamedTempFile, TempPath};
+use tempfile::TempPath;
 
-use crate::draft::{draft, dress, held, sweep, verify_writable};
+use crate::draft::{draft, dress, has_other_name, held, verify_writable};
 use crate::plain_file::{found, is_same_file, plain_metadata, project_file};
 use crate::{Applied, FileChange};
 
 #[derive(Debug)]
 pub(crate) struct ReadyChange<'change> {
 	change: &'change FileChange,
-	draft: NamedTempFile,
+	draft: TempPath,
 	held: Option<TempPath>,
 	target: PathBuf,
 }
@@ -24,17 +25,25 @@ pub(crate) struct ReplacedFile<'change> {
 }
 
 impl<'change> ReadyChange<'change> {
-	pub(crate) fn new(change: &'change FileChange, root: &Path) -> io::Result<Option<Self>> {
+	pub(crate) fn new(
+		change: &'change FileChange,
+		root: &Path,
+	) -> io::Result<ControlFlow<Applied, Self>> {
 		let target = root.join(&change.path);
-		if project_file(root, &change.path)?.is_none() || !holds(&target, &change.judged)? {
-			return Ok(None);
+		let Some(original) = project_file(root, &change.path)? else {
+			return Ok(ControlFlow::Break(Applied::Moved));
+		};
+		if !holds(&target, &change.judged)? {
+			return Ok(ControlFlow::Break(Applied::Moved));
+		}
+		let folder = target.parent().unwrap_or(root);
+		if has_other_name(folder, &original) {
+			return Ok(ControlFlow::Break(Applied::HardLinked));
 		}
 		verify_writable(&target)?;
-		let folder = target.parent().unwrap_or(root);
-		sweep(folder);
 		let draft = draft(folder, &change.content)?;
 		let held = held(&target, folder).ok();
-		Ok(Some(Self {
+		Ok(ControlFlow::Continue(Self {
 			change,
 			draft,
 			held,
@@ -47,7 +56,7 @@ impl<'change> ReadyChange<'change> {
 			return Ok(None);
 		};
 		dress(&self.draft, &original)?;
-		drop(self.draft.persist(&self.target)?);
+		self.draft.persist(&self.target)?;
 		Ok(Some(ReplacedFile {
 			change: self.change,
 			held: self.held,

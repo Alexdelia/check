@@ -1,7 +1,5 @@
 use std::fmt::{self, Debug, Formatter};
-use std::fs;
 use std::io;
-use std::path::Path;
 use std::time::Duration;
 
 use environment::CheckEnvironment;
@@ -19,13 +17,15 @@ use crate::check_survey::CheckSurvey;
 use crate::choice::{chosen_list, early_skip};
 use crate::identity::Identity;
 use crate::idle_glob::idle_glob_list;
+use crate::message_unit::message_unit;
 use crate::parallel;
 use crate::part_draft::FORMAT_VERSION;
 use crate::ready_draft::ReadyDraft;
 use crate::recorded_memory::RecordedMemory;
 use crate::survey::Survey;
-use crate::unit::{Unit, UnitPlace, unit_list};
+use crate::unit::{Unit, unit_list};
 use crate::unit_key::UnitKey;
+use crate::unread_store::UnreadStore;
 use crate::{Block, Plan, PlanOption, PlanState, PlannedCheck, Scope, SkipReason};
 
 const WORK_DOMAIN: &str = "check work";
@@ -59,18 +59,18 @@ impl<'plan> Planner<'plan> {
 		unit_list: Vec<Unit<'unit>>,
 		identity: &Identity<'_>,
 		recorded: Option<(&RecordedMemory, &Basis)>,
+		store: Option<&VerdictStore>,
 	) -> io::Result<Answer<'unit>> {
-		let memory = self.memory(check, identity)?;
-		let mut answer = Answer::of(unit_list, memory.as_ref(), self.now)?;
-		if let Some((known, basis)) = recorded
-			&& memory.is_some()
-			&& check.cache == CacheRule::Content
-			&& !answer.run_list.is_empty()
-			&& self.survey.view.is_disk
-			&& known.holds(
-				&self.survey.view,
-				&basis.unrecorded().at(self.survey.view.place, &[]),
-			) {
+		let memory = store
+			.map(|known| self.memory(check, identity, known))
+			.transpose()?
+			.flatten();
+		let is_held = recorded.is_some_and(|(known, basis)| {
+			memory.is_some() && known.holds_in(self.workspace, basis.unrecorded())
+		});
+		let is_trusted = recorded.is_none() || is_held;
+		let mut answer = Answer::of(unit_list, memory.as_ref(), self.now, is_trusted)?;
+		if is_held && check.cache == CacheRule::Content && self.survey.view.is_disk {
 			answer.pass_all();
 		}
 		Ok(answer)
@@ -93,11 +93,16 @@ impl<'plan> Planner<'plan> {
 			&& !matches!(check.kind, Kind::Policy(_))
 	}
 
-	fn memory(&self, check: &Check, identity: &Identity<'_>) -> io::Result<Option<CheckMemory>> {
+	fn memory(
+		&self,
+		check: &Check,
+		identity: &Identity<'_>,
+		store: &VerdictStore,
+	) -> io::Result<Option<CheckMemory>> {
 		if self.option.force || check.cache == CacheRule::Never {
 			return Ok(None);
 		}
-		self.store
+		store
 			.memory(&identity.key, age_limit(check.cache))
 			.map(Some)
 	}
@@ -128,19 +133,31 @@ impl<'plan> Planner<'plan> {
 		for outcome in outcome_list {
 			let (planned, warning_list) = outcome?;
 			plan.check_list.push(planned);
-			plan.warning_list.extend(warning_list);
+			for warning in warning_list {
+				if !plan.warning_list.contains(&warning) {
+					plan.warning_list.push(warning);
+				}
+			}
 		}
 		plan.scope = self.scope;
 		Ok(plan)
 	}
 
 	fn planned(&self, check: &Check) -> io::Result<(PlannedCheck, Vec<String>)> {
-		let (state, basis, warning_list) = self.state(check).map_err(|error| {
-			io::Error::new(
-				error.kind(),
-				format!("check '{name}': {error}", name = check.name),
-			)
-		})?;
+		let (state, basis, warning_list) = self
+			.state(check, Some(self.store))
+			.or_else(|error| {
+				let warning = UnreadStore::warning(&error).ok_or(error)?;
+				let (state, basis, mut warning_list) = self.state(check, None)?;
+				warning_list.push(warning);
+				Ok((state, basis, warning_list))
+			})
+			.map_err(|error: io::Error| {
+				io::Error::new(
+					error.kind(),
+					format!("check '{name}': {error}", name = check.name),
+				)
+			})?;
 		let planned = PlannedCheck {
 			basis,
 			check: check.clone(),
@@ -149,7 +166,11 @@ impl<'plan> Planner<'plan> {
 		Ok((planned, warning_list))
 	}
 
-	fn state(&self, check: &Check) -> io::Result<(PlanState, Basis, Vec<String>)> {
+	fn state(
+		&self,
+		check: &Check,
+		store: Option<&VerdictStore>,
+	) -> io::Result<(PlanState, Basis, Vec<String>)> {
 		if let Some(reason) = early_skip(check, self.workspace, self.option) {
 			return Ok((PlanState::Skipped(reason), Basis::default(), Vec::new()));
 		}
@@ -170,7 +191,7 @@ impl<'plan> Planner<'plan> {
 			(self.environment)(check)?
 		};
 		let basis = Basis::new(self.workspace, &environment);
-		let state = self.surveyed_state(&survey, environment, &basis)?;
+		let state = self.surveyed_state(&survey, environment, &basis, store)?;
 		Ok((state, basis, warning_list))
 	}
 
@@ -179,12 +200,21 @@ impl<'plan> Planner<'plan> {
 		survey: &CheckSurvey<'_>,
 		environment: CheckEnvironment,
 		basis: &Basis,
+		store: Option<&VerdictStore>,
 	) -> io::Result<PlanState> {
 		let check = survey.check;
 		let identity = Identity::of(survey, &environment.part_map, basis.variable_set())?;
 		let recorded = check
 			.recorded
-			.then(|| RecordedMemory::read(self.store, &identity.key))
+			.then(|| {
+				store.map_or_else(
+					|| Ok(RecordedMemory::default()),
+					|known| {
+						RecordedMemory::read(known, &identity.key)
+							.map_err(|error| UnreadStore::error(known, error))
+					},
+				)
+			})
 			.transpose()?;
 		let unit_list = match basis.message() {
 			Some(path) => vec![message_unit(path, &UnitKey::new(&identity.key))?],
@@ -197,7 +227,9 @@ impl<'plan> Planner<'plan> {
 			return Ok(PlanState::Blocked(block));
 		}
 		let known = recorded.as_ref().map(|memory| (memory, basis));
-		let mut answer = self.answer(check, unit_list, &identity, known)?;
+		let mut answer = self
+			.answer(check, unit_list, &identity, known, store)
+			.map_err(|error| UnreadStore::error(self.store, error))?;
 		answer.leave_binary_out(survey, &self.binary);
 		let mut work = KeyEncoder::new(WORK_DOMAIN, FORMAT_VERSION);
 		work.push_key(&self.workspace.repository.id);
@@ -207,7 +239,7 @@ impl<'plan> Planner<'plan> {
 			environment,
 			identity: &identity,
 			is_forced: self.option.force,
-			store: self.store,
+			store,
 			survey,
 			work: work.key(),
 		}
@@ -243,19 +275,6 @@ pub(crate) const fn age_limit(cache: CacheRule) -> Option<Duration> {
 		CacheRule::Content | CacheRule::Never => None,
 		CacheRule::For(limit) => Some(limit),
 	}
-}
-
-fn message_unit<'unit>(path: &'unit Path, unit_key: &UnitKey) -> io::Result<Unit<'unit>> {
-	let content = fs::read(path).map_err(|error| {
-		io::Error::new(
-			error.kind(),
-			format!("{path}: {error}", path = path.display()),
-		)
-	})?;
-	Ok(Unit {
-		key: unit_key.message(&content),
-		place: UnitPlace::Message(path),
-	})
 }
 
 fn missing_program_list(environment: &CheckEnvironment) -> Vec<String> {

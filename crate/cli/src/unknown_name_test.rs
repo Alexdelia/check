@@ -42,6 +42,14 @@ fn a_near_command_is_offered() {
 }
 
 #[test]
+fn a_preset_that_is_not_used_says_where_to_add_it() {
+	assert_eq!(
+		help(&["shellcheck"], &[]).as_deref(),
+		Some("a preset has this name: add it to preset in check.toml")
+	);
+}
+
+#[test]
 fn a_far_name_is_sent_to_the_list() {
 	assert_eq!(
 		help(&["zzzzzz"], &[]).as_deref(),

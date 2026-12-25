@@ -2,7 +2,8 @@ use plan::{Block, PlanState, PlannedCheck, ReadyCheck, SkipReason};
 use setting::UnitRule;
 
 use crate::opened::Opened;
-use crate::run_outcome::shell_error;
+use crate::run_hint::RunHint;
+use crate::shell_row::shell_error;
 
 const TOLD_SKIP_LIST: [(SkipReason, &str); 4] = [
 	(SkipReason::NoFile, "no file"),
@@ -11,14 +12,15 @@ const TOLD_SKIP_LIST: [(SkipReason, &str); 4] = [
 	(SkipReason::Untouched, "untouched"),
 ];
 
-pub(crate) fn plan_text(opened: &Opened) -> String {
+pub(crate) fn plan_text(hint: RunHint<'_>) -> String {
+	let opened = hint.opened;
 	let mut line_list: Vec<String> = opened
 		.warning_list
 		.iter()
 		.map(|warning| format!("warning: {warning}"))
 		.collect();
 	if let Some(error) = shell_error(&opened.workspace) {
-		line_list.push(format!("shell  {message}", message = error.message));
+		line_list.push(format!("shell {message}", message = error.message));
 	}
 	line_list.extend(
 		opened
@@ -27,9 +29,12 @@ pub(crate) fn plan_text(opened: &Opened) -> String {
 			.filter_map(|planned| planned_line(planned)),
 	);
 	if opened.scope.is_empty() {
-		line_list.push("no file touched, check --full judges everything".to_owned());
+		line_list.push(format!(
+			"no file touched, {command} judges everything",
+			command = hint.full().join(" ")
+		));
 	}
-	let rest = rest_line(opened);
+	let rest = rest_line(opened, &hint.manual_list());
 	if !rest.is_empty() {
 		line_list.push(rest);
 	}
@@ -58,9 +63,9 @@ const fn is_stored(planned: &PlannedCheck) -> bool {
 fn planned_line(planned: &PlannedCheck) -> Option<String> {
 	let name = &planned.check.name;
 	match &planned.state {
-		PlanState::Blocked(block) => Some(format!("{name}  {text}", text = blocked_text(block))),
+		PlanState::Blocked(block) => Some(format!("{name} {text}", text = blocked_text(block))),
 		PlanState::Ready(ready) if ready.run_list.is_empty() => {
-			(!ready.failed_list.is_empty()).then(|| format!("{name}  failed before, stored"))
+			(!ready.failed_list.is_empty()).then(|| format!("{name} failed before, stored"))
 		}
 		PlanState::Ready(ready) => Some(ready_line(planned, ready)),
 		PlanState::Skipped(_) => None,
@@ -74,16 +79,15 @@ fn ready_line(planned: &PlannedCheck, ready: &ReadyCheck) -> String {
 		.as_ref()
 		.map_or_else(|| "new".to_owned(), ToString::to_string);
 	if planned.check.unit == UnitRule::File {
-		format!(
-			"{name} {count} files, {reason}",
-			count = ready.run_list.len()
-		)
+		let count = ready.run_list.len();
+		let word = if count == 1 { "file" } else { "files" };
+		format!("{name} {count} {word}, {reason}")
 	} else {
-		format!("{name}  {reason}")
+		format!("{name} {reason}")
 	}
 }
 
-fn rest_line(opened: &Opened) -> String {
+fn rest_line(opened: &Opened, manual_list: &[&str]) -> String {
 	let stored = opened
 		.check_list
 		.iter()
@@ -111,6 +115,10 @@ fn rest_line(opened: &Opened) -> String {
 		.then(|| format!("stored {stored}"))
 		.into_iter()
 		.chain(skipped)
+		.chain(
+			(!manual_list.is_empty())
+				.then(|| format!("manual {names}", names = manual_list.join(" "))),
+		)
 		.collect::<Vec<_>>()
 		.join(", ")
 }

@@ -54,9 +54,13 @@ mod theme_test;
 mod unknown_name;
 #[cfg(test)]
 mod unknown_name_test;
+mod usage_error;
 mod user_setting;
 #[cfg(test)]
 mod user_setting_test;
+mod value_tip;
+#[cfg(test)]
+mod value_tip_test;
 mod worktree_scope;
 
 pub use main_entry::main_entry;

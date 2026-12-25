@@ -1,23 +1,38 @@
-const KEY: &str = "\"extends\"";
+use std::path::Path;
+
+use serde_json::Value;
+
+use crate::preset::jsonc::{parsed, text_list, value_list};
+
+const CONFIG_KIND_LIST: &[&str] = &["json", "jsonc"];
+const PATH_START_LIST: [char; 2] = ['.', '/'];
 
 pub(super) fn extended_name_list(text: &str) -> Vec<String> {
-	text.split(KEY)
-		.skip(1)
-		.filter_map(|rest| rest.trim_start().strip_prefix(':'))
-		.flat_map(|value| quoted_list(value.trim_start()))
+	let Some(config) = parsed(text) else {
+		return Vec::new();
+	};
+	extended_list(&config)
+		.chain(plugin_list(&config))
+		.map(str::to_owned)
 		.collect()
 }
 
-fn quoted_list(value: &str) -> Vec<String> {
-	let Some(list) = value.strip_prefix('[') else {
-		return Vec::new();
-	};
-	list.split(']')
-		.next()
-		.unwrap_or_default()
-		.split('"')
-		.skip(1)
-		.step_by(2)
-		.map(str::to_owned)
-		.collect()
+pub(super) fn extends_a_package(config: &Value) -> bool {
+	extended_list(config).any(|name| {
+		let is_file = Path::new(name)
+			.extension()
+			.is_some_and(|kind| CONFIG_KIND_LIST.iter().any(|known| kind == *known));
+		!name.starts_with(PATH_START_LIST) && !is_file
+	})
+}
+
+fn extended_list(config: &Value) -> impl Iterator<Item = &str> {
+	text_list(config.get("extends"))
+}
+
+fn plugin_list(config: &Value) -> Vec<&str> {
+	let own = value_list(config.get("plugins"))
+		.filter_map(|plugin| plugin.as_str().or_else(|| plugin.get("path")?.as_str()));
+	let overridden = value_list(config.get("overrides")).flat_map(plugin_list);
+	own.chain(overridden).collect()
 }

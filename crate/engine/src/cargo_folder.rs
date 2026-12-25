@@ -1,7 +1,8 @@
 use setting::{Check, Kind};
 
 const CARGO_LANE: &str = "cargo";
-const DOC: &str = "doc";
+pub(crate) const DOC: &str = "doc";
+const COVERAGE: &str = "coverage";
 const LINT: &str = "lint";
 
 pub(crate) fn cargo_folder(check: &Check) -> Option<&'static str> {
@@ -12,7 +13,7 @@ pub(crate) fn cargo_folder(check: &Check) -> Option<&'static str> {
 			_ => None,
 		},
 		Kind::Format(_) | Kind::Policy(_) => None,
-		Kind::Test(rule) if rule.coverage.is_some() => Some("coverage"),
+		Kind::Test(rule) if rule.coverage.is_some() => Some(COVERAGE),
 		Kind::Test(_) => Some("test"),
 	}
 }

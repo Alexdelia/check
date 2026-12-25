@@ -7,7 +7,7 @@ use capture::{LocalFuture, on_thread};
 use pipeline::StopSignal;
 use plan::{PlanState, PlannedCheck, ReadyCheck};
 use proc::Session;
-use rewrite::{Applied, FileChange};
+use rewrite::sweep;
 use setting::Kind;
 use tree::Tree;
 use workspace::Workspace;
@@ -16,7 +16,9 @@ use crate::check_run::CheckRun;
 use crate::command_fix::CommandFix;
 use crate::content_fix::ContentFix;
 use crate::opened::{Opened, ProjectSource};
+use crate::ref_name::RefName;
 use crate::run_error::RunError;
+use crate::written::Written;
 use crate::{EngineHost, RunRequest};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -42,12 +44,6 @@ pub(crate) struct Repaired {
 	pub warning_list: Vec<String>,
 }
 
-#[derive(Debug, Default)]
-struct Written {
-	path_list: Vec<PathBuf>,
-	warning_list: Vec<String>,
-}
-
 impl RepairRule {
 	pub(crate) const fn tells_all(&self) -> bool {
 		matches!(self, Self::Index(_))
@@ -62,6 +58,7 @@ impl FixPass<'_> {
 			opened,
 			self.request.run,
 			self.folder_parent.to_path_buf(),
+			RefName::default(),
 		)
 	}
 
@@ -129,11 +126,11 @@ impl FixPass<'_> {
 				})
 				.collect();
 			let root = opened.workspace.root.clone();
-			let written = on_thread(move || applied(&root, &repair.change_list)).await?;
+			let written = on_thread(move || Written::of(repair.change_list, &root)).await?;
 			warning_list.extend(written.warning_list);
 			Ok(Written {
-				path_list: written.path_list,
 				warning_list,
+				..written
 			})
 		})
 	}
@@ -167,6 +164,7 @@ impl FixPass<'_> {
 				return Ok(repaired);
 			}
 			let before = repaired.opened.workspace.listing.tree.clone();
+			sweep_draft(&repaired.opened);
 			if let Some(warning_list) = self.command_fixed(&repaired.opened).await {
 				repaired.warning_list.extend(warning_list);
 				repaired.opened = self.reopened().await?;
@@ -176,13 +174,13 @@ impl FixPass<'_> {
 			}
 			match self.content_fixed(&repaired.opened).await {
 				Ok(written) => {
-					repaired.warning_list.extend(written.warning_list);
-					if !written.path_list.is_empty() {
-						let staged = self.staged(&repaired.opened, &written.path_list).await;
+					repaired.path_list = written.path_list();
+					if !written.change_list.is_empty() {
+						let staged = self.staged(&repaired.opened, &written).await;
 						repaired.warning_list.extend(staged);
 						repaired.opened = self.reopened().await?;
 					}
-					repaired.path_list = written.path_list;
+					repaired.warning_list.extend(written.warning_list);
 				}
 				Err(error) => repaired
 					.warning_list
@@ -198,45 +196,19 @@ impl FixPass<'_> {
 	fn staged<'call>(
 		&'call self,
 		opened: &'call Opened,
-		path_list: &'call [PathBuf],
+		written: &'call Written,
 	) -> LocalFuture<'call, Option<String>> {
 		Box::pin(async move {
 			let RepairRule::Index(index_file) = self.rule else {
 				return None;
 			};
-			let index = index_file.clone();
-			let workspace = Arc::clone(&opened.workspace);
-			let staged_list = path_list.to_vec();
-			let staged = on_thread(move || {
-				workspace.git.as_ref().map_or(Ok(()), |git| {
-					git.stage(index.as_deref(), &staged_list)
-						.map_err(io::Error::other)
-				})
-			})
-			.await;
-			staged
-				.and_then(|result| result)
+			written
+				.staged(&opened.workspace, index_file.as_deref())
+				.await
 				.err()
 				.map(|error| format!("repaired files are not staged: {error}"))
 		})
 	}
-}
-
-fn applied(root: &Path, change_list: &[FileChange]) -> Written {
-	let mut written = Written::default();
-	for change in change_list {
-		let path = change.path.display();
-		match change.apply(root) {
-			Ok(Applied::Moved) => written
-				.warning_list
-				.push(format!("{path} changed during the repair: left alone")),
-			Ok(Applied::Written) => written.path_list.push(change.path.clone()),
-			Err(error) => written
-				.warning_list
-				.push(format!("cannot repair {path}: {error}")),
-		}
-	}
-	written
 }
 
 fn changed_list(before: &Tree, after: &Tree) -> Vec<PathBuf> {
@@ -258,6 +230,19 @@ fn repairable_list(opened: &Opened) -> impl Iterator<Item = (&Arc<PlannedCheck>,
 			PlanState::Blocked(_) | PlanState::Skipped(_) => None,
 		})
 		.filter(|(_, ready)| !(ready.run_list.is_empty() && ready.failed_list.is_empty()))
+}
+
+fn sweep_draft(opened: &Opened) {
+	let workspace = &opened.workspace;
+	let folder_set: BTreeSet<PathBuf> = workspace
+		.listing
+		.tree
+		.iter()
+		.filter_map(|(path, _)| path.parent().map(|folder| workspace.root.join(folder)))
+		.collect();
+	for folder in folder_set {
+		sweep(&folder);
+	}
 }
 
 fn same_on_disk(workspace: &Arc<Workspace>) -> LocalFuture<'_, io::Result<BTreeSet<PathBuf>>> {

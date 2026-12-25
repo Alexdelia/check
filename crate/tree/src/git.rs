@@ -5,8 +5,14 @@ use std::path::{Path, PathBuf};
 use capture::{Call, Capture, Captured};
 
 use crate::git_env::{Config, STEADY_CONFIG_LIST, scrubbed, with_config};
-use crate::{Base, BaseSource, GitError, ObjectFormat, ObjectId, Tree, WorktreeListing};
-use crate::{base, default_branch, discovery, revision, stage, stored_tree, worktree};
+use crate::{
+	Base, BaseSource, GitError, ObjectFormat, ObjectId, ResolvedTree, StagedFile, Tree,
+	WorktreeListing,
+};
+use crate::{
+	base, default_branch, discovery, reference, resolved_tree, revision, stage, stored_tree,
+	worktree,
+};
 
 const NO_ANSWER_CODE: i32 = 1;
 
@@ -26,6 +32,13 @@ impl<'capture> Git<'capture> {
 			Some(0) => Ok(Some(captured)),
 			Some(NO_ANSWER_CODE) => Ok(None),
 			_ => Err(GitError::failed(call, &captured)),
+		}
+	}
+
+	pub(crate) fn at_root(&self, root: PathBuf) -> Self {
+		Self {
+			root: Some(root),
+			..self.clone()
 		}
 	}
 
@@ -89,6 +102,10 @@ impl<'capture> Git<'capture> {
 		revision::commit(self, "HEAD")
 	}
 
+	pub fn history_id(&self) -> Result<ObjectId, GitError> {
+		reference::history_id(self)
+	}
+
 	pub fn index_tree(&self, index_file: Option<&Path>) -> Result<Tree, GitError> {
 		stored_tree::index_tree(self, index_file)
 	}
@@ -138,13 +155,21 @@ impl<'capture> Git<'capture> {
 		)
 	}
 
+	pub fn resolved_tree(&self, commit: &ObjectId) -> Result<ResolvedTree, GitError> {
+		resolved_tree::resolved_tree(self, commit)
+	}
+
 	#[must_use]
 	pub fn root(&self) -> Option<&Path> {
 		self.root.as_deref()
 	}
 
-	pub fn stage(&self, index_file: Option<&Path>, path_list: &[PathBuf]) -> Result<(), GitError> {
-		stage::stage(self, index_file, path_list)
+	pub fn stage(
+		&self,
+		index_file: Option<&Path>,
+		file_list: &[StagedFile],
+	) -> Result<(), GitError> {
+		stage::stage(self, index_file, file_list)
 	}
 
 	pub(crate) fn steady_call(&self, argument_list: &[&str]) -> Call {

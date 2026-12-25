@@ -2,13 +2,14 @@ use std::path::Path;
 
 use finding::Parser;
 
-use crate::preset::cargo_reach::cargo_reach;
+use crate::preset::cargo_reach::{build_reach, example_reach, outside_list, test_reach};
 use crate::preset::clippy::clippy;
 use crate::preset::option_value::{percentage, text};
 use crate::preset::outline::{every_file, per_project};
 use crate::preset::tool_argv::{ToolArgv, owned};
 use crate::{
-	CoverageRule, Kind, Preset, PresetFile, PresetInput, TestRule, ToolCommand, VARIANT_PLACEHOLDER,
+	CoverageRule, FileRule, Kind, Preset, PresetFile, PresetInput, TestRule, ToolCommand,
+	VARIANT_PLACEHOLDER,
 };
 
 pub(super) const CARGO_CONFIG: &[&str] = &[
@@ -51,7 +52,7 @@ const ENV: &[&str] = &[
 ];
 const FULL_COVERAGE: f64 = 100.0;
 pub(super) const HOME_CONFIG: &[&str] = &[".cargo/config", ".cargo/config.toml"];
-const INPUT: PresetFile = PresetFile {
+pub(super) const INPUT: PresetFile = PresetFile {
 	exclude: &[
 		"*.md",
 		".envrc",
@@ -64,7 +65,6 @@ const INPUT: PresetFile = PresetFile {
 		"!**/examples/**",
 		"!**/src/**",
 		"!**/tests/**",
-		"!README.md",
 	],
 	..every_file(false)
 };
@@ -87,15 +87,18 @@ pub(super) const PRESET_LIST: &[Preset] = &[
 		detect: MANIFEST,
 		option: &["profile"],
 		program: Some("cargo-nextest"),
+		reach: test_reach,
 		..compiled("test", "Rust tests", |input| test(input).map(Kind::Test))
 	},
 	Preset {
 		option: &["function", "line", "profile", "region"],
 		program: Some("cargo-llvm-cov"),
+		reach: test_reach,
 		..compiled("coverage", "Rust tests and their coverage", coverage)
 	},
 	Preset {
 		program: Some("cargo"),
+		reach: example_reach,
 		..compiled("doctest", "examples of the Rust documentation", |input| {
 			Ok(Kind::Command(doctest(input)))
 		})
@@ -133,10 +136,15 @@ const fn compiled(
 		env: ENV,
 		file: INPUT,
 		lane: Some(LANE),
-		reach: cargo_reach,
+		reach: build_reach,
 		slot: Some(COMPILE_SLOT),
 		..per_project(name, description, build)
 	}
+}
+
+#[must_use]
+pub fn cargo_code() -> FileRule {
+	FileRule::new(&owned(INPUT.include), &owned(INPUT.exclude)).unwrap_or_default()
 }
 
 fn coverage(input: &PresetInput<'_>) -> Result<Kind, String> {
@@ -152,6 +160,8 @@ fn coverage(input: &PresetInput<'_>) -> Result<Kind, String> {
 
 fn doctest(input: &PresetInput<'_>) -> ToolCommand {
 	ToolCommand {
+		compiles: true,
+		outside_list: outside_list(input),
 		parser: Parser::Doctest,
 		warning_fails: false,
 		..cargo_command(
@@ -165,22 +175,26 @@ fn doctest(input: &PresetInput<'_>) -> ToolCommand {
 }
 
 fn rustdoc(input: &PresetInput<'_>) -> ToolCommand {
-	cargo_command(
-		ToolArgv::new(
-			input,
-			&[
-				"cargo",
-				"doc",
-				"--no-deps",
-				"--locked",
-				"--message-format=json",
-			],
+	ToolCommand {
+		compiles: true,
+		outside_list: outside_list(input),
+		..cargo_command(
+			ToolArgv::new(
+				input,
+				&[
+					"cargo",
+					"doc",
+					"--no-deps",
+					"--locked",
+					"--message-format=json",
+				],
+			)
+			.argument(WORKSPACE)
+			.with(&[VARIANT_PLACEHOLDER])
+			.done(),
+			&["rustc", "rustdoc"],
 		)
-		.argument(WORKSPACE)
-		.with(&[VARIANT_PLACEHOLDER])
-		.done(),
-		&["rustc", "rustdoc"],
-	)
+	}
 }
 
 fn test(input: &PresetInput<'_>) -> Result<TestRule, String> {
@@ -190,6 +204,7 @@ fn test(input: &PresetInput<'_>) -> Result<TestRule, String> {
 			.map_or_else(|| owned(WORKSPACE), <[String]>::to_vec),
 		config: input.config.map(Path::to_path_buf),
 		coverage: None,
+		outside_list: outside_list(input),
 		profile: text(input, "profile")?,
 		program_list: Vec::new(),
 	})

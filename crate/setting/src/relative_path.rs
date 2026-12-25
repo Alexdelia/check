@@ -15,3 +15,18 @@ pub(crate) fn resolved(directory: &Path, path: &Path) -> Option<PathBuf> {
 	}
 	Some(name_list.into_iter().collect())
 }
+
+pub(crate) fn climbed(directory: &Path, path: &Path) -> PathBuf {
+	let mut climbed = PathBuf::new();
+	for component in directory.join(path).components() {
+		match component {
+			Component::CurDir => {}
+			Component::ParentDir if climbed.file_name().is_some() && climbed.pop() => {}
+			Component::Normal(_)
+			| Component::ParentDir
+			| Component::Prefix(_)
+			| Component::RootDir => climbed.push(component),
+		}
+	}
+	climbed
+}

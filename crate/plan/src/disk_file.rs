@@ -7,38 +7,60 @@ use std::sync::{Mutex, PoisonError};
 
 use once::ContentHash;
 
+use crate::linked_folder::LinkedFolder;
+
 const EXECUTE_BIT_SET: u32 = 0o111;
-const REFUSED: &str = "refused";
+pub(crate) const REFUSED: &str = "refused";
 const TOO_MANY_LINKS: i32 = 40;
 
 #[derive(Debug, Default)]
 pub(crate) struct DiskFile {
+	folder: Mutex<HashMap<PathBuf, Option<LinkedFolder>>>,
 	known_map: Mutex<HashMap<PathBuf, Option<String>>>,
+	package: Mutex<HashMap<PathBuf, Option<LinkedFolder>>>,
 }
 
 impl DiskFile {
+	pub(crate) fn folder(&self, path: &Path) -> io::Result<Option<LinkedFolder>> {
+		remembered(&self.folder, path, LinkedFolder::read)
+	}
+
+	pub(crate) fn package(&self, path: &Path) -> io::Result<Option<LinkedFolder>> {
+		remembered(&self.package, path, LinkedFolder::package)
+	}
+
 	pub(crate) fn value(&self, path: &Path) -> io::Result<Option<String>> {
-		let known = self
-			.known_map
-			.lock()
-			.unwrap_or_else(PoisonError::into_inner)
-			.get(path)
-			.cloned();
-		if let Some(value) = known {
-			return Ok(value);
-		}
-		let value = read(path)?;
-		drop(
-			self.known_map
-				.lock()
-				.unwrap_or_else(PoisonError::into_inner)
-				.insert(path.to_path_buf(), value.clone()),
-		);
-		Ok(value)
+		remembered(&self.known_map, path, read)
 	}
 }
 
-fn content_text(path: &Path) -> io::Result<Option<String>> {
+fn remembered<Value>(
+	known_map: &Mutex<HashMap<PathBuf, Value>>,
+	path: &Path,
+	read_now: fn(&Path) -> io::Result<Value>,
+) -> io::Result<Value>
+where
+	Value: Clone,
+{
+	let known = known_map
+		.lock()
+		.unwrap_or_else(PoisonError::into_inner)
+		.get(path)
+		.cloned();
+	if let Some(value) = known {
+		return Ok(value);
+	}
+	let value = read_now(path)?;
+	drop(
+		known_map
+			.lock()
+			.unwrap_or_else(PoisonError::into_inner)
+			.insert(path.to_path_buf(), value.clone()),
+	);
+	Ok(value)
+}
+
+pub(crate) fn content_text(path: &Path) -> io::Result<Option<String>> {
 	let metadata = fs::metadata(path)?;
 	if !metadata.is_file() {
 		return Ok(None);
@@ -68,7 +90,7 @@ fn read(path: &Path) -> io::Result<Option<String>> {
 	})
 }
 
-fn is_absent(error: &io::Error) -> bool {
+pub(crate) fn is_absent(error: &io::Error) -> bool {
 	error.raw_os_error() == Some(TOO_MANY_LINKS)
 		|| matches!(
 			error.kind(),

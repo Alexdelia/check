@@ -6,6 +6,9 @@ use crate::source_path::source_path;
 use crate::tool::{Output, json};
 use crate::{Finding, Parsed, Severity};
 
+const FOLLOW_SOURCE: &str = "to follow sourced files: `external-sources=true` in `.shellcheckrc`, every shell file is then read with each one";
+const SOURCE_CODE_LIST: [u32; 2] = [1090, 1091];
+
 #[derive(Debug, Deserialize)]
 struct Comment {
 	code: u32,
@@ -68,6 +71,11 @@ fn finding(comment: &Comment) -> Finding {
 			text: &change.replacement,
 		})
 		.collect();
-	let detail = replacement::describe("", &replacement_list, &finding);
-	finding.detailed(detail)
+	let change = replacement::describe("", &replacement_list, &finding);
+	let follow = SOURCE_CODE_LIST.contains(&code).then_some(FOLLOW_SOURCE);
+	let detail_list: Vec<&str> = [change.as_str(), follow.unwrap_or_default()]
+		.into_iter()
+		.filter(|text| !text.is_empty())
+		.collect();
+	finding.detailed(detail_list.join("\n"))
 }

@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use finding::Finding;
 use jiff::ToSpan as _;
 
 use crate::test_support::{NOW, Scratch, key};
@@ -43,6 +44,30 @@ fn an_end_is_shared_with_those_who_waited_for_it() {
 	assert_eq!(since(NOW - 1_i32.second()), Some(end.clone()));
 	assert_eq!(since(NOW), Some(end));
 	assert_eq!(since(NOW + 1_i32.second()), None);
+}
+
+#[test]
+fn repair_is_tried_once_per_check_and_findings_in_any_order() {
+	let scratch = Scratch::new();
+	let finding_list = [
+		Finding::error("one").at("a.rs"),
+		Finding::error("two").at("b.rs"),
+	];
+	let is_tried = |identity: &str, list: &[Finding]| {
+		scratch
+			.store()
+			.is_repair_tried(&key(identity), list, NOW)
+			.unwrap()
+	};
+	assert!(!is_tried("a", &finding_list));
+	scratch
+		.store()
+		.keep_tried_repair(&key("a"), &finding_list)
+		.unwrap();
+	let [one, two] = finding_list.clone();
+	assert!(is_tried("a", &[two, one.clone()]));
+	assert!(!is_tried("a", &[one]));
+	assert!(!is_tried("b", &finding_list));
 }
 
 #[test]

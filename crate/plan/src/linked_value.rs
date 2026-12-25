@@ -52,6 +52,10 @@ impl LinkedValue {
 			.get(&position)
 			.map(|value| value.text.as_str())
 	}
+
+	pub(crate) fn unkeyed(&self, position: usize) -> Option<PathBuf> {
+		self.value_map.get(&position)?.unkeyed.clone()
+	}
 }
 
 pub(crate) fn link_text(survey: &Survey<'_>) -> LinkText {

@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -10,18 +10,22 @@ use clock::Clock;
 use proc::Session;
 use ui::{prose, resource};
 
+use crate::EngineHost;
 use crate::check_end::{CheckEnd, Warning};
 use crate::check_graph::CheckGraph;
 use crate::check_run::CheckRun;
 use crate::document::{Document, DocumentError};
 use crate::finding_view::{FindingView, counted};
 use crate::fix_pass::{FixPass, RepairRule, Repaired};
-use crate::opened::{Opened, ProjectSource};
-use crate::report_document::{DocumentSource, document_value, failure_document};
+use crate::ref_name::RefName;
+use crate::report_document::{DocumentSource, document_value, failure_document, joined_document};
 use crate::row_end::RowTeller;
 use crate::run_error::RunError;
-use crate::run_outcome::{RunOutcome, tell_shell};
-use crate::{EngineHost, RunRequest};
+use crate::run_hint::RunHint;
+use crate::run_outcome::RunOutcome;
+use crate::session_part::SessionPart;
+use crate::shell_row::tell_shell;
+use crate::worse_exit::worse_exit;
 
 const FIXED_LIMIT: usize = 10;
 const INTERRUPT: i32 = 2;
@@ -33,72 +37,83 @@ pub(crate) struct SessionRun<'run> {
 	pub folder_parent: PathBuf,
 	pub host: &'run EngineHost<'run>,
 	pub repair: RepairRule,
-	pub request: &'run RunRequest,
-	pub source: &'run ProjectSource,
 }
 
-struct Ended<'run> {
+struct Ended {
+	document: Document,
+	exit: Exit,
+}
+
+struct Judged<'run> {
 	end_map: &'run BTreeMap<String, Rc<CheckEnd>>,
 	exit: Exit,
-	fixed_list: &'run [PathBuf],
-	opened: &'run Opened,
+	ref_name: RefName<'run>,
+	repaired: &'run Repaired,
+	shell_log: Option<PathBuf>,
 	warning_list: Vec<String>,
 }
 
 impl SessionRun<'_> {
-	fn ended(&self, session: &Session<'_>, ended: Ended<'_>) -> Exit {
+	fn ended(&self, session: &Session<'_>, judged: Judged<'_>) -> Ended {
 		let is_stopped = session.proceed().is_err();
 		let exit = if is_stopped {
 			Exit::signaled(INTERRUPT)
 		} else {
-			ended.exit
+			judged.exit
 		};
 		let document = DocumentSource {
 			duration: self.host.started.saturating_add(self.clock.elapsed()),
-			end_map: ended.end_map,
+			end_map: judged.end_map,
 			error: is_stopped.then(|| DocumentError {
 				message: "interrupted".to_owned(),
 				..DocumentError::default()
 			}),
 			exit,
-			fixed_list: ended.fixed_list,
-			opened: ended.opened,
+			fixed_list: &judged.repaired.path_list,
+			opened: &judged.repaired.opened,
+			ref_name: judged.ref_name,
 			run_dir: Some(session.run_dir()),
-			warning_list: ended.warning_list,
+			shell_log: judged.shell_log,
+			warning_list: judged.warning_list,
 		}
 		.document();
-		self.keep(session, document);
-		exit
+		Ended { document, exit }
 	}
 
 	fn judged<'call>(
 		&'call self,
 		session: &'call Session<'call>,
+		hint: RunHint<'call>,
+		ref_name: RefName<'call>,
 		repaired: &'call Repaired,
-	) -> LocalFuture<'call, Exit> {
+		told: &'call RefCell<BTreeSet<String>>,
+	) -> LocalFuture<'call, Ended> {
 		Box::pin(async move {
 			let opened = &repaired.opened;
 			let run = CheckRun::new(
 				session,
 				self.host,
 				opened,
-				self.request.run,
+				hint.request.run,
 				self.folder_parent.clone(),
+				ref_name,
 			);
 			for warning in opened.warning_list.iter().chain(&repaired.warning_list) {
-				run.warn_once(&Warning::new(warning.clone()));
+				if told.borrow_mut().insert(warning.clone()) {
+					run.warn_once(&Warning::new(warning.clone()));
+				}
 			}
-			tell_shell(session, &opened.workspace);
+			let shell_log = tell_shell(&run);
 			let teller = RowTeller {
-				scope: &opened.scope,
+				hint,
+				ref_name,
 				view: FindingView::default(),
 			};
 			let end_map = CheckGraph::new(&run, &teller).end_map().await;
 			let outcome = RunOutcome {
 				end_map: &end_map,
 				hidden: teller.view.hidden(),
-				is_repaired: self.request.fix,
-				opened,
+				hint,
 			};
 			outcome.tell(&run);
 			let limit = if self.repair.tells_all() {
@@ -112,11 +127,12 @@ impl SessionRun<'_> {
 			run.finish().await;
 			self.ended(
 				session,
-				Ended {
+				Judged {
 					end_map: &end_map,
 					exit,
-					fixed_list: &repaired.path_list,
-					opened,
+					ref_name,
+					repaired,
+					shell_log,
 					warning_list,
 				},
 			)
@@ -134,32 +150,58 @@ impl SessionRun<'_> {
 		*self.document.borrow_mut() = Some(document);
 	}
 
-	pub(crate) fn performed<'call>(
+	fn part_ended<'call>(
 		&'call self,
 		session: &'call Session<'call>,
-		opened: Opened,
-	) -> LocalFuture<'call, Exit> {
+		part: SessionPart<'call>,
+		told: &'call RefCell<BTreeSet<String>>,
+	) -> LocalFuture<'call, Ended> {
 		Box::pin(async move {
-			session.count_earlier(self.host.started.saturating_add(self.clock.elapsed()));
 			let pass = FixPass {
 				folder_parent: &self.folder_parent,
 				host: self.host,
-				request: self.request,
+				request: part.request,
 				rule: &self.repair,
 				session,
-				source: self.source,
+				source: &part.source,
 			};
-			match pass.repaired(opened).await {
-				Ok(repaired) => self.judged(session, &repaired).await,
-				Err(error) => self.refused(session, &error),
+			match pass.repaired(part.opened).await {
+				Ok(repaired) => {
+					let hint = RunHint {
+						opened: &repaired.opened,
+						request: part.request,
+					};
+					self.judged(session, hint, part.ref_name, &repaired, told)
+						.await
+				}
+				Err(error) => refused(session, part.request, &error),
 			}
 		})
 	}
 
-	fn refused(&self, session: &Session<'_>, error: &RunError) -> Exit {
-		session.error(None, error.notice());
-		self.keep(session, failure_document(error, Some(self.request)));
-		error.exit
+	pub(crate) fn performed<'call>(
+		&'call self,
+		session: &'call Session<'call>,
+		part_list: Vec<SessionPart<'call>>,
+	) -> LocalFuture<'call, Exit> {
+		Box::pin(async move {
+			session.count_earlier(self.host.started.saturating_add(self.clock.elapsed()));
+			let told = RefCell::default();
+			let mut exit = Exit::Ok;
+			let mut document_list = Vec::new();
+			for part in part_list {
+				let ended = self.part_ended(session, part, &told).await;
+				exit = worse_exit(exit, ended.exit);
+				document_list.push(ended.document);
+				if session.proceed().is_err() {
+					break;
+				}
+			}
+			if let Some(document) = joined_document(document_list) {
+				self.keep(session, document);
+			}
+			exit
+		})
 	}
 }
 
@@ -178,6 +220,14 @@ fn document_warning_list(
 		.cloned()
 		.chain(row_warning)
 		.collect()
+}
+
+fn refused(session: &Session<'_>, request: &crate::RunRequest, error: &RunError) -> Ended {
+	session.error(None, error.notice());
+	Ended {
+		document: failure_document(error, Some(request)),
+		exit: error.exit,
+	}
 }
 
 fn tell_fixed(session: &Session<'_>, path_list: &[PathBuf], limit: usize) {

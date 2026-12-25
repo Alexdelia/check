@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime};
 use tempfile::TempDir;
 use tree::{ObjectFormat, ObjectId};
 
-use crate::StaleGuard;
+use crate::{StaleGuard, Staleness};
 
 const HOUR: Duration = Duration::from_secs(3600);
 
@@ -37,9 +37,7 @@ impl Place {
 	}
 
 	fn is_stale(&self) -> bool {
-		self.guard()
-			.is_stale(&self.input_map(), &self.root())
-			.unwrap()
+		self.staleness() != Staleness::Fresh
 	}
 
 	fn keep(&self) {
@@ -60,6 +58,12 @@ impl Place {
 
 	fn root(&self) -> PathBuf {
 		self.folder.path().join("root")
+	}
+
+	fn staleness(&self) -> Staleness {
+		self.guard()
+			.staleness(&self.input_map(), &self.root())
+			.unwrap()
 	}
 
 	fn write(&self, name: &str, content: &str, modified: SystemTime) {
@@ -103,15 +107,32 @@ fn unreadable_past_is_stale() {
 fn other_build_setting_is_stale() {
 	let place = Place::new();
 	place.keep();
-	let is_stale = |setting: &str| {
+	let staleness = |setting: &str| {
 		place
 			.guard()
 			.with_setting(setting)
-			.is_stale(&place.input_map(), &place.root())
+			.staleness(&place.input_map(), &place.root())
 			.unwrap()
 	};
-	assert!(is_stale("coverage"));
-	assert!(!is_stale(""));
+	assert_eq!(staleness("coverage"), Staleness::Workspace);
+	assert_eq!(staleness(""), Staleness::Fresh);
+}
+
+#[test]
+fn other_environment_makes_everything_stale() {
+	let place = Place::new();
+	place.keep();
+	let guard = place.guard().with_environment("other");
+	assert_eq!(
+		guard.staleness(&place.input_map(), &place.root()).unwrap(),
+		Staleness::Target
+	);
+	assert!(!guard.shares_environment(&place.folder.path().join("target")));
+	assert!(
+		place
+			.guard()
+			.shares_environment(&place.folder.path().join("target"))
+	);
 }
 
 #[test]
@@ -148,7 +169,7 @@ fn second_file_of_a_module_is_stale_since_cargo_does_not_look_for_it() {
 		place.guard().keep(&input_map, place.started).unwrap();
 		let _: Option<ObjectId> = input_map.insert(new.into(), id);
 		assert_eq!(
-			place.guard().is_stale(&input_map, &place.root()).unwrap(),
+			place.guard().staleness(&input_map, &place.root()).unwrap() != Staleness::Fresh,
 			expected,
 			"{known} {new}"
 		);
@@ -171,7 +192,10 @@ fn input_missing_on_disk_is_left_to_cargo() {
 	let id = ObjectId::of_blob(ObjectFormat::Sha1, b"gone");
 	let _: Option<ObjectId> = input_map.insert("a.rs/inside".into(), id);
 	let _: Option<ObjectId> = input_map.insert("gone.rs".into(), id);
-	assert!(!place.guard().is_stale(&input_map, &place.root()).unwrap());
+	assert_eq!(
+		place.guard().staleness(&input_map, &place.root()).unwrap(),
+		Staleness::Fresh
+	);
 }
 
 #[test]
@@ -212,7 +236,7 @@ fn past_that_cannot_be_written_is_an_error() {
 	assert!(blocked.keep(&BTreeMap::new(), place.started).is_err());
 	assert_eq!(
 		blocked
-			.is_stale(&BTreeMap::new(), Path::new("/"))
+			.staleness(&BTreeMap::new(), Path::new("/"))
 			.unwrap_err()
 			.kind(),
 		ErrorKind::NotADirectory

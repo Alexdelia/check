@@ -33,6 +33,7 @@ pub(crate) struct Warning {
 pub(crate) struct CheckEnd {
 	pub duration: Duration,
 	pub finding_list: Vec<Finding>,
+	pub is_refused: bool,
 	pub log: Option<PathBuf>,
 	pub note: Option<String>,
 	pub origin: Origin,
@@ -87,6 +88,7 @@ impl CheckEnd {
 		Self {
 			duration: Duration::ZERO,
 			finding_list: Vec::new(),
+			is_refused: false,
 			log: None,
 			note: None,
 			origin: Origin::Run,
@@ -100,6 +102,13 @@ impl CheckEnd {
 
 	pub(crate) fn not_run(reason: &str) -> Self {
 		Self::new(Verdict::NotRun(reason.to_owned()))
+	}
+
+	pub(crate) fn refused(message: String) -> Self {
+		Self {
+			is_refused: true,
+			..Self::broken(message)
+		}
 	}
 
 	pub(crate) fn stored(failure_list: &[Failure]) -> Self {

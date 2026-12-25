@@ -1,3 +1,5 @@
+use std::fs::{self, Permissions};
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -27,6 +29,50 @@ fn stored_failure_is_told_again_until_the_file_changes() {
 		bench.disk.write("a.txt", "2");
 		assert_eq!(bench.outcome(), [fixed]);
 	}
+}
+
+#[test]
+fn stored_failure_still_names_what_it_reads() {
+	for setting in [
+		"[check.a]\ncommand = [\"x\"]\nfile = [\"*.txt\"]\ninput = [\"note\"]\n",
+		"[check.a]\ncommand = [\"x\"]\ninput = [\"*.txt\", \"note\"]\n",
+	] {
+		let bench = Bench::new(setting, &[("a.txt", "a"), ("note", "n"), ("other", "o")]);
+		let first = ready(&bench.plan(), "a").input_set.clone();
+		assert!(first.contains(&PathBuf::from("note")), "{first:?}");
+		bench.fail("a");
+		let plan = bench.plan();
+		let again = ready(&plan, "a");
+		assert_eq!(again.run_list.len(), 0);
+		assert_eq!(again.input_set, first);
+		bench.disk.write("a.txt", "2");
+		bench.pass();
+		assert!(ready(&bench.plan(), "a").input_set.is_empty());
+	}
+}
+
+#[test]
+fn unreadable_cache_is_told_once_and_everything_runs() {
+	let bench = Bench::new(
+		&format!("{FILE}[check.b]\ncommand = [\"x\"]\ninput = [\"*.txt\"]\n"),
+		&[("a.txt", "a")],
+	);
+	bench.pass();
+	assert_eq!(bench.outcome(), ["a passed 1", "b passed 1"]);
+	let root = bench.store.store().root().to_path_buf();
+	fs::set_permissions(&root, Permissions::from_mode(0o000)).unwrap();
+	let outcome = bench.outcome();
+	let warning_list = bench.plan().warning_list;
+	fs::set_permissions(&root, Permissions::from_mode(0o700)).unwrap();
+	assert_eq!(outcome, ["a run a.txt: new", "b run project: new"]);
+	assert_eq!(
+		warning_list,
+		[format!(
+			"cannot read the cache {root}: Permission denied (os error 13), everything runs",
+			root = root.display()
+		)]
+	);
+	assert_eq!(bench.outcome(), ["a passed 1", "b passed 1"]);
 }
 
 #[test]

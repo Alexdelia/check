@@ -11,6 +11,7 @@ use crate::caller_layer::CallerLayer;
 use crate::home_config::{cargo_part, home_part_map};
 use crate::memo::Memo;
 use crate::nix_config::nix_part;
+use crate::package_folder::outside_variable;
 use crate::path_part::PathPart;
 use crate::program_identity::ProgramIdentity;
 use crate::program_need::ProgramNeed;
@@ -120,6 +121,7 @@ impl EnvironmentBuild<'_> {
 			drop(part_map.insert(PATH_PART.to_owned(), path.text.clone()));
 		}
 		let mut environment = CheckEnvironment {
+			package_variable: outside_variable(self.package_env(), &planned_map, self.store_folder),
 			part_map,
 			recipe: Recipe::new(Arc::clone(&caller), variable),
 			..CheckEnvironment::default()
@@ -165,8 +167,20 @@ impl EnvironmentBuild<'_> {
 		}
 	}
 
+	fn package_env(&self) -> &[String] {
+		match &self.check.kind {
+			Kind::Command(command) => &command.package_env,
+			Kind::Format(_) | Kind::Policy(_) | Kind::Test(_) => &[],
+		}
+	}
+
 	const fn searches_freely(&self) -> bool {
-		self.check.preset.is_none() || matches!(self.check.kind, Kind::Test(_))
+		self.check.preset.is_none()
+			|| match &self.check.kind {
+				Kind::Command(command) => command.compiles,
+				Kind::Format(_) | Kind::Policy(_) => false,
+				Kind::Test(_) => true,
+			}
 	}
 
 	fn variable_layer(

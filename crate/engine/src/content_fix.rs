@@ -7,7 +7,7 @@ use std::sync::Arc;
 use capture::LocalFuture;
 use pipeline::StopSignal;
 use plan::{PlannedCheck, ReadyCheck};
-use rewrite::{FormatRequest, PolicyTask, Repair, RepairRequest, repair};
+use rewrite::{Companion, FormatRequest, PolicyTask, Repair, RepairRequest, repair};
 use setting::{Kind, ToolFormat};
 use verdict::Subject;
 
@@ -27,7 +27,7 @@ pub(crate) struct ContentFix<'run> {
 }
 
 struct FormatFix<'run> {
-	companion_list: Vec<PathBuf>,
+	companion_list: Vec<Companion>,
 	env_list: Vec<(OsString, OsString)>,
 	folder: CheckFolder,
 	format: &'run ToolFormat,
@@ -55,7 +55,7 @@ impl<'run> ContentFix<'run> {
 			};
 			let subject_list = self.subject_list(ready);
 			Ok(FormatFix {
-				companion_list: companion_list(format, ready, &subject_list),
+				companion_list: companion_list(format, ready, root, &subject_list),
 				env_list: ready.environment.variable_list(&folder.place(root)),
 				folder,
 				format,

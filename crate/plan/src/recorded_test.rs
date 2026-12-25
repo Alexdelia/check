@@ -223,3 +223,24 @@ fn check_that_records_nothing_keeps_nothing() {
 	assert!(matches!(end, RecordEnd::LeftOut(_)));
 	assert_eq!(bench.outcome(), ["a run project: new"]);
 }
+
+#[test]
+fn stored_pass_counts_only_while_a_record_holds() {
+	for setting in [RECORDED.to_owned(), format!("{RECORDED}cache = \"24h\"\n")] {
+		let bench = bench();
+		bench.setting(&setting);
+		bench.disk.write("../outside", "1");
+		bench.pass();
+		let outside = bench.disk.root.parent().unwrap().join("outside");
+		let trace = Trace {
+			access_map: BTreeMap::from([(outside, Access::Read)]),
+			..Trace::default()
+		};
+		assert_eq!(keep(&bench, &trace, LATER), RecordEnd::Kept);
+		assert_eq!(bench.outcome(), ["a passed 1"]);
+		bench.disk.write("../outside", "2");
+		assert_eq!(bench.outcome(), ["a run project: recorded input changed"]);
+		bench.disk.write("../outside", "1");
+		assert_eq!(bench.outcome(), ["a passed 1"]);
+	}
+}

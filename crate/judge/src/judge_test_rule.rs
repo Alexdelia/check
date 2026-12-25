@@ -2,7 +2,7 @@ use std::path::Path;
 
 use capture::LocalFuture;
 use rust::{CoverageFloor, TestProgress, TestRequest, run_test};
-use setting::CoverageRule;
+use setting::{CoverageRule, cargo_code};
 use verdict::{JudgeProgress, Judgment};
 
 use crate::breakage::broken;
@@ -60,16 +60,20 @@ fn judged<'run>(
 		let rule = request.rule;
 		let config = rule.config.as_ref().map(|path| request.root.join(path));
 		let input_rule = request.check.input.as_ref();
+		let code = cargo_code();
 		let input = |path: &Path| input_rule.is_none_or(|input| input.selects(path));
 		let end = run_test(
 			&TestRequest {
 				argument_list,
 				config: config.as_deref(),
 				coverage: rule.coverage.map(floor),
+				document: &|path| !code.selects(path),
 				env_list: request.env_list,
+				environment: request.environment,
 				force: request.force,
 				identity: own_input.identity(&request.identity),
 				input: &input,
+				outside_list: &rule.outside_list,
 				profile: rule.profile.as_deref(),
 				root: request.root,
 				runner: request.runner,

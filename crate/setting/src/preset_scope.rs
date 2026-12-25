@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use crate::glob_text::literal_glob;
 use crate::named_path::NamedPath;
-use crate::project_view::ProjectView;
+use crate::project_view::{NameScope, ProjectView};
 use crate::{PresetFile, PresetReach};
 
 const EVERY_FILE: &str = "**";
@@ -30,9 +30,20 @@ pub(crate) fn named_glob_list(
 	if !reach.named {
 		return Vec::new();
 	}
-	let mut glob_list: Vec<String> = project
-		.named_list(file.exclude)
+	let left_out = project.source_scan(NameScope::LeftOut(file.exclude));
+	let outside = reach
+		.directory_list
+		.as_ref()
+		.map_or_default(|_| project.source_scan(NameScope::AnyFile));
+	let mut glob_list: Vec<String> = left_out
+		.named_list
 		.iter()
+		.chain(
+			outside
+				.named_list
+				.iter()
+				.filter(|named| !covers(reach, &named.target)),
+		)
 		.filter(|named| concerns(named, reach))
 		.filter_map(|named| literal_glob(&named.target))
 		.collect();

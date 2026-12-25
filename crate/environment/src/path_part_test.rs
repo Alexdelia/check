@@ -11,7 +11,7 @@ fn part(sandbox: &Sandbox) -> String {
 }
 
 #[test]
-fn only_tests_and_own_commands_key_the_search_path() {
+fn check_that_runs_code_of_the_project_keys_the_search_path() {
 	let sandbox = Sandbox::new();
 	let holds = |check| sandbox.environment(&check).part_map.contains_key("path");
 	assert!(holds(command(&["tool"])));
@@ -19,6 +19,24 @@ fn only_tests_and_own_commands_key_the_search_path() {
 	let mut test = of_kind(Kind::Test(TestRule::default()));
 	test.preset = Some("test".to_owned());
 	assert!(holds(test));
+	let mut build = preset_command(&["cargo"]);
+	if let Kind::Command(command) = &mut build.kind {
+		command.compiles = true;
+	}
+	assert!(holds(build));
+}
+
+#[test]
+fn only_the_programs_are_left_out_of_what_a_build_sees() {
+	let mut sandbox = Sandbox::new();
+	drop(sandbox.program("bin/tool", "1"));
+	let text = |place: &Sandbox| place.environment(&command(&["tool"])).build_text();
+	let before = text(&sandbox);
+	drop(sandbox.program("bin/tool", "2"));
+	assert_eq!(text(&sandbox), before);
+	fs::create_dir_all(sandbox.path("two")).unwrap();
+	sandbox.search_in(&["bin", "two"]);
+	assert_ne!(text(&sandbox), before);
 }
 
 #[test]

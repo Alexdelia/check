@@ -42,16 +42,14 @@ fn source_git_ignores_is_named_and_stores_nothing() {
 	);
 	let step = project.tool_step(|label, _| (label == "build").then(|| ran(&output)));
 	let report = project.report(&step);
-	assert_eq!(report.ignored_input_list, [PathBuf::from("tool/made.rs")]);
-	assert!(
-		report
-			.text
-			.contains("nothing is stored: the build reads tool/made.rs, which git does not track")
-	);
+	assert_eq!(report.unkeyed_input_list, [PathBuf::from("tool/made.rs")]);
+	assert!(report.text.contains(
+		"nothing is stored: the build reads tool/made.rs, which is no input of the check"
+	));
 	assert_eq!(project.memory.pass_count(), 0);
 	fs::remove_file(project.path("tool/made.rs")).unwrap();
 	assert_eq!(
-		project.report(&step).ignored_input_list,
+		project.report(&step).unkeyed_input_list,
 		Vec::<PathBuf>::new()
 	);
 }

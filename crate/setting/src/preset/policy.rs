@@ -29,7 +29,7 @@ pub(super) const PRESET_LIST: &[Preset] = &[
 		stage: Stage::Message,
 		..per_file(
 			"commit-message",
-			"shape of the commit message",
+			"commit message of 1 short ASCII line, shape by `pattern`",
 			commit_message,
 		)
 	},

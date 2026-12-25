@@ -4,15 +4,16 @@ use std::path::{Path, PathBuf};
 
 use environment::CheckEnvironment;
 use once::Key;
-use verdict::{RunRecord, VerdictStore};
+use verdict::{RunRecord, Subject, VerdictStore};
 
 use crate::answer::Answer;
 use crate::check_survey::CheckSurvey;
 use crate::entry_text::entry_text;
-use crate::identity::Identity;
+use crate::identity::{HISTORY, Identity};
 use crate::path_text::path_text;
 use crate::planner::age_limit;
 use crate::unit::{Unit, UnitPlace};
+use crate::unread_store::UnreadStore;
 use crate::why::Why;
 use crate::{PlannedUnit, ReadyCheck};
 
@@ -22,12 +23,19 @@ pub(crate) struct ReadyDraft<'plan> {
 	pub environment: CheckEnvironment,
 	pub identity: &'plan Identity<'plan>,
 	pub is_forced: bool,
-	pub store: &'plan VerdictStore,
+	pub store: Option<&'plan VerdictStore>,
 	pub survey: &'plan CheckSurvey<'plan>,
 	pub work: Key,
 }
 
 impl ReadyDraft<'_> {
+	fn failed_path_list(&self) -> impl Iterator<Item = &Path> {
+		self.answer
+			.failed_list
+			.iter()
+			.filter_map(|failed| failed.subject.path())
+	}
+
 	fn input_map(&self) -> BTreeMap<String, String> {
 		let survey = self.survey;
 		if survey.is_file_unit() || self.answer.run_list.is_empty() {
@@ -62,12 +70,17 @@ impl ReadyDraft<'_> {
 	}
 
 	fn input_set(&self) -> BTreeSet<PathBuf> {
-		if self.answer.run_list.is_empty() {
+		if self.answer.run_list.is_empty() && self.answer.failed_list.is_empty() {
 			return BTreeSet::new();
 		}
 		let mut input_set = self.identity.draft.path_set.clone();
 		if self.survey.is_file_unit() {
 			input_set.extend(self.answer.run_list.iter().filter_map(file_path));
+			input_set.extend(
+				self.failed_path_list()
+					.filter(|path| self.survey.survey.position(path).is_some())
+					.map(Path::to_path_buf),
+			);
 			return input_set;
 		}
 		for position in &self.survey.position_list {
@@ -82,11 +95,33 @@ impl ReadyDraft<'_> {
 	}
 
 	fn is_read(&self, path: &Path) -> bool {
-		self.answer.run_list.iter().any(|unit| match unit.place {
+		let is_read_by_run = self.answer.run_list.iter().any(|unit| match unit.place {
 			UnitPlace::File(..) | UnitPlace::Message(_) => false,
 			UnitPlace::Folder(folder) => self.survey.folder_reads(folder, path),
 			UnitPlace::Project => true,
-		})
+		});
+		is_read_by_run
+			|| self
+				.answer
+				.failed_list
+				.iter()
+				.any(|failed| match &failed.subject {
+					Subject::Directory(folder) => self.survey.folder_reads(folder, path),
+					Subject::File(_) => false,
+					Subject::Project => true,
+				})
+	}
+
+	fn last_run(&self, run_list: &[PlannedUnit]) -> io::Result<Option<RunRecord>> {
+		self.store
+			.filter(|_| !run_list.is_empty())
+			.map(|store| {
+				store
+					.last_run(&self.work)
+					.map_err(|error| UnreadStore::error(store, error))
+			})
+			.transpose()
+			.map(Option::flatten)
 	}
 
 	pub(crate) fn ready(self) -> io::Result<ReadyCheck> {
@@ -97,14 +132,11 @@ impl ReadyDraft<'_> {
 			passed: false,
 		};
 		let run_list: Vec<PlannedUnit> = self.answer.run_list.iter().map(Unit::planned).collect();
-		let last = if run_list.is_empty() {
-			None
-		} else {
-			self.store.last_run(&self.work)?
-		};
+		let last = self.last_run(&run_list)?;
 		let reason = Why {
 			is_expired: self.answer.is_expired,
 			is_forced: self.is_forced,
+			is_outdated: self.answer.is_outdated,
 			last: last.as_ref(),
 			record: &record,
 			run_list: &run_list,
@@ -116,6 +148,7 @@ impl ReadyDraft<'_> {
 			.keys()
 			.chain(&self.identity.draft.ignored_set)
 			.collect();
+		let unkeyed = self.unkeyed();
 		Ok(ReadyCheck {
 			age_limit: age_limit(self.survey.check.cache),
 			binary_list: self
@@ -130,10 +163,21 @@ impl ReadyDraft<'_> {
 			ignored_list: ignored_set.into_iter().cloned().collect(),
 			input_set,
 			passed_count: self.answer.passed_count,
+			reads_history: self.identity.draft.part_map.contains_key(HISTORY),
 			reason,
 			record,
 			run_list,
+			unkeyed,
 			work: self.work,
+		})
+	}
+
+	fn unkeyed(&self) -> Option<PathBuf> {
+		self.identity.draft.unkeyed.clone().or_else(|| {
+			self.survey
+				.position_list
+				.iter()
+				.find_map(|position| self.survey.link.unkeyed(*position))
 		})
 	}
 }

@@ -1,10 +1,9 @@
-use std::fs::{self, DirEntry, Permissions};
+use std::fs::{self, DirEntry};
 use std::io::{self, ErrorKind};
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::time::SystemTime;
 
-const OWNER_ONLY: u32 = 0o700;
+use engine::remove_folder;
 
 pub(crate) fn byte_count(path: &Path) -> u64 {
 	let Ok(metadata) = fs::symlink_metadata(path) else {
@@ -46,20 +45,6 @@ pub(crate) fn removed(path: &Path) -> io::Result<u64> {
 	if !is_folder {
 		return fs::remove_file(path).map(|()| freed);
 	}
-	match fs::remove_dir_all(path) {
-		Err(error) if error.kind() == ErrorKind::PermissionDenied => {
-			opened(path)?;
-			fs::remove_dir_all(path)?;
-		}
-		outcome => outcome?,
-	}
+	remove_folder(path)?;
 	Ok(freed)
-}
-
-fn opened(folder: &Path) -> io::Result<()> {
-	fs::set_permissions(folder, Permissions::from_mode(OWNER_ONLY))?;
-	entry_list(folder)
-		.iter()
-		.filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
-		.try_for_each(|entry| opened(&entry.path()))
 }

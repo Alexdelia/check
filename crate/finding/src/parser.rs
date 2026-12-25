@@ -113,4 +113,9 @@ impl Parser {
 	pub fn pattern_error(pattern: &str) -> Option<String> {
 		tool::pattern::error(pattern)
 	}
+
+	#[must_use]
+	pub const fn tells_repair(&self) -> bool {
+		matches!(self, Self::Cargo | Self::Ruff | Self::Statix | Self::Typos)
+	}
 }

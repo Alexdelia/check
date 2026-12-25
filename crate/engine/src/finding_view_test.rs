@@ -75,3 +75,16 @@ fn finding_told_by_another_check_is_only_counted() {
 	assert_eq!(shown.matches(": odd word").count(), 3, "{shown}");
 	assert!(shown.contains("2 same as "), "{shown}");
 }
+
+#[test]
+fn bare_exit_codes_of_two_checks_are_two_problems() {
+	let failing =
+		|| ScriptedChild::default().exit(Duration::from_secs(1), Some(ChildExit::Code(1)));
+	let runner = ScriptedRunner::default()
+		.child(&["a"], failing())
+		.child(&["b"], failing());
+	let shown = project(&["a", "b"]).run(&runner, &request()).out;
+
+	assert_eq!(shown.matches("exit code 1").count(), 2, "{shown}");
+	assert!(!shown.contains("same as"), "{shown}");
+}

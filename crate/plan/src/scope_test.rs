@@ -246,3 +246,25 @@ fn listing_counts_paths_and_not_contents() {
 		["ruff run a.py run b.py run c.py: listing changed"]
 	);
 }
+
+#[test]
+fn asked_file_that_enters_a_check_widens_it() {
+	let mut bench = based(FILE, &FILE_LIST);
+	for name in ["dx/a.toml", "w.dic"] {
+		bench.disk.write(name, "2");
+		bench.option.path_list = vec![PathBuf::from(name)];
+		assert_eq!(bench.outcome(), ["a run a.txt run b/b.txt: new"], "{name}");
+	}
+}
+
+#[test]
+fn asked_file_widens_by_the_listing_only_when_it_is_known_to_be_new() {
+	let mut bench = based("preset = [\"ruff\"]\n", &[("a.py", "a"), ("b.py", "b")]);
+	bench.option.path_list = vec![PathBuf::from("a.py")];
+	assert_eq!(bench.outcome(), ["ruff run a.py: new"]);
+	bench.disk.write("c.py", "");
+	bench.option.path_list = vec![PathBuf::from("c.py")];
+	assert_eq!(bench.outcome(), ["ruff run a.py run b.py run c.py: new"]);
+	bench.base = None;
+	assert_eq!(bench.outcome(), ["ruff run c.py: new"]);
+}

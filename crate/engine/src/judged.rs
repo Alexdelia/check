@@ -11,25 +11,26 @@ use setting::{CacheRule, Kind, TestRule, ToolCommand, ToolFormat};
 use tree::ObjectId;
 use verdict::{Breakage, JudgeEnd, Judgment, Subject};
 
-use crate::cargo_folder::cargo_folder;
+use crate::cargo_folder::{DOC, cargo_folder};
 use crate::cargo_target::CargoTarget;
 use crate::check_job::CheckJob;
 use crate::companion::companion_list;
 use crate::execution::Execution;
 use crate::place_reader::place_reader;
+use crate::unkeyed_input::unkeyed_input_list;
 
 const PROFILE_FOLDER: &str = "profile";
 
 #[derive(Debug)]
 pub(crate) struct Judged {
-	pub ignored_input_list: Vec<PathBuf>,
 	pub judgment: Judgment,
+	pub unkeyed_input_list: Vec<PathBuf>,
 }
 
 impl From<Judgment> for Judged {
 	fn from(judgment: Judgment) -> Self {
 		Self {
-			ignored_input_list: Vec::new(),
+			unkeyed_input_list: Vec::new(),
 			judgment,
 		}
 	}
@@ -64,6 +65,7 @@ pub(crate) fn cargo_prepared<'call>(
 		};
 		let target = CargoTarget {
 			env_list: &execution.prepared.env_list,
+			environment: &job.ready.environment.build_text(),
 			folder,
 			input_map: &input_map(job),
 			is_forced: job.run.opened.is_forced,
@@ -81,19 +83,33 @@ pub(crate) fn cargo_prepared<'call>(
 	})
 }
 
-pub(crate) fn cargo_settled(job: &CheckJob<'_>, execution: &Execution<'_>) -> io::Result<()> {
-	match &execution.prepared.target_dir {
-		Some(target_dir) if is_guarded(job) => StaleGuard::new(target_dir)
-			.settle(&execution.admission.place.root)
-			.map_err(|error| {
-				let folder = target_dir.display();
-				io::Error::new(
-					error.kind(),
-					format!("cannot keep the state of {folder}: {error}"),
-				)
-			}),
-		_ => Ok(()),
+pub(crate) fn cargo_settled(
+	job: &CheckJob<'_>,
+	execution: &Execution<'_>,
+	unkeyed_input_list: &[PathBuf],
+) -> io::Result<()> {
+	let Some(target_dir) = execution
+		.prepared
+		.target_dir
+		.as_ref()
+		.filter(|_| is_guarded(job))
+	else {
+		return Ok(());
+	};
+	let guard = StaleGuard::new(target_dir);
+	let is_unseen = cargo_folder(&job.planned.check) == Some(DOC) && !unkeyed_input_list.is_empty();
+	if is_unseen {
+		guard.forget()
+	} else {
+		guard.settle(&execution.admission.place.root)
 	}
+	.map_err(|error| {
+		let folder = target_dir.display();
+		io::Error::new(
+			error.kind(),
+			format!("cannot keep the state of {folder}: {error}"),
+		)
+	})
 }
 
 fn command_judged<'call>(
@@ -103,7 +119,7 @@ fn command_judged<'call>(
 ) -> LocalFuture<'call, Judged> {
 	Box::pin(async move {
 		let subject_list = subject_list(job);
-		judge_command(&CommandRequest {
+		let judgment = judge_command(&CommandRequest {
 			check: &job.planned.check,
 			command,
 			env_list: &execution.prepared.env_list,
@@ -115,8 +131,17 @@ fn command_judged<'call>(
 			step: execution.step,
 			subject_list: &subject_list,
 		})
-		.await
-		.into()
+		.await;
+		if !matches!(judgment.end, JudgeEnd::Judged) {
+			return judgment.into();
+		}
+		match unkeyed_input_list(job, execution).await {
+			Ok(unkeyed_input_list) => Judged {
+				judgment,
+				unkeyed_input_list,
+			},
+			Err(error) => Judged::broken(format!("cannot read what the build read: {error}")),
+		}
 	})
 }
 
@@ -130,7 +155,7 @@ fn format_judged<'call>(
 		let root = &execution.admission.place.root;
 		let rewrite = judge_format(&FormatRequest {
 			check: &job.planned.check,
-			companion_list: &companion_list(format, job.ready, &subject_list),
+			companion_list: &companion_list(format, job.ready, root, &subject_list),
 			env_list: &execution.prepared.env_list,
 			format,
 			permit: &job.run.permit,
@@ -169,7 +194,7 @@ pub(crate) fn judged<'call>(
 			return Judged::broken(error.to_string());
 		}
 		let judged = kind_judged(job, execution).await;
-		cargo_settled(job, execution)
+		cargo_settled(job, execution, &judged.unkeyed_input_list)
 			.map_or_else(|error| Judged::broken(error.to_string()), |()| judged)
 	})
 }
@@ -212,6 +237,7 @@ fn test_judged<'call>(
 		let judged = judge_test(&TestRuleRequest {
 			check: &job.planned.check,
 			env_list: &execution.prepared.env_list,
+			environment: &job.ready.environment.build_text(),
 			force: job.run.opened.is_forced || job.planned.check.cache == CacheRule::Never,
 			identity: job.ready.identity,
 			memory: &memory,
@@ -227,7 +253,7 @@ fn test_judged<'call>(
 		})
 		.await;
 		Judged {
-			ignored_input_list: judged.ignored_input_list,
+			unkeyed_input_list: judged.unkeyed_input_list,
 			judgment: judged.judgment,
 		}
 	})

@@ -1,4 +1,5 @@
 use crate::preset::cargo::{CARGO_CONFIG, cargo_command};
+use crate::preset::cargo_reach::outside_list;
 use crate::preset::option_value::text_list;
 use crate::preset::tool_argv::{ToolArgv, owned};
 use crate::{Kind, PresetInput, ToolCommand, VARIANT_PLACEHOLDER};
@@ -38,12 +39,14 @@ pub(super) fn clippy(input: &PresetInput<'_>) -> Result<Kind, String> {
 		&[EVERY_TARGET]
 	};
 	Ok(Kind::Command(ToolCommand {
+		compiles: true,
 		config_name_list: owned(&[CARGO_CONFIG, CONFIG].concat()),
 		fix: Some(argv(
 			&["--fix", "--allow-dirty", "--allow-staged", "--allow-no-vcs"],
 			target,
 			&["--deny", "warnings"],
 		)),
+		outside_list: outside_list(input),
 		variant_list: if target.is_empty() {
 			Vec::new()
 		} else {

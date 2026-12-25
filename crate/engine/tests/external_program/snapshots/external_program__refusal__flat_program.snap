@@ -1,0 +1,9 @@
+---
+source: crate/engine/tests/external_program/refusal.rs
+expression: "project.shown(&[\"run\", \"full\"])"
+---
+KO a TIME
+error: flat is not executable
+help: chmod +x TOP/bin/flat
+KO 0|1/1 TIME a
+exit Some(1)

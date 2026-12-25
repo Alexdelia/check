@@ -7,17 +7,25 @@ use std::{fmt, io};
 use toml::Table;
 
 use crate::manifest::{MANIFEST, parsed};
-use crate::named_path::{NamedPath, named_list};
-use crate::{FileRule, Listing};
+use crate::named_path::SourceScan;
+use crate::scan_memory::remembered_scan;
+use crate::{FileRule, Listing, ScanMemory};
 
 type ExcludeList = &'static [&'static str];
 pub(crate) type Read<'read> = &'read dyn Fn(&Path) -> io::Result<Option<String>>;
 
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) enum NameScope {
+	AnyFile,
+	LeftOut(ExcludeList),
+}
+
 pub struct ProjectView<'project> {
 	listing: Option<Listing<'project>>,
 	manifest_map: OnceCell<BTreeMap<PathBuf, Table>>,
-	named_map: RefCell<BTreeMap<ExcludeList, Rc<[NamedPath]>>>,
+	memory: Option<&'project dyn ScanMemory>,
 	read: Read<'project>,
+	scan_map: RefCell<BTreeMap<NameScope, Rc<SourceScan>>>,
 }
 
 impl<'project> ProjectView<'project> {
@@ -38,24 +46,13 @@ impl<'project> ProjectView<'project> {
 		parsed(&text)
 	}
 
-	pub(crate) fn named_list(&self, exclude: ExcludeList) -> Rc<[NamedPath]> {
-		let Some(listing) = self.listing.as_ref() else {
-			return Rc::default();
-		};
-		Rc::clone(
-			self.named_map
-				.borrow_mut()
-				.entry(exclude)
-				.or_insert_with(|| named_list(listing, &left_out_list(listing, exclude)).into()),
-		)
-	}
-
 	pub(crate) const fn new(read: Read<'project>, listing: Option<Listing<'project>>) -> Self {
 		Self {
 			listing,
 			manifest_map: OnceCell::new(),
-			named_map: RefCell::new(BTreeMap::new()),
+			memory: None,
 			read,
+			scan_map: RefCell::new(BTreeMap::new()),
 		}
 	}
 
@@ -66,6 +63,45 @@ impl<'project> ProjectView<'project> {
 	pub(crate) fn read(&self, path: &Path) -> io::Result<Option<String>> {
 		(self.read)(path)
 	}
+
+	pub(crate) fn source_scan(&self, scope: NameScope) -> Rc<SourceScan> {
+		let Some(listing) = self.listing.as_ref() else {
+			return Rc::default();
+		};
+		Rc::clone(
+			self.scan_map
+				.borrow_mut()
+				.entry(scope)
+				.or_insert_with(|| Rc::new(scope.source_scan(listing, self.memory))),
+		)
+	}
+
+	pub(crate) fn text_list(&self, selects: impl Fn(&Path) -> bool) -> Vec<(PathBuf, String)> {
+		let Some(listing) = self.listing else {
+			return Vec::new();
+		};
+		let path_list: Vec<&Path> = listing
+			.path_list
+			.iter()
+			.copied()
+			.filter(|path| selects(path))
+			.collect();
+		(listing.read_list)(&path_list)
+			.into_iter()
+			.zip(path_list)
+			.filter_map(|(content, path)| {
+				let text = String::from_utf8(content?).ok()?;
+				Some((path.to_path_buf(), text))
+			})
+			.collect()
+	}
+
+	pub(crate) fn with_memory(self, memory: &'project dyn ScanMemory) -> Self {
+		Self {
+			memory: Some(memory),
+			..self
+		}
+	}
 }
 
 impl fmt::Debug for ProjectView<'_> {
@@ -73,6 +109,17 @@ impl fmt::Debug for ProjectView<'_> {
 		f.debug_struct("ProjectView")
 			.field("listing", &self.listing)
 			.finish_non_exhaustive()
+	}
+}
+
+impl NameScope {
+	fn source_scan(self, listing: &Listing<'_>, memory: Option<&dyn ScanMemory>) -> SourceScan {
+		match self {
+			Self::AnyFile => remembered_scan(listing, memory, listing.path_list, true),
+			Self::LeftOut(exclude) => {
+				remembered_scan(listing, memory, &left_out_list(listing, exclude), false)
+			}
+		}
 	}
 }
 

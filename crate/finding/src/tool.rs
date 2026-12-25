@@ -52,6 +52,8 @@ mod raw_test;
 mod redaction;
 #[cfg(test)]
 mod redaction_test;
+#[cfg(test)]
+mod repairable_test;
 pub(crate) mod ruff;
 #[cfg(test)]
 mod ruff_test;

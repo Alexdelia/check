@@ -134,3 +134,28 @@ fn own_input_adds_to_a_nested_check() {
 	assert!(rule.selects(Path::new("app/src/lib.rs")));
 	assert!(!rule.selects(Path::new("app/target/debug/a")));
 }
+
+#[test]
+fn file_above_a_nested_check_is_read_once_a_source_names_it() {
+	let file_list = [
+		("sub/a/Cargo.toml", PACKAGE),
+		(
+			"sub/a/src/lib.rs",
+			"include_str!(\"../../../shared.txt\"); include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../data\"));",
+		),
+		("sub/data/x.bin", ""),
+		("shared.txt", ""),
+		("other.txt", ""),
+		("other/shared.txt", ""),
+	];
+	for name in ["clippy", "test"] {
+		let setting = format!("[check.{name}]\ndirectory = \"sub/a\"\n");
+		let rule = input(&file_list, &setting);
+		for path in ["shared.txt", "sub/data/x.bin"] {
+			assert!(rule.selects(Path::new(path)), "{name} {path}");
+		}
+		for path in ["other.txt", "other/shared.txt"] {
+			assert!(!rule.selects(Path::new(path)), "{name} {path}");
+		}
+	}
+}

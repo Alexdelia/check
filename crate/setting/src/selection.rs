@@ -61,9 +61,11 @@ impl SelectionSource<'_> {
 		let own = (!given.is_empty())
 			.then(|| self.input_rule(given, &[]))
 			.transpose()?;
-		match self.origin.preset().filter(|_| self.reach.neighbour) {
-			Some(preset) => self.neighbour_rule(preset, own).map(Some),
-			None => Ok(own),
+		match self.origin.preset() {
+			Some(preset) if !self.reach.input_list.is_empty() => {
+				self.reach_rule(preset, own).map(Some)
+			}
+			_ => Ok(own),
 		}
 	}
 
@@ -97,19 +99,6 @@ impl SelectionSource<'_> {
 		self.rule(include, preset_exclude, &Arc::default())
 	}
 
-	fn neighbour_rule(self, preset: &Preset, own: Option<FileRule>) -> Result<FileRule, String> {
-		let include = [
-			owned(preset.file.include),
-			self.value.file.clone().unwrap_or_default(),
-		]
-		.concat();
-		Ok(FileRule {
-			addition: own.map(Box::new),
-			shebang_list: owned(preset.file.shebang),
-			..FileRule::layered(self.cache, &include, &[], &Arc::default())?
-		})
-	}
-
 	fn part_input(self, preset: &Preset) -> Result<FileRule, String> {
 		let (taken, added): (Vec<String>, Vec<String>) = self
 			.given()
@@ -118,7 +107,7 @@ impl SelectionSource<'_> {
 			.partition(|text| is_negated(text));
 		let reach = self.reach;
 		let include = [include_list(preset.file, reach), taken.clone()].concat();
-		let exclude = if reach.named && !self.project.is_listed() {
+		let exclude = if reach.whole || (reach.named && !self.project.is_listed()) {
 			Vec::new()
 		} else {
 			owned(preset.file.exclude)
@@ -128,7 +117,12 @@ impl SelectionSource<'_> {
 			text: preset.file.text,
 			..self.input_rule(&include, &exclude)?
 		};
-		let addition = [added, named_glob_list(preset.file, self.project, reach)].concat();
+		let addition = [
+			added,
+			named_glob_list(preset.file, self.project, reach),
+			reach.input_list.clone(),
+		]
+		.concat();
 		if addition.is_empty() {
 			return Ok(base);
 		}
@@ -144,6 +138,20 @@ impl SelectionSource<'_> {
 			_ if self.given().is_empty() => self.input_rule(&owned(&[EVERY_FILE]), &[]),
 			_ => self.input_rule(self.given(), &[]),
 		}
+	}
+
+	fn reach_rule(self, preset: &Preset, own: Option<FileRule>) -> Result<FileRule, String> {
+		let include = [
+			owned(preset.file.include),
+			self.value.file.clone().unwrap_or_default(),
+			self.reach.input_list.clone(),
+		]
+		.concat();
+		Ok(FileRule {
+			addition: own.map(Box::new),
+			shebang_list: owned(preset.file.shebang),
+			..FileRule::layered(self.cache, &include, &[], &Arc::default())?
+		})
 	}
 
 	fn rule(

@@ -19,7 +19,15 @@ fn the_presets_need_no_setting_file() {
 	let project = Project::bare(&[]);
 	let list = project.check(&["list", "--preset"]);
 	assert_eq!(list.code, Some(0_i32), "{list:?}");
-	assert!(list.output.contains("shellcheck"), "{list:?}");
+	let row = |name: &str| {
+		list.output
+			.lines()
+			.find(|line| line.split(' ').next() == Some(name))
+			.unwrap_or_else(|| panic!("no {name}: {list:?}"))
+	};
+	assert!(row("file-size").ends_with("  limit"), "{list:?}");
+	assert!(row("commit-message").contains("pattern"), "{list:?}");
+	assert!(row("shellcheck").ends_with("shell script lint"), "{list:?}");
 }
 
 #[test]

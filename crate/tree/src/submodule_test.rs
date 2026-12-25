@@ -98,16 +98,18 @@ fn change_hidden_from_the_status_of_the_submodule_is_seen() {
 }
 
 #[test]
-fn deleted_submodule_is_gone_and_unpopulated_one_is_as_recorded() {
+fn deleted_submodule_is_gone_and_unpopulated_one_is_absent() {
 	let repository = with_module();
 	let recorded = module_id(&repository);
 	let module = repository.path("module");
 	fs::remove_dir_all(&module).unwrap();
 	assert_eq!(module_id(&repository), None);
 	fs::create_dir_all(&module).unwrap();
-	assert_eq!(module_id(&repository), recorded);
+	let absent = module_id(&repository);
+	assert!(absent.is_some());
+	assert_ne!(absent, recorded);
 	repository.run(&["update-index", "--assume-unchanged", "module"]);
-	assert_eq!(module_id(&repository), recorded);
+	assert_eq!(module_id(&repository), absent);
 }
 
 #[test]

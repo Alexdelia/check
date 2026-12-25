@@ -12,6 +12,7 @@ use crate::command::Cli;
 use crate::dispatch::dispatch;
 use crate::json_refusal::json_refusal;
 use crate::target_runner::target_runner;
+use crate::value_tip::value_tip_refusal;
 use crate::worktree_scope::WorktreeScope;
 
 pub(crate) const APP: AppId = AppId {
@@ -30,7 +31,8 @@ pub fn main_entry() -> ExitCode {
 	let clock = SystemClock::start();
 	let argument_list: Vec<OsString> = args_os().collect();
 	let ended = target_runner(APP, THEME, &argument_list)
-		.or_else(|| json_refusal(APP, THEME, &argument_list));
+		.or_else(|| json_refusal(APP, THEME, &argument_list))
+		.or_else(|| value_tip_refusal(APP, &argument_list));
 	if let Some(exit) = ended {
 		return ExitCode::from(exit);
 	}

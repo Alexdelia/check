@@ -8,6 +8,9 @@ mod captured_test;
 mod on_thread;
 #[cfg(test)]
 mod on_thread_test;
+mod parallel;
+#[cfg(test)]
+mod parallel_test;
 mod step;
 #[cfg(test)]
 mod step_test;
@@ -21,5 +24,6 @@ pub use call::{Call, CallEnv};
 pub use capture_call::Capture;
 pub use captured::Captured;
 pub use on_thread::on_thread;
+pub use parallel::{both, parallel_map};
 pub use step::{LocalFuture, Step, StepEnd, StepRunner};
 pub use system::{System, replaced_by};

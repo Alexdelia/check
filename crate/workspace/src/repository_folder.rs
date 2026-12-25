@@ -29,6 +29,11 @@ impl RepositoryFolder {
 	}
 
 	#[must_use]
+	pub fn scan(&self) -> PathBuf {
+		self.path.join("scan")
+	}
+
+	#[must_use]
 	pub fn shell(&self) -> PathBuf {
 		self.path.join("shell")
 	}

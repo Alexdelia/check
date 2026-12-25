@@ -43,6 +43,13 @@ fn unknown_name() {
 }
 
 #[test]
+fn every_wrong_check_is_told_at_once() {
+	insta::assert_snapshot!(failure(
+		"[check.a]\ncommand = [\"a\"]\nfile = [\"*\"]\n[check.b]\nformat = [\"b\"]\n[check.c]\ncommand = []\n"
+	));
+}
+
+#[test]
 fn wrong_type() {
 	let shown = report(&[
 		"base = 1",

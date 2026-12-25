@@ -1,18 +1,27 @@
 use std::collections::HashMap;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
 use tree::ObjectId;
 
 use crate::View;
+use crate::scan_store::ScanStore;
 
 #[derive(Debug, Default)]
 pub(crate) struct SharedContent {
 	content_map: Mutex<HashMap<ObjectId, Vec<u8>>>,
+	scan_folder: Option<PathBuf>,
 }
 
 impl SharedContent {
+	pub(crate) fn new(scan_folder: PathBuf) -> Self {
+		Self {
+			scan_folder: Some(scan_folder),
+			..Self::default()
+		}
+	}
+
 	pub(crate) fn read_list(
 		&self,
 		view: &View<'_>,
@@ -53,6 +62,13 @@ impl SharedContent {
 				)
 			})
 			.collect()
+	}
+
+	pub(crate) fn scan_store<'store>(&'store self, view: &View<'store>) -> ScanStore<'store> {
+		ScanStore {
+			folder: self.scan_folder.as_deref(),
+			view: *view,
+		}
 	}
 }
 

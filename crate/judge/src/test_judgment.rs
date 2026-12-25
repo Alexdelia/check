@@ -14,8 +14,8 @@ const TEST_FAILED_CODE: i32 = 1;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TestJudgment {
-	pub ignored_input_list: Vec<PathBuf>,
 	pub judgment: Judgment,
+	pub unkeyed_input_list: Vec<PathBuf>,
 }
 
 impl TestJudgment {
@@ -47,7 +47,7 @@ impl TestJudgment {
 			(vec![failed_unit(&report)], Vec::new())
 		};
 		Self {
-			ignored_input_list: report.ignored_input_list,
+			unkeyed_input_list: report.unkeyed_input_list,
 			judgment: Judgment {
 				end: JudgeEnd::Judged,
 				failed_list,
@@ -60,7 +60,7 @@ impl TestJudgment {
 
 	const fn without_verdict(end: JudgeEnd, text: String) -> Self {
 		Self {
-			ignored_input_list: Vec::new(),
+			unkeyed_input_list: Vec::new(),
 			judgment: Judgment {
 				end,
 				failed_list: Vec::new(),
@@ -75,7 +75,7 @@ impl TestJudgment {
 fn failed_unit(report: &TestReport) -> FailedUnit {
 	let is_covered = report.coverage.as_ref().is_none_or(CoverageReport::passed);
 	let is_proven = is_covered
-		&& report.ignored_input_list.is_empty()
+		&& report.unkeyed_input_list.is_empty()
 		&& report
 			.finding_list
 			.iter()

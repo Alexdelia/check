@@ -1,12 +1,12 @@
 use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::ErrorKind;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use capture::both;
 use setting::FILE_NAME;
-use tree::{Git, GitError, ObjectId, Tree, WorktreeListing};
+use tree::{Git, GitError, ObjectId, ResolvedTree, Tree, WorktreeListing};
 
-use crate::both::both;
 use crate::disk_listing::disk_listing;
 use crate::open_error::OpenErrorKind;
 use crate::project_place::ProjectPlace;
@@ -14,20 +14,29 @@ use crate::{OpenError, Target};
 
 #[derive(Debug)]
 pub(crate) struct TargetTree {
+	pub absent_list: Vec<PathBuf>,
 	pub branch: Option<String>,
 	pub head: Option<ObjectId>,
 	pub listing: WorktreeListing,
 	pub tree_id: Option<ObjectId>,
 }
 
+struct Listed {
+	absent_list: Vec<PathBuf>,
+	listing: WorktreeListing,
+	tree_id: Option<ObjectId>,
+}
+
 impl TargetTree {
 	fn of_commit(git: &Git<'static>, revision: &str) -> Result<Self, OpenError> {
 		let commit = known_commit(git, revision)?;
-		let (tree, tree_id) = both(|| git.commit_tree(&commit), || git.tree_id(&commit));
+		let (resolved, tree_id) = both(|| git.resolved_tree(&commit), || git.tree_id(&commit));
+		let ResolvedTree { absent_list, tree } = resolved?;
 		Ok(Self {
+			absent_list,
 			branch: None,
 			head: Some(commit),
-			listing: tracked(tree?),
+			listing: tracked(tree),
 			tree_id: Some(tree_id?),
 		})
 	}
@@ -40,16 +49,20 @@ impl TargetTree {
 				let repository = needed(git)?;
 				Self::standing(git, || staged(repository, file.as_deref()))
 			}
-			Target::Message(_) | Target::Worktree => {
-				Self::standing(git, || Ok((disk_listing(git, &place.root)?, None)))
-					.map_err(|error| unreadable_setting(&place.root).unwrap_or(error))
-			}
+			Target::Message(_) | Target::Worktree => Self::standing(git, || {
+				Ok(Listed {
+					absent_list: Vec::new(),
+					listing: disk_listing(git, &place.root)?,
+					tree_id: None,
+				})
+			})
+			.map_err(|error| unreadable_setting(&place.root).unwrap_or(error)),
 		}
 	}
 
 	fn standing(
 		git: Option<&Git<'static>>,
-		listed: impl FnOnce() -> Result<(WorktreeListing, Option<ObjectId>), GitError>,
+		listed: impl FnOnce() -> Result<Listed, GitError>,
 	) -> Result<Self, OpenError> {
 		let known = || {
 			both(
@@ -58,12 +71,13 @@ impl TargetTree {
 			)
 		};
 		let ((branch, head), found) = both(known, listed);
-		let (listing, tree_id) = found?;
+		let known_listing = found?;
 		Ok(Self {
+			absent_list: known_listing.absent_list,
 			branch: branch?,
 			head: head?,
-			listing,
-			tree_id,
+			listing: known_listing.listing,
+			tree_id: known_listing.tree_id,
 		})
 	}
 }
@@ -83,17 +97,19 @@ pub(crate) fn needed<'place>(
 	git.ok_or_else(|| OpenError::usage("no git repository here"))
 }
 
-fn staged(
-	git: &Git<'static>,
-	index_file: Option<&Path>,
-) -> Result<(WorktreeListing, Option<ObjectId>), GitError> {
+fn staged(git: &Git<'static>, index_file: Option<&Path>) -> Result<Listed, GitError> {
 	let tree_id =
 		git.write_index(index_file)
 			.map_err(|error| match git.index_tree(index_file) {
 				Err(GitError::Unmerged { path }) => GitError::Unmerged { path },
 				Err(_) | Ok(_) => error,
 			})?;
-	Ok((tracked(git.commit_tree(&tree_id)?), Some(tree_id)))
+	let ResolvedTree { absent_list, tree } = git.resolved_tree(&tree_id)?;
+	Ok(Listed {
+		absent_list,
+		listing: tracked(tree),
+		tree_id: Some(tree_id),
+	})
 }
 
 pub(crate) const fn tracked(tree: Tree) -> WorktreeListing {

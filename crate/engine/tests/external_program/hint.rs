@@ -31,6 +31,27 @@ fn hint_follows_the_output_that_nothing_could_read() {
 }
 
 #[test]
+fn pattern_that_matches_nothing_is_told() {
+	let setting = "[check.a]\ncommand = [\"tool\"]\ninput = [\"**\"]\nparser = { pattern = \"^(?P<message>odd .*)$\" }\n";
+	let told = "warning: the pattern of 'parser' matches no line\n";
+	let unmatched = project(setting, "echo even; exit 1").shown(&["run", "full"]);
+	assert!(unmatched.contains(told), "{unmatched}");
+	let matched = project(setting, "echo odd one; exit 1").shown(&["run", "full"]);
+	assert!(!matched.contains(told), "{matched}");
+}
+
+#[test]
+fn headline_of_the_tool_is_told_once() {
+	let shown = project(
+		RAW,
+		"echo start; echo 'error: bad argument'; echo 'see --help'; exit 1",
+	)
+	.shown(&["run", "full"]);
+	assert!(shown.contains("error: bad argument\n"), "{shown}");
+	assert_eq!(shown.matches("bad argument").count(), 1, "{shown}");
+}
+
+#[test]
 fn check_without_a_finding_shows_no_hint() {
 	let passed = project(PARSED, "true");
 	assert!(!passed.shown(&["run", "full"]).contains("guide"));

@@ -52,6 +52,12 @@ fn common_base(
 	let Some(expected) = candidate_list.first() else {
 		return Ok(None);
 	};
+	if candidate_list.iter().any(|base| base.commit == *head) {
+		return Ok(Some(Base {
+			commit: *head,
+			name: expected.name.clone(),
+		}));
+	}
 	let call = git
 		.steady_call(&["merge-base", &head.to_string()])
 		.argument_list(candidate_list.iter().map(|base| base.commit.to_string()));
@@ -79,6 +85,9 @@ fn configured_base(git: &Git<'_>, name: &str) -> Result<Base, GitError> {
 }
 
 fn contains(git: &Git<'_>, commit: &ObjectId, head: &ObjectId) -> Result<bool, GitError> {
+	if commit == head {
+		return Ok(true);
+	}
 	git.answer(&git.steady_call(&[
 		"merge-base",
 		"--is-ancestor",

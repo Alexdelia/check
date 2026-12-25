@@ -18,6 +18,7 @@ use crate::check_end::Warning;
 use crate::message::message;
 use crate::opened::Opened;
 use crate::private_folder::{CheckFolder, PrivateFolder};
+use crate::ref_name::RefName;
 use crate::relisting::{Relisting, Turn};
 use crate::workplace::PlaceChoice;
 use crate::{EngineHost, RunOption};
@@ -42,6 +43,8 @@ pub(crate) struct CheckRun<'run> {
 	pub permit: Semaphore,
 	pub permit_count: usize,
 	pub place: PlaceChoice,
+	pub queue: Semaphore,
+	pub ref_name: RefName<'run>,
 	pub runner: Vec<String>,
 	pub session: &'run Session<'run>,
 	pub snapshot_change: Relisting<Vec<PathBuf>>,
@@ -83,6 +86,7 @@ impl<'run> CheckRun<'run> {
 		opened: &'run Opened,
 		option: RunOption,
 		folder_parent: PathBuf,
+		ref_name: RefName<'run>,
 	) -> Self {
 		let job_count = option.job_count.unwrap_or_else(processor_count).max(1);
 		let permit_count = usize::try_from(job_count)
@@ -110,6 +114,8 @@ impl<'run> CheckRun<'run> {
 			permit: Semaphore::new(permit_count),
 			permit_count,
 			place: PlaceChoice::default(),
+			queue: Semaphore::new(1),
+			ref_name,
 			runner: host.running.map_or_default(|program| {
 				vec![program.display().to_string(), TARGET_RUNNER.to_owned()]
 			}),

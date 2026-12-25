@@ -8,12 +8,13 @@ use tree::EntryKind;
 
 use crate::TestRequest;
 use crate::disk_input::DiskInput;
+use crate::document_reach::DocumentReach;
 use crate::workspace::{Package, Workspace};
 
 const BUILD_SCRIPT: &str = "build.rs";
 const DOMAIN: &str = "check-rust-input";
 const SOURCE_FOLDER: &str = "src";
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
 
 pub(crate) struct InputSource<'run> {
 	pub compiled_set: &'run BTreeSet<PathBuf>,
@@ -32,6 +33,7 @@ struct FolderEncoder {
 #[derive(Debug)]
 pub(crate) struct InputDigest {
 	pub digest_map: BTreeMap<PathBuf, FolderDigest>,
+	pub document: DocumentReach,
 	pub path_list: Vec<PathBuf>,
 	pub shared: Key,
 }
@@ -44,6 +46,7 @@ pub(crate) struct FolderDigest {
 
 struct DigestBuilder<'run> {
 	built_set: BTreeSet<PathBuf>,
+	document_list: Vec<(PathBuf, Key)>,
 	encoder_map: BTreeMap<PathBuf, FolderEncoder>,
 	path_list: Vec<PathBuf>,
 	shared: KeyEncoder,
@@ -73,6 +76,12 @@ impl FolderEncoder {
 }
 
 impl InputFile<'_> {
+	fn key(&self) -> Key {
+		let mut encoder = KeyEncoder::new(DOMAIN, VERSION);
+		self.push(&mut encoder);
+		encoder.key()
+	}
+
 	fn push(&self, encoder: &mut KeyEncoder) {
 		encoder.push_byte_list(self.path.as_os_str().as_bytes());
 		encoder.push_count(kind_number(self.kind));
@@ -90,7 +99,11 @@ impl InputDigest {
 		if let Some(digest) = self.digest_map.get(&package.directory) {
 			encoder.push_key(&digest.own);
 		}
-		for dependency in workspace.dependency_closure(package) {
+		let dependency_list = workspace.dependency_closure(package);
+		for key in self.document.key_list(package, &dependency_list) {
+			encoder.push_key(key);
+		}
+		for dependency in dependency_list {
 			if let Some(digest) = self.digest_map.get(&dependency.directory) {
 				encoder.push_text(&dependency.name);
 				encoder.push_key(&digest.data);
@@ -112,6 +125,7 @@ impl InputDigest {
 				.into_iter()
 				.map(|(folder, encoder)| (folder, encoder.finish()))
 				.collect(),
+			document: DocumentReach::read(source, builder.document_list),
 			path_list: builder.path_list,
 			shared: builder.shared.key(),
 		}
@@ -133,7 +147,11 @@ impl<'run> DigestBuilder<'run> {
 			path,
 		};
 		if owner.is_none_or(|folder| self.source.is_top(folder)) {
-			file.push(&mut self.shared);
+			if (self.source.request.document)(path) {
+				self.document_list.push((path.to_path_buf(), file.key()));
+			} else {
+				file.push(&mut self.shared);
+			}
 		}
 		let is_compiled = self.source.compiled_set.contains(&place);
 		for (depth, folder) in owner_list.iter().enumerate() {
@@ -169,6 +187,7 @@ impl<'run> DigestBuilder<'run> {
 				.filter_map(|path| owner_list(path, &encoder_map).into_iter().next())
 				.collect(),
 			encoder_map,
+			document_list: Vec::new(),
 			path_list: Vec::new(),
 			shared: KeyEncoder::new(DOMAIN, VERSION),
 			source,

@@ -1,11 +1,11 @@
 use std::path::{Path, PathBuf};
 
+use capture::both;
 use environment::Caller;
 use setting::{FILE_NAME, Project, ShellSetting, lenient_shell};
 
 use crate::base_project::BaseProject;
 use crate::base_reading::{BaseReading, base_view};
-use crate::both::both;
 use crate::dev_shell::DevShell;
 use crate::loaded_project::{configured_base, loaded_project, setting_text};
 use crate::pinned_program::pinned_program;
@@ -59,7 +59,7 @@ impl Opener<'_> {
 		if let Some(program) = pinned(self.host, &shell) {
 			return Ok(Opening::Pinned(program));
 		}
-		let shared = SharedContent::default();
+		let shared = SharedContent::new(self.repository.scan());
 		let (loaded, guess) = both(
 			|| loaded_project(&view, &shared),
 			|| self.guess(target, &view, &shared),
@@ -191,6 +191,7 @@ impl Opener<'_> {
 			.iter()
 			.cloned()
 			.chain(untracked_warning(target, &project.shell))
+			.chain(absent_warning(&target.absent_list))
 			.chain(judged.warning)
 			.collect();
 		Workspace {
@@ -210,6 +211,20 @@ impl Opener<'_> {
 			warning_list,
 		}
 	}
+}
+
+fn absent_warning(absent_list: &[PathBuf]) -> Option<String> {
+	if absent_list.is_empty() {
+		return None;
+	}
+	let name_list: Vec<String> = absent_list
+		.iter()
+		.map(|path| path.display().to_string())
+		.collect();
+	let named = name_list.join(" ");
+	Some(format!(
+		"submodule {named} judged as an empty folder, its commit is not here: git submodule update --init --recursive"
+	))
 }
 
 fn is_pinned_already(caller: &Caller) -> bool {

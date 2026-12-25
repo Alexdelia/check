@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use crate::preset::test_support::{Request, found};
-use crate::{FileRule, Kind, Preset, PresetUnit, preset_list};
+use crate::{FileRule, Kind, Preset, PresetUnit, cargo_code, preset_list};
 
 fn owned(text_list: &[&str]) -> Vec<String> {
 	text_list.iter().map(|&text| text.to_owned()).collect()
@@ -27,9 +27,7 @@ fn every_glob_compiles() {
 fn cargo_reads_every_file_but_the_prose() {
 	for path in [
 		"Cargo.lock",
-		"README.md",
 		"clippy.toml",
-		"crate/app/README.md",
 		"crate/app/benches/sample.md",
 		"crate/app/examples/sample.md",
 		"crate/app/src/help.md",
@@ -40,6 +38,7 @@ fn cargo_reads_every_file_but_the_prose() {
 		"tests/sample/.gitignore",
 	] {
 		assert!(selects("clippy", path), "{path}");
+		assert!(cargo_code().selects(Path::new(path)), "{path}");
 	}
 	for path in [
 		".envrc",
@@ -47,11 +46,14 @@ fn cargo_reads_every_file_but_the_prose() {
 		".gitignore",
 		"LICENSE",
 		"LICENSE-MIT",
+		"README.md",
 		"check.toml",
 		"crate/app/CHANGELOG.md",
+		"crate/app/README.md",
 		"doc/guide.md",
 	] {
 		assert!(!selects("clippy", path), "{path}");
+		assert!(!cargo_code().selects(Path::new(path)), "{path}");
 	}
 }
 

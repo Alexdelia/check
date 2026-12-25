@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use clap::builder::PossibleValuesParser;
 use clap::builder::TypedValueParser as _;
-use clap::{Args, Parser, Subcommand};
+use clap::{Arg, ArgAction, Args, Parser, Subcommand};
 use hook::HookEvent;
 
 use crate::check_candidate::check_candidate;
@@ -17,7 +17,11 @@ more of a failure: check report --all
 why a check runs: check --plan";
 
 #[derive(Debug, Parser)]
-#[command(args_conflicts_with_subcommands = true, after_help = AFTER_HELP)]
+#[command(
+	args_conflicts_with_subcommands = true,
+	after_help = AFTER_HELP,
+	mut_subcommand("report", |report| report.arg(report_json()))
+)]
 pub(crate) struct Cli {
 	#[command(subcommand)]
 	pub command: Option<Command>,
@@ -114,4 +118,12 @@ impl Cli {
 			Some(_) => false,
 		}
 	}
+}
+
+fn report_json() -> Arg {
+	Arg::new("json")
+		.long("json")
+		.action(ArgAction::SetTrue)
+		.conflicts_with("list")
+		.help("print the stored report.json, 1 JSON document on stdout")
 }

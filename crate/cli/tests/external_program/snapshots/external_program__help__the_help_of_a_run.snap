@@ -39,7 +39,7 @@ Options:
           highest stage to run: commit, push (default) or manual
 
       --full
-          every file and every check, not only what the branch touched
+          every file, not only what the branch touched
 
       --force
           run again even when the result is stored

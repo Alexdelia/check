@@ -11,7 +11,7 @@ use crate::{FileArgument, Kind, Preset, PresetInput, ToolCommand};
 
 const GITLEAKS_CONFIG: &str = ".gitleaks.toml";
 const GITLEAKS_EXTEND: ExtendRule = ExtendRule {
-	anchor: Anchor::RunFolder,
+	anchor: Anchor::Run,
 	name_list: &[GITLEAKS_CONFIG],
 	named: extended_by_gitleaks,
 };

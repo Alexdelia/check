@@ -7,7 +7,7 @@ use app::Exit;
 use finding::Finding;
 use plan::{PlanState, PlannedCheck, Scope};
 use serde_json::Value;
-use workspace::{BaseTree, Target, Workspace};
+use workspace::{BaseTree, Target};
 
 use crate::RunRequest;
 use crate::check_end::{CheckEnd, Origin, Verdict};
@@ -16,9 +16,10 @@ use crate::document::{
 	DocumentUnit, Status,
 };
 use crate::opened::Opened;
+use crate::ref_name::RefName;
 use crate::row_end::{is_touched, skip_text};
 use crate::run_error::RunError;
-use crate::run_outcome::shell_error;
+use crate::shell_row::shell_error;
 
 pub(crate) struct DocumentSource<'run> {
 	pub duration: Duration,
@@ -27,7 +28,9 @@ pub(crate) struct DocumentSource<'run> {
 	pub exit: Exit,
 	pub fixed_list: &'run [PathBuf],
 	pub opened: &'run Opened,
+	pub ref_name: RefName<'run>,
 	pub run_dir: Option<&'run Path>,
+	pub shell_log: Option<PathBuf>,
 	pub warning_list: Vec<String>,
 }
 
@@ -46,7 +49,7 @@ impl DocumentSource<'_> {
 			error: self
 				.error
 				.clone()
-				.or_else(|| shell_failure(workspace))
+				.or_else(|| self.shell_failure())
 				.or_else(|| self.missing_failure()),
 			fixed: self.fixed_list.iter().map(|path| text_of(path)).collect(),
 			passed: self.exit == Exit::Ok && self.error.is_none(),
@@ -74,6 +77,7 @@ impl DocumentSource<'_> {
 			message: found.and_then(message_of),
 			name: planned.check.name.clone(),
 			reason: reason_of(planned, found),
+			ref_name: self.ref_name.0.map(ToOwned::to_owned),
 			status: status_of(planned, found),
 			unit: unit_of(planned),
 		}
@@ -96,6 +100,13 @@ impl DocumentSource<'_> {
 			| Verdict::Skipped(_) => None,
 		})
 	}
+
+	fn shell_failure(&self) -> Option<DocumentError> {
+		shell_error(&self.opened.workspace).map(|error| DocumentError {
+			log: self.shell_log.as_deref().map(text_of),
+			..document_error(&RunError::from(error))
+		})
+	}
 }
 
 fn document_base(base: &BaseTree) -> DocumentBase {
@@ -110,6 +121,7 @@ pub(crate) fn document_error(error: &RunError) -> DocumentError {
 		column: error.column,
 		help: error.help.clone(),
 		line: error.line,
+		log: None,
 		message: error.message.clone(),
 		path: error.path.clone(),
 	}
@@ -148,6 +160,19 @@ pub(crate) fn failure_document(error: &RunError, request: Option<&RunRequest>) -
 	}
 }
 
+pub(crate) fn joined_document(document_list: Vec<Document>) -> Option<Document> {
+	document_list.into_iter().reduce(|known, next| Document {
+		check: [known.check, next.check].concat(),
+		duration_ms: next.duration_ms,
+		error: known.error.or(next.error),
+		fixed: [known.fixed, next.fixed].concat(),
+		passed: known.passed && next.passed,
+		touched: known.touched.saturating_add(next.touched),
+		warning: [known.warning, next.warning].concat(),
+		..known
+	})
+}
+
 fn message_of(end: &CheckEnd) -> Option<String> {
 	match &end.verdict {
 		Verdict::Broken(breakage) => Some(breakage.message.clone()),
@@ -168,10 +193,6 @@ fn reason_of(planned: &PlannedCheck, found: Option<&CheckEnd>) -> Option<String>
 		PlanState::Ready(ready) => ready.reason.as_ref().map(ToString::to_string),
 		PlanState::Skipped(reason) => Some(skip_text(*reason).to_owned()),
 	}
-}
-
-fn shell_failure(workspace: &Workspace) -> Option<DocumentError> {
-	shell_error(workspace).map(|error| document_error(&RunError::from(error)))
 }
 
 fn status_of(planned: &PlannedCheck, found: Option<&CheckEnd>) -> Status {

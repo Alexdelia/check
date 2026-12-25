@@ -14,7 +14,7 @@ use ui::test_support::captured::captured;
 use workspace::{CacheFolder, OpenRequest};
 
 use super::no_git::NoGit;
-use crate::{EngineHost, HookRequest, Output, RunOption, RunRequest, run, run_hook};
+use crate::{EngineHost, HookRequest, Output, RunOption, RunRequest, TypedScope, run, run_hook};
 
 pub(crate) struct FakeProject {
 	pub sandbox: Sandbox,
@@ -122,5 +122,6 @@ pub(crate) fn request() -> RunRequest {
 			timeout: None,
 			verbose: false,
 		},
+		typed: TypedScope::default(),
 	}
 }

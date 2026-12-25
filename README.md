@@ -42,7 +42,7 @@ Linux only (`x86_64`, `aarch64`).
 
 ```sh
 check init          # writes check.toml, translates .pre-commit-config.yaml
-check --full        # every check, every file
+check --full        # every file
 check hook install  # pre-commit, pre-push, commit-msg
 ```
 
@@ -53,18 +53,18 @@ After that, `check` is enough.
 | what the branch touched | `check` |
 | 1 check | `check clippy` |
 | what 1 file or folder can affect | `check --file src/a.rs` |
-| everything | `check --full` |
+| every file, every check but the `manual` ones | `check --full` |
 | repair, then check again | `check --fix` |
 | what would run, and why | `check --plan` |
 | every finding of the last run | `check report --all` |
-| 1 JSON document | `check --json` |
+| 1 JSON document | `check --json`, `check report --json` |
 | run again what is stored | `check --force clippy` |
-| the index, or a commit | `check --staged`, `check --commit HEAD~1` |
-| every preset | `check list --preset` |
+| the index, or what 1 commit changed | `check --staged`, `check --commit HEAD~1` |
+| every preset and its options | `check list --preset` |
 | files a check reads without saying so | `check audit <name>` |
 | size and cleanup of what is stored | `check cache`, `check cache clean --older-than 7d` |
 
-Exit: `0` passed, `1` a check failed, `64` usage, `69` only programs are missing, `78` bad or missing `check.toml`, `130` interrupted.
+Exit: `0` passed, `1` a check failed, `64` usage, `69` only programs are missing or unknown run in `check report`, `71` git or the system failed, `73` file already there, `78` bad or missing `check.toml`, `129` `130` `143` stopped by a signal.
 
 ## check.toml
 
@@ -89,6 +89,7 @@ argument = ["--lib", "--no-default-features"]
 [check.scad]                             # any command, 1 result per file
 command = ["scad-check"]
 file = ["*.scad"]
+input = []                               # reads nothing but the file
 
 [check.module]                           # any command, 1 result for the project
 command = ["nix", "build", "--no-link", ".#checks.x86_64-linux.module"]
@@ -97,6 +98,7 @@ stage = "push"
 
 [check.format]                           # a formatter that only knows how to write
 format = ["treefmt", "--no-cache"]
+input = ["treefmt.toml"]
 ```
 
 Top level: `base`, `check`, `exclude`, `extend`, `hook.fix`, `preset`, `shell.{nix,attribute,input}`, `timeout`.
@@ -108,12 +110,13 @@ Top level: `base`, `check`, `exclude`, `extend`, `hook.fix`, `preset`, `shell.{n
 | `format` | formatter that rewrites the files it is given |
 | `fix` | command that repairs what `command` reports |
 | `file` | files given to the command, 1 result each |
-| `input` | files the command reads; `"recorded"`: traced instead of listed |
+| `input` | files the command reads; `"recorded"`: traced instead of listed; needed with `file` or `format`, `[]` for none |
 | `marker` | 1 run per folder holding a file of this name |
 | `variant` | 1 run per list of arguments |
 | `batch` | several files per process |
 | `exclude` | files taken away from `file` and `input` |
 | `argument`, `config` | arguments and configuration file of a preset |
+| `limit`, `pattern`, `lint`, `profile`, .. | options of 1 preset, named in `check list --preset` |
 | `directory` | where the command runs |
 | `stage` | `commit`, `push`, `manual`, `message` |
 | `env`, `pass_env` | variables set, variables let through from the caller |
@@ -142,7 +145,7 @@ A result is reused only when all of this is the same: content of the inputs, con
 ## Hooks
 
 - `pre-commit` judges the index, repairs formatting and stages it again (`[hook] fix = false` to refuse)
-- `pre-push` judges each pushed commit; normally everything is stored already
+- `pre-push` judges the last commit of each pushed branch; normally everything is stored already
 - a hook that was there before is kept and runs first
 - a dev shell can install them: `shellHook = "check hook install";`
 - coming from prek: `prek uninstall` first
@@ -177,15 +180,19 @@ Not seen, so a stored result can be too old. `check audit <name>` finds most of 
 
 - a file read by a custom command outside of its `input`
 - a file named only by a variable, or inside a shell string
+- a script or program behind the script a command names: what it starts, and the git history it reads
+- a dev shell that reads its flake as a whole: a bare `./.`, `self.rev`, `readDir ./.`; `[shell] input` closes it, `self + "/x"` and `"${self}/x"` are seen
 - a Rust test that reads files or starts programs of a package it does not depend on
+- a proc macro that reads files outside of the package it is used in, without telling cargo
 - a tool behind a mise, asdf or volta shim, or rebuilt under the same version
-- files ignored by git (`.env`, generated code)
+- files ignored by git (`.env`, generated code) and files outside of the repository; a build of a cargo preset that reads one is not stored and names it, a path dependency outside of the repository is compared
 
 Also:
 
 - `input = "recorded"` costs 80 to 300 ms per traced command, and does not see permission bits other than execute, nor extended attributes
-- `--fix`: an edit made by an editor in the same microseconds can be lost
+- `--fix`: an edit made by an editor in the same microseconds can be lost; extended attributes of a repaired file are lost
 - a waiting run suspended with ctrl+z holds the others back until `fg`
+- after SIGKILL of `check`, the tool it was running goes on to its end
 
 ## License
 

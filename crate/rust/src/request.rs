@@ -1,6 +1,6 @@
 use std::ffi::OsString;
 use std::fmt::{self, Debug, Formatter};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use once::Key;
 use tree::Tree;
@@ -11,10 +11,13 @@ pub struct TestRequest<'request> {
 	pub argument_list: &'request [String],
 	pub config: Option<&'request Path>,
 	pub coverage: Option<CoverageFloor>,
+	pub document: &'request dyn Fn(&Path) -> bool,
 	pub env_list: &'request [(OsString, OsString)],
+	pub environment: &'request str,
 	pub force: bool,
 	pub identity: Key,
 	pub input: &'request dyn Fn(&Path) -> bool,
+	pub outside_list: &'request [PathBuf],
 	pub profile: Option<&'request str>,
 	pub root: &'request Path,
 	pub runner: &'request [String],

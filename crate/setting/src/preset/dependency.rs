@@ -4,8 +4,9 @@ use finding::Parser;
 
 use crate::preset::cargo::{CARGO_CONFIG, HOME_CONFIG, MANIFEST};
 use crate::preset::git_ignore::GIT_HOME_CONFIG;
+use crate::preset::license_file::{deny_reach, license_path_list};
 use crate::preset::outline::{files, per_project};
-use crate::preset::tool_argv::{ToolArgv, config_path_list, owned};
+use crate::preset::tool_argv::{ToolArgv, owned};
 use crate::{CacheRule, Kind, Preset, PresetFile, PresetInput, ToolCommand};
 
 const ADVISORY_EXIT: i32 = 1;
@@ -46,6 +47,7 @@ pub(super) const PRESET_LIST: &[Preset] = &[
 		env: ENV,
 		file: DENY_FILE,
 		program: Some("cargo-deny"),
+		reach: deny_reach,
 		..per_project(
 			"deny",
 			"licenses, bans and sources of Rust dependencies",
@@ -61,6 +63,7 @@ pub(super) const PRESET_LIST: &[Preset] = &[
 		file: DENY_FILE,
 		network: true,
 		program: Some("cargo-deny"),
+		reach: deny_reach,
 		..per_project(
 			"advisory",
 			"known vulnerabilities of Rust dependencies",
@@ -108,7 +111,7 @@ fn cargo_deny(input: &PresetInput<'_>, access: &[&str], judged: &[&str]) -> Tool
 			.with(judged)
 			.done(),
 		config_name_list: owned(CARGO_CONFIG),
-		config_path_list: config_path_list(input),
+		config_path_list: license_path_list(input),
 		home_config_list: owned(HOME_CONFIG),
 		parser: Parser::CargoDeny,
 		pass_exit_list: vec![0],

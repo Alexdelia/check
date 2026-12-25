@@ -4,8 +4,8 @@ use std::thread;
 
 use capture::{Call, Capture as _, System};
 
-use crate::GitError;
 use crate::test_support::{Repository, program_on_path};
+use crate::{GitError, StagedFile};
 
 fn commit_fixed_by_its_hook(argument_list: &[&str]) -> (Result<(), GitError>, String) {
 	let repository = Repository::new();
@@ -22,7 +22,12 @@ fn commit_fixed_by_its_hook(argument_list: &[&str]) -> (Result<(), GitError>, St
 		let _committing = scope.spawn(|| repository.run(&commit));
 		let index = PathBuf::from(fs::read_to_string(pipe("started")).unwrap());
 		repository.write("file", "fixed");
-		let staged = repository.git().stage(Some(&index), &["file".into()]);
+		let repaired = StagedFile {
+			content: b"fixed".to_vec(),
+			is_executable: false,
+			path: "file".into(),
+		};
+		let staged = repository.git().stage(Some(&index), &[repaired]);
 		fs::write(pipe("ended"), "\n").unwrap();
 		staged
 	});

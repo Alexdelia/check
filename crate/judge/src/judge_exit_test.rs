@@ -74,7 +74,25 @@ fn finding_code_with_text_only_shows_its_end() {
 	let judgment = project(&ran(1, "one\ntwo\n\nthree\nfour\nfive\nsix\n  seven\n"));
 	assert_eq!(
 		judgment.failed_list[0].failure.finding_list,
-		[Finding::error("seven").detailed("two\nthree\nfour\nfive\nsix\n  seven")]
+		[Finding::error("seven").detailed("one\ntwo\nthree\nfour\nfive\nsix")]
+	);
+}
+
+#[test]
+fn error_line_of_the_tool_is_the_headline_of_a_failure_without_finding() {
+	let help = "For more information, try '--help'.\n";
+	let judgment = project(&ran(1, &format!("start\nerror: bad argument\n{help}")));
+	assert_eq!(
+		judgment.failed_list[0].failure.finding_list,
+		[Finding::error("bad argument").detailed(format!("start\n{help}").trim_end())]
+	);
+	let ended = project(&ran_with_error(
+		Some(78_i32),
+		&format!("start\nerror: bad argument\n{help}"),
+	));
+	assert_eq!(
+		broken(&ended).message,
+		"tool ended with exit code 78: bad argument"
 	);
 }
 

@@ -23,7 +23,7 @@ pub(crate) struct ProcessHost {
 
 impl ProcessHost {
 	pub(crate) fn cache(&self) -> Result<CacheFolder, Failure> {
-		CacheFolder::find(&self.caller).ok_or_else(|| {
+		CacheFolder::find(&self.caller)?.ok_or_else(|| {
 			Failure::usage("no folder for the cache: HOME is not set").with_help(prose!(
 				"set {} to an absolute path",
 				env_name("CHECK_CACHE_DIR")

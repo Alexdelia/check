@@ -8,11 +8,14 @@ use setting::{Check, FileRule, Kind};
 use crate::check_survey::{CheckSurvey, might_select};
 use crate::entry_text::entry_text;
 use crate::found_config::{FoundConfig, add_given_config};
+use crate::git_history::read_history;
 use crate::named_part::NamedPart;
+use crate::outside_package::add_outside_package;
 use crate::part_draft::{FORMAT_VERSION, PartDraft, part_name};
 use crate::path_text::path_text;
 
 const DEFINITION: &str = "definition";
+pub(crate) const HISTORY: &str = "git history";
 const INPUT: &str = "input";
 const LISTING: &str = "listing";
 const LISTING_DOMAIN: &str = "check listing";
@@ -74,6 +77,10 @@ impl<'plan> Identity<'plan> {
 		found.add_to(&mut draft)?;
 		let given_set = add_given_config(&mut draft, survey)?;
 		let named = NamedPart::of(&mut draft, survey, variable_set, given_set)?;
+		if let Some(history) = read_history(survey, named.path_list())? {
+			draft.add(HISTORY, history);
+		}
+		add_outside_package(&mut draft, survey)?;
 		if survey.is_file_unit() {
 			add_input(&mut draft, survey);
 		}
@@ -105,6 +112,7 @@ fn add_input(draft: &mut PartDraft, survey: &CheckSurvey<'_>) {
 			draft.add(part_name(INPUT, file.path), text);
 			let _: bool = draft.path_set.insert(file.path.to_path_buf());
 			draft.folder_set.extend(survey.link.folder(position));
+			draft.leave_unkeyed(survey.link.unkeyed(position));
 			draft
 				.path_set
 				.extend(survey.link.path_list(position).iter().cloned());

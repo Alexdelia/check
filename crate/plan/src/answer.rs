@@ -16,6 +16,7 @@ pub(crate) struct Answer<'plan> {
 	pub binary_list: Vec<Unit<'plan>>,
 	pub failed_list: Vec<StoredFailure>,
 	pub is_expired: bool,
+	pub is_outdated: bool,
 	pub passed_count: usize,
 	pub run_list: Vec<Unit<'plan>>,
 }
@@ -51,6 +52,7 @@ impl<'plan> Answer<'plan> {
 		unit_list: Vec<Unit<'plan>>,
 		memory: Option<&CheckMemory>,
 		now: Timestamp,
+		is_trusted: bool,
 	) -> io::Result<Self> {
 		let mut answer = Self::default();
 		let Some(known) = memory else {
@@ -67,6 +69,10 @@ impl<'plan> Answer<'plan> {
 					failure,
 					subject: unit.subject(),
 				}),
+				Recall::Passed if !is_trusted => {
+					answer.is_outdated = true;
+					answer.run_list.push(unit);
+				}
 				Recall::Passed => answer.passed_count = answer.passed_count.saturating_add(1),
 				Recall::Unknown => answer.run_list.push(unit),
 			}

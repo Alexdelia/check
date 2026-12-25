@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use toml::{Table, Value};
 
-use crate::relative_path::resolved;
+use crate::relative_path::{climbed, resolved};
 
 pub(crate) const MANIFEST: &str = "Cargo.toml";
 const PATH_KEY: &str = "path";
@@ -17,6 +17,17 @@ pub(crate) fn excludes(workspace: &Table, directory: &Path, member: &Path) -> bo
 
 pub(crate) fn holds_workspace(manifest: &Table) -> bool {
 	manifest.contains_key(WORKSPACE_KEY)
+}
+
+pub(crate) fn outside_list(manifest: &Table, directory: &Path) -> Vec<PathBuf> {
+	let mut found = Vec::new();
+	collect_path(manifest, &mut found);
+	found
+		.into_iter()
+		.map(Path::new)
+		.filter(|path| resolved(directory, path).is_none())
+		.map(|path| climbed(directory, path))
+		.collect()
 }
 
 pub(crate) fn parsed(text: &str) -> Option<Table> {

@@ -118,6 +118,7 @@ fn listed_preset(json: bool, screen: &mut Screen<'_>) -> Result<(), Failure> {
 				Cell::new(value(preset.program.unwrap_or(NO_PROGRAM))),
 				Cell::new(value(stage_name(preset.stage))),
 				Cell::new(value(preset.description)),
+				Cell::new(value(&preset.option.join(" "))),
 			]
 		})
 		.collect();

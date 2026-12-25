@@ -10,18 +10,26 @@ mod config_test;
 mod disk_file;
 mod entry_text;
 mod found_config;
+mod git_history;
 mod identity;
 mod idle_glob;
 #[cfg(test)]
 mod key_list_test;
 #[cfg(test)]
 mod key_part_test;
+mod linked_folder;
+#[cfg(test)]
+mod linked_folder_test;
 mod linked_value;
 mod literal_input;
+mod message_unit;
 mod named_file;
 #[cfg(test)]
 mod named_file_test;
 mod named_part;
+mod outside_package;
+#[cfg(test)]
+mod outside_package_test;
 mod parallel;
 mod part_draft;
 mod path_text;
@@ -55,6 +63,7 @@ mod test_support;
 mod tool;
 mod unit;
 mod unit_key;
+mod unread_store;
 mod unrecorded_path;
 mod why;
 

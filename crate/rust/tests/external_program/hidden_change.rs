@@ -85,7 +85,7 @@ fn source_git_does_not_track_is_named_and_nothing_is_stored() {
 		let outcome = judged_like_plain(&sandbox);
 		assert!(outcome.report().passed);
 		assert_eq!(
-			outcome.report().ignored_input_list,
+			outcome.report().unkeyed_input_list,
 			[PathBuf::from("made.txt")]
 		);
 		assert_eq!(outcome.report().binary_run, 3);

@@ -29,6 +29,7 @@ pub enum FileArgument {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ToolCommand {
 	pub argv: Vec<String>,
+	pub compiles: bool,
 	pub config_name_list: Vec<String>,
 	pub config_path_list: Vec<PathBuf>,
 	pub file_argument: FileArgument,
@@ -37,6 +38,8 @@ pub struct ToolCommand {
 	pub fix: Option<Vec<String>>,
 	pub home_config_list: Vec<String>,
 	pub listing: Vec<String>,
+	pub outside_list: Vec<PathBuf>,
+	pub package_env: Vec<String>,
 	pub parser: Parser,
 	pub pass_exit_list: Vec<i32>,
 	pub program_list: Vec<String>,
@@ -63,6 +66,7 @@ pub struct TestRule {
 	pub argument_list: Vec<String>,
 	pub config: Option<PathBuf>,
 	pub coverage: Option<CoverageRule>,
+	pub outside_list: Vec<PathBuf>,
 	pub profile: Option<String>,
 	pub program_list: Vec<String>,
 }

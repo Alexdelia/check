@@ -24,7 +24,7 @@ fn hanging_tool_that_ignores_the_first_signal_is_stopped_at_its_timeout() {
 	);
 	assert_eq!(
 		project.shown(&["run", "plan", "full"]),
-		"a  new\nexit Some(0)\n"
+		"a new\nexit Some(0)\n"
 	);
 }
 

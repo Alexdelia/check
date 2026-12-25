@@ -1,4 +1,6 @@
 #[cfg(test)]
+mod history;
+#[cfg(test)]
 mod isolated_capture;
 #[cfg(test)]
 mod opened;

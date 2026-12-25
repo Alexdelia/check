@@ -13,7 +13,6 @@ use pipeline::{
 use plan::{PlanState, PlannedCheck, ReadyCheck};
 use proc::ReportRowHandle;
 use setting::Kind;
-use ui::{Label, label};
 
 use crate::check_end::CheckEnd;
 use crate::check_job::CheckJob;
@@ -233,13 +232,13 @@ impl<'run> CheckGraph<'run> {
 	fn start_rows(&self) {
 		for planned in &self.run.opened.check_list {
 			let name = &planned.check.name;
-			let label = Label::parse(name).unwrap_or(label!("check"));
+			let label = self.run.ref_name.label(name);
 			if let Ok(row) = self.run.session.report_row(label) {
 				drop(self.row_map.borrow_mut().insert(name.clone(), Rc::new(row)));
 			}
 		}
 		for planned in &self.run.opened.check_list {
-			if let Some(end) = settled_end(planned) {
+			if let Some(end) = settled_end(self.run, planned) {
 				self.settle(planned, end);
 			}
 		}

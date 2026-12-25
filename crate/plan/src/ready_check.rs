@@ -21,9 +21,11 @@ pub struct ReadyCheck {
 	pub ignored_list: Vec<PathBuf>,
 	pub input_set: BTreeSet<PathBuf>,
 	pub passed_count: usize,
+	pub reads_history: bool,
 	pub reason: Option<Reason>,
 	pub record: RunRecord,
 	pub run_list: Vec<PlannedUnit>,
+	pub unkeyed: Option<PathBuf>,
 	pub work: Key,
 }
 

@@ -1,10 +1,9 @@
 use std::fs;
 use std::os::unix::fs::MetadataExt as _;
-use std::panic::resume_unwind;
-use std::thread;
 
-use capture::{Call, Captured};
+use capture::{Call, Captured, both};
 
+use crate::draft_name::is_draft_path;
 use crate::git_env::Config;
 use crate::record::record_list;
 use crate::tracked_file::{TrackedFile, tracked_file_list};
@@ -54,7 +53,7 @@ impl Listing {
 		);
 		for _ in 0..ATTEMPT_LIMIT {
 			let stamp = index_stamp(git);
-			let (index, status) = both(git, &index_call, &status_call);
+			let (index, status) = both(|| git.passed(&index_call), || git.passed(&status_call));
 			if index_stamp(git) == stamp {
 				return Ok(Self {
 					status_output: complete(&status_call, status?)?.stdout,
@@ -80,21 +79,6 @@ impl Listing {
 	pub(crate) fn tracked_list(&self) -> Result<Vec<TrackedFile<'_>>, GitError> {
 		tracked_file_list(&self.index_output).ok_or_else(|| GitError::output(&self.index_call))
 	}
-}
-
-fn both(
-	git: &Git<'_>,
-	index_call: &Call,
-	status_call: &Call,
-) -> (Result<Captured, GitError>, Result<Captured, GitError>) {
-	thread::scope(|scope| {
-		let index = scope.spawn(|| git.passed(index_call));
-		let status = git.passed(status_call);
-		let joined = index
-			.join()
-			.unwrap_or_else(|payload| resume_unwind(payload));
-		(joined, status)
-	})
 }
 
 fn complete(call: &Call, captured: Captured) -> Result<Captured, GitError> {
@@ -125,7 +109,7 @@ fn status(record: &[u8]) -> Option<Status<'_>> {
 		Some(Status::Settled)
 	} else if let Some(path) = record.strip_prefix(UNTRACKED_PREFIX) {
 		let is_nested_repository = path.ends_with(b"/");
-		Some(if is_nested_repository {
+		Some(if is_nested_repository || is_draft_path(path) {
 			Status::Settled
 		} else {
 			Status::Untracked(path)

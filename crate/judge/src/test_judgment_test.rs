@@ -91,17 +91,19 @@ fn note_tells_what_a_green_run_did_not_prove() {
 #[test]
 fn ignored_input_passes_and_is_told_to_the_caller() {
 	let judgment = judged(TestReport {
-		ignored_input_list: vec![PathBuf::from("src/generated.rs")],
+		unkeyed_input_list: vec![PathBuf::from("src/generated.rs")],
 		..passed()
 	});
 	assert_eq!(
-		judgment.ignored_input_list,
+		judgment.unkeyed_input_list,
 		[PathBuf::from("src/generated.rs")]
 	);
 	assert!(judgment.judgment.passed());
 	assert_eq!(
 		judgment.judgment.note.as_deref(),
-		Some("312 tests, 3 of 14 binaries run, not stored: reads src/generated.rs, ignored by git")
+		Some(
+			"312 tests, 3 of 14 binaries run, not stored: reads src/generated.rs, no input of the check"
+		)
 	);
 }
 

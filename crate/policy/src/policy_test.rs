@@ -14,6 +14,7 @@ fn judge_fills_path_and_code_with_the_policy_name() {
 			code: Some("no-comment".to_owned()),
 			column: Some(1),
 			detail: None,
+			is_repairable: false,
 			line: Some(2),
 			message: "comment".to_owned(),
 			path: Some("dir/a.rs".into()),

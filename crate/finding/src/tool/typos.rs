@@ -48,9 +48,11 @@ fn read(report: &mut Report, message: Message) {
 			path,
 			typo,
 		} => {
-			let correction = correction(&typo, &corrections.unwrap_or_default());
+			let correction_list = corrections.unwrap_or_default();
+			let correction = correction(&typo, &correction_list);
 			report.describe(Finding {
 				column: line_num.map(|_| byte_offset.saturating_add(1)),
+				is_repairable: correction_list.len() == 1,
 				line: line_num,
 				path: path.as_deref().and_then(source_path),
 				..Finding::error(if line_num.is_some() {

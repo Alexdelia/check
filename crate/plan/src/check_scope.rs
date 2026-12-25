@@ -32,7 +32,9 @@ impl CheckScope<'_> {
 		self.workspace
 			.base
 			.as_ref()
-			.is_none_or(|base| base.tree.contains(path) != is_present)
+			.map_or(!self.is_narrowed, |base| {
+				base.tree.contains(path) != is_present
+			})
 	}
 
 	fn is_defined_as_before(&self) -> bool {
@@ -60,10 +62,8 @@ impl CheckScope<'_> {
 
 	pub(crate) fn is_whole(&self) -> bool {
 		self.scope.whole.is_some()
-			|| (!self.is_narrowed
-				&& (!self.is_defined_as_before()
-					|| self.is_shell_changed()
-					|| self.changed_entry()))
+			|| self.changed_entry()
+			|| (!self.is_narrowed && (!self.is_defined_as_before() || self.is_shell_changed()))
 	}
 
 	fn touches(&self, is_read: impl Fn(&Path) -> bool) -> bool {

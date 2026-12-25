@@ -82,6 +82,11 @@ fn holds_needed_program(entry: &OsStr) -> bool {
 		.any(|program| finds_program(entry, program))
 }
 
+#[must_use]
+pub fn has_nix(caller: &dyn Fn(&str) -> Option<OsString>) -> bool {
+	caller(SEARCH_PATH).is_some_and(|path| finds_program(&path, "nix"))
+}
+
 pub(crate) fn missing_program(search_path: &OsStr) -> Option<&'static str> {
 	NEEDED_PROGRAM_LIST
 		.into_iter()

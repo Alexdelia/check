@@ -1,14 +1,11 @@
 use std::path::Path;
 
-use crate::FILE_NAME;
 use crate::preset::test_support::Request;
 use crate::test_support::sample_load::load_repository;
+use crate::{FILE_NAME, PresetReach};
 
 fn follows(argument: &[&str]) -> bool {
-	Request::default()
-		.argument(argument)
-		.reach("shellcheck")
-		.neighbour
+	Request::default().argument(argument).reach("shellcheck") == PresetReach::every_file()
 }
 
 fn follows_with(path: &str, text: &str) -> bool {
@@ -16,7 +13,7 @@ fn follows_with(path: &str, text: &str) -> bool {
 		.file(path, text)
 		.listed()
 		.reach("shellcheck")
-		.neighbour
+		== PresetReach::every_file()
 }
 
 #[test]
@@ -54,7 +51,7 @@ fn configuration_to_follow_sources_is_seen_wherever_it_is() {
 		.config("dx/rc")
 		.file("dx/rc", on)
 		.reach("shellcheck");
-	assert!(given.neighbour);
+	assert_eq!(given, PresetReach::every_file());
 }
 
 #[test]
@@ -69,10 +66,10 @@ fn followed_file_is_an_input() {
 		.remove(0)
 	};
 	let input = load("external-sources=true\n").input.unwrap();
-	for path in ["lib/a.sh", "raw.sh", "b.bash"] {
+	for path in [
+		".envrc", "b.bash", "bin/tool", "lib.inc", "lib/a.sh", "raw.sh",
+	] {
 		assert!(input.selects(Path::new(path)), "{path}");
 	}
-	assert!(!input.selects(Path::new("a.py")));
-	assert!(input.needs_shebang(Path::new("bin/tool"), true));
 	assert!(load("").input.is_none());
 }

@@ -24,6 +24,14 @@ fn unknown_shell_rule_ends_with_78() {
 }
 
 #[test]
+fn program_on_the_path_that_is_not_executable_says_so() {
+	let project = Project::new("[check.a]\ncommand = [\"flat\"]\ninput = [\"**\"]\n");
+	fs::write(project.path("bin/flat"), "true\n").unwrap();
+
+	assert_snapshot!("flat_program", project.shown(&["run", "full"]));
+}
+
+#[test]
 fn script_that_is_not_executable_is_no_missing_program() {
 	let project = Project::new("[check.a]\ncommand = [\"./dx/tool\"]\ninput = [\"**\"]\n");
 	project.write("dx/tool", "true\n");

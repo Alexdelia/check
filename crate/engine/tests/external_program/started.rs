@@ -1,4 +1,5 @@
 use std::fs;
+use std::path::Path;
 use std::thread::{JoinHandle, spawn, yield_now};
 
 use capture::{Call, Capture as _, Captured, System};
@@ -19,10 +20,13 @@ impl Started {
 	}
 
 	pub(crate) fn has_flight(&self, project: &Project) -> bool {
-		let folder = project.path("cache/verdict/v1/flight");
+		self.has_open(&project.path("cache/verdict/v1/flight"))
+	}
+
+	pub(crate) fn has_open(&self, folder: &Path) -> bool {
 		fs::read_dir(format!("/proc/{pid}/fd", pid = self.pid)).is_ok_and(|mut entry_list| {
 			entry_list.any(|entry| {
-				fs::read_link(entry.unwrap().path()).is_ok_and(|path| path.starts_with(&folder))
+				fs::read_link(entry.unwrap().path()).is_ok_and(|path| path.starts_with(folder))
 			})
 		})
 	}

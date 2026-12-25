@@ -4,17 +4,14 @@ use app::{AppId, Environment, Exit};
 use clap::error::ErrorKind;
 use ui::{Stdio, Theme, prose};
 
-use crate::command::Cli;
 use crate::failure::Failure;
 use crate::failure_document::failure_document;
+use crate::usage_error::{has_value_tip, usage_error};
 
 const ERROR_START: &str = "error: ";
 const JSON_FLAG: &str = "--json";
-const MARKUP_FLAG: &str = "--markup";
 const OPTION_END: &str = "--";
 const TIP_START: &str = "tip: ";
-const VALUE_FLAG_LIST: [&str; 3] = ["--color", "--glyphs", "--live"];
-const VALUE_TIP: &str = "as a value, use '-- ";
 
 pub(crate) fn json_refusal(
 	app: AppId,
@@ -32,9 +29,7 @@ pub(crate) fn json_usage_failure(app: AppId, argument_list: &[OsString]) -> Opti
 	if !asks_json(argument_list) {
 		return None;
 	}
-	let error = app::command::<Cli>(app, cli_core::augment)
-		.try_get_matches_from(without_leading_output_flag(argument_list))
-		.err()?;
+	let error = usage_error(app, argument_list)?;
 	if matches!(
 		error.kind(),
 		ErrorKind::DisplayHelp | ErrorKind::DisplayVersion
@@ -44,7 +39,7 @@ pub(crate) fn json_usage_failure(app: AppId, argument_list: &[OsString]) -> Opti
 	Some(usage_failure(&error.render().to_string()))
 }
 
-fn asks_json(argument_list: &[OsString]) -> bool {
+pub(crate) fn asks_json(argument_list: &[OsString]) -> bool {
 	argument_list
 		.iter()
 		.take_while(|word| *word != OPTION_END)
@@ -67,34 +62,11 @@ fn usage_failure(rendered: &str) -> Failure {
 		.join(" ");
 	let tip = block_list
 		.map(str::trim)
-		.filter(|block| !block.contains(VALUE_TIP))
+		.filter(|block| !has_value_tip(block))
 		.find_map(|block| block.strip_prefix(TIP_START));
 	let failure = Failure::usage(message);
 	match tip {
 		Some(text) => failure.with_plain_help(Some(text)),
 		None => failure.with_help(prose!("check --help")),
 	}
-}
-
-fn without_leading_output_flag(argument_list: &[OsString]) -> Vec<OsString> {
-	let mut rest = argument_list.iter().skip(1).peekable();
-	while let Some(word) = rest.peek().and_then(|word| word.to_str()) {
-		let takes_value = VALUE_FLAG_LIST.contains(&word);
-		let attached = word
-			.split_once('=')
-			.is_some_and(|(name, _)| VALUE_FLAG_LIST.contains(&name));
-		if !(takes_value || attached || word == MARKUP_FLAG) {
-			break;
-		}
-		let _: Option<&OsString> = rest.next();
-		if takes_value {
-			let _: Option<&OsString> = rest.next();
-		}
-	}
-	argument_list
-		.first()
-		.into_iter()
-		.chain(rest)
-		.cloned()
-		.collect()
 }

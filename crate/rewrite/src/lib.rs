@@ -2,6 +2,7 @@ mod batch;
 #[cfg(test)]
 mod batch_test;
 mod command_line;
+mod companion;
 mod copy_folder;
 #[cfg(test)]
 mod copy_folder_test;
@@ -63,6 +64,8 @@ mod tool_run;
 mod unread_encoding;
 mod unsettled;
 
+pub use companion::Companion;
+pub use draft::sweep;
 pub use file_change::{Applied, FileChange};
 pub use format_request::FormatRequest;
 pub use judge_format::judge_format;

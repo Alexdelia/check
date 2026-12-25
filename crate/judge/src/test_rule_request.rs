@@ -13,6 +13,7 @@ use verdict::JudgeProgress;
 pub struct TestRuleRequest<'request> {
 	pub check: &'request Check,
 	pub env_list: &'request [(OsString, OsString)],
+	pub environment: &'request str,
 	pub force: bool,
 	pub identity: Key,
 	pub memory: &'request dyn TestMemory,

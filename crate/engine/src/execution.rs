@@ -51,7 +51,7 @@ pub(crate) fn executed<'call>(
 		let end = match prepared(job, admission).await {
 			Ok(prepared) => performed(job, admission, &prepared).await,
 			Err(error) => {
-				CheckEnd::broken(format!("cannot prepare the folder of the check: {error}"))
+				CheckEnd::refused(format!("cannot prepare the folder of the check: {error}"))
 			}
 		};
 		executing.set(executing.get().saturating_sub(1));

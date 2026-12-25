@@ -8,7 +8,7 @@ use std::sync::Arc;
 use capture::System;
 use capture::test_support::CaptureStep;
 use futures::executor::block_on;
-use rewrite::{FormatRequest, Reader, Rewrite, judge_format};
+use rewrite::{Companion, FormatRequest, Reader, Rewrite, judge_format};
 use setting::{Check, FILE_NAME, Kind, Listing, load_listed};
 use tempfile::TempDir;
 use tokio::sync::Semaphore;
@@ -58,7 +58,7 @@ impl Project {
 		let Kind::Format(format) = &check.kind else {
 			panic!("{name} is no formatter", name = check.name);
 		};
-		let companion_list: Vec<PathBuf> = self
+		let companion_list: Vec<Companion> = self
 			.name_list()
 			.into_iter()
 			.filter(|name| {
@@ -67,6 +67,7 @@ impl Project {
 					.iter()
 					.any(|config| name.ends_with(config))
 			})
+			.map(|name| Companion::found(&self.root, name))
 			.collect();
 		let subject_list: Vec<Subject> = path_list
 			.iter()

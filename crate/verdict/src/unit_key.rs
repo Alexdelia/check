@@ -1,3 +1,4 @@
+use finding::Finding;
 use once::{Key, KeyEncoder};
 
 const VERSION: u32 = 1;
@@ -26,4 +27,25 @@ pub(crate) fn revocation(pass: &Key) -> Key {
 
 pub(crate) fn shared_end(flight: &Key) -> Key {
 	derived("shared end", flight)
+}
+
+pub(crate) fn tried_repair(identity: &Key, finding_list: &[Finding]) -> Key {
+	let mut text_list: Vec<String> = finding_list
+		.iter()
+		.map(|finding| {
+			format!(
+				"{place} {code} {message}",
+				code = finding.code.as_deref().unwrap_or_default(),
+				message = finding.message,
+				place = finding.place()
+			)
+		})
+		.collect();
+	text_list.sort_unstable();
+	let mut encoder = KeyEncoder::new("tried repair", VERSION);
+	encoder.push_key(identity);
+	for text in &text_list {
+		encoder.push_text(text);
+	}
+	encoder.key()
 }

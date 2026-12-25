@@ -162,18 +162,59 @@ fn folder_that_takes_no_file_is_an_error_and_the_file_stays() {
 }
 
 #[test]
-fn other_name_of_a_hard_link_keeps_the_judged_content() {
+fn file_with_an_other_hard_link_is_left_alone() {
 	let project = Project::new(&[("a.lua", "a\n")]);
-	fs::hard_link(project.root().join("a.lua"), project.root().join("b.lua")).unwrap();
+	fs::create_dir_all(project.root().join("sub")).unwrap();
+	fs::hard_link(
+		project.root().join("a.lua"),
+		project.root().join("sub/b.lua"),
+	)
+	.unwrap();
 
 	assert_eq!(
 		change("a.lua", "a\n", "b\n").apply(project.root()).unwrap(),
-		Applied::Written
+		Applied::HardLinked
 	);
 
-	assert_eq!(project.read("a.lua"), b"b\n");
-	assert_eq!(project.read("b.lua"), b"a\n");
+	assert_eq!(project.read("a.lua"), b"a\n");
+	assert_eq!(project.read("sub/b.lua"), b"a\n");
+	assert_eq!(
+		fs::metadata(project.root().join("a.lua")).unwrap().nlink(),
+		2
+	);
 	assert_eq!(project.name_list("").len(), 2);
+}
+
+#[test]
+fn each_change_of_a_list_has_its_own_end() {
+	let project = Project::new(&[
+		("a", "a\n"),
+		("edited", "mine\n"),
+		("linked", "a\n"),
+		("sub/b", "a\n"),
+	]);
+	fs::hard_link(project.root().join("linked"), project.root().join("other")).unwrap();
+	let change_list =
+		["../out", "a", "edited", "linked", "sub/b"].map(|path| change(path, "a\n", "b\n"));
+
+	let end_list: Vec<Option<Applied>> = FileChange::apply_list(&change_list, project.root())
+		.into_iter()
+		.map(Result::ok)
+		.collect();
+
+	assert_eq!(
+		end_list,
+		[
+			None,
+			Some(Applied::Written),
+			Some(Applied::Moved),
+			Some(Applied::HardLinked),
+			Some(Applied::Written),
+		]
+	);
+	assert_eq!(project.read("sub/b"), b"b\n");
+	assert_eq!(project.name_list("").len(), 5);
+	assert_eq!(project.name_list("sub").len(), 1);
 }
 
 #[test]

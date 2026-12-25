@@ -29,6 +29,7 @@ pub(crate) struct ProjectValue {
 	pub folder: Option<PathBuf>,
 	pub path_list: Vec<PathBuf>,
 	pub text: String,
+	pub unkeyed: Option<PathBuf>,
 }
 
 enum Step {
@@ -71,15 +72,13 @@ impl ProjectValue {
 			start.join(rest)
 		};
 		let folder = link.parent().unwrap_or(link);
-		inside(folder, &target).map_or_else(
-			|| {
-				survey
-					.disk_file
-					.value(&survey.view.place.join(folder).join(&target))
-					.map(Step::End)
-			},
-			|next| Ok(Step::Inside(next)),
-		)
+		match inside(folder, &target) {
+			Some(next) => Ok(Step::Inside(next)),
+			None if !survey.view.is_disk && target.is_relative() => Ok(Step::End(None)),
+			None => self
+				.outside(survey, &survey.view.place.join(folder).join(&target))
+				.map(Step::End),
+		}
 	}
 
 	fn linked_folder(&mut self, survey: &Survey<'_>, folder: &Path) -> String {
@@ -110,8 +109,25 @@ impl ProjectValue {
 		};
 		if found.is_some() {
 			self.disk_path = Some(path.to_path_buf());
+			return Ok(found);
 		}
-		Ok(found)
+		if is_linked && survey.is_worktree() {
+			return self.outside(survey, &survey.view.place.join(path));
+		}
+		Ok(None)
+	}
+
+	fn outside(&mut self, survey: &Survey<'_>, path: &Path) -> io::Result<Option<String>> {
+		if let Some(text) = survey.disk_file.value(path)? {
+			return Ok(Some(text));
+		}
+		let Some(folder) = survey.disk_file.folder(path)? else {
+			return Ok(None);
+		};
+		if folder.is_over_limit {
+			self.unkeyed = self.path_list.first().cloned();
+		}
+		Ok(Some(folder.text))
 	}
 
 	fn step(&mut self, survey: &Survey<'_>, path: &Path, reach: Reach) -> io::Result<Step> {

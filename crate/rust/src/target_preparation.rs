@@ -12,7 +12,7 @@ use crate::test_end::{Halted, TestEnd, broken};
 use crate::toolbox::{EnvMap, ToolCall, Toolbox};
 use crate::workspace::Workspace;
 use crate::workspace_read::workspace_argument_list;
-use crate::{StaleGuard, TestRequest};
+use crate::{StaleGuard, Staleness, TestRequest};
 
 const START_MARK: &str = "start";
 
@@ -32,18 +32,23 @@ pub(crate) fn prepare_target<'run>(
 	Box::pin(async move {
 		let request = toolbox.request;
 		let guard = StaleGuard::new(request.target_dir)
+			.with_environment(request.environment)
 			.with_setting(request.coverage.map_or("", |_| INSTRUMENTATION_FLAG));
 		let input_map = disk.id_map();
-		let is_stale = guard
-			.is_stale(&input_map, request.root)
+		let staleness = guard
+			.staleness(&input_map, request.root)
 			.map_err(|error| unprepared(&error))?;
-		let folder_list = if is_stale || request.force {
-			profile_folder_list(request.target_dir).map_err(|error| unprepared(&error))?
-		} else {
+		if staleness == Staleness::Target {
+			fs::remove_dir_all(request.target_dir).map_err(|error| unprepared(&error))?;
+		}
+		let member_list = member_list(workspace, request, &staleness);
+		let folder_list = if member_list.is_empty() {
 			Vec::new()
+		} else {
+			profile_folder_list(request.target_dir).map_err(|error| unprepared(&error))?
 		};
 		for folder in &folder_list {
-			clean(toolbox, workspace, folder).await?;
+			clean(toolbox, &member_list, folder).await?;
 		}
 		guard
 			.keep(&input_map, started)
@@ -59,17 +64,12 @@ pub(crate) fn settle_target(request: &TestRequest<'_>) -> Halted<()> {
 
 fn clean<'run>(
 	toolbox: &'run Toolbox<'run>,
-	workspace: &'run Workspace,
+	member_list: &'run [String],
 	folder: &'run ProfileFolder,
 ) -> LocalFuture<'run, Halted<()>> {
 	Box::pin(async move {
 		let request = toolbox.request;
-		let member_list: Vec<String> = workspace
-			.package_list
-			.iter()
-			.map(|package| package.name.clone())
-			.collect();
-		let mut argument_list = folder.clean_argument_list(request.target_dir, &member_list);
+		let mut argument_list = folder.clean_argument_list(request.target_dir, member_list);
 		argument_list.extend(workspace_argument_list(request));
 		let captured = toolbox
 			.run(ToolCall {
@@ -86,6 +86,29 @@ fn clean<'run>(
 		}
 		fs::remove_dir_all(&folder.path).map_err(|error| unprepared(&error))
 	})
+}
+
+fn member_list(
+	workspace: &Workspace,
+	request: &TestRequest<'_>,
+	staleness: &Staleness,
+) -> Vec<String> {
+	let root = fs::canonicalize(request.root).unwrap_or_else(|_| request.root.to_path_buf());
+	workspace
+		.package_list
+		.iter()
+		.filter(|package| {
+			request.force
+				|| staleness.covers(
+					package
+						.directory
+						.strip_prefix(&root)
+						.or_else(|_| package.directory.strip_prefix(request.root))
+						.unwrap_or(&package.directory),
+				)
+		})
+		.map(|package| package.name.clone())
+		.collect()
 }
 
 fn unprepared(error: &io::Error) -> Box<TestEnd> {

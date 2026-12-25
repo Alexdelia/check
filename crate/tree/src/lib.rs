@@ -18,6 +18,9 @@ mod discovery_test;
 mod disk;
 #[cfg(test)]
 mod disk_test;
+mod draft_name;
+#[cfg(test)]
+mod draft_name_test;
 mod entry;
 #[cfg(test)]
 mod entry_test;
@@ -50,6 +53,9 @@ mod reference;
 mod removal;
 #[cfg(test)]
 mod removal_test;
+mod resolved_tree;
+#[cfg(test)]
+mod resolved_tree_test;
 mod revision;
 #[cfg(test)]
 mod revision_test;
@@ -86,6 +92,7 @@ mod stored_tree;
 #[cfg(test)]
 mod stored_tree_test;
 mod submodule;
+mod submodule_source;
 #[cfg(test)]
 mod submodule_test;
 #[cfg(test)]
@@ -109,11 +116,14 @@ mod worktree_untracked_test;
 
 pub use base::{Base, BaseSource};
 pub use content::Content;
+pub use draft_name::{DRAFT_RANDOM_LENGTH, HELD_DRAFT_SUFFIX, draft_owner, draft_prefix};
 pub use entry::{Entry, EntryKind};
 pub use git::Git;
 pub use git_error::GitError;
 pub use object_id::{ObjectFormat, ObjectId};
 pub use plain_tree::plain_tree;
+pub use resolved_tree::ResolvedTree;
 pub use snapshot::Snapshot;
+pub use stage::StagedFile;
 pub use tree::Tree;
 pub use worktree_listing::WorktreeListing;

@@ -6,7 +6,7 @@ use crate::cargo_message::{Artifact, CargoLog, ScriptRun};
 use crate::dependency_file::source_list;
 use crate::workspace::{Package, Workspace};
 
-const GIT_FOLDER: &str = ".git";
+pub(crate) const GIT_FOLDER: &str = ".git";
 const INSTRUCTION_FILE_LIST: [&str; 2] = ["run/stdout", "output"];
 const INSTRUCTION_LIST: [&str; 2] = ["cargo:rerun-if-changed=", "cargo::rerun-if-changed="];
 
@@ -47,7 +47,23 @@ fn artifact_source_list(
 		.collect()
 }
 
-fn normal(path: &Path) -> PathBuf {
+pub(crate) fn instruction_list(folder: &Path) -> Vec<String> {
+	let text = INSTRUCTION_FILE_LIST
+		.iter()
+		.find_map(|name| fs::read(folder.join(name)).ok())
+		.unwrap_or_default();
+	String::from_utf8_lossy(&text)
+		.lines()
+		.filter_map(|line| {
+			INSTRUCTION_LIST
+				.iter()
+				.find_map(|instruction| line.strip_prefix(instruction))
+		})
+		.map(|source| source.trim().to_owned())
+		.collect()
+}
+
+pub(crate) fn normal(path: &Path) -> PathBuf {
 	let mut normal = PathBuf::new();
 	for component in path.components() {
 		let is_parent = component == Component::ParentDir;
@@ -62,18 +78,9 @@ fn script_source_list(script: &ScriptRun, package: &Package) -> Vec<PathBuf> {
 	let Some(folder) = script.output_folder.parent() else {
 		return Vec::new();
 	};
-	let instruction_text = INSTRUCTION_FILE_LIST
-		.iter()
-		.find_map(|name| fs::read(folder.join(name)).ok())
-		.unwrap_or_default();
-	String::from_utf8_lossy(&instruction_text)
-		.lines()
-		.filter_map(|line| {
-			INSTRUCTION_LIST
-				.iter()
-				.find_map(|instruction| line.strip_prefix(instruction))
-		})
-		.map(|source| package.directory.join(source.trim()))
+	instruction_list(folder)
+		.into_iter()
+		.map(|source| package.directory.join(source))
 		.filter(|source| source.is_file())
 		.filter(|source| {
 			source

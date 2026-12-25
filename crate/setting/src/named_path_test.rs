@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use crate::Listing;
-use crate::named_path::named_list;
+use crate::named_path::source_scan;
 
 fn target_list(file_list: &[(&str, &str)], document_list: &[&str]) -> Vec<String> {
 	let path_list: Vec<&Path> = file_list.iter().map(|&(path, _)| Path::new(path)).collect();
@@ -21,7 +21,8 @@ fn target_list(file_list: &[(&str, &str)], document_list: &[&str]) -> Vec<String
 		path_list: &path_list,
 		read_list: &read_list,
 	};
-	let mut found: Vec<String> = named_list(&listing, &candidate_list)
+	let mut found: Vec<String> = source_scan(&listing, &candidate_list)
+		.named_list
 		.into_iter()
 		.map(|named| named.target.display().to_string())
 		.collect();
@@ -115,4 +116,25 @@ fn many_documents_are_still_found() {
 		),
 		["a-long-name-of-a-document-2499.md"]
 	);
+}
+
+#[test]
+fn name_that_is_built_names_what_it_may_be() {
+	let document_list = ["a/doc/en.md", "a/doc/fr.md", "a/note.md", "a/x.txt"];
+	for (text, expected) in [
+		(
+			"format!(\"{name}.md\")",
+			["a/doc/en.md", "a/doc/fr.md", "a/note.md"].as_slice(),
+		),
+		("format!(\"{folder}/e{}.md\")", &["a/doc/en.md"]),
+		("format!(\"doc/{name}\")", &["a/doc"]),
+		("format!(\"{name}.rs\")", &[]),
+		("format!(\"{name}\")", &[]),
+	] {
+		assert_eq!(
+			target_list(&[("a/src/lib.rs", text)], &document_list),
+			expected,
+			"{text}"
+		);
+	}
 }

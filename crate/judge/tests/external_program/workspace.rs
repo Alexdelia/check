@@ -62,6 +62,7 @@ impl Workspace {
 		block_on(judge_test(&TestRuleRequest {
 			check: &check,
 			env_list: &environment(&self.path("home")),
+			environment: "",
 			force: false,
 			identity,
 			memory: &self.memory(&identity),

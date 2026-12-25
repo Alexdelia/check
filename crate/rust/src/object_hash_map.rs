@@ -2,9 +2,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::thread;
 
-use capture::LocalFuture;
+use capture::{LocalFuture, parallel_map};
 use once::Key;
 
 use crate::file_stamp::FileStamp;
@@ -43,13 +42,9 @@ pub(crate) fn object_hash_map<'run>(
 }
 
 fn hashed_batch(batch: &[Unknown<'_>]) -> Vec<io::Result<ObjectHash>> {
-	let mut slot_list: Vec<Option<io::Result<ObjectHash>>> = batch.iter().map(|_| None).collect();
-	thread::scope(|scope| {
-		for (unknown, slot) in batch.iter().zip(&mut slot_list) {
-			drop(scope.spawn(|| *slot = Some(ObjectHash::of_file(unknown.path))));
-		}
-	});
-	slot_list.into_iter().flatten().collect()
+	parallel_map(batch.len(), batch, |unknown| {
+		ObjectHash::of_file(unknown.path)
+	})
 }
 
 fn known_hash_map<'path>(

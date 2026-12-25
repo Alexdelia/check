@@ -33,6 +33,8 @@ pub(crate) struct DocumentCheck {
 	pub message: Option<String>,
 	pub name: String,
 	pub reason: Option<String>,
+	#[serde(rename = "ref", skip_serializing_if = "Option::is_none")]
+	pub ref_name: Option<String>,
 	pub status: Status,
 	pub unit: DocumentUnit,
 }
@@ -42,6 +44,8 @@ pub(crate) struct DocumentError {
 	pub column: Option<u32>,
 	pub help: Option<String>,
 	pub line: Option<u32>,
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub log: Option<String>,
 	pub message: String,
 	pub path: Option<String>,
 }

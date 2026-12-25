@@ -9,7 +9,7 @@ use crate::merged::Merged;
 use crate::project_builder::project;
 use crate::project_view::{ProjectView, Read};
 use crate::source::Source;
-use crate::{Listing, Preset, Project, SettingError, preset_list};
+use crate::{Listing, Preset, Project, ScanMemory, SettingError, preset_list};
 
 const EXTEND_KEY: &str = "extend";
 pub const FILE_NAME: &str = "check.toml";
@@ -28,6 +28,16 @@ pub fn load_listed(
 	listing: &Listing<'_>,
 ) -> Result<Project, SettingError> {
 	load_with(file, ProjectView::new(read, Some(*listing)), preset_list())
+}
+
+pub fn load_remembered(
+	file: &Path,
+	read: &dyn Fn(&Path) -> io::Result<Option<String>>,
+	listing: &Listing<'_>,
+	memory: &dyn ScanMemory,
+) -> Result<Project, SettingError> {
+	let view = ProjectView::new(read, Some(*listing)).with_memory(memory);
+	load_with(file, view, preset_list())
 }
 
 pub(crate) fn load_with(

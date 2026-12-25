@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use tempfile::TempDir;
 use tree::{Entry, EntryKind, ObjectFormat, ObjectId, Tree};
 
-use crate::ignored_input::ignored_input_list;
+use crate::KeyedPlace;
 
 struct Place {
 	folder: TempDir,
@@ -13,14 +13,6 @@ struct Place {
 }
 
 impl Place {
-	fn ignored(&self, name_list: &[&str]) -> Vec<PathBuf> {
-		let compiled_set = name_list
-			.iter()
-			.map(|name| self.root().join(name))
-			.collect();
-		ignored_input_list(&compiled_set, &self.tree, &self.root())
-	}
-
 	fn new(entry_list: &[(&str, EntryKind)]) -> Self {
 		let folder = TempDir::new().unwrap();
 		fs::create_dir_all(folder.path().join("root")).unwrap();
@@ -36,6 +28,20 @@ impl Place {
 
 	fn root(&self) -> PathBuf {
 		self.folder.path().canonicalize().unwrap().join("root")
+	}
+
+	fn unkeyed(&self, name_list: &[&str]) -> Vec<PathBuf> {
+		let compiled_set = name_list
+			.iter()
+			.map(|name| self.root().join(name))
+			.collect();
+		KeyedPlace {
+			input: &|path| !path.starts_with("left"),
+			outside_list: &[PathBuf::from("../package")],
+			root: &self.root(),
+			tree: &self.tree,
+		}
+		.unkeyed_input_list(&compiled_set)
 	}
 
 	fn write(&self, name: &str) {
@@ -55,7 +61,7 @@ fn file_git_does_not_track_is_named() {
 		place.write(name);
 	}
 	assert_eq!(
-		place.ignored(&["gone.rs", "made.rs", "src/lib.rs", "sub/src/lib.rs"]),
+		place.unkeyed(&["gone.rs", "made.rs", "src/lib.rs", "sub/src/lib.rs"]),
 		[PathBuf::from("made.rs")]
 	);
 }
@@ -69,10 +75,10 @@ fn link_counts_as_the_file_it_leads_to() {
 	place.write("real.rs");
 	place.write("made.rs");
 	symlink("real.rs", place.root().join("link.rs")).unwrap();
-	assert_eq!(place.ignored(&["link.rs"]), Vec::<PathBuf>::new());
+	assert_eq!(place.unkeyed(&["link.rs"]), Vec::<PathBuf>::new());
 	fs::remove_file(place.root().join("link.rs")).unwrap();
 	symlink("made.rs", place.root().join("link.rs")).unwrap();
-	assert_eq!(place.ignored(&["link.rs"]), [PathBuf::from("link.rs")]);
+	assert_eq!(place.unkeyed(&["link.rs"]), [PathBuf::from("link.rs")]);
 }
 
 #[test]
@@ -87,7 +93,7 @@ fn file_outside_of_the_project_is_named_unless_it_never_changes() {
 		.unwrap()
 		.join("registry/src/far/lib.rs");
 	let shown = [beside.to_str().unwrap(), immutable.to_str().unwrap()];
-	assert_eq!(place.ignored(&shown), [beside.as_path()]);
+	assert_eq!(place.unkeyed(&shown), [beside.as_path()]);
 }
 
 #[test]
@@ -98,7 +104,29 @@ fn first_five_are_named_in_order() {
 		place.write(name);
 	}
 	assert_eq!(
-		place.ignored(&name_list),
+		place.unkeyed(&name_list),
 		["1", "2", "3", "4", "5"].map(PathBuf::from)
 	);
+}
+
+#[test]
+fn file_that_the_check_does_not_take_is_named() {
+	let place = Place::new(&[("left/a.txt", EntryKind::File), ("a.txt", EntryKind::File)]);
+	place.write("left/a.txt");
+	place.write("a.txt");
+	assert_eq!(
+		place.unkeyed(&["left/a.txt", "a.txt"]),
+		[PathBuf::from("left/a.txt")]
+	);
+}
+
+#[test]
+fn source_of_a_package_outside_is_known_and_what_it_makes_is_not() {
+	let place = Place::new(&[]);
+	place.write("../package/src/lib.rs");
+	place.write("../package/target/made.rs");
+	let package = place.root().parent().unwrap().join("package");
+	let shown = ["src/lib.rs", "target/made.rs"].map(|name| package.join(name));
+	let name_list = shown.each_ref().map(|path| path.to_str().unwrap());
+	assert_eq!(place.unkeyed(&name_list), [shown[1].as_path()]);
 }

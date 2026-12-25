@@ -9,6 +9,7 @@ use tree::ObjectId;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct KeptInput {
+	pub environment: String,
 	pub input_map: BTreeMap<PathBuf, ObjectId>,
 	pub setting: String,
 	pub started: SystemTime,
@@ -16,6 +17,8 @@ pub(crate) struct KeptInput {
 
 #[derive(Debug, Deserialize, Serialize)]
 struct Written {
+	#[serde(default)]
+	environment: String,
 	input_map: BTreeMap<String, String>,
 	#[serde(default)]
 	setting: String,
@@ -26,6 +29,7 @@ impl KeptInput {
 	pub(crate) fn from_json(json: &[u8]) -> Option<Self> {
 		let written: Written = serde_json::from_slice(json).ok()?;
 		Some(Self {
+			environment: written.environment,
 			input_map: written
 				.input_map
 				.iter()
@@ -38,6 +42,7 @@ impl KeptInput {
 
 	pub(crate) fn to_json(&self) -> serde_json::Result<Vec<u8>> {
 		serde_json::to_vec(&Written {
+			environment: self.environment.clone(),
 			input_map: self
 				.input_map
 				.iter()

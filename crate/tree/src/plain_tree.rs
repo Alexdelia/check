@@ -1,10 +1,12 @@
 use std::ffi::OsStr;
 use std::io;
+use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
 use ignore::{DirEntry, WalkBuilder};
 
 use crate::disk::{self, OnDisk};
+use crate::draft_name::is_draft_path;
 use crate::git_error::printable;
 use crate::{Entry, ObjectFormat, ObjectId, Tree, parallel};
 
@@ -56,7 +58,7 @@ pub fn plain_tree(root: &Path) -> io::Result<Tree> {
 fn relative_file(root: &Path, entry: &DirEntry) -> Option<PathBuf> {
 	entry
 		.file_type()
-		.filter(|kind| !kind.is_dir())
+		.filter(|kind| !kind.is_dir() && !is_draft_path(entry.file_name().as_bytes()))
 		.and_then(|_| entry.path().strip_prefix(root).ok())
 		.map(Path::to_path_buf)
 }

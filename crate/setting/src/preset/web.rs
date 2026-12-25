@@ -1,6 +1,7 @@
 use finding::Parser;
 
 use crate::preset::biome_extend::extended_name_list;
+use crate::preset::biome_reach::{format_reach, lint_reach};
 use crate::preset::extended_config::{Anchor, ExtendRule};
 use crate::preset::outline::{files, per_file};
 use crate::preset::tool_argv::{ToolArgv, owned};
@@ -16,10 +17,12 @@ const CONFIG: &[&str] = &[
 	"biome.jsonc",
 	"package.json",
 	"tsconfig.json",
+	"turbo.json",
+	"turbo.jsonc",
 ];
 const DETECT: &[&str] = &[".biome.json", ".biome.jsonc", "biome.json", "biome.jsonc"];
-const EXTEND: ExtendRule = ExtendRule {
-	anchor: Anchor::ConfigFolder,
+pub(super) const EXTEND: ExtendRule = ExtendRule {
+	anchor: Anchor::Chain,
 	name_list: DETECT,
 	named: extended_name_list,
 };
@@ -58,6 +61,7 @@ pub(super) const PRESET_LIST: &[Preset] = &[
 		detect: DETECT,
 		file: WEB,
 		program: Some("biome"),
+		reach: lint_reach,
 		..per_file(
 			"biome",
 			"TypeScript, JavaScript, JSON and CSS lint, format and import order",
@@ -68,6 +72,7 @@ pub(super) const PRESET_LIST: &[Preset] = &[
 		file: WEB,
 		hint: Some("the preset `biome` judges the format too, list 1 of them"),
 		program: Some("biome"),
+		reach: format_reach,
 		..per_file(
 			"biome-format",
 			"TypeScript, JavaScript, JSON and CSS format",

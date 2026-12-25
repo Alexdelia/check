@@ -63,11 +63,18 @@ fn named_set(view: &View<'_>, file_set: &BTreeSet<PathBuf>) -> io::Result<BTreeS
 	let nix_list: Vec<&Path> = plain_list.into_iter().filter(|path| is_nix(path)).collect();
 	let mut named_set: BTreeSet<PathBuf> = link_list.into_iter().map(Path::to_path_buf).collect();
 	for (path, content) in nix_list.iter().zip(view.read_list(&nix_list)) {
-		let folder = path.parent().unwrap_or(path);
+		let beside = path.parent().unwrap_or(path);
 		named_set.extend(
 			nix_literal_list(&content?.unwrap_or_default())
 				.iter()
-				.filter_map(|literal| inner_path(folder, literal)),
+				.filter_map(|literal| {
+					let folder = if literal.is_from_root {
+						Path::new("")
+					} else {
+						beside
+					};
+					inner_path(folder, &literal.path)
+				}),
 		);
 	}
 	Ok(named_set)

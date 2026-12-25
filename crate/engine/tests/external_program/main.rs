@@ -13,6 +13,8 @@ mod hint;
 #[cfg(test)]
 mod hook;
 #[cfg(test)]
+mod hook_project;
+#[cfg(test)]
 mod interrupt;
 #[cfg(test)]
 mod kind;
@@ -25,18 +27,30 @@ mod pinned;
 #[cfg(test)]
 mod project;
 #[cfg(test)]
+mod push;
+#[cfg(test)]
 mod refusal;
 #[cfg(test)]
+mod refused_start;
+#[cfg(test)]
 mod repair;
+#[cfg(test)]
+mod repair_state;
+#[cfg(test)]
+mod scope_hint;
 #[cfg(test)]
 mod shared_work;
 #[cfg(test)]
 mod shown;
+#[cfg(test)]
+mod slot;
 #[cfg(test)]
 mod started;
 #[cfg(test)]
 mod store;
 #[cfg(test)]
 mod tool_behavior;
+#[cfg(test)]
+mod unstored;
 #[cfg(test)]
 mod word;

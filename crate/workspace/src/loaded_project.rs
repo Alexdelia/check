@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::io::{self, ErrorKind};
 use std::path::Path;
 
-use setting::{FILE_NAME, Listing, Project, load, load_listed};
+use setting::{FILE_NAME, Listing, Project, load, load_remembered};
 use tree::EntryKind;
 
 use crate::followed_link::read_followed;
@@ -77,13 +77,14 @@ pub(crate) fn loaded_project(
 			})
 			.collect()
 	};
-	let loaded = load_listed(
+	let loaded = load_remembered(
 		Path::new(FILE_NAME),
 		&|path| setting_text(view, path),
 		&Listing {
 			path_list: &path_list,
 			read_list: &read_list,
 		},
+		&shared.scan_store(view),
 	);
 	match failure.take() {
 		Some(error) => Err(error),

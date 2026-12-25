@@ -1,28 +1,32 @@
+use std::fs::Permissions;
 use std::io::{self, ErrorKind};
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{self, Path, PathBuf};
 use std::sync::Arc;
 use std::{fs, iter};
 
 use tempfile::{Builder, TempDir};
 
+use crate::Companion;
 use crate::judged_file::JudgedFile;
 use crate::plain_file::plain_metadata;
 use crate::relative_path::clean;
 
+const EXECUTABLE_MODE: u32 = 0o700;
 const FOLDER_PREFIX: &str = "format-";
 
 #[derive(Debug)]
 pub(crate) struct CopyRequest {
-	pub companion_list: Arc<[Companion]>,
+	pub companion_list: Arc<[ReadCompanion]>,
 	pub file_list: Vec<Arc<JudgedFile>>,
 	pub root: PathBuf,
 	pub scratch: PathBuf,
 }
 
 #[derive(Debug)]
-pub(crate) struct Companion {
+pub(crate) struct ReadCompanion {
+	pub companion: Companion,
 	pub content: Vec<u8>,
-	pub path: PathBuf,
 }
 
 #[derive(Debug)]
@@ -43,13 +47,17 @@ impl CopyFolder {
 	pub(crate) fn fill(request: &CopyRequest) -> Result<Self, String> {
 		let folder = Self::new(&request.scratch, &request.root)
 			.map_err(|cause| format!("cannot make a private folder: {cause}"))?;
-		for companion in &*request.companion_list {
-			folder.write(&companion.path, &companion.content)?;
+		for ReadCompanion { companion, content } in &*request.companion_list {
+			let place = folder.write(&companion.path, content)?;
+			if companion.is_executable {
+				fs::set_permissions(place, Permissions::from_mode(EXECUTABLE_MODE))
+					.map_err(|cause| uncopied(&companion.path, &cause))?;
+			}
 		}
 		for file in &request.file_list {
 			let run_folder = folder.root().join(&file.folder);
 			fs::create_dir_all(&run_folder).map_err(|cause| uncopied(&file.folder, &cause))?;
-			folder.write(&file.path, &file.content)?;
+			drop(folder.write(&file.path, &file.content)?);
 		}
 		Ok(folder)
 	}
@@ -88,12 +96,13 @@ impl CopyFolder {
 		&self.top
 	}
 
-	fn write(&self, path: &Path, content: &[u8]) -> Result<(), String> {
+	fn write(&self, path: &Path, content: &[u8]) -> Result<PathBuf, String> {
 		let place = self.place(path);
 		iter::once(place.parent())
 			.flatten()
 			.try_for_each(fs::create_dir_all)
 			.and_then(|()| fs::write(&place, content))
+			.map(|()| place)
 			.map_err(|cause| uncopied(path, &cause))
 	}
 }

@@ -1,11 +1,9 @@
-use std::ffi::OsStr;
-use std::os::unix::ffi::OsStrExt as _;
-use std::path::PathBuf;
+use crate::nix_root::{NixLiteral, added_literal, interpolated_literal};
 
 const BLOCK_COMMENT_END: &[u8] = b"*/";
 const BLOCK_COMMENT_START: &[u8] = b"/*";
-const INTERPOLATION_START: &[u8] = b"${";
-const SLASH: u8 = b'/';
+pub(crate) const INTERPOLATION_START: &[u8] = b"${";
+pub(crate) const SLASH: u8 = b'/';
 
 #[derive(Clone, Copy, Debug)]
 enum Region {
@@ -16,7 +14,7 @@ enum Region {
 
 #[derive(Debug)]
 struct Scan<'text> {
-	literal_list: Vec<PathBuf>,
+	literal_list: Vec<NixLiteral>,
 	region_list: Vec<Region>,
 	rest: &'text [u8],
 }
@@ -56,7 +54,10 @@ impl Scan<'_> {
 
 	fn plain_text(&mut self, end: u8) -> usize {
 		match self.rest {
-			[b'$', b'{', ..] => self.enter(Region::Code, 2),
+			[b'$', b'{', ..] => {
+				self.literal_list.extend(interpolated_literal(self.rest));
+				self.enter(Region::Code, 2)
+			}
 			[b'$', next, ..] if *next != end && *next != b'\\' => 2,
 			_ => 1,
 		}
@@ -82,6 +83,7 @@ impl Scan<'_> {
 	fn word(&mut self) -> usize {
 		let length = word_length(self.rest);
 		let (word, after) = self.rest.split_at_checked(length).unwrap_or_default();
+		self.literal_list.extend(added_literal(word, after));
 		match word.iter().rposition(|byte| *byte == SLASH) {
 			None => {
 				let prime_count = after.iter().take_while(|byte| **byte == b'\'').count();
@@ -95,8 +97,7 @@ impl Scan<'_> {
 					word
 				};
 				if !literal.starts_with(&[SLASH]) {
-					self.literal_list
-						.push(PathBuf::from(OsStr::from_bytes(literal)));
+					self.literal_list.push(NixLiteral::local(literal));
 				}
 				length
 			}
@@ -127,7 +128,7 @@ fn line_length(text: &[u8]) -> usize {
 		.unwrap_or(text.len())
 }
 
-pub(crate) fn nix_literal_list(text: &[u8]) -> Vec<PathBuf> {
+pub(crate) fn nix_literal_list(text: &[u8]) -> Vec<NixLiteral> {
 	let mut scan = Scan {
 		literal_list: Vec::new(),
 		region_list: Vec::new(),
@@ -139,7 +140,7 @@ pub(crate) fn nix_literal_list(text: &[u8]) -> Vec<PathBuf> {
 	scan.literal_list
 }
 
-fn word_length(text: &[u8]) -> usize {
+pub(crate) fn word_length(text: &[u8]) -> usize {
 	let end = text
 		.iter()
 		.position(|byte| !is_word_byte(*byte))

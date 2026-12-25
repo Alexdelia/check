@@ -28,6 +28,7 @@ pub(crate) struct SnapshotRepository<'capture> {
 	config: String,
 	directory: PathBuf,
 	git: Git<'capture>,
+	keeps_commit: bool,
 	root: PathBuf,
 }
 
@@ -108,11 +109,15 @@ impl<'capture> SnapshotRepository<'capture> {
 		drop(self.git.passed(&call)?);
 		self.write(CONFIG_FILE, self.config.as_bytes())?;
 		self.write(ALTERNATE_FILE, &self.alternate)?;
-		let commit = write_commit(&self.git, tree)?;
+		let commit = if self.keeps_commit {
+			*tree
+		} else {
+			write_commit(&self.git, tree)?
+		};
 		self.write(HEAD_FILE, head_text(&commit).as_bytes())
 	}
 
-	pub(crate) fn new(source: &Git<'capture>, root: &Path) -> Self {
+	pub(crate) fn new(source: &Git<'capture>, root: &Path, keeps_commit: bool) -> Self {
 		let directory = root.join(".git");
 		Self {
 			alternate: alternate_line(&source.common_dir().join(OBJECT_FOLDER)),
@@ -125,6 +130,7 @@ impl<'capture> SnapshotRepository<'capture> {
 				Some(root.to_path_buf()),
 			),
 			directory,
+			keeps_commit,
 			root: root.to_path_buf(),
 		}
 	}

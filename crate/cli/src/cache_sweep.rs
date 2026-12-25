@@ -17,6 +17,7 @@ const LANE_FOLDER: &str = "lane";
 const LOCK_EXTENSION: &str = "lock";
 const LOCK_NAME: &str = "lock";
 const PROFILE_FOLDER: &str = "profile";
+const SCAN_FOLDER: &str = "scan";
 const SHELL_ENVIRONMENT: &str = "json";
 const SHELL_FOLDER: &str = "shell";
 const SNAPSHOT_FOLDER: &str = "snapshot";
@@ -61,7 +62,9 @@ pub(crate) fn sweep(
 		sweep_shell(&repository.folder.join(SHELL_FOLDER), age, &mut swept)?;
 		sweep_temporary(&repository.folder.join(TEMPORARY_FOLDER), age, &mut swept)?;
 		sweep_lane(&repository.folder.join(LANE_FOLDER), age)?;
-		sweep_target_note(&repository.folder.join(TARGET_FOLDER), age, &mut swept)?;
+		for name in [SCAN_FOLDER, TARGET_FOLDER] {
+			sweep_note(&repository.folder.join(name), age, &mut swept)?;
+		}
 		sweep_coverage(&repository.folder.join(PROFILE_FOLDER), age, &mut swept);
 		repository.remove_if_empty();
 	}
@@ -113,6 +116,16 @@ fn sweep_lane(folder: &Path, age: Age) -> io::Result<()> {
 	Ok(())
 }
 
+fn sweep_note(folder: &Path, age: Age, swept: &mut Swept) -> io::Result<()> {
+	for path in entry_list(folder).iter().map(DirEntry::path) {
+		if is_older(&path, age.limit) {
+			swept.add(removed(&path)?);
+		}
+	}
+	drop_if_empty(folder);
+	Ok(())
+}
+
 fn sweep_shell(folder: &Path, age: Age, swept: &mut Swept) -> io::Result<()> {
 	for (key, path_list) in shell_group(folder) {
 		if !path_list.iter().all(|path| is_older(path, age.limit)) {
@@ -154,16 +167,6 @@ fn sweep_snapshot(folder: &Path, age: Age, swept: &mut Swept) -> io::Result<()> 
 		swept.add(removed(&directory)?);
 		drop(turn);
 		let _: bool = LockFile::remove_if_free(&turn_path)?;
-	}
-	drop_if_empty(folder);
-	Ok(())
-}
-
-fn sweep_target_note(folder: &Path, age: Age, swept: &mut Swept) -> io::Result<()> {
-	for path in entry_list(folder).iter().map(DirEntry::path) {
-		if is_older(&path, age.limit) {
-			swept.add(removed(&path)?);
-		}
 	}
 	drop_if_empty(folder);
 	Ok(())

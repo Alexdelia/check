@@ -10,6 +10,7 @@ const RANKED_PREFIX_LIST: [&str; 2] = ["program ", "config "];
 pub(crate) struct Why<'run> {
 	pub is_expired: bool,
 	pub is_forced: bool,
+	pub is_outdated: bool,
 	pub last: Option<&'run RunRecord>,
 	pub record: &'run RunRecord,
 	pub run_list: &'run [PlannedUnit],
@@ -44,6 +45,9 @@ impl Why<'_> {
 		}
 		if self.is_expired {
 			return Some(Reason::Expired);
+		}
+		if self.is_outdated {
+			return Some(Reason::Recorded);
 		}
 		let mut part_list = self.record.changed_part(last);
 		part_list.sort_by_key(|name| rank(name));

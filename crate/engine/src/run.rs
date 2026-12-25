@@ -1,27 +1,26 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::env;
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use app::{Context, Exit, OpenedRun, fail_with_help, opened_report_session_run};
+use app::{Context, Exit, fail_with_help};
 use clock::Clock;
-use notification::{Notification, notification_due, notify};
 use plan::{PlanState, SkipReason};
 use setting::Stage;
-use ui::{OutputOption, ReportConfig, ReportStream};
+use ui::OutputOption;
 use workspace::Target;
 
-use crate::document::Document;
 use crate::fix_pass::RepairRule;
 use crate::opened::{Opened, Opening, ProjectSource};
 use crate::pinned::PinnedRun;
 use crate::plan_view::plan_text;
+use crate::ref_name::RefName;
 use crate::report_document::{DocumentSource, document_value, failure_document};
+use crate::report_session::ReportSession;
 use crate::run_error::RunError;
-use crate::session_run::SessionRun;
-use crate::{EngineHost, Output, RunRequest, report_setting};
+use crate::run_hint::RunHint;
+use crate::session_part::SessionPart;
+use crate::{EngineHost, Output, RunRequest};
 
 pub(crate) struct Start<'run> {
 	pub argument_list: &'run [OsString],
@@ -29,6 +28,7 @@ pub(crate) struct Start<'run> {
 	pub host: &'run EngineHost<'run>,
 	pub needs_setting: bool,
 	pub option: OutputOption,
+	pub ref_name: RefName<'run>,
 	pub repair: RepairRule,
 	pub request: &'run RunRequest,
 	pub stdin: &'run [u8],
@@ -40,15 +40,7 @@ pub(crate) enum StartEnd {
 	Ran(Exit),
 }
 
-impl StartEnd {
-	pub(crate) const fn exit(self) -> Exit {
-		match self {
-			Self::Pinned(exit) | Self::Ran(exit) => exit,
-		}
-	}
-}
-
-impl Start<'_> {
+impl<'run> Start<'run> {
 	fn has_nothing_to_say(&self, opened: &Opened) -> bool {
 		self.request.option.stage == Stage::Message
 			&& opened.check_list.iter().all(|planned| {
@@ -59,24 +51,39 @@ impl Start<'_> {
 			})
 	}
 
-	fn notified(&self, context: &mut Context<'_>, exit: Exit, run_dir: Option<&Path>) {
-		let elapsed = self.host.started.saturating_add(self.clock.elapsed());
-		if !notification_due(elapsed, exit, context.env.ui.claude_code) {
-			return;
+	pub(crate) fn opened(&self, context: &mut Context<'_>) -> Result<SessionPart<'run>, StartEnd> {
+		let source = ProjectSource::new(self.host, Arc::clone(self.clock), context.runtime);
+		let opening = self.opening(context, &source);
+		if let Some(interrupt) = source.interrupt() {
+			let exit = Exit::signaled(interrupt.number());
+			let error = RunError::new(exit, "interrupted while the dev shell was built".to_owned());
+			return Err(StartEnd::Ran(self.refused(context, &error)));
 		}
-		let target = context
-			.env
-			.cwd
-			.as_ref()
-			.ok()
-			.and_then(|folder| folder.file_name())
-			.map(|name| name.to_string_lossy().into_owned());
-		let notification = Notification {
-			command: "check",
-			target: target.as_deref(),
-		};
-		let ended = self.clock.now();
-		notify(context, self.option, &notification, exit, run_dir, ended);
+		match opening {
+			Err(error) => Err(StartEnd::Ran(self.refused(context, &error))),
+			Ok(Opening::Pinned(program)) => {
+				let pinned = PinnedRun {
+					argument_list: self.argument_list,
+					host: self.host,
+					program: &program,
+					stdin: self.stdin,
+				};
+				Err(StartEnd::Pinned(
+					pinned
+						.run(context.stdio)
+						.unwrap_or_else(|error| self.refused(context, &error)),
+				))
+			}
+			Ok(Opening::Ready(opened)) if self.has_nothing_to_say(&opened) => {
+				Err(StartEnd::Ran(Exit::Ok))
+			}
+			Ok(Opening::Ready(opened)) => Ok(SessionPart {
+				opened: *opened,
+				ref_name: self.ref_name,
+				request: self.request,
+				source,
+			}),
+		}
 	}
 
 	fn opening(
@@ -109,21 +116,32 @@ impl Start<'_> {
 				exit: Exit::Ok,
 				fixed_list: &[],
 				opened,
+				ref_name: RefName::default(),
 				run_dir: None,
+				shell_log: None,
 				warning_list: opened.warning_list.clone(),
 			}
 			.document();
 			format!("{document}\n", document = document_value(&document))
 		} else {
-			plan_text(opened)
+			plan_text(RunHint {
+				opened,
+				request: self.request,
+			})
 		};
 		printed(context, &text, Exit::Ok)
 	}
 
 	pub(crate) fn refused(&self, context: &mut Context<'_>, error: &RunError) -> Exit {
 		if error.is_missing_setting && !self.needs_setting {
-			let text = "check: no check.toml, nothing to do\n";
-			let _: Option<()> = context.stdio.machine().err(text).ok();
+			if self.request.option.stage != Stage::Message {
+				let place = self
+					.ref_name
+					.0
+					.map_or_else(String::new, |name| format!(" in {name}"));
+				let text = format!("check: no check.toml{place}, nothing to do\n");
+				let _: Option<()> = context.stdio.machine().err(&text).ok();
+			}
 			return Exit::Ok;
 		}
 		if self.wants_json() {
@@ -136,93 +154,28 @@ impl Start<'_> {
 			&context.env.ui,
 			context.theme,
 		);
-		fail_with_help(context.stdio, mode, &error.notice(), error.exit)
-	}
-
-	pub(crate) fn run(&self, context: &mut Context<'_>) -> StartEnd {
-		let source = ProjectSource::new(self.host, Arc::clone(self.clock), context.runtime);
-		let opening = self.opening(context, &source);
-		if let Some(interrupt) = source.interrupt() {
-			let exit = Exit::signaled(interrupt.number());
-			let error = RunError::new(exit, "interrupted while the dev shell was built".to_owned());
-			return StartEnd::Ran(self.refused(context, &error));
-		}
-		match opening {
-			Err(error) => StartEnd::Ran(self.refused(context, &error)),
-			Ok(Opening::Pinned(program)) => {
-				let pinned = PinnedRun {
-					argument_list: self.argument_list,
-					host: self.host,
-					program: &program,
-					stdin: self.stdin,
-				};
-				StartEnd::Pinned(
-					pinned
-						.run(context.stdio)
-						.unwrap_or_else(|error| self.refused(context, &error)),
-				)
-			}
-			Ok(Opening::Ready(opened)) if self.has_nothing_to_say(&opened) => {
-				StartEnd::Ran(Exit::Ok)
-			}
-			Ok(Opening::Ready(opened)) => StartEnd::Ran(match self.request.run.output {
-				Output::Plan { json } => self.planned(context, &opened, json),
-				Output::Json | Output::Report => self.session(context, &source, *opened),
-			}),
-		}
-	}
-
-	fn session(&self, context: &mut Context<'_>, source: &ProjectSource, opened: Opened) -> Exit {
-		let document: RefCell<Option<Document>> = RefCell::new(None);
-		let run_dir: RefCell<Option<PathBuf>> = RefCell::new(None);
-		let setting = report_setting(context, self.request.run.verbose);
-		let config = if self.wants_json() {
-			ReportConfig {
-				stream: ReportStream::Silent,
-				..setting
-			}
-		} else {
-			setting
+		let told = RunError {
+			message: self.ref_name.named(&error.message),
+			..error.clone()
 		};
-		let session_run = SessionRun {
-			clock: &**self.clock,
-			document: &document,
-			folder_parent: folder_parent(context),
-			host: self.host,
-			repair: self.repair.clone(),
-			request: self.request,
-			source,
-		};
-		let ended = opened_report_session_run(
-			context.reborrowed(),
-			ui::label!("check"),
-			self.argument_list,
-			self.option,
-			config,
-			&|run: &OpenedRun| *run_dir.borrow_mut() = Some(run.run_dir.clone()),
-			async |session, _| session_run.performed(session, opened).await,
-		);
-		let exit = self.told(context, document.take(), ended);
-		self.notified(context, exit, run_dir.take().as_deref());
-		exit
+		fail_with_help(context.stdio, mode, &told.notice(), error.exit)
 	}
 
-	fn told(&self, context: &mut Context<'_>, document: Option<Document>, exit: Exit) -> Exit {
-		if !self.wants_json() {
-			return exit;
+	pub(crate) fn run(&self, context: &mut Context<'_>) -> Exit {
+		match self.opened(context) {
+			Err(StartEnd::Pinned(exit) | StartEnd::Ran(exit)) => exit,
+			Ok(part) => match self.request.run.output {
+				Output::Plan { json } => self.planned(context, &part.opened, json),
+				Output::Json | Output::Report => ReportSession {
+					part_list: vec![part],
+					start: self,
+				}
+				.run(context),
+			},
 		}
-		let told = document.unwrap_or_else(|| {
-			let message = "the run could not start, stderr has the cause";
-			failure_document(&RunError::new(exit, message.to_owned()), Some(self.request))
-		});
-		printed(
-			context,
-			&format!("{document}\n", document = document_value(&told)),
-			exit,
-		)
 	}
 
-	const fn wants_json(&self) -> bool {
+	pub(crate) const fn wants_json(&self) -> bool {
 		matches!(
 			self.request.run.output,
 			Output::Json | Output::Plan { json: true }
@@ -230,16 +183,7 @@ impl Start<'_> {
 	}
 }
 
-fn folder_parent(context: &Context<'_>) -> PathBuf {
-	context
-		.env
-		.tmpdir
-		.clone()
-		.unwrap_or_else(env::temp_dir)
-		.join(format!("check-{uid}.tmp", uid = context.env.uid))
-}
-
-fn printed(context: &mut Context<'_>, text: &str, exit: Exit) -> Exit {
+pub(crate) fn printed(context: &mut Context<'_>, text: &str, exit: Exit) -> Exit {
 	match context.stdio.machine().out(text) {
 		Ok(()) => exit,
 		Err(_) => Exit::IoError,
@@ -261,6 +205,7 @@ pub fn run(
 		host,
 		needs_setting: true,
 		option,
+		ref_name: RefName::default(),
 		repair: if request.fix {
 			RepairRule::Worktree
 		} else {
@@ -270,5 +215,4 @@ pub fn run(
 		stdin: &[],
 	}
 	.run(&mut context)
-	.exit()
 }

@@ -1,6 +1,7 @@
 use std::io;
 use std::time::Duration;
 
+use finding::Finding;
 use jiff::Timestamp;
 use once::{Key, Store};
 
@@ -26,6 +27,17 @@ impl VerdictStore {
 			.filter(|end: &SharedEnd| end.ended >= since))
 	}
 
+	pub fn is_repair_tried(
+		&self,
+		identity: &Key,
+		finding_list: &[Finding],
+		now: Timestamp,
+	) -> io::Result<bool> {
+		self.store
+			.value(&unit_key::tried_repair(identity, finding_list), now)
+			.map(|found| found.is_some())
+	}
+
 	pub fn keep_end(&self, flight: &Key, end: &SharedEnd) -> io::Result<()> {
 		let byte_list = serde_json::to_vec(end)?;
 		self.store
@@ -35,6 +47,11 @@ impl VerdictStore {
 	pub fn keep_run(&self, work: &Key, record: &RunRecord, now: Timestamp) -> io::Result<()> {
 		let byte_list = serde_json::to_vec(record)?;
 		self.store.push_record(work, &byte_list, KEPT_RUN, now)
+	}
+
+	pub fn keep_tried_repair(&self, identity: &Key, finding_list: &[Finding]) -> io::Result<()> {
+		self.store
+			.put_value(&unit_key::tried_repair(identity, finding_list), b"tried")
 	}
 
 	pub fn last_run(&self, work: &Key) -> io::Result<Option<RunRecord>> {

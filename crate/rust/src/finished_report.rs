@@ -16,8 +16,8 @@ pub(crate) struct ReportPart<'part> {
 	pub coverage: Option<&'part CoverageVerdict>,
 	pub execution: Option<&'part TestExecution>,
 	pub failure_list: Vec<Finding>,
-	pub ignored_input_list: &'part [PathBuf],
 	pub note_list: &'part [String],
+	pub unkeyed_input_list: &'part [PathBuf],
 }
 
 pub(crate) fn finished_report(part: &ReportPart<'_>) -> TestReport {
@@ -40,12 +40,12 @@ pub(crate) fn finished_report(part: &ReportPart<'_>) -> TestReport {
 			)
 			.cloned()
 			.collect(),
-		ignored_input_list: part.ignored_input_list.to_vec(),
 		passed: part.execution.is_none_or(|done| done.passed)
 			&& part.coverage.is_none_or(|verdict| verdict.report.passed()),
 		test_failed: count(TestGroup::failed),
 		test_passed: count(|group| group.passed),
 		test_skipped: count(TestGroup::ignored),
 		text: report_text(part),
+		unkeyed_input_list: part.unkeyed_input_list.to_vec(),
 	}
 }

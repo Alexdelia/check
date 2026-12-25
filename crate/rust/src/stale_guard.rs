@@ -9,7 +9,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tree::ObjectId;
 
+use crate::Staleness;
 use crate::kept_input::KeptInput;
+use crate::untold_change::UntoldChange;
 
 const BUILD_SCRIPT: &str = "build.rs";
 const FILE_SUFFIX: &str = ".input.json";
@@ -18,23 +20,27 @@ const TRACKING_INSTRUCTION: &str = "rerun-if-changed";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StaleGuard {
+	environment: String,
 	file: PathBuf,
+	is_documentation: bool,
 	setting: String,
 	target_dir: PathBuf,
 }
 
 impl StaleGuard {
-	pub fn is_stale(
+	pub fn forget(&self) -> io::Result<()> {
+		match fs::remove_file(&self.file) {
+			Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
+			_ => Ok(()),
+		}
+	}
+
+	fn is_whole(
 		&self,
+		kept: &KeptInput,
 		input_map: &BTreeMap<PathBuf, ObjectId>,
 		root: &Path,
 	) -> io::Result<bool> {
-		if !holds_something(&self.target_dir)? {
-			return Ok(false);
-		}
-		let Some(kept) = self.kept().filter(|kept| kept.setting == self.setting) else {
-			return Ok(true);
-		};
 		for (path, id) in input_map {
 			let known = kept.input_map.get(path);
 			if known.is_none() && is_second_module(input_map, path) {
@@ -47,7 +53,8 @@ impl StaleGuard {
 		Ok(kept
 			.input_map
 			.keys()
-			.any(|path| !input_map.contains_key(path) && has_blind_script(input_map, root, path)))
+			.filter(|path| !input_map.contains_key(*path))
+			.any(|path| self.is_documentation || has_blind_script(input_map, root, path)))
 	}
 
 	pub fn keep(
@@ -56,6 +63,7 @@ impl StaleGuard {
 		started: SystemTime,
 	) -> io::Result<()> {
 		self.write(&KeptInput {
+			environment: self.environment.clone(),
 			input_map: input_map.clone(),
 			setting: self.setting.clone(),
 			started,
@@ -71,7 +79,9 @@ impl StaleGuard {
 		let mut file = target_dir.as_os_str().to_owned();
 		file.push(FILE_SUFFIX);
 		Self {
+			environment: String::new(),
 			file: file.into(),
+			is_documentation: false,
 			setting: String::new(),
 			target_dir: target_dir.to_path_buf(),
 		}
@@ -91,6 +101,63 @@ impl StaleGuard {
 			return Ok(());
 		}
 		self.write(&kept)
+	}
+
+	#[must_use]
+	pub fn shares_environment(&self, target_dir: &Path) -> bool {
+		Self::new(target_dir)
+			.kept()
+			.is_some_and(|kept| kept.environment == self.environment)
+	}
+
+	pub fn staleness(
+		&self,
+		input_map: &BTreeMap<PathBuf, ObjectId>,
+		root: &Path,
+	) -> io::Result<Staleness> {
+		if !holds_something(&self.target_dir)? {
+			return Ok(Staleness::Fresh);
+		}
+		let Some(kept) = self.kept() else {
+			return Ok(Staleness::Workspace);
+		};
+		if kept.environment != self.environment {
+			return Ok(Staleness::Target);
+		}
+		if kept.setting != self.setting {
+			return Ok(Staleness::Workspace);
+		}
+		if self.is_whole(&kept, input_map, root)? {
+			return Ok(Staleness::Workspace);
+		}
+		let package_set = UntoldChange {
+			before: &kept.input_map,
+			now: input_map,
+			root,
+			target_dir: &self.target_dir,
+		}
+		.package_set()?;
+		Ok(if package_set.is_empty() {
+			Staleness::Fresh
+		} else {
+			Staleness::Package(package_set)
+		})
+	}
+
+	#[must_use]
+	pub fn with_documentation(self, is_documentation: bool) -> Self {
+		Self {
+			is_documentation,
+			..self
+		}
+	}
+
+	#[must_use]
+	pub fn with_environment(self, environment: &str) -> Self {
+		Self {
+			environment: environment.to_owned(),
+			..self
+		}
 	}
 
 	pub(crate) fn with_setting(self, setting: &str) -> Self {

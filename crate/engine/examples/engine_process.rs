@@ -1,13 +1,16 @@
 use std::env::vars_os;
 use std::ffi::OsString;
 use std::fs;
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
 use app::{AppId, Context, DefaultRunSetting, Exit, unaugmented};
 use capture::System;
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use engine::{EngineHost, HookRequest, Output, RunOption, RunRequest, THEME, run, run_hook};
+use engine::{
+	EngineHost, HookRequest, Output, RunOption, RunRequest, THEME, TypedScope, run, run_hook,
+};
 use environment::Caller;
 use hook::HookEvent;
 use plan::PlanOption;
@@ -57,12 +60,18 @@ enum Flag {
 #[derive(Args, Debug)]
 struct RunArgument {
 	#[arg(long)]
+	base: Option<String>,
+	#[arg(long)]
 	commit: Option<String>,
+	#[arg(long)]
+	file: Vec<String>,
 	flag_list: Vec<Flag>,
 	#[arg(long)]
 	jobs: Option<u32>,
 	#[arg(long)]
 	name: Vec<String>,
+	#[arg(long)]
+	stage: Option<String>,
 	#[arg(long)]
 	timeout: Option<u64>,
 }
@@ -88,10 +97,10 @@ impl RunArgument {
 		RunRequest {
 			fix: self.has(Flag::Fix),
 			open: OpenRequest {
-				base: if self.has(Flag::Staged) {
-					BaseRule::Head
-				} else {
-					BaseRule::Configured
+				base: match &self.base {
+					Some(revision) => BaseRule::Revision(revision.clone()),
+					None if self.has(Flag::Staged) => BaseRule::Head,
+					None => BaseRule::Configured,
 				},
 				target: self.target(),
 			},
@@ -100,9 +109,13 @@ impl RunArgument {
 				full: self.has(Flag::Full),
 				name_list: self.name.clone(),
 				offline: self.has(Flag::Offline),
-				path_list: Vec::new(),
+				path_list: self.file.iter().map(PathBuf::from).collect(),
 				skip_list: Vec::new(),
-				stage: Stage::Push,
+				stage: match self.stage.as_deref() {
+					Some("commit") => Stage::Commit,
+					Some("manual") => Stage::Manual,
+					_ => Stage::Push,
+				},
 			},
 			run: RunOption {
 				fail_fast: self.has(Flag::FailFast),
@@ -110,6 +123,10 @@ impl RunArgument {
 				output: self.output(),
 				timeout: self.timeout.map(Duration::from_millis),
 				verbose: self.has(Flag::Verbose),
+			},
+			typed: TypedScope {
+				file_list: self.file.clone(),
+				has_stage: self.stage.is_some(),
 			},
 		}
 	}
@@ -149,7 +166,7 @@ fn performed(
 		directory: directory.clone(),
 		variable_map: vars_os().collect(),
 	};
-	let Some(cache) = CacheFolder::find(&caller) else {
+	let Ok(Some(cache)) = CacheFolder::find(&caller) else {
 		return Exit::Usage;
 	};
 	let running = (context.binary)().ok();

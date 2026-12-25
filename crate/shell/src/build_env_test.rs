@@ -10,7 +10,7 @@ use capture::{Call, Capture, Captured};
 use lockfile::LockFile;
 
 use crate::test_support::{FakeNix, ShellSandbox, environment};
-use crate::{ShellEnv, build_env, cached_env};
+use crate::{ShellEnv, build_env, cached_env, has_nix};
 
 const DX: [&str; 5] = [
 	"DX_DIR=ROOT/dx",
@@ -209,12 +209,15 @@ fn missing_program_is_said_before_anything_starts() {
 		build_env(&capture, &sandbox.request("key"), found, &|_| None).unwrap_err()
 	};
 	assert_eq!(error_of(&|_| None).message, "`nix` is not on the PATH");
+	assert!(error_of(&|_| None).is_without_nix());
+	assert!(!has_nix(&caller) && !has_nix(&|_| None));
 	for program in ["nix", "git", "bash"] {
 		let error = error_of(&caller);
 		assert_eq!(error.message, format!("`{program}` is not on the PATH"));
 		assert_eq!(error.output, "");
 		fs::write(folder.join(program), "").unwrap();
 	}
+	assert!(has_nix(&caller));
 	assert_eq!(capture.call_list(), Vec::new());
 }
 

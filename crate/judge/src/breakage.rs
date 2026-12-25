@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use capture::Captured;
-use finding::{Parsed, plain_text};
+use finding::{Parsed, bare_message, plain_text};
 use verdict::Breakage;
 
 pub(crate) fn no_folder(program: &str, directory: &Path) -> Breakage {
@@ -31,7 +31,9 @@ pub(crate) fn unexpected_end(program: &str, captured: &Captured, parsed: &Parsed
 		.refusal
 		.clone()
 		.or_else(|| reason(captured, &parsed.text))
-		.map_or_else(String::new, |line| format!(": {line}"));
+		.map_or_else(String::new, |line| {
+			format!(": {message}", message = bare_message(&line))
+		});
 	broken(format!("{program} {end}{reason}"))
 }
 
@@ -54,7 +56,8 @@ fn line_list(text: &str) -> impl Iterator<Item = &str> {
 fn reason(captured: &Captured, shown: &str) -> Option<String> {
 	let error_text = plain_text(&captured.stderr);
 	line_list(&error_text)
-		.find(|line| shown.contains(line))
+		.find(|line| bare_message(line) != *line && shown.contains(line))
+		.or_else(|| line_list(&error_text).find(|line| shown.contains(line)))
 		.or_else(|| line_list(shown).next())
 		.map(str::to_owned)
 }

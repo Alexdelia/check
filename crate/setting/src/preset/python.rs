@@ -7,13 +7,14 @@ use crate::preset::outline::{files, per_file, per_project};
 use crate::preset::tool_argv::{ToolArgv, config_path_list, owned};
 use crate::{Kind, Preset, PresetFile, PresetInput, ToolCommand, ToolFormat};
 
+const PACKAGE_ENV: &[&str] = &["CONDA_PREFIX", "PYTHONPATH", "VIRTUAL_ENV"];
 const PYTHON: PresetFile = PresetFile {
 	shebang: &["python", "python3"],
 	..files(&["*.ipynb", "*.py", "*.pyi", "*.pyw"])
 };
 const RUFF_CONFIG: &[&str] = &[".ruff.toml", "pyproject.toml", "ruff.toml"];
 const RUFF_EXTEND: ExtendRule = ExtendRule {
-	anchor: Anchor::ConfigFolder,
+	anchor: Anchor::Config,
 	name_list: RUFF_CONFIG,
 	named: extended_by_ruff,
 };
@@ -62,7 +63,7 @@ pub(super) const PRESET_LIST: &[Preset] = &[
 	},
 	Preset {
 		detect: PYTHON.include,
-		env: &["CONDA_PREFIX", "PYTHONPATH", "VIRTUAL_ENV"],
+		env: PACKAGE_ENV,
 		file: TY_FILE,
 		hint: Some(
 			"packages are read from the first `python3` of the dev shell: a missing import is one it does not have",
@@ -153,6 +154,7 @@ fn ty(input: &PresetInput<'_>) -> ToolCommand {
 		config_path_list: config_path_list(input),
 		finding_exit_list: vec![1],
 		home_config_list: owned(&[GIT_HOME_CONFIG, &["$XDG_CONFIG_HOME/ty/ty.toml"]].concat()),
+		package_env: owned(PACKAGE_ENV),
 		parser: Parser::Sarif,
 		pass_exit_list: vec![0],
 		program_list: owned(&["python3"]),

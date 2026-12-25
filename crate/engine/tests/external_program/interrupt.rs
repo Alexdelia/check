@@ -57,7 +57,7 @@ fn terminated_run_stops_its_tool_and_stores_nothing() {
 		assert!(!is_alive(&tool), "{signal}");
 		assert_eq!(
 			project.shown(&["run", "plan", "full"]),
-			"a  new\nexit Some(0)\n"
+			"a new\nexit Some(0)\n"
 		);
 	}
 }

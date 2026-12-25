@@ -70,8 +70,7 @@ fn input_of_a_cargo_preset_keeps_the_sources() {
 fn document_named_by_a_source_is_read() {
 	let clippy = listed("[check.clippy]\n");
 	assert!(reads(&clippy, "doc/guide.md"));
-	assert!(reads(&clippy, "README.md"));
-	for path in ["doc/other.md", "LICENSE", "NOTE.md"] {
+	for path in ["doc/other.md", "LICENSE", "NOTE.md", "README.md"] {
 		assert!(!reads(&clippy, path), "{path}");
 	}
 	let without = listed("[check.clippy]\ninput = [\"!/doc/guide.md\"]\n");
@@ -151,4 +150,17 @@ fn text_rule_of_a_preset_stays_with_and_without_own_files() {
 	assert!(!text(
 		"[check.x]\ncommand = [\"x\"]\nfile = [\"*\"]\ninput = []\n"
 	));
+}
+
+#[test]
+fn check_that_runs_tests_leaves_nothing_out() {
+	for name in ["coverage", "test"] {
+		let setting = format!("[check.{name}]\n");
+		for path in ["NOTE.md", "LICENSE", ".gitignore", "check.toml"] {
+			assert!(reads(&listed(&setting), path), "{name} {path}");
+		}
+		let adding = listed(&format!("[check.{name}]\ninput = [\"!/doc/**\"]\n"));
+		assert!(reads(&adding, "src/lib.rs"), "{name}");
+		assert!(!reads(&adding, "doc/other.md"), "{name}");
+	}
 }

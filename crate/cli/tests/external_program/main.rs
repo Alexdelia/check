@@ -5,9 +5,13 @@ mod cache;
 #[cfg(test)]
 mod completion;
 #[cfg(test)]
+mod config;
+#[cfg(test)]
 mod doctor;
 #[cfg(test)]
 mod help;
+#[cfg(test)]
+mod hidden_finding;
 #[cfg(test)]
 mod hook;
 #[cfg(test)]
@@ -16,6 +20,8 @@ mod init;
 mod json;
 #[cfg(test)]
 mod list;
+#[cfg(test)]
+mod package_folder;
 #[cfg(test)]
 mod place;
 #[cfg(test)]
@@ -26,3 +32,5 @@ mod refusal;
 mod run;
 #[cfg(test)]
 mod target_runner;
+#[cfg(test)]
+mod verbose;

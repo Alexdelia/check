@@ -2,9 +2,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
-use std::thread;
 
-use capture::LocalFuture;
+use capture::{LocalFuture, parallel_map};
 use once::Key;
 use tree::{Entry, EntryKind, ObjectId};
 
@@ -140,18 +139,15 @@ impl<'tree> Unread<'tree> {
 }
 
 fn read_batch(batch: &[Unread<'_>], known_list: &[Option<ObjectId>]) -> Vec<Option<ObjectId>> {
-	let mut slot_list = known_list.to_vec();
-	thread::scope(|scope| {
-		for (part, slot_part) in batch
-			.chunks(FILE_PER_WORKER)
-			.zip(slot_list.chunks_mut(FILE_PER_WORKER))
-		{
-			drop(scope.spawn(|| {
-				for (unread, slot) in part.iter().zip(slot_part) {
-					*slot = slot.or_else(|| unread.id());
-				}
-			}));
-		}
-	});
-	slot_list
+	let part_list: Vec<_> = batch
+		.chunks(FILE_PER_WORKER)
+		.zip(known_list.chunks(FILE_PER_WORKER))
+		.collect();
+	parallel_map(part_list.len(), &part_list, |(part, known_part)| {
+		part.iter()
+			.zip(*known_part)
+			.map(|(unread, known)| known.or_else(|| unread.id()))
+			.collect::<Vec<_>>()
+	})
+	.concat()
 }

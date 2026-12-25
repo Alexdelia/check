@@ -1,18 +1,18 @@
 use std::ffi::OsString;
 use std::fmt::{self, Debug, Formatter};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use capture::StepRunner;
 use setting::{Check, ToolFormat};
 use tokio::sync::Semaphore;
 use verdict::{JudgeProgress, Subject};
 
-use crate::Reader;
+use crate::{Companion, Reader};
 
 #[derive(Clone, Copy)]
 pub struct FormatRequest<'request> {
 	pub check: &'request Check,
-	pub companion_list: &'request [PathBuf],
+	pub companion_list: &'request [Companion],
 	pub env_list: &'request [(OsString, OsString)],
 	pub format: &'request ToolFormat,
 	pub permit: &'request Semaphore,

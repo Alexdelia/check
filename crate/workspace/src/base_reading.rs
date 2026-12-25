@@ -50,7 +50,7 @@ impl FoundBase {
 		target: &View<'_>,
 		shared: &SharedContent,
 	) -> Result<Self, OpenError> {
-		let listing = tracked(git.commit_tree(&base.commit)?);
+		let listing = tracked(git.resolved_tree(&base.commit)?.tree);
 		let project = if listing.tree == target.listing.tree {
 			None
 		} else {

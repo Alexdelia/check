@@ -1,6 +1,9 @@
 mod batch_key;
 #[cfg(test)]
 mod batch_key_test;
+mod cargo_unit;
+#[cfg(test)]
+mod cargo_unit_test;
 mod check;
 mod check_builder;
 #[cfg(test)]
@@ -27,6 +30,7 @@ mod entry;
 mod file_rule;
 #[cfg(test)]
 mod file_rule_test;
+mod folder_walk;
 mod glob_alternative;
 mod glob_cache;
 mod glob_scan;
@@ -53,6 +57,7 @@ mod load;
 mod load_test;
 mod manifest;
 mod merged;
+mod name_pattern;
 mod named_path;
 #[cfg(test)]
 mod named_path_test;
@@ -91,6 +96,9 @@ mod repo_path;
 mod repo_path_test;
 #[cfg(test)]
 mod sample_config_test;
+mod scan_memory;
+#[cfg(test)]
+mod scan_memory_test;
 mod selection;
 #[cfg(test)]
 mod selection_test;
@@ -117,14 +125,15 @@ pub use kind::{ArgvGroup, CoverageRule, FileArgument, Kind, TestRule, ToolComman
 pub use lenient_shell::lenient_shell;
 pub use letter_set::LetterSet;
 pub use listing::Listing;
-pub use load::{FILE_NAME, load, load_listed};
+pub use load::{FILE_NAME, load, load_listed, load_remembered};
 pub use partial_exclude::PartialExclude;
 pub use pattern_set::PatternSet;
 pub use preset::{
 	FILE_PLACEHOLDER, Preset, PresetFile, PresetInput, PresetReach, PresetUnit, ROOT_PLACEHOLDER,
-	VARIANT_PLACEHOLDER, preset, preset_list,
+	VARIANT_PLACEHOLDER, cargo_code, preset, preset_list,
 };
 pub use project::{HookSetting, Project, ShellSetting};
 pub use project_view::ProjectView;
+pub use scan_memory::{ScanMemory, ScanQuestion};
 pub use setting_error::SettingError;
 pub use stage::Stage;

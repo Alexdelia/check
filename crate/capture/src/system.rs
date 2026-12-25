@@ -1,7 +1,8 @@
 use std::io::{self, ErrorKind, Write as _};
 use std::os::unix::process::CommandExt as _;
-use std::process::{Child, Command, Stdio};
-use std::thread;
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc;
+use std::thread::{self, Builder};
 
 use crate::{Call, CallEnv, Capture, Captured};
 
@@ -10,14 +11,18 @@ pub struct System;
 
 impl Capture for System {
 	fn run(&self, call: &Call) -> io::Result<Captured> {
-		let mut child = command(call).spawn()?;
-		thread::scope(|scope| {
-			let input = child.stdin.take();
-			let _writer = scope.spawn(move || {
-				input.map_or(Ok(()), |mut pipe| {
+		if call.stdin().is_empty() {
+			return command(call).spawn().and_then(captured);
+		}
+		let (sender, receiver) = mpsc::channel::<ChildStdin>();
+		thread::scope(move |scope| {
+			let _writer = Builder::new().spawn_scoped(scope, move || {
+				receiver.recv().map_or(Ok(()), |mut pipe| {
 					ignore_closed(pipe.write_all(call.stdin()))
 				})
-			});
+			})?;
+			let mut child = command(call).spawn()?;
+			let _: Option<()> = child.stdin.take().and_then(|input| sender.send(input).ok());
 			captured(child)
 		})
 	}

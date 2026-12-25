@@ -6,13 +6,14 @@ use std::path::{Path, PathBuf};
 use regex::bytes::Regex;
 
 use crate::Listing;
+use crate::folder_walk::walks_folder_in_example;
 use crate::manifest::MANIFEST;
+use crate::name_pattern::{matches_built_name, quoted_end};
 use crate::relative_path::resolved;
 
 const LENGTH_LIMIT: usize = 256;
-const NAME_LIMIT: usize = 2000;
 const QUOTE_LIST: &[u8] = b"\"'\n";
-const QUOTE_PATTERN: &str = "[\"'\n]";
+const PLACEHOLDER: u8 = b'{';
 const RUST: &str = "rs";
 const SEPARATOR: u8 = b'/';
 const VARIABLE_SIGN: u8 = b'$';
@@ -24,15 +25,42 @@ pub(crate) struct NamedPath {
 	pub target: PathBuf,
 }
 
+#[derive(Debug, Default)]
+pub(crate) struct SourceScan {
+	pub named_list: Vec<NamedPath>,
+	pub walks_in_example: bool,
+}
+
 #[derive(Debug)]
 struct Catalog<'listing> {
 	directory_set: HashSet<&'listing Path>,
+	is_exact: bool,
 	name_map: HashMap<&'listing [u8], Vec<&'listing Path>>,
 	pattern: Regex,
 }
 
 impl<'listing> Catalog<'listing> {
-	fn new(candidate_list: &[&'listing Path]) -> Option<Self> {
+	fn built_list(&self, source: &Path, built: &[u8]) -> Vec<NamedPath> {
+		if self.is_exact {
+			return Vec::new();
+		}
+		self.name_map
+			.values()
+			.flatten()
+			.filter(|path| !self.directory_set.contains(*path))
+			.filter(|path| {
+				path.file_name()
+					.is_some_and(|name| matches_built_name(built, name))
+			})
+			.map(|path| NamedPath {
+				by_name: true,
+				source: source.to_path_buf(),
+				target: path.to_path_buf(),
+			})
+			.collect()
+	}
+
+	fn new(candidate_list: &[&'listing Path], is_exact: bool) -> Option<Self> {
 		let directory_set: HashSet<&Path> = candidate_list
 			.iter()
 			.flat_map(|path| path.ancestors().skip(1))
@@ -45,8 +73,13 @@ impl<'listing> Catalog<'listing> {
 			}
 		}
 		Some(Self {
-			pattern: quoted_end(name_map.keys().copied())?,
+			pattern: quoted_end(
+				name_map.keys().copied(),
+				candidate_list,
+				directory_set.iter().copied(),
+			)?,
 			directory_set,
+			is_exact,
 			name_map,
 		})
 	}
@@ -62,7 +95,11 @@ impl<'listing> Catalog<'listing> {
 	}
 
 	fn target_list(&self, source: &Path, text: &[u8]) -> Vec<NamedPath> {
-		let Some(same_name_list) = self.name_map.get(last_name(text)) else {
+		let name = last_name(text);
+		if name.contains(&PLACEHOLDER) {
+			return self.built_list(source, name);
+		}
+		let Some(same_name_list) = self.name_map.get(name) else {
 			return Vec::new();
 		};
 		let named = |by_name: bool, target: &Path| NamedPath {
@@ -72,7 +109,7 @@ impl<'listing> Catalog<'listing> {
 		};
 		let by_name = same_name_list
 			.iter()
-			.filter(|path| !self.directory_set.contains(*path))
+			.filter(|path| !self.is_exact && !self.directory_set.contains(*path))
 			.map(|path| named(true, path));
 		let quoted = text.contains(&SEPARATOR).then(|| without_start(text));
 		let exact = quoted
@@ -89,9 +126,17 @@ impl<'listing> Catalog<'listing> {
 	}
 }
 
-pub(crate) fn named_list(listing: &Listing<'_>, candidate_list: &[&Path]) -> Vec<NamedPath> {
-	let Some(catalog) = Catalog::new(candidate_list) else {
-		return Vec::new();
+pub(crate) fn exact_scan(listing: &Listing<'_>, candidate_list: &[&Path]) -> SourceScan {
+	searched(listing, Catalog::new(candidate_list, true))
+}
+
+pub(crate) fn source_scan(listing: &Listing<'_>, candidate_list: &[&Path]) -> SourceScan {
+	searched(listing, Catalog::new(candidate_list, false))
+}
+
+fn searched(listing: &Listing<'_>, known: Option<Catalog<'_>>) -> SourceScan {
+	let Some(catalog) = known else {
+		return SourceScan::default();
 	};
 	let source_list: Vec<&Path> = listing
 		.path_list
@@ -99,21 +144,29 @@ pub(crate) fn named_list(listing: &Listing<'_>, candidate_list: &[&Path]) -> Vec
 		.copied()
 		.filter(|path| is_source(path))
 		.collect();
-	let found: BTreeSet<NamedPath> = (listing.read_list)(&source_list)
+	let mut named_set = BTreeSet::new();
+	let mut walks_in_example = false;
+	for (read, source) in (listing.read_list)(&source_list)
 		.into_iter()
 		.zip(&source_list)
-		.filter_map(|(content, source)| Some((content?, source)))
-		.flat_map(|(content, source)| {
+	{
+		let Some(content) = read else {
+			continue;
+		};
+		walks_in_example = walks_in_example || walks_folder_in_example(&content);
+		named_set.extend(
 			catalog
 				.quoted_list(&content)
-				.flat_map(|text| catalog.target_list(source, text))
-				.collect::<Vec<_>>()
-		})
-		.collect();
-	found.into_iter().collect()
+				.flat_map(|text| catalog.target_list(source, text)),
+		);
+	}
+	SourceScan {
+		named_list: named_set.into_iter().collect(),
+		walks_in_example,
+	}
 }
 
-fn is_source(path: &Path) -> bool {
+pub(crate) fn is_source(path: &Path) -> bool {
 	path.extension().is_some_and(|kind| kind == RUST)
 		|| path.file_name().is_some_and(|name| name == MANIFEST)
 }
@@ -124,23 +177,6 @@ fn last_name(text: &[u8]) -> &[u8] {
 		.rsplit(|&byte| byte == SEPARATOR)
 		.next()
 		.unwrap_or_default()
-}
-
-fn quoted_end<'name>(name_list: impl Iterator<Item = &'name [u8]>) -> Option<Regex> {
-	let literal_list: Vec<String> = name_list
-		.filter_map(|name| str::from_utf8(name).ok())
-		.map(regex::escape)
-		.collect();
-	if literal_list.is_empty() {
-		return None;
-	}
-	if literal_list.len() > NAME_LIMIT {
-		return Regex::new(QUOTE_PATTERN).ok();
-	}
-	let any_name = literal_list.join("|");
-	Regex::new(&format!("(?:{any_name})/?{QUOTE_PATTERN}"))
-		.or_else(|_| Regex::new(QUOTE_PATTERN))
-		.ok()
 }
 
 fn without_start(text: &[u8]) -> &Path {

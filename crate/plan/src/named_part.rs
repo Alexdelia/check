@@ -106,7 +106,8 @@ impl<'plan> NamedPart<'plan> {
 			}
 		}
 		for folder in &self.folder_set {
-			draft.add(part_name(FOLDER, folder), self.folder_text(folder));
+			let text = self.folder_text(draft, folder);
+			draft.add(part_name(FOLDER, folder), text);
 		}
 		Ok(())
 	}
@@ -120,11 +121,12 @@ impl<'plan> NamedPart<'plan> {
 				.any(|folder| path.starts_with(folder))
 	}
 
-	fn folder_text(&self, folder: &Path) -> String {
+	fn folder_text(&self, draft: &mut PartDraft, folder: &Path) -> String {
 		let mut encoder = KeyEncoder::new(FOLDER_DOMAIN, FORMAT_VERSION);
 		for (position, file) in self.survey.survey.file_list.iter().enumerate() {
 			if file.path.starts_with(folder) {
 				push_file(&mut encoder, self.survey.link, position, file);
+				draft.leave_unkeyed(self.survey.link.unkeyed(position));
 			}
 		}
 		encoder.key().to_string()
@@ -164,5 +166,9 @@ impl<'plan> NamedPart<'plan> {
 		}
 		named.add_to(draft)?;
 		Ok(named)
+	}
+
+	pub(crate) fn path_list(&self) -> impl Iterator<Item = &PathBuf> {
+		self.path_set.iter()
 	}
 }

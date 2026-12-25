@@ -1,7 +1,7 @@
 use std::iter::once;
 use std::path::Path;
 
-use setting::closest;
+use setting::{closest, preset_list};
 use ui::prose;
 use ui::resource::{hinted_command, value};
 
@@ -63,6 +63,12 @@ fn missing(name: &str) -> Failure {
 }
 
 fn suggested(name: &str, candidate_list: &[String]) -> Failure {
+	if preset_list().iter().any(|preset| preset.name == name) {
+		return missing(name).with_help(prose!(
+			"a preset has this name: add it to {} in check.toml",
+			value("preset")
+		));
+	}
 	let known: Vec<&str> = candidate_list.iter().map(String::as_str).collect();
 	let found = closest(name, &known).join(" or ");
 	let list = hinted_command(&LIST_COMMAND);

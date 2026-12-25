@@ -17,6 +17,21 @@ fn comment_comes_with_its_fix() {
 }
 
 #[test]
+fn only_a_file_that_is_not_followed_says_how_to_follow_it() {
+	let comment = |code: u32| {
+		let stdout = format!(
+			r#"{{"comments":[{{"file":"a.sh","line":2,"endLine":2,"column":1,"endColumn":3,"level":"info","code":{code},"message":"Odd.","fix":null}}]}}"#
+		);
+		let parsed = parse_stdout(&Parser::Shellcheck, stdout.as_bytes());
+		parsed.finding_list[0].detail.clone().unwrap_or_default()
+	};
+	for code in [1090, 1091] {
+		assert!(comment(code).contains("external-sources=true"), "{code}");
+	}
+	assert_eq!(comment(2086), "");
+}
+
+#[test]
 fn clean_run_and_missing_file() {
 	let stderr = b"nope.sh: nope.sh: openBinaryFile: does not exist\n";
 	let parsed = parse_both(&Parser::Shellcheck, br#"{"comments":[]}"#, stderr);

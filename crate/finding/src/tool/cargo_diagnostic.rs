@@ -8,6 +8,9 @@ use crate::replacement::{self, Replacement};
 use crate::source_path::source_path;
 use crate::{Finding, Severity};
 
+const APPLICABLE: &str = "MachineApplicable";
+
+static COMPILER_ERROR: LazyLock<Matcher> = LazyLock::new(|| Matcher::new("^E[0-9]{4}$"));
 static NOISE: LazyLock<Matcher> = LazyLock::new(|| {
 	Matcher::new(concat!(
 		r"on by default$|implied by|^requested on the command line|^the lint level is defined",
@@ -55,6 +58,7 @@ struct Span {
 	line_end: u32,
 	line_start: u32,
 	suggested_replacement: Option<String>,
+	suggestion_applicability: Option<String>,
 }
 
 impl Diagnostic {
@@ -91,6 +95,7 @@ impl Diagnostic {
 		}
 		let base = Finding {
 			code: self.code.as_ref().map(|code| code.code.clone()),
+			is_repairable: self.is_repairable(),
 			severity,
 			..Finding::error(self.whole_message())
 		};
@@ -109,6 +114,19 @@ impl Diagnostic {
 
 	pub(crate) fn into_text(self) -> Result<String, String> {
 		self.rendered.ok_or(self.message)
+	}
+
+	fn is_repairable(&self) -> bool {
+		let stops_the_build = self
+			.code
+			.as_ref()
+			.is_some_and(|code| COMPILER_ERROR.capture(&code.code).is_some());
+		!stops_the_build
+			&& self
+				.children
+				.iter()
+				.flat_map(|child| &child.spans)
+				.any(Span::is_applicable)
 	}
 
 	fn primary(&self) -> Option<&Span> {
@@ -144,6 +162,11 @@ impl Span {
 		self.label
 			.as_deref()
 			.filter(|label| label.starts_with("expected "))
+	}
+
+	fn is_applicable(&self) -> bool {
+		self.suggested_replacement.is_some()
+			&& self.suggestion_applicability.as_deref() == Some(APPLICABLE)
 	}
 
 	fn is_in_project(&self) -> bool {

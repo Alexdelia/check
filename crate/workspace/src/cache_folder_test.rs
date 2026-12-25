@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use environment::Caller;
 
 use crate::CacheFolder;
+use crate::open_error::OpenErrorKind;
 use crate::test_support::PlainFolder;
 
 fn found(variable_list: &[(&str, &str)]) -> Option<PathBuf> {
@@ -16,6 +17,7 @@ fn found(variable_list: &[(&str, &str)]) -> Option<PathBuf> {
 		directory: PathBuf::new(),
 		variable_map,
 	})
+	.unwrap()
 	.map(|cache| cache.root().to_path_buf())
 }
 
@@ -33,16 +35,35 @@ fn first_absolute_variable_gives_the_folder() {
 }
 
 #[test]
-fn empty_or_relative_value_counts_as_unset() {
+fn empty_value_and_relative_shared_folder_count_as_unset() {
 	let home = ("HOME", "/home/me");
 
 	for value in ["", "cache", "./cache"] {
 		assert_eq!(
-			found(&[home, ("CHECK_CACHE_DIR", value), ("XDG_CACHE_HOME", value)]),
+			found(&[home, ("CHECK_CACHE_DIR", ""), ("XDG_CACHE_HOME", value)]),
 			Some("/home/me/.cache/check".into())
 		);
 	}
 	assert_eq!(found(&[("HOME", "")]), None);
+}
+
+#[test]
+fn relative_folder_of_its_own_is_a_usage_error_that_names_it() {
+	for value in ["cache", "./cache", "~/cache"] {
+		let error = CacheFolder::find(&Caller {
+			directory: PathBuf::new(),
+			variable_map: BTreeMap::from([
+				("CHECK_CACHE_DIR".into(), value.into()),
+				("HOME".into(), "/home/me".into()),
+			]),
+		})
+		.unwrap_err();
+		assert_eq!(error.kind, OpenErrorKind::Usage);
+		assert_eq!(
+			error.message,
+			format!("CHECK_CACHE_DIR is not an absolute path: {value}")
+		);
+	}
 }
 
 #[test]

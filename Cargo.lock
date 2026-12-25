@@ -320,6 +320,7 @@ dependencies = [
  "check-finding",
  "check-policy",
  "check-setting",
+ "check-tree",
  "check-verdict",
  "cli-core-clock",
  "futures",
@@ -354,6 +355,7 @@ dependencies = [
  "insta",
  "regex",
  "serde",
+ "serde_json",
  "toml",
 ]
 

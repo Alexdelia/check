@@ -103,6 +103,9 @@ impl From<&ShellError> for RunError {
 		let known = error.place.as_ref();
 		Self {
 			column: known.and_then(|place| place.column),
+			help: error
+				.is_without_nix()
+				.then(|| "enter the dev shell once, or install check with home manager".to_owned()),
 			line: known.map(|place| place.line),
 			path: known.map(|place| place.path.display().to_string()),
 			..Self::new(Exit::Code(1), error.message.clone())
