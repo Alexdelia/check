@@ -92,6 +92,7 @@ pub(super) const PRESET_LIST: &[Preset] = &[
 fn advisory(input: &PresetInput<'_>) -> ToolCommand {
 	ToolCommand {
 		finding_exit_list: vec![ADVISORY_EXIT],
+		program_list: owned(&["cargo", "git", "rustc"]),
 		..cargo_deny(input, &["--locked"], &["advisories"])
 	}
 }

@@ -140,6 +140,7 @@ impl SessionRun<'_> {
 		opened: Opened,
 	) -> LocalFuture<'call, Exit> {
 		Box::pin(async move {
+			session.count_earlier(self.host.started.saturating_add(self.clock.elapsed()));
 			let pass = FixPass {
 				folder_parent: &self.folder_parent,
 				host: self.host,

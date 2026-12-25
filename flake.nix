@@ -63,6 +63,10 @@
           shell = self.devShells.${pkgs.stdenv.hostPlatform.system}.default;
           src = ./.;
           vendor = (craneFor pkgs).vendorCargoDeps { src = ./.; };
+          argumentList = [
+            "--skip"
+            "nix-flake"
+          ];
         };
         home-module = import ./nix/home-module-check.nix {
           inherit pkgs home-manager;

@@ -200,7 +200,7 @@ advisory
 	env: RUSTUP_TOOLCHAIN
 	config: .cargo/config .cargo/config.toml rust-toolchain rust-toolchain.toml
 	home: .cargo/config .cargo/config.toml
-	program: cargo rustc
+	program: cargo git rustc
 	finding exit: 1
 	parser: CargoDeny
 	warning fails: false

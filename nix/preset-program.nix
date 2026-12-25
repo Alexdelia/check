@@ -4,7 +4,10 @@ let
 in
 {
   actionlint = [ pkgs.actionlint ];
-  advisory = [ pkgs.cargo-deny ];
+  advisory = [
+    pkgs.cargo-deny
+    pkgs.gitMinimal
+  ];
   ascii-only = [ ];
   biome = [ pkgs.biome ];
   biome-format = [ pkgs.biome ];
