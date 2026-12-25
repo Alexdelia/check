@@ -74,7 +74,7 @@ fn is_older(entry: &DirEntry, limit: SystemTime) -> bool {
 
 fn is_ours(entry: &DirEntry) -> bool {
 	let name = entry.file_name();
-	entry.file_type().is_ok_and(|kind| kind.is_file())
+	entry.file_type().is_ok_and(|kind| !kind.is_dir())
 		&& (Path::new(&name)
 			.extension()
 			.is_some_and(|extension| extension == EXTENSION)

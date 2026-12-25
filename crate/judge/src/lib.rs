@@ -1,8 +1,14 @@
 mod answer;
 mod argv;
+#[cfg(test)]
+mod argv_test;
 mod batch;
+#[cfg(test)]
+mod batch_test;
 mod batch_verdict;
 mod breakage;
+mod call_outcome;
+mod call_place;
 mod call_text;
 mod command_request;
 mod end_rank;
@@ -10,21 +16,50 @@ mod exit_rule;
 mod file_argument;
 mod finding_rule;
 mod finding_text;
+mod guarded_memory;
+#[cfg(test)]
+mod judge_batch_property_test;
+#[cfg(test)]
+mod judge_batch_test;
 mod judge_command;
+#[cfg(test)]
+mod judge_exit_test;
+#[cfg(test)]
+mod judge_folder_test;
+#[cfg(test)]
+mod judge_halt_test;
 mod judge_state;
 mod judge_test_rule;
+#[cfg(test)]
+mod judge_test_rule_test;
+#[cfg(test)]
+mod judge_text_test;
 mod manifest_argument;
+#[cfg(test)]
+mod manifest_argument_test;
 mod missing_program;
+mod own_input;
+#[cfg(test)]
+mod own_input_test;
+mod private_folder;
 mod profile_folder;
 mod reading;
 mod repair_command;
+#[cfg(test)]
+mod repair_command_test;
 mod shell_quote;
 mod stored_test_memory;
+#[cfg(test)]
+mod stored_test_memory_test;
 mod tally;
 mod target;
 mod test_judgment;
+#[cfg(test)]
+mod test_judgment_test;
 mod test_note;
 mod test_rule_request;
+#[cfg(test)]
+mod test_support;
 mod tool_run;
 mod unit_failure;
 

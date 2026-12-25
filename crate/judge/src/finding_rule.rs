@@ -8,7 +8,7 @@ pub(crate) struct FindingRule {
 }
 
 impl FindingRule {
-	pub(crate) fn fails(self, finding: &Finding) -> bool {
+	pub(crate) const fn fails(self, finding: &Finding) -> bool {
 		match finding.severity {
 			Severity::Error => true,
 			Severity::Info => false,

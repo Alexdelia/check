@@ -11,7 +11,6 @@ use crate::judge_state::JudgeState;
 use crate::target::{Target, subject_set, target_list};
 use crate::tool_run::ToolRun;
 
-#[must_use]
 pub fn judge_command<'run>(request: &'run CommandRequest<'run>) -> LocalFuture<'run, Judgment> {
 	Box::pin(async move {
 		let command = request.command;

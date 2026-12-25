@@ -1,4 +1,6 @@
 use capture::LocalFuture;
+use finding::Parser;
+use setting::{FileArgument, ToolCommand};
 use verdict::{JudgeEnd, JudgeProgress, Judgment};
 
 use crate::CommandRequest;
@@ -8,15 +10,22 @@ use crate::tally::wide;
 use crate::target::{Target, target_list};
 use crate::tool_run::ToolRun;
 
-#[must_use]
 pub fn repair_command<'run>(request: &'run CommandRequest<'run>) -> LocalFuture<'run, Judgment> {
 	Box::pin(async move {
-		let command = request.command;
-		let argv_list = command
-			.fix
-			.as_ref()
-			.map(|fix| variant_argv_list(fix, &command.variant_list))
-			.unwrap_or_default();
+		let Some(command) = repairing(request.command) else {
+			return repaired(JudgeEnd::Judged, String::new());
+		};
+		repair(&CommandRequest {
+			command: &command,
+			..*request
+		})
+		.await
+	})
+}
+
+fn repair<'run>(request: &'run CommandRequest<'run>) -> LocalFuture<'run, Judgment> {
+	Box::pin(async move {
+		let argv_list = variant_argv_list(&request.command.argv, &request.command.variant_list);
 		let work_list: Vec<(&[String], Target)> = argv_list
 			.iter()
 			.flat_map(|argv| {
@@ -42,13 +51,30 @@ pub fn repair_command<'run>(request: &'run CommandRequest<'run>) -> LocalFuture<
 				total,
 			});
 		}
-		Judgment {
-			end,
-			failed_list: Vec::new(),
-			note: None,
-			passed_list: Vec::new(),
-			text: tool.text(),
-		}
+		repaired(end, tool.text())
+	})
+}
+
+const fn repaired(end: JudgeEnd, text: String) -> Judgment {
+	Judgment {
+		end,
+		failed_list: Vec::new(),
+		note: None,
+		passed_list: Vec::new(),
+		text,
+	}
+}
+
+fn repairing(command: &ToolCommand) -> Option<ToolCommand> {
+	Some(ToolCommand {
+		argv: command.fix.clone()?,
+		file_argument: match command.file_argument {
+			FileArgument::Append | FileArgument::Folder => FileArgument::Append,
+			FileArgument::Placeholder => FileArgument::Placeholder,
+			FileArgument::Unused => FileArgument::Unused,
+		},
+		parser: Parser::Raw,
+		..command.clone()
 	})
 }
 

@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use jiff::Timestamp;
 use once::{Key, KeyEncoder, Store};
@@ -20,6 +21,12 @@ pub struct StoredTestMemory {
 	pub store: Store,
 }
 
+impl StoredTestMemory {
+	fn system_time(&self) -> io::Result<SystemTime> {
+		SystemTime::try_from(self.now).map_err(io::Error::other)
+	}
+}
+
 impl TestMemory for StoredTestMemory {
 	fn memo(&self, name: &Key) -> Option<Vec<u8>> {
 		self.store.value(&memo_key(name), self.now).ok().flatten()
@@ -33,12 +40,12 @@ impl TestMemory for StoredTestMemory {
 	}
 
 	fn profile(&self, key: &Key) -> Option<PathBuf> {
-		ProfileFolder(&self.profile).find(key, self.now.into())
+		ProfileFolder(&self.profile).find(key, self.system_time().ok()?)
 	}
 
 	fn record(&self, key: &Key, profile: Option<&Path>) -> io::Result<()> {
 		if let Some(path) = profile {
-			ProfileFolder(&self.profile).keep(key, path, self.now.into())?;
+			ProfileFolder(&self.profile).keep(key, path, self.system_time()?)?;
 		}
 		self.memory.borrow_mut().keep_pass(&[*key], self.now)
 	}

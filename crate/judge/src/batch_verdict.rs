@@ -13,8 +13,8 @@ const SHARED_TEXT_LIMIT: usize = 16 * 1024;
 #[derive(Clone, Debug, Default)]
 pub(crate) struct BatchVerdict {
 	pub failed_list: Vec<(PathBuf, UnitFailure)>,
-	pub next_list: Vec<Vec<PathBuf>>,
 	pub passed_list: Vec<PathBuf>,
+	pub rerun: Vec<Vec<PathBuf>>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -58,7 +58,11 @@ impl BatchRule {
 			};
 		}
 		BatchVerdict {
-			next_list: next_list(named_list.is_empty(), rest),
+			rerun: if named_list.is_empty() {
+				named.half_list(rest)
+			} else {
+				Vec::from_iter((!rest.is_empty()).then_some(rest))
+			},
 			failed_list: named.failed_list(named_list),
 			passed_list: Vec::new(),
 		}
@@ -97,6 +101,17 @@ impl<'answer> NamedFinding<'answer> {
 			.collect()
 	}
 
+	fn half_list(&self, batch: Vec<PathBuf>) -> Vec<Vec<PathBuf>> {
+		let (mut suspect_list, mut rest): (Vec<PathBuf>, Vec<PathBuf>) = batch
+			.into_iter()
+			.partition(|file| self.finding_map.contains_key(file.as_path()));
+		if suspect_list.is_empty() || rest.is_empty() {
+			rest.append(&mut suspect_list);
+			suspect_list = rest.split_off(rest.len().div_ceil(2));
+		}
+		vec![rest, suspect_list]
+	}
+
 	fn read(rule: FindingRule, batch: &[PathBuf], answer: &'answer Answer) -> Self {
 		let batch_set: HashSet<&Path> = batch.iter().map(PathBuf::as_path).collect();
 		let mut named = Self {
@@ -132,15 +147,4 @@ impl<'answer> NamedFinding<'answer> {
 			self.answer.text.clone()
 		}
 	}
-}
-
-fn next_list(is_unknown: bool, mut rest: Vec<PathBuf>) -> Vec<Vec<PathBuf>> {
-	if rest.is_empty() {
-		return Vec::new();
-	}
-	if !is_unknown {
-		return vec![rest];
-	}
-	let second = rest.split_off(rest.len().div_ceil(2));
-	vec![rest, second]
 }

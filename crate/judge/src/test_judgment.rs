@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use finding::{Finding, Severity};
-use rust::{TestEnd, TestReport};
+use rust::{CoverageReport, TestEnd, TestReport};
 use verdict::{Breakage, FailedUnit, Failure, JudgeEnd, Judgment, Subject};
 
 use crate::breakage::broken;
@@ -19,7 +19,7 @@ pub struct TestJudgment {
 }
 
 impl TestJudgment {
-	pub(crate) fn broken(breakage: Breakage, text: String) -> Self {
+	pub(crate) const fn broken(breakage: Breakage, text: String) -> Self {
 		Self::without_verdict(JudgeEnd::Broken(breakage), text)
 	}
 
@@ -73,10 +73,7 @@ impl TestJudgment {
 }
 
 fn failed_unit(report: &TestReport) -> FailedUnit {
-	let is_covered = report
-		.coverage
-		.as_ref()
-		.is_none_or(|coverage| coverage.passed());
+	let is_covered = report.coverage.as_ref().is_none_or(CoverageReport::passed);
 	let is_proven = is_covered
 		&& report.ignored_input_list.is_empty()
 		&& report

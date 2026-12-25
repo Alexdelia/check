@@ -1,44 +1,32 @@
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::pin::pin;
 
-use capture::{Call, Captured, LocalFuture, Step, StepEnd};
+use capture::{Call, LocalFuture, Step};
+use futures::future::{Either, select};
+use tokio::sync::{Semaphore, SemaphorePermit};
 
 use crate::CommandRequest;
-use crate::answer::{Answer, CallEnd};
+use crate::answer::CallEnd;
 use crate::argv::{ArgvPlace, Word};
-use crate::call_text::call_text;
-use crate::reading::read;
+use crate::breakage::broken;
+use crate::call_outcome::{CallOutcome, EndedCall};
+use crate::call_place::{CallPlace, copied_list};
+use crate::call_text::CallText;
 use crate::target::Target;
-use crate::{breakage, exit_rule};
 
 pub(crate) struct ToolRun<'run> {
-	halted: Cell<bool>,
+	halt: Semaphore,
 	request: &'run CommandRequest<'run>,
 	started: Cell<usize>,
 	text_map: RefCell<BTreeMap<usize, String>>,
 }
 
-struct Reading {
-	end: CallEnd,
-	output: String,
-	remark: Option<String>,
-}
-
-struct StartedCall<'call> {
-	folder: PathBuf,
-	program: String,
-	target: &'call Target,
-}
-
-impl Reading {
-	const fn silent(end: CallEnd, remark: String) -> Self {
-		Self {
-			end,
-			output: String::new(),
-			remark: Some(remark),
-		}
-	}
+enum Turn<'run> {
+	Closed,
+	Granted(Option<SemaphorePermit<'run>>),
+	Halted,
 }
 
 impl<'run> ToolRun<'run> {
@@ -53,16 +41,8 @@ impl<'run> ToolRun<'run> {
 		)
 	}
 
-	fn folder(&self, target: &Target) -> PathBuf {
-		self.request
-			.root
-			.join(target.directory(self.request))
-			.components()
-			.collect()
-	}
-
-	pub(crate) const fn is_halted(&self) -> bool {
-		self.halted.get()
+	pub(crate) fn is_halted(&self) -> bool {
+		self.halt.is_closed()
 	}
 
 	fn label(&self, number: usize) -> String {
@@ -74,9 +54,9 @@ impl<'run> ToolRun<'run> {
 		}
 	}
 
-	pub(crate) const fn new(request: &'run CommandRequest<'run>) -> Self {
+	pub(crate) fn new(request: &'run CommandRequest<'run>) -> Self {
 		Self {
-			halted: Cell::new(false),
+			halt: Semaphore::new(0),
 			request,
 			started: Cell::new(0),
 			text_map: RefCell::new(BTreeMap::new()),
@@ -89,100 +69,24 @@ impl<'run> ToolRun<'run> {
 		number
 	}
 
-	fn ran<'call>(
-		&'call self,
-		started: &'call StartedCall<'call>,
-		captured: &'call Captured,
-	) -> LocalFuture<'call, Reading> {
-		Box::pin(async move {
-			let command = self.request.command;
-			let program = &started.program;
-			let parsed = match read(
-				&command.parser,
-				captured,
-				self.request.root,
-				&started.folder,
-			)
-			.await
-			{
-				Ok(parsed) => parsed,
-				Err(cause) => {
-					let breakage = breakage::unreadable(program, &cause.to_string());
-					let remark = breakage.message.clone();
-					return Reading::silent(CallEnd::Broken(breakage), remark);
-				}
-			};
-			let end = match (exit_rule::passed(command, captured.code), captured.code) {
-				(Some(_), _) if let Some(refusal) = parsed.refusal.as_ref() => {
-					CallEnd::Broken(breakage::refused(program, refusal))
-				}
-				(Some(passed), Some(code)) => CallEnd::Judged(Answer {
-					code,
-					finding_list: parsed.finding_list,
-					passed,
-					text: parsed.text.clone(),
-				}),
-				_ => CallEnd::Broken(breakage::unexpected_end(program, captured, &parsed)),
-			};
-			Reading {
-				end,
-				output: parsed.text,
-				remark: exit_rule::remark(captured.code),
-			}
-		})
-	}
-
-	fn reading<'call>(
-		&'call self,
-		started: &'call StartedCall<'call>,
-		step_end: StepEnd,
-	) -> LocalFuture<'call, Reading> {
-		Box::pin(async move {
-			match step_end {
-				StepEnd::NotStarted(cause) => {
-					let breakage = if started.folder.is_dir() {
-						breakage::not_started(&started.program, &cause)
-					} else {
-						let directory = started.target.directory(self.request);
-						breakage::no_folder(&started.program, directory)
-					};
-					let remark = breakage.message.clone();
-					Reading::silent(CallEnd::Broken(breakage), remark)
-				}
-				StepEnd::Ran(captured) => self.ran(started, &captured).await,
-				StepEnd::Stopped => Reading::silent(CallEnd::Stopped, "stopped".to_owned()),
-				StepEnd::TimedOut(captured) => Reading {
-					end: CallEnd::TimedOut,
-					remark: Some("timed out".to_owned()),
-					..self.ran(started, &captured).await
-				},
-			}
-		})
-	}
-
 	pub(crate) fn run<'call>(
 		&'call self,
 		argv: &'call [String],
 		target: Target,
 	) -> LocalFuture<'call, (Target, Option<CallEnd>)> {
 		Box::pin(async move {
-			let permit = if target.takes_permit() {
-				self.request.permit.acquire().await.map(Some)
-			} else {
-				Ok(None)
+			let _permit = match self.turn(&target).await {
+				Turn::Closed => {
+					self.halt.close();
+					return (target, Some(CallEnd::Stopped));
+				}
+				Turn::Granted(permit) => permit,
+				Turn::Halted => return (target, None),
 			};
-			if permit.is_err() {
-				self.halted.set(true);
-				return (target, Some(CallEnd::Stopped));
-			}
-			if self.is_halted() {
-				return (target, None);
-			}
 			let end = self.started_call(argv, &target).await;
 			if !matches!(end, CallEnd::Judged(_)) {
-				self.halted.set(true);
+				self.halt.close();
 			}
-			drop(permit);
 			(target, Some(end))
 		})
 	}
@@ -194,35 +98,31 @@ impl<'run> ToolRun<'run> {
 	) -> LocalFuture<'call, CallEnd> {
 		Box::pin(async move {
 			let number = self.number();
-			let folder = self.folder(target);
-			let word_list = ArgvPlace {
-				directory: target.directory(self.request),
-				root: self.request.root,
-			}
-			.word_list(argv, target.file_list(self.request));
-			let call = self.call(&word_list, folder.clone());
+			let place = match CallPlace::of(self.request, target).await {
+				Ok(place) => place,
+				Err(message) => {
+					self.write(number, message.clone());
+					return CallEnd::Broken(broken(message));
+				}
+			};
+			let word_list = self.word_list(argv, target, &place);
+			let call = self.call(&word_list, place.folder.clone());
 			let label = self.label(number);
 			let step_end = self.request.step.run(Step::new(&label, call)).await;
-			let started = StartedCall {
-				folder,
-				program: word_list.first().map_or_else(String::new, |word| {
-					word.text().to_string_lossy().into_owned()
-				}),
-				target,
-			};
-			let reading = self.reading(&started, step_end).await;
-			let shown_folder = match target {
-				Target::Directory(directory) => Some(directory.as_path()),
-				Target::FileList(_) | Target::Project => None,
-			};
-			let text = call_text(
-				&word_list,
-				shown_folder,
-				&reading.output,
-				reading.remark.as_deref(),
-			);
-			drop(self.text_map.borrow_mut().insert(number, text));
-			reading.end
+			let program = word_list.first().map_or_else(String::new, |word| {
+				word.text().to_string_lossy().into_owned()
+			});
+			let outcome = EndedCall {
+				command: self.request.command,
+				directory: target.directory(self.request),
+				place: &place,
+				program: &program,
+			}
+			.outcome(step_end)
+			.await;
+			place.discard().await;
+			self.write(number, self.text_of(&word_list, target, &outcome));
+			outcome.end
 		})
 	}
 
@@ -233,5 +133,59 @@ impl<'run> ToolRun<'run> {
 			.map(String::as_str)
 			.collect::<Vec<_>>()
 			.join("\n")
+	}
+
+	fn text_of(&self, word_list: &[Word], target: &Target, outcome: &CallOutcome) -> String {
+		CallText {
+			copied_list: copied_list(self.request, target).unwrap_or_default(),
+			folder: match target {
+				Target::Directory(directory) => Some(directory),
+				Target::FileList(_) | Target::Project => None,
+			},
+			output: &outcome.output,
+			remark: outcome.remark.as_deref(),
+			word_list,
+		}
+		.text()
+	}
+
+	fn turn<'call>(&'call self, target: &'call Target) -> LocalFuture<'call, Turn<'run>> {
+		Box::pin(async move {
+			if self.is_halted() {
+				return Turn::Halted;
+			}
+			if !target.takes_permit() {
+				return Turn::Granted(None);
+			}
+			let halted = pin!(self.halt.acquire());
+			let permit = pin!(self.request.permit.acquire());
+			match select(halted, permit).await {
+				Either::Left(_) => Turn::Halted,
+				Either::Right((Ok(granted), _)) => Turn::Granted(Some(granted)),
+				Either::Right((Err(_), _)) => Turn::Closed,
+			}
+		})
+	}
+
+	fn word_list(&self, argv: &[String], target: &Target, place: &CallPlace) -> Vec<Word> {
+		let directory = target.directory(self.request);
+		let argv_place = ArgvPlace {
+			directory,
+			root: &place.root,
+		};
+		let Some(copied_list) = copied_list(self.request, target) else {
+			return argv_place.word_list(argv, target.file_list(self.request));
+		};
+		let is_whole = copied_list.iter().all(|file| file.starts_with(directory));
+		let folder = if is_whole {
+			directory.to_path_buf()
+		} else {
+			PathBuf::new()
+		};
+		argv_place.word_list(argv, Some(&[folder]))
+	}
+
+	fn write(&self, number: usize, text: String) {
+		drop(self.text_map.borrow_mut().insert(number, text));
 	}
 }

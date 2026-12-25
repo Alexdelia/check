@@ -3,12 +3,16 @@ use std::iter;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Component, Path, PathBuf};
 
+const HERE: &str = ".";
 const OPTION_SIGN: &[u8] = b"-";
 
 pub(crate) fn file_argument(directory: &Path, file: &Path) -> OsString {
 	let path = seen_from(directory, file);
+	if path.as_os_str().is_empty() {
+		return OsString::from(HERE);
+	}
 	if path.as_os_str().as_bytes().starts_with(OPTION_SIGN) {
-		Path::new(".").join(path).into_os_string()
+		Path::new(HERE).join(path).into_os_string()
 	} else {
 		path.into_os_string()
 	}

@@ -16,6 +16,7 @@ pub struct CommandRequest<'request> {
 	pub permit_count: usize,
 	pub progress: &'request dyn Fn(JudgeProgress),
 	pub root: &'request Path,
+	pub scratch: &'request Path,
 	pub step: &'request dyn StepRunner,
 	pub subject_list: &'request [Subject],
 }

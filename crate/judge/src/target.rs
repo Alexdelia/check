@@ -52,14 +52,11 @@ pub(crate) fn target_list(request: &CommandRequest<'_>, argv: &[String]) -> Vec<
 			Subject::Project => target_list.push(Target::Project),
 		}
 	}
-	if takes_file(request) {
-		target_list.extend(
-			batch_list(request, argv, file_list)
-				.into_iter()
-				.map(Target::FileList),
-		);
-	} else if !file_list.is_empty() {
-		target_list.push(Target::FileList(file_list));
-	}
+	let given_list = if takes_file(request) || file_list.is_empty() {
+		batch_list(request, argv, file_list)
+	} else {
+		vec![file_list]
+	};
+	target_list.extend(given_list.into_iter().map(Target::FileList));
 	target_list
 }

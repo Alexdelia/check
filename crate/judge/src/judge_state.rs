@@ -85,7 +85,7 @@ impl<'run> JudgeState<'run> {
 		for file in verdict.passed_list {
 			self.tally.pass(Subject::File(file));
 		}
-		self.extra_list(verdict.next_list)
+		self.extra_list(verdict.rerun)
 	}
 
 	pub(crate) fn new(

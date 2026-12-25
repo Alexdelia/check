@@ -19,8 +19,7 @@ fn finding_text(finding: &Finding) -> String {
 		.detail
 		.iter()
 		.flat_map(|detail| detail.lines())
-		.map(|line| format!("\n  {line}"))
-		.collect::<String>();
+		.fold(String::new(), |known, line| format!("{known}\n  {line}"));
 	format!(
 		"{place}{separator}{message}{code}{detail}",
 		message = finding.message

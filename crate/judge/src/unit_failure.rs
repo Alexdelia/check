@@ -1,5 +1,4 @@
 use std::collections::HashSet;
-use std::path::Path;
 
 use finding::{Finding, Severity};
 use verdict::{FailedUnit, Failure, Subject};
@@ -18,13 +17,17 @@ pub(crate) struct UnitFailure {
 
 impl UnitFailure {
 	pub(crate) fn join(&mut self, other: Self) {
-		self.finding_list.extend(other.finding_list);
-		if self.text.is_empty() {
-			self.text = other.text;
-		} else if !other.text.is_empty() && other.text != self.text {
-			self.text.push('\n');
-			self.text.push_str(&other.text);
+		if self.code == 0_i32 {
+			self.code = other.code;
 		}
+		self.finding_list.extend(other.finding_list);
+		if other.text.is_empty() || other.text == self.text {
+			return;
+		}
+		if !self.text.is_empty() {
+			self.text.push('\n');
+		}
+		self.text.push_str(&other.text);
 	}
 
 	pub(crate) fn of(answer: &Answer) -> Self {
@@ -45,13 +48,11 @@ impl UnitFailure {
 		let is_proven = unique_list.iter().any(|finding| rule.proves(finding));
 		let mut finding_list = ranked(unique_list, rule);
 		if finding_list.is_empty() {
-			finding_list.push(unexplained(&self.text, self.code));
-		}
-		if let Some(path) = subject.path().filter(|path| !path.as_os_str().is_empty()) {
-			finding_list = finding_list
-				.into_iter()
-				.map(|finding| placed(finding, path))
-				.collect();
+			let finding = unexplained(&self.text, self.code);
+			finding_list.push(match subject.path() {
+				Some(path) if !path.as_os_str().is_empty() => finding.at(path),
+				_ => finding,
+			});
 		}
 		FailedUnit {
 			failure: Failure {
@@ -61,14 +62,6 @@ impl UnitFailure {
 			is_proven,
 			subject,
 		}
-	}
-}
-
-fn placed(finding: Finding, path: &Path) -> Finding {
-	if finding.path.is_some() {
-		finding
-	} else {
-		finding.at(path)
 	}
 }
 

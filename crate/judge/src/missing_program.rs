@@ -9,11 +9,7 @@ pub(crate) fn missing_program(message: &str) -> Option<String> {
 			.strip_prefix(NOT_STARTED)?
 			.split_once(NOT_STARTED_END)
 	};
-	let not_found = || {
-		message
-			.strip_prefix(NOT_FOUND)?
-			.split_once(NOT_FOUND_END)
-	};
+	let not_found = || message.strip_prefix(NOT_FOUND)?.split_once(NOT_FOUND_END);
 	not_started()
 		.or_else(not_found)
 		.map(|(program, _)| program.to_owned())
