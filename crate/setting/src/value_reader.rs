@@ -2,11 +2,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::entry::Entry;
 use crate::pattern::is_negated;
+use crate::repo_path::repo_path;
 use crate::{CacheRule, SettingError, Stage};
 
 const CACHE_TYPE: &str = "true, false or a duration such as '24h'";
 const EXIT_LIMIT: i64 = 255;
-const NOT_PLAIN_LIST: [char; 7] = ['*', '/', '?', '[', ']', '{', '}'];
+const NOT_PLAIN_LIST: [char; 7] = ['*', '?', '[', '\\', ']', '{', '}'];
 const STAGE_LIST: [(&str, Stage); 4] = [
 	("commit", Stage::Commit),
 	("push", Stage::Push),
@@ -97,12 +98,19 @@ pub(crate) fn glob_list(entry: &Entry<'_>) -> Result<Vec<String>, SettingError> 
 
 pub(crate) fn marker(entry: &Entry<'_>) -> Result<String, SettingError> {
 	let name = entry.text()?;
-	if name.contains(NOT_PLAIN_LIST) || matches!(name.as_str(), "." | "..") {
-		return Err(entry
-			.error(format!("marker '{name}' must be a plain file name"))
-			.with_help("for example marker = \"package.json\""));
-	}
-	Ok(name)
+	let path = repo_path(&name)
+		.ok()
+		.filter(|path| !name.contains(NOT_PLAIN_LIST) && !path.as_os_str().is_empty())
+		.and_then(|path| path.to_str().map(str::to_owned));
+	path.ok_or_else(|| {
+		entry
+			.error(format!(
+				"marker '{name}' must be the name of a file or its path below the folder it marks"
+			))
+			.with_help(
+				"for example marker = \"package.json\" or marker = \"nix/default.nix\", no pattern",
+			)
+	})
 }
 
 pub(crate) fn name_list(entry: &Entry<'_>) -> Result<Vec<String>, SettingError> {

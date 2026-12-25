@@ -1,27 +1,24 @@
 use finding::Parser;
+use toml::{Table, Value};
 
+use crate::preset::extended_config::{Anchor, ExtendRule};
+use crate::preset::git_ignore::GIT_HOME_CONFIG;
 use crate::preset::outline::{files, per_file, per_project};
 use crate::preset::tool_argv::{ToolArgv, config_path_list, owned};
-use crate::{Kind, Preset, PresetFile, PresetInput, Stage, ToolCommand, ToolFormat};
+use crate::{Kind, Preset, PresetFile, PresetInput, ToolCommand, ToolFormat};
 
 const PYTHON: PresetFile = PresetFile {
 	shebang: &["python", "python3"],
-	..files(&["*.ipynb", "*.py", "*.pyi"])
+	..files(&["*.ipynb", "*.py", "*.pyi", "*.pyw"])
 };
 const RUFF_CONFIG: &[&str] = &[".ruff.toml", "pyproject.toml", "ruff.toml"];
+const RUFF_EXTEND: ExtendRule = ExtendRule {
+	anchor: Anchor::ConfigFolder,
+	name_list: RUFF_CONFIG,
+	named: extended_by_ruff,
+};
 const RUFF_FILE: PresetFile = PresetFile {
-	include: &[
-		"*.ipynb",
-		"*.md",
-		"*.py",
-		"*.pyi",
-		".gitignore",
-		".ignore",
-		".ruff.toml",
-		"pyproject.toml",
-		"ruff.toml",
-	],
-	text: false,
+	include: &["*.ipynb", "*.py", "*.pyi", "*.pyw", "pyproject.toml"],
 	..PYTHON
 };
 const RUFF_HOME_CONFIG: &[&str] = &[
@@ -29,32 +26,29 @@ const RUFF_HOME_CONFIG: &[&str] = &[
 	"$XDG_CONFIG_HOME/ruff/pyproject.toml",
 	"$XDG_CONFIG_HOME/ruff/ruff.toml",
 ];
-const TY_FILE: PresetFile = PresetFile {
-	text: false,
-	..files(&[
-		"*.ipynb",
-		"*.py",
-		"*.pyi",
-		".python-version",
-		"poetry.lock",
-		"py.typed",
-		"pyproject.toml",
-		"requirements*.txt",
-		"ty.toml",
-		"uv.lock",
-	])
-};
+const RUFF_LISTING: &[&str] = &["**"];
+const TY_FILE: PresetFile = files(&[
+	"*.ipynb",
+	"*.py",
+	"*.pyi",
+	"*.pyw",
+	".gitignore",
+	".ignore",
+	".python-version",
+	"poetry.lock",
+	"py.typed",
+	"pyproject.toml",
+	"requirements*.txt",
+	"ty.toml",
+	"uv.lock",
+]);
 
 pub(super) const PRESET_LIST: &[Preset] = &[
 	Preset {
 		detect: PYTHON.include,
 		file: RUFF_FILE,
-		hint: Some(
-			"ruff finds its files itself: in `ruff.toml`, `extend-include` names a script without extension, `extend-exclude` a file excluded in `check.toml`",
-		),
 		program: Some("ruff"),
-		stage: Stage::Commit,
-		..per_project("ruff", "Python lint", |input| {
+		..per_file("ruff", "Python lint", |input| {
 			Ok(Kind::Command(ruff(input)))
 		})
 	},
@@ -70,10 +64,29 @@ pub(super) const PRESET_LIST: &[Preset] = &[
 		detect: PYTHON.include,
 		env: &["CONDA_PREFIX", "PYTHONPATH", "VIRTUAL_ENV"],
 		file: TY_FILE,
+		hint: Some(
+			"packages are read from the first `python3` of the dev shell: a missing import is one it does not have",
+		),
 		program: Some("ty"),
 		..per_project("ty", "Python types", |input| Ok(Kind::Command(ty(input))))
 	},
 ];
+
+fn extended_by_ruff(text: &str) -> Vec<String> {
+	let Ok(config) = text.parse::<Table>() else {
+		return Vec::new();
+	};
+	let shared = config.get("tool").and_then(|tool| tool.get("ruff"));
+	[
+		config.get("extend"),
+		shared.and_then(|ruff| ruff.get("extend")),
+	]
+	.into_iter()
+	.flatten()
+	.filter_map(Value::as_str)
+	.map(str::to_owned)
+	.collect()
+}
 
 fn ruff(input: &PresetInput<'_>) -> ToolCommand {
 	let argv = |mode: &[&str]| {
@@ -81,15 +94,16 @@ fn ruff(input: &PresetInput<'_>) -> ToolCommand {
 			.with(mode)
 			.config("--config")
 			.argument(&[])
-			.done()
+			.file_last()
 	};
 	ToolCommand {
 		argv: argv(&["--output-format", "json"]),
 		config_name_list: owned(RUFF_CONFIG),
-		config_path_list: config_path_list(input),
+		config_path_list: RUFF_EXTEND.path_list(input),
 		finding_exit_list: vec![1],
 		fix: Some(argv(&["--fix"])),
 		home_config_list: owned(RUFF_HOME_CONFIG),
+		listing: owned(RUFF_LISTING),
 		parser: Parser::Ruff,
 		pass_exit_list: vec![0],
 		..ToolCommand::default()
@@ -112,7 +126,7 @@ fn ruff_format(input: &PresetInput<'_>) -> ToolFormat {
 		.argument(&[])
 		.stdin_last(),
 		config_name_list: owned(RUFF_CONFIG),
-		config_path_list: config_path_list(input),
+		config_path_list: RUFF_EXTEND.path_list(input),
 		home_config_list: owned(RUFF_HOME_CONFIG),
 		stdin: true,
 		..ToolFormat::default()
@@ -138,7 +152,7 @@ fn ty(input: &PresetInput<'_>) -> ToolCommand {
 		.done(),
 		config_path_list: config_path_list(input),
 		finding_exit_list: vec![1],
-		home_config_list: owned(&["$XDG_CONFIG_HOME/ty/ty.toml"]),
+		home_config_list: owned(&[GIT_HOME_CONFIG, &["$XDG_CONFIG_HOME/ty/ty.toml"]].concat()),
 		parser: Parser::Sarif,
 		pass_exit_list: vec![0],
 		program_list: owned(&["python3"]),

@@ -26,6 +26,15 @@ impl Subject {
 				Some("remove it, a formatter repairs what it reports")
 			}
 			(
+				Self::Format
+				| Self::Message
+				| Self::Policy
+				| Self::PresetCommand
+				| Self::PresetFormat
+				| Self::Test,
+				"batch",
+			) => Some("remove it, only a 'command' of your own with 'file' takes 'batch'"),
+			(
 				Self::Command
 				| Self::Format
 				| Self::Message
@@ -68,7 +77,7 @@ impl Subject {
 		let own = matches!(self, Self::Command | Self::Format);
 		match key {
 			"argument" | "config" => !policy && !own,
-			"command" => self == Self::Command,
+			"batch" | "command" => self == Self::Command,
 			"directory" | "env" | "input" | "network" | "pass_env" => !policy,
 			"exclude" | "file" => self != Self::Message,
 			"finding_exit" | "fix" | "parser" | "pass_exit" | "variant" | "warning_fails" => {
@@ -77,7 +86,7 @@ impl Subject {
 			"format" => self == Self::Format,
 			"marker" => command || self == Self::Test,
 			"preset" => !own,
-			"program" => command || format,
+			"program" => command || format || self == Self::Test,
 			_ => true,
 		}
 	}

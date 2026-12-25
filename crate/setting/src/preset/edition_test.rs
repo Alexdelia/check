@@ -31,12 +31,12 @@ fn option_wins_over_the_manifest() {
 }
 
 #[test]
-fn workspace_edition_wins_over_the_one_of_the_root_package() {
+fn edition_of_the_root_package_wins_over_the_one_it_offers_to_others() {
 	let manifest = format!("{WORKSPACE}{package}", package = package("2018"));
 
 	assert_eq!(
 		edition(&Request::default().file("Cargo.toml", &manifest)).as_deref(),
-		Some("2024")
+		Some("2018")
 	);
 	assert_eq!(
 		edition(&Request::default().file("Cargo.toml", &package("2018"))).as_deref(),

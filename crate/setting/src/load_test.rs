@@ -105,8 +105,10 @@ fn extended_file_comes_first_and_the_later_key_wins() {
 	assert_eq!(merged.env_map["B"], "a");
 	assert!(merged.definition().contains("\"b\""));
 	let input = merged.input.as_ref().unwrap();
-	assert!(!input.selects(Path::new("a/1")));
-	assert!(!input.selects(Path::new("own/1")));
+	let given = &check_of(&project, "newline").file;
+	assert!(!given.selects(Path::new("a/1")));
+	assert!(!given.selects(Path::new("own/1")));
+	assert!(given.selects(Path::new("other/1")));
 	assert!(input.selects(Path::new("other/1")));
 }
 
@@ -209,10 +211,10 @@ fn after_follows_the_graph() {
 #[test]
 fn example_of_the_manual_loads() {
 	let project = project(
-		"[check.scad]\ncommand = [\"scad-check\"]\nfile = [\"*.scad\"]\n\
+		"[check.scad]\ncommand = [\"scad-check\"]\nfile = [\"*.scad\"]\ninput = []\n\
 		[check.module]\ncommand = [\"nix\", \"build\", \"--no-link\", \".#checks.x86_64-linux.module\"]\n\
 		input = [\"*.nix\", \"flake.lock\"]\nstage = \"push\"\n\
-		[check.format]\nformat = [\"treefmt\", \"--no-cache\"]\n",
+		[check.format]\nformat = [\"treefmt\", \"--no-cache\"]\ninput = [\"treefmt.toml\"]\n",
 	);
 	assert_eq!(check_of(&project, "scad").unit, UnitRule::File);
 	assert_eq!(check_of(&project, "module").unit, UnitRule::Project);
@@ -247,6 +249,7 @@ argument = ["--workspace"]
 [check.scad]
 command = ["scad-check"]
 file = ["*.scad"]
+input = ["lib/**/*.scad"]
 "#;
 	let project = load(Path::new(FILE_NAME), &|path| {
 		Ok(match path.to_str() {

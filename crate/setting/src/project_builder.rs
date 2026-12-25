@@ -7,17 +7,18 @@ use crate::entry::Entry;
 use crate::glob_cache::GlobCache;
 use crate::graph::{Graph, Node};
 use crate::merged::Merged;
-use crate::preset_kind::Read;
+use crate::project_view::ProjectView;
+use crate::repeated_judge::repeated_judge_list;
 use crate::value_reader::{extra_glob_list, only_negated, only_negated_error};
 use crate::{HookSetting, PartialExclude, Preset, Project, SettingError, ShellSetting};
 
-const DEFAULT_TIMEOUT: Duration = Duration::from_mins(10);
+const DEFAULT_TIMEOUT: Duration = Duration::from_mins(9);
 const EMPTY_WARNING: &str = "no check to run: list presets in 'preset' or write a [check.<name>] table, 'check init' proposes some";
 
 pub(crate) fn project(
 	merged: &Merged<'_>,
 	preset_list: &[Preset],
-	read: Read<'_>,
+	view: ProjectView<'_>,
 	source_list: Vec<PathBuf>,
 ) -> Result<Project, SettingError> {
 	let cache = GlobCache::default();
@@ -26,7 +27,7 @@ pub(crate) fn project(
 		cache,
 		exclude: Arc::clone(&exclude),
 		preset_list,
-		read,
+		project: view,
 		timeout: merged
 			.timeout
 			.map_or(Ok(DEFAULT_TIMEOUT), |entry| entry.duration())?,
@@ -60,6 +61,7 @@ pub(crate) fn project(
 			.is_empty()
 			.then(|| EMPTY_WARNING.to_owned())
 			.into_iter()
+			.chain(repeated_judge_list(&check_list))
 			.collect(),
 		check_list,
 	})

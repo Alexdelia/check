@@ -5,7 +5,7 @@ use crate::preset::nearest_config::NearestConfig;
 use crate::preset::option_value::{required, text_list};
 use crate::preset::outline::{files, per_file, per_project};
 use crate::preset::tool_argv::{ToolArgv, config_path_list, owned};
-use crate::{CacheRule, Kind, Preset, PresetFile, PresetInput, ToolCommand, ToolFormat};
+use crate::{Kind, Preset, PresetFile, PresetInput, ToolCommand, ToolFormat};
 
 const FLAKE_COMMAND: &[&str] = &["nix", "--extra-experimental-features", "nix-command flakes"];
 const NIX: PresetFile = files(&["*.nix"]);
@@ -36,14 +36,12 @@ pub(super) const PRESET_LIST: &[Preset] = &[
 		})
 	},
 	Preset {
-		cache: CacheRule::Never,
 		env: &["NIX_CONFIG"],
 		option: &["attribute"],
 		program: Some("nix"),
 		..per_project("nix-build", "flake outputs build", nix_build)
 	},
 	Preset {
-		cache: CacheRule::Never,
 		detect: &["/flake.nix"],
 		env: &["NIX_CONFIG"],
 		program: Some("nix"),

@@ -2,20 +2,23 @@ use std::path::Path;
 
 use finding::Parser;
 
-use crate::preset::option_value::{percentage, text, text_list};
+use crate::preset::cargo_reach::cargo_reach;
+use crate::preset::clippy::clippy;
+use crate::preset::option_value::{percentage, text};
 use crate::preset::outline::{every_file, per_project};
 use crate::preset::tool_argv::{ToolArgv, owned};
 use crate::{
 	CoverageRule, Kind, Preset, PresetFile, PresetInput, TestRule, ToolCommand, VARIANT_PLACEHOLDER,
 };
 
+pub(super) const CARGO_CONFIG: &[&str] = &[
+	".cargo/config",
+	".cargo/config.toml",
+	"rust-toolchain",
+	"rust-toolchain.toml",
+];
 const COMPILE_SLOT: u32 = 4;
 const CRATE_ERROR_EXIT: i32 = 101;
-const DOCTEST_FAILURE: &str = concat!(
-	r"^(?:test (?P<path>.+?) - |error(?:\[(?P<code>E[0-9]+)\])?: )",
-	r"(?P<message>.*\(line (?P<line>[0-9]+)\).* \.\.\. FAILED",
-	r"|(?:[^acd0-9]|a[^b]|c[^o]|d[^o])(?:[^(]|\([^l])*)$",
-);
 const ENV: &[&str] = &[
 	"AR",
 	"BINDGEN_EXTRA_CLANG_ARGS",
@@ -47,7 +50,7 @@ const ENV: &[&str] = &[
 	"RUST_MIN_STACK",
 ];
 const FULL_COVERAGE: f64 = 100.0;
-const HOME_CONFIG: &[&str] = &[".cargo/config", ".cargo/config.toml"];
+pub(super) const HOME_CONFIG: &[&str] = &[".cargo/config", ".cargo/config.toml"];
 const INPUT: PresetFile = PresetFile {
 	exclude: &[
 		"*.md",
@@ -66,7 +69,9 @@ const INPUT: PresetFile = PresetFile {
 	..every_file(false)
 };
 const LANE: &str = "cargo";
-const MANIFEST: &[&str] = &["/Cargo.toml"];
+pub(super) const MANIFEST: &[&str] = &["/Cargo.toml"];
+const NEXTEST_CONFIG: &[&str] = &["nextest.toml"];
+const NEXTEST_CONFIG_PLACE: &[&str] = &["/.config/nextest.toml"];
 const WORKSPACE: &[&str] = &["--workspace"];
 
 pub(super) const PRESET_LIST: &[Preset] = &[
@@ -77,6 +82,8 @@ pub(super) const PRESET_LIST: &[Preset] = &[
 		..compiled("clippy", "Rust lint", clippy)
 	},
 	Preset {
+		config_detect: NEXTEST_CONFIG,
+		config_place: NEXTEST_CONFIG_PLACE,
 		detect: MANIFEST,
 		option: &["profile"],
 		program: Some("cargo-nextest"),
@@ -103,9 +110,10 @@ pub(super) const PRESET_LIST: &[Preset] = &[
 	},
 ];
 
-fn cargo_command(argv: Vec<String>, program_list: &[&str]) -> ToolCommand {
+pub(super) fn cargo_command(argv: Vec<String>, program_list: &[&str]) -> ToolCommand {
 	ToolCommand {
 		argv,
+		config_name_list: owned(CARGO_CONFIG),
 		finding_exit_list: vec![CRATE_ERROR_EXIT],
 		home_config_list: owned(HOME_CONFIG),
 		parser: Parser::Cargo,
@@ -114,30 +122,6 @@ fn cargo_command(argv: Vec<String>, program_list: &[&str]) -> ToolCommand {
 		warning_fails: true,
 		..ToolCommand::default()
 	}
-}
-
-fn clippy(input: &PresetInput<'_>) -> Result<Kind, String> {
-	let lint_list = text_list(input, "lint")?.unwrap_or_default();
-	let argv = |mode: &[&str], variant: &[&str]| {
-		let mut argv = ToolArgv::new(input, &["cargo", "clippy", "--locked"])
-			.with(mode)
-			.argument(&["--workspace", "--all-targets"])
-			.with(variant)
-			.with(&["--", "--deny", "warnings"])
-			.done();
-		argv.extend(lint_list.iter().cloned());
-		argv
-	};
-	Ok(Kind::Command(ToolCommand {
-		fix: Some(argv(
-			&["--fix", "--allow-dirty", "--allow-staged", "--allow-no-vcs"],
-			&[],
-		)),
-		..cargo_command(
-			argv(&["--message-format=json"], &[VARIANT_PLACEHOLDER]),
-			&["cargo-clippy", "clippy-driver", "rustc"],
-		)
-	}))
 }
 
 const fn compiled(
@@ -149,6 +133,7 @@ const fn compiled(
 		env: ENV,
 		file: INPUT,
 		lane: Some(LANE),
+		reach: cargo_reach,
 		slot: Some(COMPILE_SLOT),
 		..per_project(name, description, build)
 	}
@@ -167,7 +152,7 @@ fn coverage(input: &PresetInput<'_>) -> Result<Kind, String> {
 
 fn doctest(input: &PresetInput<'_>) -> ToolCommand {
 	ToolCommand {
-		parser: Parser::Pattern(DOCTEST_FAILURE.to_owned()),
+		parser: Parser::Doctest,
 		warning_fails: false,
 		..cargo_command(
 			ToolArgv::new(input, &["cargo", "test", "--doc", "--locked"])

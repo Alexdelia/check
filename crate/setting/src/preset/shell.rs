@@ -1,6 +1,7 @@
 use finding::Parser;
 
 use crate::preset::outline::{files, per_file};
+use crate::preset::shell_source::{RC_NAME_LIST, source_reach};
 use crate::preset::tool_argv::{ToolArgv, config_path_list, owned};
 use crate::{Kind, Preset, PresetFile, PresetInput, ToolCommand, ToolFormat};
 
@@ -16,12 +17,12 @@ const SHFMT_FILE: PresetFile = PresetFile {
 pub(super) const PRESET_LIST: &[Preset] = &[
 	Preset {
 		detect: SHELLCHECK_FILE.include,
-		env: &["SHELLCHECK_OPTS"],
 		file: SHELLCHECK_FILE,
 		hint: Some(
-			"to follow sourced files: `argument = [\"--external-sources\"]` and `input = [\"*.sh\"]` in `check.toml`",
+			"to follow sourced files: `external-sources=true` in `.shellcheckrc`, every shell file is then read with each one",
 		),
 		program: Some("shellcheck"),
+		reach: source_reach,
 		..per_file("shellcheck", "shell script lint", |input| {
 			Ok(Kind::Command(shellcheck(input)))
 		})
@@ -42,7 +43,7 @@ fn shellcheck(input: &PresetInput<'_>) -> ToolCommand {
 			.config("--rcfile")
 			.argument(&[])
 			.file_last(),
-		config_name_list: owned(&[".shellcheckrc", "shellcheckrc"]),
+		config_name_list: owned(RC_NAME_LIST),
 		config_path_list: config_path_list(input),
 		file_limit: Some(1),
 		finding_exit_list: vec![1],
@@ -59,6 +60,7 @@ fn shfmt(input: &PresetInput<'_>) -> ToolFormat {
 			.argument(&[])
 			.file_last(),
 		config_name_list: owned(&[".editorconfig"]),
+		home_config_list: owned(&["$XDG_CONFIG_HOME/shfmt/editorconfig"]),
 		..ToolFormat::default()
 	}
 }

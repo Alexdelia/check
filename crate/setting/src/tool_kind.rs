@@ -1,5 +1,6 @@
 use finding::Parser;
 
+use crate::batch_key::takes_batch;
 use crate::check_table::CheckTable;
 use crate::check_value::CheckValue;
 use crate::placeholder::{PlaceholderRule, runs_per_file};
@@ -52,7 +53,19 @@ pub(crate) fn tuned(
 	match kind {
 		Kind::Command(command) => tuned_command(command, table, value, unit).map(Kind::Command),
 		Kind::Format(format) => tuned_format(format, table, value).map(Kind::Format),
-		Kind::Policy(_) | Kind::Test(_) => Ok(kind),
+		Kind::Policy(_) => Ok(kind),
+		Kind::Test(mut rule) => {
+			add_program(&mut rule.program_list, value);
+			Ok(Kind::Test(rule))
+		}
+	}
+}
+
+fn add_program(program_list: &mut Vec<String>, value: &CheckValue) {
+	for program in value.program.iter().flatten() {
+		if !program_list.contains(program) {
+			program_list.push(program.clone());
+		}
 	}
 }
 
@@ -134,9 +147,7 @@ fn tuned_command(
 	if let Some(fix) = value.fix.as_ref() {
 		command.fix = Some(fix.clone());
 	}
-	if let Some(program_list) = value.program.as_ref() {
-		command.program_list.clone_from(program_list);
-	}
+	add_program(&mut command.program_list, value);
 	if let Some(variant_list) = value.variant.as_ref() {
 		command.variant_list.clone_from(variant_list);
 	}
@@ -148,7 +159,8 @@ fn tuned_command(
 		place_variant(&mut command.argv);
 	}
 	command.file_argument = file_argument(&command, unit);
-	if command.file_argument != FileArgument::Unused && splits(&command) {
+	let batch = takes_batch(table, value, unit)?;
+	if command.file_argument != FileArgument::Unused && (!batch || splits(&command)) {
 		command.file_limit = Some(1);
 	}
 	Ok(command)
@@ -159,9 +171,7 @@ fn tuned_format(
 	table: &CheckTable<'_>,
 	value: &CheckValue,
 ) -> Result<ToolFormat, SettingError> {
-	if let Some(program_list) = value.program.as_ref() {
-		format.program_list.clone_from(program_list);
-	}
+	add_program(&mut format.program_list, value);
 	match (value.format.as_ref(), table.entry_map.get("format")) {
 		(Some(argv), Some(entry)) if runs_per_file(argv) => Err(entry.error(format!(
 			"'{FILE_PLACEHOLDER}' must be an argument of its own, after the program"

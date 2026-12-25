@@ -1,5 +1,6 @@
 const LENGTH_LIMIT: usize = 64;
-const RESERVED_LIST: [&str; 18] = [
+const RESERVED_LIST: [&str; 19] = [
+	"audit",
 	"cache",
 	"completion",
 	"config",

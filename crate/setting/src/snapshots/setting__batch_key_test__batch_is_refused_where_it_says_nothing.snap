@@ -1,0 +1,19 @@
+---
+source: crate/setting/src/batch_key_test.rs
+expression: "[\"[check.x]\\ncommand = [\\\"x\\\"]\\nbatch = true\\n\",\n\"[check.shell-lint]\\nbatch = true\\n\", \"[check.newline]\\nbatch = true\\n\",\n\"[check.x]\\nformat = [\\\"x\\\"]\\ninput = []\\nbatch = true\\n\",\n\"[check.x]\\ncommand = [\\\"x\\\", \\\"-f={file}\\\"]\\nfile = [\\\"*\\\"]\\ninput = []\\nbatch = true\\n\",\n\"[check.x]\\ncommand = [\\\"{file}\\\"]\\nfile = [\\\"*\\\"]\\ninput = []\\nbatch = true\\n\",\n\"[check.x]\\ncommand = [\\\"x\\\"]\\nfix = [\\\"x\\\", \\\"-f={file}\\\"]\\nfile = [\\\"*\\\"]\\ninput = []\\nbatch = true\\n\",\n\"[check.x]\\ncommand = [\\\"x\\\"]\\nfile = [\\\"*\\\"]\\ninput = []\\nbatch = 1\\n\",].map(failure).join(\"\\n\")"
+---
+check.toml:3:1: key 'batch' has no meaning on 'x', which is not given files
+  help: remove it, or say which files the command judges with 'file'
+check.toml:2:1: key 'batch' has no meaning on the preset 'shell-lint'
+  help: remove it, only a 'command' of your own with 'file' takes 'batch'
+check.toml:2:1: key 'batch' has no meaning on the policy 'newline'
+  help: remove it, only a 'command' of your own with 'file' takes 'batch'
+check.toml:4:1: key 'batch' has no meaning on the formatter 'x'
+  help: remove it, only a 'command' of your own with 'file' takes 'batch'
+check.toml:5:9: 'batch' gives many files to 1 process, '-f={file}' takes 1
+  help: write '{file}' as an argument of its own, after the program, or remove 'batch'
+check.toml:5:9: 'batch' gives many files to 1 process, '{file}' takes 1
+  help: write '{file}' as an argument of its own, after the program, or remove 'batch'
+check.toml:6:9: 'batch' gives many files to 1 process, '-f={file}' takes 1
+  help: write '{file}' as an argument of its own, after the program, or remove 'batch'
+check.toml:5:9: key 'batch' must be true or false, not an integer

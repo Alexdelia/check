@@ -6,18 +6,20 @@ fn detail(preset: &Preset) -> String {
 		.with_required(preset)
 		.build(preset.name)
 		.unwrap();
-	let (config_name_list, home_config_list, program_list, exit_list) = match kind {
+	let (config_name_list, home_config_list, program_list, exit_list, listing) = match kind {
 		Kind::Command(command) => (
 			command.config_name_list,
 			command.home_config_list,
 			command.program_list,
 			command.finding_exit_list,
+			command.listing,
 		),
 		Kind::Format(format) => (
 			format.config_name_list,
 			format.home_config_list,
 			format.program_list,
 			Vec::new(),
+			format.listing,
 		),
 		Kind::Policy(_) | Kind::Test(_) => return String::new(),
 	};
@@ -27,6 +29,7 @@ fn detail(preset: &Preset) -> String {
 		row("home", &home_config_list),
 		row("program", &program_list),
 		row("finding exit", &exit_text),
+		row("listing", &listing),
 	]
 	.into_iter()
 	.flatten()
@@ -65,6 +68,8 @@ fn scope(preset: &Preset) -> String {
 		row("shebang", &owned(file.shebang)),
 		row("content", &owned(&[kind])),
 		row("detect", &owned(preset.detect)),
+		row("detected config", &owned(preset.config_detect)),
+		row("config found alone", &owned(preset.config_place)),
 		row("env", &owned(preset.env)),
 		row("hint", &owned(preset.hint.as_slice())),
 	]

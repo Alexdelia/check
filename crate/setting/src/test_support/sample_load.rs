@@ -2,8 +2,11 @@ use std::io;
 use std::path::Path;
 
 use crate::load::load_with;
+use crate::project_view::ProjectView;
 use crate::test_support::sample_preset::SAMPLE_PRESET_LIST;
-use crate::{Check, FILE_NAME, Kind, Project, SettingError, ToolCommand};
+use crate::{
+	Check, FILE_NAME, Kind, Listing, Preset, Project, SettingError, ToolCommand, preset_list,
+};
 
 pub(crate) fn command_of(check: Check) -> ToolCommand {
 	let Kind::Command(command) = check.kind else {
@@ -17,18 +20,35 @@ pub(crate) fn failure(text: &str) -> String {
 }
 
 pub(crate) fn failure_of(file_list: &[(&str, &str)]) -> String {
-	let error = load_list(file_list).unwrap_err();
-	error.help.as_ref().map_or_else(
-		|| error.to_string(),
-		|help| format!("{error}\n  help: {help}"),
-	)
+	shown(&load_list(file_list).unwrap_err())
 }
 
 pub(crate) fn load_list(file_list: &[(&str, &str)]) -> Result<Project, SettingError> {
 	load_with(
 		Path::new(FILE_NAME),
-		&|path| read(file_list, path),
+		ProjectView::new(&|path| read(file_list, path), None),
 		SAMPLE_PRESET_LIST,
+	)
+}
+
+pub(crate) fn load_repository(file_list: &[(&str, &str)]) -> Result<Project, SettingError> {
+	load_repository_with(file_list, preset_list())
+}
+
+pub(crate) fn load_repository_with(
+	file_list: &[(&str, &str)],
+	preset_list: &[Preset],
+) -> Result<Project, SettingError> {
+	let content = |path: &Path| read(file_list, path).ok().flatten().map(String::into_bytes);
+	let path_list: Vec<&Path> = file_list.iter().map(|&(name, _)| Path::new(name)).collect();
+	let listing = Listing {
+		path_list: &path_list,
+		read_list: &|wanted| wanted.iter().map(|path| content(path)).collect(),
+	};
+	load_with(
+		Path::new(FILE_NAME),
+		ProjectView::new(&|path| read(file_list, path), Some(listing)),
+		preset_list,
 	)
 }
 
@@ -40,6 +60,13 @@ pub(crate) fn only_check(text: &str) -> Check {
 
 pub(crate) fn project(text: &str) -> Project {
 	load_list(&[(FILE_NAME, text)]).unwrap()
+}
+
+pub(crate) fn shown(error: &SettingError) -> String {
+	error.help.as_ref().map_or_else(
+		|| error.to_string(),
+		|help| format!("{error}\n  help: {help}"),
+	)
 }
 
 fn read(file_list: &[(&str, &str)], path: &Path) -> io::Result<Option<String>> {

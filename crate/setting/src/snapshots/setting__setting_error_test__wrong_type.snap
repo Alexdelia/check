@@ -116,4 +116,4 @@ command = ["x"]
 command = ["x"]
 option = { a = 1 }
 => check.toml:3:1: unknown key 'option'
-  help: keys: after, cache, command, description, directory, enable, env, exclude, file, finding_exit, fix, hint, input, lane, marker, network, parser, pass_env, pass_exit, program, slot, stage, timeout, variant, warning_fails
+  help: keys: after, batch, cache, command, description, directory, enable, env, exclude, file, finding_exit, fix, hint, input, lane, marker, network, parser, pass_env, pass_exit, program, slot, stage, timeout, variant, warning_fails

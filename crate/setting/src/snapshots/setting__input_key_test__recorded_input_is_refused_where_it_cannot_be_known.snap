@@ -1,0 +1,22 @@
+---
+source: crate/setting/src/input_key_test.rs
+expression: "[\"[check.x]\\ncommand = [\\\"x\\\"]\\ninput = \\\"record\\\"\\n\",\n\"[check.x]\\ncommand = [\\\"x\\\"]\\nfile = [\\\"*\\\"]\\ninput = \\\"recorded\\\"\\n\",\n\"[check.x]\\nformat = [\\\"x\\\"]\\ninput = \\\"recorded\\\"\\n\",\n\"[check.x]\\ncommand = [\\\"x\\\"]\\nnetwork = true\\ninput = \\\"recorded\\\"\\n\",\n\"[check.x]\\ncommand = [\\\"x\\\"]\\nmarker = \\\"a\\\"\\ninput = \\\"recorded\\\"\\n\",\n\"[check.x]\\ncommand = [\\\"x\\\"]\\nexclude = [\\\"a\\\"]\\ninput = \\\"recorded\\\"\\n\",\n\"[check.suite]\\ninput = \\\"recorded\\\"\\n\",\n\"[check.shell-lint]\\ninput = \\\"recorded\\\"\\n\",\n\"[check.x]\\ncommand = [\\\"x\\\"]\\ninput = []\\n\",].map(failure).join(\"\\n\")"
+---
+check.toml:3:9: key 'input' must be a list of patterns or "recorded", not a string
+  help: write input = ["record"]
+check.toml:4:9: 'recorded' needs a command that judges the whole project, 'x' judges file by file
+  help: name the other files it reads, input = [] when it reads none
+check.toml:3:9: 'recorded' needs a command that judges the whole project, 'x' judges file by file
+  help: name the other files it reads, input = [] when it reads none
+check.toml:4:9: 'recorded' sees which files a run reads, not what it gets from the network
+  help: remove 'network', or list the files it reads: input = ["dx/**"]
+check.toml:4:9: 'recorded' needs 1 verdict for the project, 'marker' gives 'x' 1 per folder
+  help: list the files it reads: input = ["dx/**"]
+check.toml:3:1: 'exclude' has no meaning with input = "recorded", the run tells what it reads
+  help: remove it, or list the files in 'input'
+check.toml:2:9: 'recorded' is for a 'command' of your own, the preset 'suite' knows what it reads
+  help: remove 'input', or list the files it reads on top: input = ["dx/**"]
+check.toml:2:9: 'recorded' is for a 'command' of your own, the preset 'shell-lint' knows what it reads
+  help: remove 'input', or list the files it reads on top: input = ["dx/**"]
+check.toml:3:9: key 'input' must not be empty
+  help: write '**' for every file

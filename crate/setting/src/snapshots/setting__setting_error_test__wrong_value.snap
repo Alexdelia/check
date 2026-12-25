@@ -103,45 +103,45 @@ variant = []
 
 [check.x]
 command = ["x"]
-marker = "a/b"
-=> check.toml:3:10: marker 'a/b' must be a plain file name
-  help: for example marker = "package.json"
+marker = "../a"
+=> check.toml:3:10: marker '../a' must be the name of a file or its path below the folder it marks
+  help: for example marker = "package.json" or marker = "nix/default.nix", no pattern
 
 [check.x]
 command = ["x"]
 marker = "."
-=> check.toml:3:10: marker '.' must be a plain file name
-  help: for example marker = "package.json"
+=> check.toml:3:10: marker '.' must be the name of a file or its path below the folder it marks
+  help: for example marker = "package.json" or marker = "nix/default.nix", no pattern
 
 [check.x]
 command = ["x"]
 marker = ".."
-=> check.toml:3:10: marker '..' must be a plain file name
-  help: for example marker = "package.json"
+=> check.toml:3:10: marker '..' must be the name of a file or its path below the folder it marks
+  help: for example marker = "package.json" or marker = "nix/default.nix", no pattern
 
 [check.x]
 command = ["x"]
 marker = "*.json"
-=> check.toml:3:10: marker '*.json' must be a plain file name
-  help: for example marker = "package.json"
+=> check.toml:3:10: marker '*.json' must be the name of a file or its path below the folder it marks
+  help: for example marker = "package.json" or marker = "nix/default.nix", no pattern
 
 [check.x]
 command = ["x"]
 marker = "package?.json"
-=> check.toml:3:10: marker 'package?.json' must be a plain file name
-  help: for example marker = "package.json"
+=> check.toml:3:10: marker 'package?.json' must be the name of a file or its path below the folder it marks
+  help: for example marker = "package.json" or marker = "nix/default.nix", no pattern
 
 [check.x]
 command = ["x"]
 marker = "[ab].json"
-=> check.toml:3:10: marker '[ab].json' must be a plain file name
-  help: for example marker = "package.json"
+=> check.toml:3:10: marker '[ab].json' must be the name of a file or its path below the folder it marks
+  help: for example marker = "package.json" or marker = "nix/default.nix", no pattern
 
 [check.x]
 command = ["x"]
 marker = "{a,b}.json"
-=> check.toml:3:10: marker '{a,b}.json' must be a plain file name
-  help: for example marker = "package.json"
+=> check.toml:3:10: marker '{a,b}.json' must be the name of a file or its path below the folder it marks
+  help: for example marker = "package.json" or marker = "nix/default.nix", no pattern
 
 [check.x]
 command = ["x"]
@@ -183,6 +183,7 @@ lane = " "
 [check.shell-lint]
 config = "absent.toml"
 => check.toml:2:10: file 'absent.toml' does not exist
+  help: a path is relative to the repo root, or absolute
 
 [check.shell-lint]
 config = "broken.toml"

@@ -5,11 +5,13 @@ expression: text
 ascii-only
 	file: **
 	content: text
+	detect: ascii-only.bash ascii-only.sh
 commit-message
-	content: text
+	content: any
 file-size
 	file: **
 	content: text
+	detect: file-size.bash file-size.sh
 final-newline
 	file: **
 	content: text
@@ -22,16 +24,20 @@ merge-conflict
 	detect: **
 no-comment
 	file: *.bash *.nix *.py *.rs *.sh *.toml *.ts *.tsx *.yaml *.yml
-	content: text
+	content: any
+	detect: no-comment.bash no-comment.sh
 no-lint-suppression
 	file: *.rs
-	content: text
+	content: any
+	detect: no-lint-suppression.bash no-lint-suppression.sh
 no-node
 	file: **
 	content: any
+	detect: no-node.bash no-node.sh
 no-unsafe
 	file: *.rs
-	content: text
+	content: any
+	detect: no-unsafe.bash no-unsafe.sh
 pattern
 	file: **
 	content: text
@@ -41,7 +47,7 @@ private-key
 	detect: **
 syntax
 	file: *.json *.toml
-	content: text
+	content: any
 	detect: *.json *.toml
 trailing-space
 	file: **
@@ -58,7 +64,7 @@ typos
 	warning fails: false
 gitleaks
 	file: **
-	content: text
+	content: any
 	detect: .gitleaks.toml .gitleaksignore
 	env: GITLEAKS_CONFIG_TOML
 	hint: revoke a real secret; accept a false one with `gitleaks:allow` on its line or its fingerprint in `.gitleaksignore`
@@ -69,10 +75,9 @@ gitleaks
 shellcheck
 	file: *.bash *.sh
 	shebang: bash dash ksh sh
-	content: text
+	content: any
 	detect: *.bash *.sh
-	env: SHELLCHECK_OPTS
-	hint: to follow sourced files: `argument = ["--external-sources"]` and `input = ["*.sh"]` in `check.toml`
+	hint: to follow sourced files: `external-sources=true` in `.shellcheckrc`, every shell file is then read with each one
 	config: .shellcheckrc shellcheckrc
 	home: $XDG_CONFIG_HOME/shellcheckrc .shellcheckrc
 	finding exit: 1
@@ -81,19 +86,20 @@ shellcheck
 shfmt
 	file: *.bash *.sh .envrc
 	shebang: bash dash sh
-	content: text
+	content: any
 	detect: *.bash *.sh
 	config: .editorconfig
+	home: $XDG_CONFIG_HOME/shfmt/editorconfig
 deadnix
 	file: *.nix
-	content: text
+	content: any
 	detect: *.nix
 	finding exit: 1
 	parser: Deadnix
 	warning fails: true
 statix
 	file: *.nix
-	content: text
+	content: any
 	detect: *.nix
 	config: statix.toml
 	finding exit: 1
@@ -101,7 +107,7 @@ statix
 	warning fails: true
 nixfmt
 	file: *.nix
-	content: text
+	content: any
 	detect: *.nix
 nix-build
 	file: **
@@ -120,7 +126,7 @@ nix-flake
 	warning fails: false
 rustfmt
 	file: *.rs
-	content: text
+	content: any
 	detect: *.rs
 	env: RUSTUP_TOOLCHAIN
 	config: .rustfmt.toml rustfmt.toml
@@ -131,6 +137,7 @@ clippy
 	content: any
 	detect: /Cargo.toml
 	env: AR BINDGEN_EXTRA_CLANG_ARGS CARGO_BUILD_RUSTDOCFLAGS CARGO_BUILD_RUSTFLAGS CARGO_BUILD_TARGET CARGO_ENCODED_RUSTDOCFLAGS CARGO_ENCODED_RUSTFLAGS CARGO_PROFILE_* CARGO_TARGET_*_LINKER CARGO_TARGET_*_RUNNER CARGO_TARGET_*_RUSTDOCFLAGS CARGO_TARGET_*_RUSTFLAGS CC CFLAGS CXX CXXFLAGS LDFLAGS LIBCLANG_PATH PKG_CONFIG* RUSTC RUSTC_BOOTSTRAP RUSTC_WORKSPACE_WRAPPER RUSTC_WRAPPER RUSTDOC RUSTDOCFLAGS RUSTFLAGS RUSTUP_TOOLCHAIN RUST_MIN_STACK
+	config: .cargo/config .cargo/config.toml rust-toolchain rust-toolchain.toml .clippy.toml clippy.toml
 	home: .cargo/config .cargo/config.toml
 	program: cargo-clippy clippy-driver rustc
 	finding exit: 101
@@ -141,6 +148,8 @@ test
 	exclude: *.md .envrc .gitattributes .gitignore /.github/** /check.toml LICENSE* !**/benches/** !**/examples/** !**/src/** !**/tests/** !README.md
 	content: any
 	detect: /Cargo.toml
+	detected config: nextest.toml
+	config found alone: /.config/nextest.toml
 	env: AR BINDGEN_EXTRA_CLANG_ARGS CARGO_BUILD_RUSTDOCFLAGS CARGO_BUILD_RUSTFLAGS CARGO_BUILD_TARGET CARGO_ENCODED_RUSTDOCFLAGS CARGO_ENCODED_RUSTFLAGS CARGO_PROFILE_* CARGO_TARGET_*_LINKER CARGO_TARGET_*_RUNNER CARGO_TARGET_*_RUSTDOCFLAGS CARGO_TARGET_*_RUSTFLAGS CC CFLAGS CXX CXXFLAGS LDFLAGS LIBCLANG_PATH PKG_CONFIG* RUSTC RUSTC_BOOTSTRAP RUSTC_WORKSPACE_WRAPPER RUSTC_WRAPPER RUSTDOC RUSTDOCFLAGS RUSTFLAGS RUSTUP_TOOLCHAIN RUST_MIN_STACK
 coverage
 	file: **
@@ -152,16 +161,18 @@ doctest
 	exclude: *.md .envrc .gitattributes .gitignore /.github/** /check.toml LICENSE* !**/benches/** !**/examples/** !**/src/** !**/tests/** !README.md
 	content: any
 	env: AR BINDGEN_EXTRA_CLANG_ARGS CARGO_BUILD_RUSTDOCFLAGS CARGO_BUILD_RUSTFLAGS CARGO_BUILD_TARGET CARGO_ENCODED_RUSTDOCFLAGS CARGO_ENCODED_RUSTFLAGS CARGO_PROFILE_* CARGO_TARGET_*_LINKER CARGO_TARGET_*_RUNNER CARGO_TARGET_*_RUSTDOCFLAGS CARGO_TARGET_*_RUSTFLAGS CC CFLAGS CXX CXXFLAGS LDFLAGS LIBCLANG_PATH PKG_CONFIG* RUSTC RUSTC_BOOTSTRAP RUSTC_WORKSPACE_WRAPPER RUSTC_WRAPPER RUSTDOC RUSTDOCFLAGS RUSTFLAGS RUSTUP_TOOLCHAIN RUST_MIN_STACK
+	config: .cargo/config .cargo/config.toml rust-toolchain rust-toolchain.toml
 	home: .cargo/config .cargo/config.toml
 	program: rustc rustdoc
 	finding exit: 101
-	parser: Pattern("^(?:test (?P<path>.+?) - |error(?:\\[(?P<code>E[0-9]+)\\])?: )(?P<message>.*\\(line (?P<line>[0-9]+)\\).* \\.\\.\\. FAILED|(?:[^acd0-9]|a[^b]|c[^o]|d[^o])(?:[^(]|\\([^l])*)$")
+	parser: Doctest
 	warning fails: false
 rustdoc
 	file: **
 	exclude: *.md .envrc .gitattributes .gitignore /.github/** /check.toml LICENSE* !**/benches/** !**/examples/** !**/src/** !**/tests/** !README.md
 	content: any
 	env: AR BINDGEN_EXTRA_CLANG_ARGS CARGO_BUILD_RUSTDOCFLAGS CARGO_BUILD_RUSTFLAGS CARGO_BUILD_TARGET CARGO_ENCODED_RUSTDOCFLAGS CARGO_ENCODED_RUSTFLAGS CARGO_PROFILE_* CARGO_TARGET_*_LINKER CARGO_TARGET_*_RUNNER CARGO_TARGET_*_RUSTDOCFLAGS CARGO_TARGET_*_RUSTFLAGS CC CFLAGS CXX CXXFLAGS LDFLAGS LIBCLANG_PATH PKG_CONFIG* RUSTC RUSTC_BOOTSTRAP RUSTC_WORKSPACE_WRAPPER RUSTC_WRAPPER RUSTDOC RUSTDOCFLAGS RUSTFLAGS RUSTUP_TOOLCHAIN RUST_MIN_STACK
+	config: .cargo/config .cargo/config.toml rust-toolchain rust-toolchain.toml
 	home: .cargo/config .cargo/config.toml
 	program: rustc rustdoc
 	finding exit: 101
@@ -170,8 +181,11 @@ rustdoc
 deny
 	file: **/.cargo/** .deny.exceptions.toml .deny.toml COPYING* Cargo.lock Cargo.toml LICENSE* deny.exceptions.toml deny.toml rust-toolchain rust-toolchain.toml
 	content: any
-	detect: /.cargo/deny.toml /.deny.toml /deny.toml
+	detect: .deny.toml deny.toml
+	detected config: .deny.toml deny.toml
+	config found alone: /.cargo/deny.toml /.deny.toml /deny.toml
 	env: RUSTUP_TOOLCHAIN
+	config: .cargo/config .cargo/config.toml rust-toolchain rust-toolchain.toml
 	home: .cargo/config .cargo/config.toml
 	program: cargo rustc
 	finding exit: 2 4 6 8 10 12 14
@@ -180,8 +194,11 @@ deny
 advisory
 	file: **/.cargo/** .deny.exceptions.toml .deny.toml COPYING* Cargo.lock Cargo.toml LICENSE* deny.exceptions.toml deny.toml rust-toolchain rust-toolchain.toml
 	content: any
-	detect: /.cargo/deny.toml /.deny.toml /deny.toml
+	detect: .deny.toml deny.toml
+	detected config: .deny.toml deny.toml
+	config found alone: /.cargo/deny.toml /.deny.toml /deny.toml
 	env: RUSTUP_TOOLCHAIN
+	config: .cargo/config .cargo/config.toml rust-toolchain rust-toolchain.toml
 	home: .cargo/config .cargo/config.toml
 	program: cargo rustc
 	finding exit: 1
@@ -190,7 +207,9 @@ advisory
 outdated
 	file: **/.cargo/** Cargo.lock Cargo.toml rust-toolchain rust-toolchain.toml
 	content: any
+	detect: /Cargo.toml
 	env: RUSTUP_TOOLCHAIN
+	config: .cargo/config .cargo/config.toml rust-toolchain rust-toolchain.toml
 	home: .cargo/config .cargo/config.toml
 	program: cargo rustc
 	finding exit: 7
@@ -199,40 +218,42 @@ outdated
 machete
 	file: *.rs .gitignore .ignore Cargo.lock Cargo.toml
 	content: any
+	home: $XDG_CONFIG_HOME/git/config $XDG_CONFIG_HOME/git/ignore .gitconfig
 	finding exit: 1
 	parser: CargoMachete
 	warning fails: true
 ruff
-	file: *.ipynb *.md *.py *.pyi .gitignore .ignore .ruff.toml pyproject.toml ruff.toml
+	file: *.ipynb *.py *.pyi *.pyw pyproject.toml
 	shebang: python python3
 	content: any
-	detect: *.ipynb *.py *.pyi
-	hint: ruff finds its files itself: in `ruff.toml`, `extend-include` names a script without extension, `extend-exclude` a file excluded in `check.toml`
+	detect: *.ipynb *.py *.pyi *.pyw
 	config: .ruff.toml pyproject.toml ruff.toml
 	home: $XDG_CONFIG_HOME/ruff/.ruff.toml $XDG_CONFIG_HOME/ruff/pyproject.toml $XDG_CONFIG_HOME/ruff/ruff.toml
 	finding exit: 1
+	listing: **
 	parser: Ruff
 	warning fails: false
 ruff-format
-	file: *.ipynb *.py *.pyi
+	file: *.ipynb *.py *.pyi *.pyw
 	shebang: python python3
-	content: text
-	detect: *.ipynb *.py *.pyi
+	content: any
+	detect: *.ipynb *.py *.pyi *.pyw
 	config: .ruff.toml pyproject.toml ruff.toml
 	home: $XDG_CONFIG_HOME/ruff/.ruff.toml $XDG_CONFIG_HOME/ruff/pyproject.toml $XDG_CONFIG_HOME/ruff/ruff.toml
 ty
-	file: *.ipynb *.py *.pyi .python-version poetry.lock py.typed pyproject.toml requirements*.txt ty.toml uv.lock
+	file: *.ipynb *.py *.pyi *.pyw .gitignore .ignore .python-version poetry.lock py.typed pyproject.toml requirements*.txt ty.toml uv.lock
 	content: any
-	detect: *.ipynb *.py *.pyi
+	detect: *.ipynb *.py *.pyi *.pyw
 	env: CONDA_PREFIX PYTHONPATH VIRTUAL_ENV
-	home: $XDG_CONFIG_HOME/ty/ty.toml
+	hint: packages are read from the first `python3` of the dev shell: a missing import is one it does not have
+	home: $XDG_CONFIG_HOME/git/config $XDG_CONFIG_HOME/git/ignore .gitconfig $XDG_CONFIG_HOME/ty/ty.toml
 	program: python3
 	finding exit: 1
 	parser: Sarif
 	warning fails: false
 biome
-	file: *.cjs *.css *.cts *.gql *.graphql *.js *.json *.jsonc *.jsx *.mjs *.mts *.ts *.tsx
-	content: text
+	file: *.astro *.cjs *.code-workspace *.css *.cts *.gql *.graphql *.grit *.html *.js *.json *.jsonc *.jsx *.mjs *.mts *.scss *.svelte *.ts *.tsx *.vue *.webmanifest
+	content: any
 	detect: .biome.json .biome.jsonc biome.json biome.jsonc
 	config: .biome.json .biome.jsonc .editorconfig .gitignore .ignore biome.json biome.jsonc package.json tsconfig.json
 	home: $XDG_CONFIG_HOME/biome/.biome.json $XDG_CONFIG_HOME/biome/.biome.jsonc $XDG_CONFIG_HOME/biome/biome.json $XDG_CONFIG_HOME/biome/biome.jsonc
@@ -240,14 +261,14 @@ biome
 	parser: Biome
 	warning fails: false
 biome-format
-	file: *.cjs *.css *.cts *.gql *.graphql *.js *.json *.jsonc *.jsx *.mjs *.mts *.ts *.tsx
-	content: text
-	detect: .biome.json .biome.jsonc biome.json biome.jsonc
+	file: *.astro *.cjs *.code-workspace *.css *.cts *.gql *.graphql *.grit *.html *.js *.json *.jsonc *.jsx *.mjs *.mts *.scss *.svelte *.ts *.tsx *.vue *.webmanifest
+	content: any
+	hint: the preset `biome` judges the format too, list 1 of them
 	config: .biome.json .biome.jsonc .editorconfig .gitignore .ignore biome.json biome.jsonc package.json tsconfig.json
 	home: $XDG_CONFIG_HOME/biome/.biome.json $XDG_CONFIG_HOME/biome/.biome.jsonc $XDG_CONFIG_HOME/biome/biome.json $XDG_CONFIG_HOME/biome/biome.jsonc
 tombi
 	file: *.toml
-	content: text
+	content: any
 	detect: .tombi.toml tombi.toml
 	config: .config/.tombi.toml .config/tombi.toml .tombi.toml pyproject.toml tombi.toml
 	home: $XDG_CONFIG_HOME/tombi/config.toml $XDG_CONFIG_HOME/tombi/tombi.toml
@@ -256,54 +277,58 @@ tombi
 	warning fails: false
 tombi-format
 	file: *.toml
-	content: text
+	content: any
 	detect: .tombi.toml tombi.toml
 	hint: a file excluded in `tombi.toml` must be excluded in `check.toml` too
 	config: .config/.tombi.toml .config/tombi.toml .tombi.toml pyproject.toml tombi.toml
 	home: $XDG_CONFIG_HOME/tombi/config.toml $XDG_CONFIG_HOME/tombi/tombi.toml
 taplo-format
 	file: *.toml
-	content: text
+	content: any
 	detect: .taplo.toml taplo.toml
 	hint: a file excluded in `taplo.toml` must be excluded in `check.toml` too
 	config: .taplo.toml taplo.toml
 yamllint
 	file: *.yaml *.yml
-	content: text
-	detect: .yamllint .yamllint.yaml .yamllint.yml
+	content: any
+	detect: .yamllint .yamllint.yaml .yamllint.yml yamllint.yaml yamllint.yml
+	detected config: .yamllint .yamllint.yaml .yamllint.yml yamllint.yaml yamllint.yml
+	config found alone: /.yamllint /.yamllint.yaml /.yamllint.yml
 	config: .yamllint .yamllint.yaml .yamllint.yml
 	home: $XDG_CONFIG_HOME/yamllint/config
 	finding exit: 1 2
 	parser: Gcc
-	warning fails: false
+	warning fails: true
 yamlfmt
 	file: *.yaml *.yml
-	content: text
+	content: any
 	detect: .yamlfmt .yamlfmt.yaml .yamlfmt.yml yamlfmt.yaml yamlfmt.yml
+	detected config: .yamlfmt .yamlfmt.yaml .yamlfmt.yml yamlfmt.yaml yamlfmt.yml
+	config found alone: /.yamlfmt /.yamlfmt.yaml /.yamlfmt.yml /yamlfmt.yaml /yamlfmt.yml
 	hint: a file excluded in `.yamlfmt` must be excluded in `check.toml` too
 	config: .yamlfmt .yamlfmt.yaml .yamlfmt.yml yamlfmt.yaml yamlfmt.yml
 	home: $XDG_CONFIG_HOME/yamlfmt/.yamlfmt $XDG_CONFIG_HOME/yamlfmt/.yamlfmt.yaml $XDG_CONFIG_HOME/yamlfmt/.yamlfmt.yml $XDG_CONFIG_HOME/yamlfmt/yamlfmt.yaml $XDG_CONFIG_HOME/yamlfmt/yamlfmt.yml
 stylua
-	file: *.lua
-	content: text
-	detect: *.lua
+	file: *.lua *.luau
+	content: any
+	detect: *.lua *.luau
 	config: .editorconfig .stylua.toml .styluaignore stylua.toml
 	home: $XDG_CONFIG_HOME/.stylua.toml $XDG_CONFIG_HOME/stylua.toml $XDG_CONFIG_HOME/stylua/.stylua.toml $XDG_CONFIG_HOME/stylua/stylua.toml
 hadolint
 	file: *.Containerfile *.Dockerfile *.containerfile *.dockerfile Containerfile Containerfile.* Dockerfile Dockerfile.*
 	exclude: *.dockerignore
-	content: text
+	content: any
 	detect: *.Dockerfile Containerfile Dockerfile
 	env: HADOLINT_DISABLE_IGNORE_PRAGMA HADOLINT_FAILURE_THRESHOLD HADOLINT_IGNORE HADOLINT_OVERRIDE_* HADOLINT_REQUIRE_LABELS HADOLINT_STRICT_LABELS HADOLINT_TRUSTED_REGISTRIES
 	hint: a warning under the `failure-threshold` of hadolint fails too, unless `warning_fails = false`
 	config: .hadolint.yaml .hadolint.yml
 	home: $XDG_CONFIG_HOME/hadolint.yaml $XDG_CONFIG_HOME/hadolint.yml .hadolint.yaml .hadolint.yml .hadolint/config.yaml .hadolint/config.yml .hadolint/hadolint.yaml .hadolint/hadolint.yml
 	finding exit: 1
-	parser: Pattern("^(?:\"Error parsing your config file in  ')?(?P<path>\\S.*?)(?:':.*\\\\n\\\\n|:(?P<line>[0-9]+)(?::(?P<column>[0-9]+))? (?:(?P<code>[A-Z]+[0-9]+) (?P<severity>error|warning|info|style): )?)(?P<message>.+?)(?:\\\\n\")?\\s*$")
+	parser: Hadolint
 	warning fails: true
 actionlint
 	file: /.github/actionlint.yaml /.github/actionlint.yml /.github/workflows/*.yaml /.github/workflows/*.yml action.yaml action.yml
-	content: text
+	content: any
 	detect: /.github/workflows/*.yaml /.github/workflows/*.yml
 	program: pyflakes shellcheck
 	finding exit: 1

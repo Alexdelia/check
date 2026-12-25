@@ -9,11 +9,14 @@ use crate::check_table::CheckTable;
 use crate::check_value::CheckValue;
 use crate::glob_cache::GlobCache;
 use crate::origin::Origin;
-use crate::preset_kind::{PresetKind, Read};
-use crate::selection::Selection;
+use crate::preset_kind::PresetKind;
+use crate::project_view::ProjectView;
+use crate::selection::{Selection, SelectionSource};
 use crate::subject::Subject;
 use crate::tool_kind::{own_command, own_format, tuned};
-use crate::{CacheRule, Check, Kind, PartialExclude, Preset, SettingError, Stage, UnitRule};
+use crate::{
+	CacheRule, Check, Kind, PartialExclude, Preset, PresetReach, SettingError, Stage, UnitRule,
+};
 
 const NETWORK_PASS_AGE: Duration = Duration::from_hours(24);
 
@@ -21,7 +24,7 @@ pub(crate) struct CheckBuilder<'text> {
 	pub cache: GlobCache,
 	pub exclude: Arc<PartialExclude>,
 	pub preset_list: &'text [Preset],
-	pub read: Read<'text>,
+	pub project: ProjectView<'text>,
 	pub timeout: Duration,
 }
 
@@ -46,7 +49,7 @@ impl CheckBuilder<'_> {
 			directory: value.directory.clone().unwrap_or_default(),
 			env_map: value.env.clone(),
 			file: selection.file,
-			glob_list: Vec::new(),
+			glob_list: selection.glob_list,
 			hint: value
 				.hint
 				.clone()
@@ -61,7 +64,7 @@ impl CheckBuilder<'_> {
 			network,
 			pass_env_list: pass_env_list(value.pass_env.as_deref(), preset),
 			preset: preset.map(|found| found.name.to_owned()),
-			recorded: false,
+			recorded: selection.recorded,
 			slot: value.slot.or_else(|| preset?.slot),
 			stage,
 			timeout: Some(value.timeout.unwrap_or(self.timeout)),
@@ -73,12 +76,20 @@ impl CheckBuilder<'_> {
 		let value = CheckValue::read(table)?;
 		let origin = Origin::find(table, &value, self.preset_list)?;
 		let built = self.kind(table, &value, &origin);
-		verify_key(table, &origin, built.as_ref().ok())?;
+		verify_key(table, &origin, built.as_ref().ok().map(|(kind, _)| kind))?;
 		if value.enable == Some(false) {
 			return Ok(None);
 		}
-		let judge = built?;
-		let selection = Selection::find(table, &value, &origin, (&self.cache, &self.exclude))?;
+		let (judge, reach) = built?;
+		let selection = SelectionSource {
+			cache: &self.cache,
+			global_exclude: &self.exclude,
+			origin,
+			project: &self.project,
+			reach: &reach,
+			value: &value,
+		}
+		.find(table)?;
 		let stage = stage(table, &value, &origin, &judge, &selection.unit)?;
 		let kind = tuned(judge, table, &value, &selection.unit)?;
 		Ok(Some(self.assembled(
@@ -94,12 +105,12 @@ impl CheckBuilder<'_> {
 		table: &CheckTable<'_>,
 		value: &CheckValue,
 		origin: &Origin<'_>,
-	) -> Result<Kind, SettingError> {
+	) -> Result<(Kind, PresetReach), SettingError> {
 		match *origin {
-			Origin::Command(argv) => Ok(own_command(argv)),
-			Origin::Format(argv) => Ok(own_format(argv)),
+			Origin::Command(argv) => Ok((own_command(argv), PresetReach::default())),
+			Origin::Format(argv) => Ok((own_format(argv), PresetReach::default())),
 			Origin::Preset(preset) => {
-				PresetKind::new(preset, table, value, self.read)?.build(table, value)
+				PresetKind::new(preset, table, value, &self.project)?.build(table, value)
 			}
 		}
 	}

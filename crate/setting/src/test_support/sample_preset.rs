@@ -5,8 +5,8 @@ use finding::Parser;
 use policy::{CommitMessage, Policy, ProhibitedPattern};
 
 use crate::{
-	CacheRule, FileArgument, Kind, Preset, PresetFile, PresetInput, PresetUnit, Stage, TestRule,
-	ToolCommand, ToolFormat,
+	CacheRule, FileArgument, Kind, Preset, PresetFile, PresetInput, PresetReach, PresetUnit, Stage,
+	TestRule, ToolCommand, ToolFormat,
 };
 
 const ANY_FILE: PresetFile = PresetFile {
@@ -19,6 +19,8 @@ const ANY_FILE: PresetFile = PresetFile {
 const BASE: Preset = Preset {
 	build: |_| Ok(newline()),
 	cache: CacheRule::Content,
+	config_detect: &[],
+	config_place: &[],
 	description: "sample",
 	detect: &[],
 	env: &[],
@@ -29,6 +31,7 @@ const BASE: Preset = Preset {
 	network: false,
 	option: &[],
 	program: None,
+	reach: |_| PresetReach::default(),
 	slot: None,
 	stage: Stage::Commit,
 	unit: PresetUnit::File,

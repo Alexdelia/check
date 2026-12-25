@@ -15,11 +15,14 @@ const STRUCTURED: PresetFile = files(&["*.json", "*.toml"]);
 const SUBJECT_LIMIT: usize = 80;
 
 pub(super) const PRESET_LIST: &[Preset] = &[
-	per_file(
-		"ascii-only",
-		"only ASCII, Latin letters accepted in Markdown",
-		|_| Ok(Kind::Policy(Policy::AsciiOnly)),
-	),
+	Preset {
+		detect: &["ascii-only.bash", "ascii-only.sh"],
+		..per_file(
+			"ascii-only",
+			"only ASCII, Latin letters accepted in Markdown",
+			|_| Ok(Kind::Policy(Policy::AsciiOnly)),
+		)
+	},
 	Preset {
 		file: files(&[]),
 		option: &["ascii", "body", "limit", "pattern"],
@@ -31,6 +34,7 @@ pub(super) const PRESET_LIST: &[Preset] = &[
 		)
 	},
 	Preset {
+		detect: &["file-size.bash", "file-size.sh"],
 		option: &["limit"],
 		..per_file("file-size", "number of lines of a file", file_size)
 	},
@@ -49,12 +53,14 @@ pub(super) const PRESET_LIST: &[Preset] = &[
 		})
 	},
 	Preset {
+		detect: &["no-comment.bash", "no-comment.sh"],
 		file: COMMENTED,
 		..per_file("no-comment", "no comment in code", |_| {
 			Ok(Kind::Policy(Policy::NoComment))
 		})
 	},
 	Preset {
+		detect: &["no-lint-suppression.bash", "no-lint-suppression.sh"],
 		file: RUST,
 		..per_file(
 			"no-lint-suppression",
@@ -63,12 +69,14 @@ pub(super) const PRESET_LIST: &[Preset] = &[
 		)
 	},
 	Preset {
+		detect: &["no-node.bash", "no-node.sh"],
 		file: every_file(false),
 		..per_file("no-node", "nothing of the Node ecosystem", |_| {
 			Ok(Kind::Policy(Policy::NoNode))
 		})
 	},
 	Preset {
+		detect: &["no-unsafe.bash", "no-unsafe.sh"],
 		file: RUST,
 		..per_file("no-unsafe", "no unsafe Rust", |_| {
 			Ok(Kind::Policy(Policy::NoUnsafe))

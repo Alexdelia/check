@@ -2,50 +2,46 @@ use std::time::Duration;
 
 use finding::Parser;
 
+use crate::preset::cargo::{CARGO_CONFIG, HOME_CONFIG, MANIFEST};
+use crate::preset::git_ignore::GIT_HOME_CONFIG;
 use crate::preset::outline::{files, per_project};
 use crate::preset::tool_argv::{ToolArgv, config_path_list, owned};
 use crate::{CacheRule, Kind, Preset, PresetFile, PresetInput, ToolCommand};
 
 const ADVISORY_EXIT: i32 = 1;
-const DENY_CONFIG: &[&str] = &["/.cargo/deny.toml", "/.deny.toml", "/deny.toml"];
-const DENY_FILE: PresetFile = PresetFile {
-	text: false,
-	..files(&[
-		"**/.cargo/**",
-		".deny.exceptions.toml",
-		".deny.toml",
-		"COPYING*",
-		"Cargo.lock",
-		"Cargo.toml",
-		"LICENSE*",
-		"deny.exceptions.toml",
-		"deny.toml",
-		"rust-toolchain",
-		"rust-toolchain.toml",
-	])
-};
+const DENY_CONFIG: &[&str] = &[".deny.toml", "deny.toml"];
+const DENY_FILE: PresetFile = files(&[
+	"**/.cargo/**",
+	".deny.exceptions.toml",
+	".deny.toml",
+	"COPYING*",
+	"Cargo.lock",
+	"Cargo.toml",
+	"LICENSE*",
+	"deny.exceptions.toml",
+	"deny.toml",
+	"rust-toolchain",
+	"rust-toolchain.toml",
+]);
+const DENY_PLACE: &[&str] = &["/.cargo/deny.toml", "/.deny.toml", "/deny.toml"];
 const ENV: &[&str] = &["RUSTUP_TOOLCHAIN"];
-const HOME_CONFIG: &[&str] = &[".cargo/config", ".cargo/config.toml"];
-const MACHETE_FILE: PresetFile = PresetFile {
-	text: false,
-	..files(&["*.rs", ".gitignore", ".ignore", "Cargo.lock", "Cargo.toml"])
-};
+const MACHETE_FILE: PresetFile =
+	files(&["*.rs", ".gitignore", ".ignore", "Cargo.lock", "Cargo.toml"]);
 const OUTDATED_EXIT: i32 = 7;
-const OUTDATED_FILE: PresetFile = PresetFile {
-	text: false,
-	..files(&[
-		"**/.cargo/**",
-		"Cargo.lock",
-		"Cargo.toml",
-		"rust-toolchain",
-		"rust-toolchain.toml",
-	])
-};
+const OUTDATED_FILE: PresetFile = files(&[
+	"**/.cargo/**",
+	"Cargo.lock",
+	"Cargo.toml",
+	"rust-toolchain",
+	"rust-toolchain.toml",
+]);
 const PASS_AGE: Duration = Duration::from_hours(24);
 const POLICY_EXIT_LIST: [i32; 7] = [2, 4, 6, 8, 10, 12, 14];
 
 pub(super) const PRESET_LIST: &[Preset] = &[
 	Preset {
+		config_detect: DENY_CONFIG,
+		config_place: DENY_PLACE,
 		detect: DENY_CONFIG,
 		env: ENV,
 		file: DENY_FILE,
@@ -58,6 +54,8 @@ pub(super) const PRESET_LIST: &[Preset] = &[
 	},
 	Preset {
 		cache: CacheRule::For(PASS_AGE),
+		config_detect: DENY_CONFIG,
+		config_place: DENY_PLACE,
 		detect: DENY_CONFIG,
 		env: ENV,
 		file: DENY_FILE,
@@ -71,6 +69,7 @@ pub(super) const PRESET_LIST: &[Preset] = &[
 	},
 	Preset {
 		cache: CacheRule::For(PASS_AGE),
+		detect: MANIFEST,
 		env: ENV,
 		file: OUTDATED_FILE,
 		network: true,
@@ -107,6 +106,7 @@ fn cargo_deny(input: &PresetInput<'_>, access: &[&str], judged: &[&str]) -> Tool
 			.with(&["check"])
 			.with(judged)
 			.done(),
+		config_name_list: owned(CARGO_CONFIG),
 		config_path_list: config_path_list(input),
 		home_config_list: owned(HOME_CONFIG),
 		parser: Parser::CargoDeny,
@@ -133,6 +133,7 @@ fn machete(input: &PresetInput<'_>) -> ToolCommand {
 			.argument(&["--skip-target-dir"])
 			.done(),
 		finding_exit_list: vec![1],
+		home_config_list: owned(GIT_HOME_CONFIG),
 		parser: Parser::CargoMachete,
 		pass_exit_list: vec![0],
 		warning_fails: true,
@@ -157,6 +158,7 @@ fn outdated(input: &PresetInput<'_>) -> ToolCommand {
 		)
 		.argument(&["--workspace", "--root-deps-only"])
 		.done(),
+		config_name_list: owned(CARGO_CONFIG),
 		finding_exit_list: vec![OUTDATED_EXIT],
 		home_config_list: owned(HOME_CONFIG),
 		parser: Parser::CargoOutdated,

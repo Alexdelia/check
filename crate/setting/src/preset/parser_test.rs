@@ -108,7 +108,7 @@ fn documentation_that_cannot_be_tested_says_why() {
 	insta::assert_snapshot!(shown("doctest", "", stderr), @"
 	: no library targets found in package `app` None Error
 	: unclosed table, expected `]` None Error
-	: current package believes it's in a workspace when it's not: None Error
+	: current package believes it's in a workspace when it's not None Error
 	: package `app (a)` cannot be built None Error
 	");
 }

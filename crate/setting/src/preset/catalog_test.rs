@@ -145,7 +145,7 @@ fn stage_follows_the_unit() {
 	for preset in preset_list() {
 		let wanted = match (preset.name, preset.unit) {
 			("commit-message", _) => Stage::Message,
-			("actionlint" | "ruff", _) | (_, PresetUnit::File) => Stage::Commit,
+			("actionlint", _) | (_, PresetUnit::File) => Stage::Commit,
 			(_, PresetUnit::Project) => Stage::Push,
 		};
 
@@ -173,10 +173,10 @@ fn network_presets_pass_for_a_day() {
 }
 
 #[test]
-fn verdict_of_nix_is_never_stored_because_it_does_not_see_untracked_files() {
+fn verdict_of_every_preset_is_stored() {
 	assert_eq!(
 		name_list(|preset| preset.cache == CacheRule::Never),
-		["nix-build", "nix-flake"]
+		[""; 0]
 	);
 }
 
@@ -212,7 +212,12 @@ fn per_file_command_ends_its_options_before_the_files() {
 		if let (Kind::Command(command), PresetUnit::File) = (kind, preset.unit) {
 			let fix = command.fix.unwrap_or_else(|| command.argv.clone());
 
-			assert_eq!(command.file_argument, FileArgument::Append);
+			let place = if preset.name == "gitleaks" {
+				FileArgument::Folder
+			} else {
+				FileArgument::Append
+			};
+			assert_eq!(command.file_argument, place);
 			assert_eq!(command.argv.last().map(String::as_str), Some("--"));
 			assert_eq!(fix.last().map(String::as_str), Some("--"));
 		}
@@ -221,10 +226,11 @@ fn per_file_command_ends_its_options_before_the_files() {
 
 #[test]
 fn verdict_that_depends_on_the_neighbours_gets_1_file_per_process() {
-	for name in ["gitleaks", "shellcheck", "statix"] {
+	for name in ["shellcheck", "statix"] {
 		assert_eq!(Request::default().command(name).file_limit, Some(1));
 	}
 	assert_eq!(Request::default().command("typos").file_limit, None);
+	assert_eq!(Request::default().command("gitleaks").file_limit, None);
 }
 
 #[test]
@@ -239,7 +245,7 @@ fn warning_fails_when_the_exit_code_hides_it() {
 	assert_eq!(
 		hidden,
 		[
-			"clippy", "deadnix", "hadolint", "machete", "rustdoc", "statix"
+			"clippy", "deadnix", "hadolint", "machete", "rustdoc", "statix", "yamllint"
 		]
 	);
 }

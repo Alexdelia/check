@@ -2,7 +2,7 @@ use crate::preset::outline::{files, per_file};
 use crate::preset::tool_argv::{ToolArgv, config_path_list, owned};
 use crate::{Kind, Preset, PresetFile, PresetInput, ToolFormat};
 
-const LUA: PresetFile = files(&["*.lua"]);
+const LUA: PresetFile = files(&["*.lua", "*.luau"]);
 
 pub(super) const PRESET_LIST: &[Preset] = &[Preset {
 	detect: LUA.include,

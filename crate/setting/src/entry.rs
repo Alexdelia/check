@@ -88,16 +88,7 @@ impl<'text> Entry<'text> {
 	}
 
 	pub(crate) fn glob_list(&self) -> Result<Vec<String>, SettingError> {
-		self.element_list("a list of patterns")?
-			.iter()
-			.map(|element| {
-				let text = element.string()?;
-				match Pattern::parse(&text) {
-					Ok(_) => Ok(text),
-					Err(cause) => Err(element.error(cause)),
-				}
-			})
-			.collect()
+		self.pattern_list("a list of patterns")
 	}
 
 	pub(crate) fn integer(&self) -> Result<i64, SettingError> {
@@ -144,6 +135,19 @@ impl<'text> Entry<'text> {
 
 	pub(crate) fn path(&self) -> Result<PathBuf, SettingError> {
 		repo_path(&self.string()?).map_err(|cause| self.error(cause))
+	}
+
+	pub(crate) fn pattern_list(&self, expected: &str) -> Result<Vec<String>, SettingError> {
+		self.element_list(expected)?
+			.iter()
+			.map(|element| {
+				let text = element.string()?;
+				match Pattern::parse(&text) {
+					Ok(_) => Ok(text),
+					Err(cause) => Err(element.error(cause)),
+				}
+			})
+			.collect()
 	}
 
 	pub(crate) fn place(&self) -> Place<'text> {

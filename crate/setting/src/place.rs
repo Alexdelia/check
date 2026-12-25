@@ -19,9 +19,17 @@ impl Place<'_> {
 		}
 	}
 
-	pub(crate) fn line_text(self) -> String {
+	pub(crate) fn line(self) -> u32 {
 		let (line, _) = position(&self.source.text, self.offset);
-		format!("{path}:{line}", path = self.source.path.display())
+		line
+	}
+
+	pub(crate) fn line_text(self) -> String {
+		format!(
+			"{path}:{line}",
+			line = self.line(),
+			path = self.source.path.display()
+		)
 	}
 }
 

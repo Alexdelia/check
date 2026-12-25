@@ -60,20 +60,22 @@ parser = "gcc"
 [check.tidy]
 argument = ["-a"]
 => check.toml:2:1: preset 'tidy' takes no 'argument'
+  help: remove 'argument'
 
 [check.tidy]
 config = "a"
 => check.toml:2:1: preset 'tidy' takes no 'config'
+  help: remove 'config'
 
 [check.unit-test]
 variant = [["a"]]
 => check.toml:2:1: key 'variant' has no meaning on the preset 'unit-test'
-  help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, marker, network, pass_env, preset, slot, stage, timeout
+  help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, marker, network, pass_env, preset, program, slot, stage, timeout
 
 [check.suite]
 file = ["a"]
 => check.toml:2:1: key 'file' has no meaning on 'suite', which gives 1 verdict for the project
-  help: add files it reads with 'input', take files away with 'exclude'
+  help: add files it reads with 'input', '!pattern' there takes files away
 
 [check.web]
 file = ["a"]
@@ -119,10 +121,12 @@ fix = ["cargo", "{file}"]
 
 [check.x]
 format = ["x", "{variant}"]
+input = []
 => check.toml:2:16: '{variant}' cannot be used in 'format'
 
 [check.x]
 format = ["x", "-f={variant}"]
+input = []
 => check.toml:2:16: '{variant}' cannot be used in 'format'
 
 [check.x]
@@ -145,6 +149,7 @@ argument = ["{file}"]
 
 [check.x]
 format = ["x", "-f={file}"]
+input = []
 => check.toml:2:10: '{file}' must be an argument of its own, after the program
 
 [check.x]

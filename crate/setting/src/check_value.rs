@@ -6,6 +6,7 @@ use finding::Parser;
 
 use crate::check_table::CheckTable;
 use crate::entry::Entry;
+use crate::input_value::InputValue;
 use crate::parser_reader::parser;
 use crate::value_reader::{
 	cache, command, env_map, exit_list, extra_glob_list, glob_list, marker, name_list,
@@ -17,6 +18,7 @@ use crate::{CacheRule, SettingError, Stage};
 pub(crate) struct CheckValue {
 	pub after: Option<Vec<String>>,
 	pub argument: Option<Vec<String>>,
+	pub batch: Option<bool>,
 	pub cache: Option<CacheRule>,
 	pub command: Option<Vec<String>>,
 	pub config: Option<PathBuf>,
@@ -30,7 +32,7 @@ pub(crate) struct CheckValue {
 	pub fix: Option<Vec<String>>,
 	pub format: Option<Vec<String>>,
 	pub hint: Option<String>,
-	pub input: Option<Vec<String>>,
+	pub input: Option<InputValue>,
 	pub lane: Option<String>,
 	pub marker: Option<String>,
 	pub network: Option<bool>,
@@ -51,6 +53,7 @@ impl CheckValue {
 		Ok(Self {
 			after: table.read("after", name_list)?,
 			argument: table.read("argument", Entry::string_list)?,
+			batch: table.read("batch", Entry::boolean)?,
 			cache: table.read("cache", cache)?,
 			command: table.read("command", command)?,
 			config: table.read("config", Entry::outside_path)?,
@@ -64,7 +67,7 @@ impl CheckValue {
 			fix: table.read("fix", command)?,
 			format: table.read("format", command)?,
 			hint: table.read("hint", Entry::text)?,
-			input: table.read("input", glob_list)?,
+			input: table.read("input", InputValue::read)?,
 			lane: table.read("lane", Entry::text)?,
 			marker: table.read("marker", marker)?,
 			network: table.read("network", Entry::boolean)?,

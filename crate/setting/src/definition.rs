@@ -40,7 +40,7 @@ impl Display for Definition<'_> {
 	fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
 		let check = self.check;
 		let input = check.input.as_ref().map(rule_text);
-		let field_list: [(&str, &dyn Debug); 9] = [
+		let field_list: [(&str, &dyn Debug); 10] = [
 			("cache", &check.cache),
 			("directory", &check.directory),
 			("env", &check.env_map),
@@ -49,6 +49,7 @@ impl Display for Definition<'_> {
 			("kind", &check.kind),
 			("network", &check.network),
 			("pass_env", &check.pass_env_list),
+			("recorded", &check.recorded),
 			("unit", &check.unit),
 		];
 		for (key, value) in field_list {

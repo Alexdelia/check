@@ -6,10 +6,10 @@ use toml::de::DeTable;
 
 use crate::entry::Entry;
 use crate::merged::Merged;
-use crate::preset_kind::Read;
 use crate::project_builder::project;
+use crate::project_view::{ProjectView, Read};
 use crate::source::Source;
-use crate::{Preset, Project, SettingError, preset_list};
+use crate::{Listing, Preset, Project, SettingError, preset_list};
 
 const EXTEND_KEY: &str = "extend";
 pub const FILE_NAME: &str = "check.toml";
@@ -19,14 +19,23 @@ pub fn load(
 	file: &Path,
 	read: &dyn Fn(&Path) -> io::Result<Option<String>>,
 ) -> Result<Project, SettingError> {
-	load_with(file, read, preset_list())
+	load_with(file, ProjectView::new(read, None), preset_list())
+}
+
+pub fn load_listed(
+	file: &Path,
+	read: &dyn Fn(&Path) -> io::Result<Option<String>>,
+	listing: &Listing<'_>,
+) -> Result<Project, SettingError> {
+	load_with(file, ProjectView::new(read, Some(*listing)), preset_list())
 }
 
 pub(crate) fn load_with(
 	file: &Path,
-	read: Read<'_>,
+	view: ProjectView<'_>,
 	preset_list: &[Preset],
 ) -> Result<Project, SettingError> {
+	let read: Read<'_> = &|path| view.read(path);
 	let main = main_source(file, read)?;
 	let main_table = main.document()?;
 	let extended = extended_list(&main, &main_table, read)?;
@@ -52,7 +61,7 @@ pub(crate) fn load_with(
 		.chain([&main])
 		.map(|source| source.path.clone())
 		.collect();
-	project(&merged, preset_list, read, source_list)
+	project(&merged, preset_list, view, source_list)
 }
 
 fn extend_entry<'text>(

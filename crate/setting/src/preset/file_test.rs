@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use crate::preset::test_support::found;
-use crate::{FileRule, Preset, PresetUnit, preset_list};
+use crate::preset::test_support::{Request, found};
+use crate::{FileRule, Kind, Preset, PresetUnit, preset_list};
 
 fn owned(text_list: &[&str]) -> Vec<String> {
 	text_list.iter().map(|&text| text.to_owned()).collect()
@@ -83,28 +83,20 @@ fn every_configuration_file_of_cargo_deny_is_an_input() {
 		] {
 			assert!(selects(name, path), "{path}");
 		}
-		assert_eq!(
-			found(name).detect,
-			["/.cargo/deny.toml", "/.deny.toml", "/deny.toml"]
-		);
+		assert_eq!(found(name).detect, [".deny.toml", "deny.toml"]);
 	}
 }
 
 #[test]
-fn python_lint_judges_the_project_since_a_module_changes_the_import_order_of_another() {
-	assert_eq!(found("ruff").unit, PresetUnit::Project);
-	for path in [
-		".gitignore",
-		"app/.ruff.toml",
-		"app/main.py",
-		"doc/guide.md",
-		"helper.pyi",
-		"pyproject.toml",
-		"ruff.toml",
-	] {
+fn python_lint_judges_a_file_and_knows_when_a_module_appears() {
+	assert_eq!(found("ruff").unit, PresetUnit::File);
+	for path in ["app/main.py", "helper.pyi", "note.ipynb", "pyproject.toml"] {
 		assert!(selects("ruff", path), "{path}");
 	}
-	assert!(!selects("ruff", "src/main.rs"));
+	for path in ["doc/guide.md", "ruff.toml", "src/main.rs"] {
+		assert!(!selects("ruff", path), "{path}");
+	}
+	assert_eq!(Request::default().command("ruff").listing, ["**"]);
 }
 
 #[test]
@@ -145,12 +137,13 @@ fn trailing_space_of_a_patch_is_kept() {
 }
 
 #[test]
-fn binary_file_is_judged_by_name_and_size() {
+fn content_a_policy_needs_as_text_is_the_one_its_preset_asks_for() {
 	for preset in preset_list() {
-		if preset.program.is_none() {
+		let built = Request::default().with_required(preset).build(preset.name);
+		if let Ok(Kind::Policy(policy)) = built {
 			assert_eq!(
 				preset.file.text,
-				!["large-file", "no-node"].contains(&preset.name),
+				policy.text_only(),
 				"{name}",
 				name = preset.name
 			);
@@ -171,14 +164,7 @@ fn script_without_extension_is_found_by_its_shebang() {
 
 #[test]
 fn one_formatter_is_proposed_per_kind_of_file() {
-	for name in [
-		"coverage",
-		"doctest",
-		"machete",
-		"nix-build",
-		"outdated",
-		"pattern",
-	] {
+	for name in ["coverage", "doctest", "machete", "nix-build", "pattern"] {
 		assert!(found(name).detect.is_empty(), "{name}");
 	}
 	assert!(!found("taplo-format").detect.contains(&"*.toml"));
@@ -187,12 +173,64 @@ fn one_formatter_is_proposed_per_kind_of_file() {
 }
 
 #[test]
-fn only_3_policies_are_proposed() {
+fn only_policies_that_say_nothing_on_most_files_are_proposed() {
 	let proposed: Vec<&str> = preset_list()
 		.iter()
-		.filter(|preset| preset.program.is_none() && !preset.detect.is_empty())
+		.filter(|preset| {
+			preset.program.is_none() && preset.detect.iter().any(|glob| !glob.contains(preset.name))
+		})
 		.map(|preset| preset.name)
 		.collect();
 
 	assert_eq!(proposed, ["merge-conflict", "private-key", "syntax"]);
+	for name in [
+		"ascii-only",
+		"file-size",
+		"no-comment",
+		"no-lint-suppression",
+		"no-node",
+		"no-unsafe",
+	] {
+		let script = FileRule::new(&owned(found(name).detect), &[]).unwrap();
+
+		assert!(
+			script.selects(Path::new(&format!("dx/hook/{name}.bash"))),
+			"{name}"
+		);
+	}
+}
+
+#[test]
+fn tool_that_walks_the_tree_reads_what_git_ignores() {
+	for name in ["machete", "ty"] {
+		assert!(selects(name, "app/.gitignore"), "{name}");
+		assert!(selects(name, ".ignore"), "{name}");
+		let home_config_list = Request::default().command(name).home_config_list;
+		for path in ["$XDG_CONFIG_HOME/git/ignore", ".gitconfig"] {
+			assert!(home_config_list.contains(&path.to_owned()), "{name}");
+		}
+	}
+	assert_eq!(
+		Request::default().format("shfmt").home_config_list,
+		["$XDG_CONFIG_HOME/shfmt/editorconfig"]
+	);
+}
+
+#[test]
+fn every_kind_a_tool_judges_by_itself_is_selected() {
+	for (name, kind_list) in [
+		(
+			"biome",
+			"astro code-workspace grit html scss svelte vue webmanifest",
+		),
+		("biome-format", "astro html scss svelte vue"),
+		("ruff", "ipynb py pyi pyw"),
+		("ruff-format", "ipynb py pyi pyw"),
+		("stylua", "lua luau"),
+		("ty", "ipynb py pyi pyw"),
+	] {
+		for kind in kind_list.split(' ') {
+			assert!(selects(name, &format!("a/b.{kind}")), "{name} {kind}");
+		}
+	}
 }

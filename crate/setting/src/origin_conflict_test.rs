@@ -51,7 +51,7 @@ fn conflict_between_2_files_names_the_other_place() {
 fn advice_of_a_conflict_between_2_files_loads() {
 	assert_eq!(
 		name_list(
-			"[check.x]\nenable = false\n[check.own]\nformat = [\"y\"]\n",
+			"[check.x]\nenable = false\n[check.own]\nformat = [\"y\"]\ninput = []\n",
 			"[check.x]\ncommand = [\"x\"]\n"
 		),
 		["own"]

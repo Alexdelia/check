@@ -18,13 +18,6 @@ const CONTAINER: PresetFile = PresetFile {
 	])
 };
 
-const FINDING: &str = concat!(
-	r#"^(?:"Error parsing your config file in  ')?(?P<path>\S.*?)"#,
-	r"(?:':.*\\n\\n|:(?P<line>[0-9]+)(?::(?P<column>[0-9]+))? ",
-	r"(?:(?P<code>[A-Z]+[0-9]+) (?P<severity>error|warning|info|style): )?)",
-	r#"(?P<message>.+?)(?:\\n")?\s*$"#,
-);
-
 pub(super) const PRESET_LIST: &[Preset] = &[Preset {
 	detect: &["*.Dockerfile", "Containerfile", "Dockerfile"],
 	env: &[
@@ -48,7 +41,7 @@ pub(super) const PRESET_LIST: &[Preset] = &[Preset {
 
 fn hadolint(input: &PresetInput<'_>) -> ToolCommand {
 	ToolCommand {
-		argv: ToolArgv::new(input, &["hadolint", "--no-color", "--format", "tty"])
+		argv: ToolArgv::new(input, &["hadolint", "--no-color", "--format", "sarif"])
 			.config("--config")
 			.argument(&[])
 			.file_last(),
@@ -65,7 +58,7 @@ fn hadolint(input: &PresetInput<'_>) -> ToolCommand {
 			".hadolint/hadolint.yaml",
 			".hadolint/hadolint.yml",
 		]),
-		parser: Parser::Pattern(FINDING.to_owned()),
+		parser: Parser::Hadolint,
 		pass_exit_list: vec![0],
 		warning_fails: true,
 		..ToolCommand::default()

@@ -28,9 +28,10 @@ const ALIAS_LIST: [(&str, &str); 22] = [
 	("workdir", "directory"),
 ];
 
-pub(crate) const CHECK_KEY_LIST: [&str; 29] = [
+pub(crate) const CHECK_KEY_LIST: [&str; 30] = [
 	"after",
 	"argument",
+	"batch",
 	"cache",
 	"command",
 	"config",

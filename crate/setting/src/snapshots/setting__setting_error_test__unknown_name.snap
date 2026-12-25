@@ -34,7 +34,7 @@ fixes = true
 command = ["x"]
 files = ["*.sh"]
 => check.toml:3:1: unknown key 'files'
-  help: did you mean 'file'? keys: after, cache, command, description, directory, enable, env, exclude, file, finding_exit, fix, hint, input, lane, marker, network, parser, pass_env, pass_exit, program, slot, stage, timeout, variant, warning_fails
+  help: did you mean 'file'? keys: after, batch, cache, command, description, directory, enable, env, exclude, file, finding_exit, fix, hint, input, lane, marker, network, parser, pass_env, pass_exit, program, slot, stage, timeout, variant, warning_fails
 
 [check.x]
 command = ["x"]
@@ -45,13 +45,13 @@ args = ["y"]
 [check.x]
 comand = ["x"]
 => check.toml:2:1: unknown key 'comand'
-  help: did you mean 'command'? keys: after, argument, cache, command, config, description, directory, enable, env, exclude, file, finding_exit, fix, format, hint, input, lane, marker, network, parser, pass_env, pass_exit, preset, program, slot, stage, timeout, variant, warning_fails
+  help: did you mean 'command'? keys: after, argument, batch, cache, command, config, description, directory, enable, env, exclude, file, finding_exit, fix, format, hint, input, lane, marker, network, parser, pass_env, pass_exit, preset, program, slot, stage, timeout, variant, warning_fails
 
 [check.x]
 command = ["x"]
 cwd = "a"
 => check.toml:3:1: unknown key 'cwd'
-  help: did you mean 'directory'? keys: after, cache, command, description, directory, enable, env, exclude, file, finding_exit, fix, hint, input, lane, marker, network, parser, pass_env, pass_exit, program, slot, stage, timeout, variant, warning_fails
+  help: did you mean 'directory'? keys: after, batch, cache, command, description, directory, enable, env, exclude, file, finding_exit, fix, hint, input, lane, marker, network, parser, pass_env, pass_exit, program, slot, stage, timeout, variant, warning_fails
 
 [check.shell-lint]
 limit = 3

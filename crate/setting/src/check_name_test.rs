@@ -26,7 +26,7 @@ fn invalid_name() {
 
 #[test]
 fn every_command_is_reserved() {
-	let reserved = "cache config completion doctor exec explain fix help hook init list log plan replay report run shell status";
+	let reserved = "audit cache config completion doctor exec explain fix help hook init list log plan replay report run shell status";
 	for name in reserved.split(' ') {
 		assert!(name_error(name).unwrap().contains("is a command"), "{name}");
 	}

@@ -42,11 +42,11 @@ fn argument_replaces_the_default_and_keeps_the_machine_format() {
 
 	assert_eq!(
 		command.argv.join(" "),
-		"cargo clippy --locked --message-format=json --package app {variant} -- --deny warnings"
+		"cargo clippy --locked --message-format=json --package app {variant} -- --cap-lints warn"
 	);
 	assert_eq!(
 		command.fix.unwrap().join(" "),
-		"cargo clippy --locked --fix --allow-dirty --allow-staged --allow-no-vcs --package app -- --deny warnings"
+		"cargo clippy --locked --fix --allow-dirty --allow-staged --allow-no-vcs --package app --all-targets -- --deny warnings"
 	);
 }
 
@@ -60,7 +60,7 @@ fn clippy_lint_comes_after_the_default_level() {
 		command
 			.argv
 			.join(" ")
-			.ends_with("-- --deny warnings --allow clippy::todo")
+			.ends_with("-- --cap-lints warn --allow clippy::todo")
 	);
 	assert!(
 		command
@@ -77,7 +77,7 @@ fn argument_comes_before_the_files_and_the_stdin_marker() {
 
 	for (name, end) in [
 		("deadnix", ["--given", "--"]),
-		("ruff", ["json", "--given"]),
+		("ruff", ["--given", "--"]),
 		("ruff-format", ["--given", "-"]),
 		("shfmt", ["--given", "--"]),
 		("deny", ["licenses", "sources"]),

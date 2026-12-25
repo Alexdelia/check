@@ -4,6 +4,7 @@ use crate::preset::test_support::Request;
 use crate::{Project, SettingError, initial_file, load, preset_list};
 
 const SETTING: &str = "check.toml";
+const WANTED: &str = "advisory ascii-only clippy deadnix deny file-size nixfmt no-comment no-lint-suppression no-node outdated rustfmt shellcheck shfmt statix test typos";
 
 fn loaded(setting: &str) -> Result<Project, SettingError> {
 	load(Path::new(SETTING), &|path| {
@@ -104,7 +105,7 @@ fn first_setting_of_a_rust_repository_holds_what_it_can_run() {
 	.map(Path::new);
 
 	insta::assert_snapshot!(
-		initial_file(&path_list, &|_| None, &|program| program != "cargo-deny"),
+		initial_file(&path_list, &|_| None, &|program| program != "cargo-deny").text,
 		@r#"
 	preset = [
 		"merge-conflict",
@@ -117,6 +118,7 @@ fn first_setting_of_a_rust_repository_holds_what_it_can_run() {
 		"statix",
 		"nixfmt",
 		"nix-flake",
+		"outdated",
 	]
 
 	[check.rustfmt]
@@ -132,7 +134,47 @@ fn first_setting_of_a_rust_repository_holds_what_it_can_run() {
 fn cargo_is_not_proposed_without_a_manifest_at_the_root() {
 	let text = initial_file(&[Path::new("tool/app/Cargo.toml")], &|_| None, &|program| {
 		program.starts_with("cargo")
-	});
+	})
+	.text;
 
 	assert!(!text.contains("clippy") && !text.contains("test"), "{text}");
+}
+
+#[test]
+fn repository_that_runs_hooks_of_its_own_is_proposed_the_same_checks_and_loads() {
+	let path_list = [
+		"Cargo.lock",
+		"Cargo.toml",
+		"crate/ui/src/lib.rs",
+		"dx/hook/ascii-only.bash",
+		"dx/hook/file-size.bash",
+		"dx/hook/no-comment.bash",
+		"dx/hook/no-lint-suppression.bash",
+		"dx/hook/no-node.bash",
+		"dx/rust/deny.toml",
+		"dx/rust/nextest.toml",
+		"flake.nix",
+	]
+	.map(Path::new);
+	let read = |path: &Path| match path.to_str() {
+		Some("Cargo.toml") => Some("[package]\nname = \"a\"\nedition = \"2024\"\n".to_owned()),
+		_ => path_list.contains(&path).then(String::new),
+	};
+	let text = initial_file(&path_list, &read, &|_| true).text;
+	let project = load(Path::new(SETTING), &|path| {
+		Ok(if path == Path::new(SETTING) {
+			Some(text.clone())
+		} else {
+			read(path)
+		})
+	})
+	.unwrap();
+
+	assert_eq!(project.warning_list, [""; 0]);
+	for name in WANTED.split(' ') {
+		assert!(
+			project.check_list.iter().any(|check| check.name == name),
+			"{name} in {text}"
+		);
+	}
 }

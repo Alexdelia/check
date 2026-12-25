@@ -1,8 +1,7 @@
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use crate::preset::test_support::Request;
-use crate::{Kind, PresetInput, preset_list};
+use crate::{Kind, preset_list};
 
 const WITH_CONFIG: [&str; 19] = [
 	"actionlint",
@@ -25,17 +24,6 @@ const WITH_CONFIG: [&str; 19] = [
 	"typos",
 	"yamlfmt",
 ];
-
-fn input_path(path: &str) -> Option<String> {
-	PresetInput {
-		argument: None,
-		config: Some(Path::new(path)),
-		directory: Path::new(""),
-		option_map: &BTreeMap::new(),
-		read: &|_| None,
-	}
-	.config_argument()
-}
 
 #[test]
 fn config_changes_the_presets_that_take_one_and_no_other() {
@@ -83,25 +71,19 @@ fn config_of_a_check_is_used_by_its_fix_too() {
 
 #[test]
 fn config_argument_starts_at_the_root_unless_absolute() {
-	assert_eq!(input_path("dx/a.toml").as_deref(), Some("{root}/dx/a.toml"));
-	assert_eq!(
-		input_path("/nix/store/x/a.toml").as_deref(),
-		Some("/nix/store/x/a.toml")
-	);
+	let given = |path: &str| Request::default().config(path).command("typos").argv;
+
+	assert!(given("dx/a.toml").contains(&"{root}/dx/a.toml".to_owned()));
+	assert!(given("/nix/store/x/a.toml").contains(&"/nix/store/x/a.toml".to_owned()));
 }
 
 #[test]
 fn preset_input_shows_what_it_holds() {
-	let input = PresetInput {
-		argument: None,
-		config: Some(Path::new("a.toml")),
-		directory: Path::new("crate"),
-		option_map: &BTreeMap::new(),
-		read: &|_| None,
-	};
-
 	assert_eq!(
-		format!("{input:?}"),
+		Request::default()
+			.config("a.toml")
+			.directory("crate")
+			.show(),
 		"PresetInput { argument: None, config: Some(\"a.toml\"), directory: \"crate\", option_map: {}, .. }"
 	);
 }

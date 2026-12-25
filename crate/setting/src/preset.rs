@@ -1,8 +1,15 @@
+mod biome_extend;
 mod byte_size;
 mod cargo;
+mod cargo_reach;
+#[cfg(test)]
+mod cargo_reach_test;
+#[cfg(test)]
+mod cargo_test;
 mod catalog;
 #[cfg(test)]
 mod catalog_test;
+mod clippy;
 #[cfg(test)]
 mod command_test;
 #[cfg(test)]
@@ -10,12 +17,19 @@ mod config_test;
 mod container;
 mod dependency;
 mod edition;
+mod edition_group;
+#[cfg(test)]
+mod edition_group_test;
 #[cfg(test)]
 mod edition_test;
+mod extended_config;
+#[cfg(test)]
+mod extended_config_test;
 #[cfg(test)]
 mod file_test;
 #[cfg(test)]
 mod format_test;
+mod git_ignore;
 #[cfg(test)]
 mod loader_test;
 #[cfg(test)]
@@ -33,6 +47,9 @@ mod policy;
 mod python;
 mod rustfmt;
 mod shell;
+mod shell_source;
+#[cfg(test)]
+mod shell_source_test;
 mod taplo_config;
 #[cfg(test)]
 mod test_support;
@@ -45,9 +62,9 @@ mod yaml;
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use crate::{CacheRule, Kind, Stage, UnitRule};
+use crate::{CacheRule, Kind, ProjectView, Stage, UnitRule};
 
 pub use catalog::{preset, preset_list};
 
@@ -59,6 +76,8 @@ pub const VARIANT_PLACEHOLDER: &str = "{variant}";
 pub struct Preset {
 	pub build: fn(&PresetInput<'_>) -> Result<Kind, String>,
 	pub cache: CacheRule,
+	pub config_detect: &'static [&'static str],
+	pub config_place: &'static [&'static str],
 	pub description: &'static str,
 	pub detect: &'static [&'static str],
 	pub env: &'static [&'static str],
@@ -69,6 +88,7 @@ pub struct Preset {
 	pub network: bool,
 	pub option: &'static [&'static str],
 	pub program: Option<&'static str>,
+	pub reach: fn(&PresetInput<'_>) -> PresetReach,
 	pub slot: Option<u32>,
 	pub stage: Stage,
 	pub unit: PresetUnit,
@@ -88,11 +108,19 @@ pub struct PresetFile {
 	pub text: bool,
 }
 
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct PresetReach {
+	pub directory_list: Option<Vec<PathBuf>>,
+	pub named: bool,
+	pub neighbour: bool,
+}
+
 pub struct PresetInput<'input> {
 	pub argument: Option<&'input [String]>,
 	pub config: Option<&'input Path>,
 	pub directory: &'input Path,
 	pub option_map: &'input BTreeMap<String, toml::Value>,
+	pub project: &'input ProjectView<'input>,
 	pub read: &'input dyn Fn(&Path) -> Option<String>,
 }
 

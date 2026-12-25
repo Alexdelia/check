@@ -5,6 +5,7 @@ use crate::{FILE_PLACEHOLDER, ROOT_PLACEHOLDER, SettingError, VARIANT_PLACEHOLDE
 
 const OWN_ARGUMENT: &str = "must be an argument of its own";
 const PLACEHOLDER_LIST: [&str; 3] = [FILE_PLACEHOLDER, ROOT_PLACEHOLDER, VARIANT_PLACEHOLDER];
+const TEMPORARY_PLACEHOLDER: &str = "{tmp}";
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PlaceholderRule {
@@ -34,6 +35,15 @@ impl PlaceholderRule {
 			if let Some(cause) = refusal {
 				return Err(argument.error(format!("'{placeholder}' {cause}")));
 			}
+			if placeholder == TEMPORARY_PLACEHOLDER {
+				return Err(argument
+					.error(format!(
+						"'{TEMPORARY_PLACEHOLDER}' is only filled in the values of 'env'"
+					))
+					.with_help(format!(
+						"give the folder through a variable: env = {{ TMPDIR = \"{TEMPORARY_PLACEHOLDER}\" }}"
+					)));
+			}
 			if let Some(known) = misspelled(&placeholder) {
 				return Err(argument
 					.error(format!("unknown placeholder '{placeholder}'"))
@@ -44,12 +54,17 @@ impl PlaceholderRule {
 	}
 }
 
+pub(crate) fn embedded_file(argv: &[String]) -> Option<&str> {
+	argv.iter()
+		.enumerate()
+		.find(|&(position, argument)| {
+			argument.contains(FILE_PLACEHOLDER) && (position == 0 || argument != FILE_PLACEHOLDER)
+		})
+		.map(|(_, argument)| argument.as_str())
+}
+
 pub(crate) fn runs_per_file(argv: &[String]) -> bool {
-	argv.first()
-		.is_some_and(|program| program == FILE_PLACEHOLDER)
-		|| argv
-			.iter()
-			.any(|argument| argument != FILE_PLACEHOLDER && argument.contains(FILE_PLACEHOLDER))
+	embedded_file(argv).is_some()
 }
 
 fn argument_list<'text>(entry: &Entry<'text>) -> Result<Vec<(Entry<'text>, String)>, SettingError> {

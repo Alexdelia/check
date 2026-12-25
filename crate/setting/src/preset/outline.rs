@@ -1,4 +1,4 @@
-use crate::{CacheRule, Kind, Preset, PresetFile, PresetInput, PresetUnit, Stage};
+use crate::{CacheRule, Kind, Preset, PresetFile, PresetInput, PresetReach, PresetUnit, Stage};
 
 pub(super) type Build = fn(&PresetInput<'_>) -> Result<Kind, String>;
 
@@ -14,7 +14,7 @@ pub(super) const fn files(include: &'static [&'static str]) -> PresetFile {
 		exclude: &[],
 		include,
 		shebang: &[],
-		text: true,
+		text: false,
 	}
 }
 
@@ -26,6 +26,8 @@ pub(super) const fn per_file(
 	Preset {
 		build,
 		cache: CacheRule::Content,
+		config_detect: &[],
+		config_place: &[],
 		description,
 		detect: &[],
 		env: &[],
@@ -36,6 +38,7 @@ pub(super) const fn per_file(
 		network: false,
 		option: &[],
 		program: None,
+		reach: |_| PresetReach::default(),
 		slot: None,
 		stage: Stage::Commit,
 		unit: PresetUnit::File,
