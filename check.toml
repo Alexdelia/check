@@ -1,0 +1,55 @@
+preset = [
+	"ascii-only",
+	"commit-message",
+	"large-file",
+	"merge-conflict",
+	"no-comment",
+	"no-lint-suppression",
+	"no-node",
+	"private-key",
+	"syntax",
+	"gitleaks",
+	"deadnix",
+	"statix",
+	"nixfmt",
+	"nix-flake",
+	"rustfmt",
+	"rustdoc",
+	"machete",
+	"outdated",
+	"tombi",
+	"tombi-format",
+]
+
+[shell]
+nix = true
+input = ["nix/"]
+
+[check.advisory]
+config = "dx/rust/deny.toml"
+
+[check.clippy]
+argument = ["--workspace"]
+variant = [[], ["--all-targets"]]
+
+[check.deny]
+config = "dx/rust/deny.toml"
+
+[check.test]
+config = "dx/rust/nextest.toml"
+
+[check.final-newline]
+exclude = ["sample/"]
+
+[check.trailing-space]
+exclude = ["*.snap"]
+
+[check.typos]
+exclude = ["*.snap", "*_test.rs", "sample/", "tests/"]
+
+[check.yamlfmt]
+config = "dx/format/yamlfmt.yaml"
+
+[check.yamllint]
+argument = ["--strict"]
+config = "dx/format/yamllint.yaml"

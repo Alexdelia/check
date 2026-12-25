@@ -1,0 +1,64 @@
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use environment::CheckEnvironment;
+use once::{Key, KeyEncoder};
+use verdict::{Failure, RunRecord, Subject};
+
+use crate::Reason;
+use crate::part_draft::FORMAT_VERSION;
+
+const FLIGHT_DOMAIN: &str = "check flight";
+
+#[derive(Clone, Debug)]
+pub struct ReadyCheck {
+	pub age_limit: Option<Duration>,
+	pub binary_list: Vec<Key>,
+	pub environment: CheckEnvironment,
+	pub failed_list: Vec<StoredFailure>,
+	pub identity: Key,
+	pub ignored_list: Vec<PathBuf>,
+	pub input_set: BTreeSet<PathBuf>,
+	pub passed_count: usize,
+	pub reads_history: bool,
+	pub reason: Option<Reason>,
+	pub record: RunRecord,
+	pub run_list: Vec<PlannedUnit>,
+	pub unkeyed: Option<PathBuf>,
+	pub work: Key,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PlannedUnit {
+	pub key: Key,
+	pub subject: Subject,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StoredFailure {
+	pub failure: Failure,
+	pub subject: Subject,
+}
+
+impl ReadyCheck {
+	#[must_use]
+	pub fn flight(&self) -> Key {
+		let mut key_list: Vec<Key> = self.run_list.iter().map(|unit| unit.key).collect();
+		key_list.sort_unstable();
+		let mut encoder = KeyEncoder::new(FLIGHT_DOMAIN, FORMAT_VERSION);
+		encoder.push_key(&self.identity);
+		for key in &key_list {
+			encoder.push_key(key);
+		}
+		encoder.key()
+	}
+
+	#[must_use]
+	pub const fn unit_count(&self) -> usize {
+		self.failed_list
+			.len()
+			.saturating_add(self.passed_count)
+			.saturating_add(self.run_list.len())
+	}
+}

@@ -1,0 +1,205 @@
+---
+source: crate/setting/src/setting_error_test.rs
+expression: shown
+---
+base = "--all"
+=> check.toml:1:8: '--all' cannot be the name of a branch
+
+base = "a b"
+=> check.toml:1:8: 'a b' cannot be the name of a branch
+
+timeout = "0s"
+=> check.toml:1:11: key 'timeout' holds '0s', not a duration above zero
+  help: write a number and a unit: '90s', '10m', '24h', '7d'
+
+timeout = "10 minutes"
+=> check.toml:1:11: key 'timeout' holds '10 minutes', not a duration above zero
+  help: write a number and a unit: '90s', '10m', '24h', '7d'
+
+exclude = ["!a"]
+=> check.toml:1:11: key 'exclude' only holds patterns starting with '!', which take away from the others
+  help: add the pattern they take away from, '**' for every file
+
+exclude = ["[a"]
+=> check.toml:1:12: pattern '[a' is not valid: unclosed character class; missing ']'
+
+exclude = ["../a"]
+=> check.toml:1:12: pattern '../a' leaves the repo, patterns are relative to its root
+
+exclude = ["a", "src/**.rs"]
+=> check.toml:1:17: pattern 'src/**.rs' holds '**' beside other text, where it would stop at '/', write 'src/**/*.rs'
+
+preset = ["newline", "newline"]
+=> check.toml:1:22: preset 'newline' is listed twice
+
+[shell]
+attribute = "ci"
+=> check.toml:2:1: key 'attribute' of [shell] needs the key 'nix'
+  help: add nix = true
+
+[shell]
+nix = true
+input = ["!a"]
+=> check.toml:3:9: key 'input' only holds patterns starting with '!', which take away from the others
+  help: add the pattern they take away from, '**' for every file
+
+[check.X]
+command = ["x"]
+=> check.toml:1:8: name 'X' must be made of a-z 0-9 . _ - and start with a letter or a digit
+
+[check.fix]
+command = ["x"]
+=> check.toml:1:8: 'fix' is a command of check, give the check another name
+
+[check.x]
+command = []
+=> check.toml:2:11: key 'command' must not be empty
+
+[check.x]
+command = [""]
+=> check.toml:2:11: key 'command' starts with an empty program name
+
+[check.x]
+command = ["a\u0000"]
+=> check.toml:2:12: key 'command' holds a zero byte
+
+[check.x]
+command = ["x"]
+file = []
+=> check.toml:3:8: key 'file' must not be empty
+  help: write '**' for every file
+
+[check.x]
+command = ["x"]
+input = ["!a"]
+=> check.toml:3:9: key 'input' only holds patterns starting with '!', which take away from the others
+  help: add the pattern they take away from, '**' for every file
+
+[check.x]
+command = ["x"]
+slot = 0
+=> check.toml:3:8: key 'slot' must be 1 or more
+
+[check.x]
+command = ["x"]
+pass_exit = [256]
+=> check.toml:3:14: exit code 256 is not between 0 and 255
+
+[check.x]
+command = ["x"]
+pass_exit = []
+=> check.toml:3:13: key 'pass_exit' must not be empty
+
+[check.x]
+command = ["x"]
+finding_exit = [1, 0]
+=> check.toml:3:16: exit code 0 means both passed and found something
+  help: take it out of 'finding_exit' or give 'pass_exit' without it
+
+[check.x]
+command = ["x"]
+variant = []
+=> check.toml:3:11: key 'variant' must not be empty
+
+[check.x]
+command = ["x"]
+marker = "../a"
+=> check.toml:3:10: marker '../a' must be the name of a file or its path below the folder it marks
+  help: for example marker = "package.json" or marker = "nix/default.nix", no pattern
+
+[check.x]
+command = ["x"]
+marker = "."
+=> check.toml:3:10: marker '.' must be the name of a file or its path below the folder it marks
+  help: for example marker = "package.json" or marker = "nix/default.nix", no pattern
+
+[check.x]
+command = ["x"]
+marker = ".."
+=> check.toml:3:10: marker '..' must be the name of a file or its path below the folder it marks
+  help: for example marker = "package.json" or marker = "nix/default.nix", no pattern
+
+[check.x]
+command = ["x"]
+marker = "*.json"
+=> check.toml:3:10: marker '*.json' must be the name of a file or its path below the folder it marks
+  help: for example marker = "package.json" or marker = "nix/default.nix", no pattern
+
+[check.x]
+command = ["x"]
+marker = "package?.json"
+=> check.toml:3:10: marker 'package?.json' must be the name of a file or its path below the folder it marks
+  help: for example marker = "package.json" or marker = "nix/default.nix", no pattern
+
+[check.x]
+command = ["x"]
+marker = "[ab].json"
+=> check.toml:3:10: marker '[ab].json' must be the name of a file or its path below the folder it marks
+  help: for example marker = "package.json" or marker = "nix/default.nix", no pattern
+
+[check.x]
+command = ["x"]
+marker = "{a,b}.json"
+=> check.toml:3:10: marker '{a,b}.json' must be the name of a file or its path below the folder it marks
+  help: for example marker = "package.json" or marker = "nix/default.nix", no pattern
+
+[check.x]
+command = ["x"]
+pass_env = ["A=1"]
+=> check.toml:3:13: 'A=1' cannot be the name of a variable
+  help: give names only, such as 'HOME' or 'DEMO_*', values go in 'env'
+
+[check.x]
+command = ["x"]
+pass_env = ["A B"]
+=> check.toml:3:13: 'A B' cannot be the name of a variable
+  help: give names only, such as 'HOME' or 'DEMO_*', values go in 'env'
+
+[check.x]
+command = ["x"]
+env = { "A=" = "1" }
+=> check.toml:3:9: 'A=' cannot be the name of a variable
+
+[check.x]
+command = ["x"]
+directory = "/a"
+=> check.toml:3:13: path '/a' must be relative to the repo root and stay inside of it
+
+[check.x]
+command = ["x"]
+program = ["a", "a"]
+=> check.toml:3:17: 'a' is given twice
+
+[check.x]
+command = ["x"]
+parser = { pattern = "(" }
+=> check.toml:3:22: pattern '(': unclosed group
+
+[check.x]
+command = ["x"]
+lane = " "
+=> check.toml:3:8: key 'lane' must not be empty
+
+[check.shell-lint]
+config = "absent.toml"
+=> check.toml:2:10: file 'absent.toml' does not exist
+  help: a path is relative to the repo root, or absolute
+
+[check.shell-lint]
+config = "broken.toml"
+=> check.toml:2:10: cannot read 'broken.toml': permission denied
+
+[check.limit]
+limit = "many"
+=> check.toml:2:9: 'limit' must be an integer, found "many"
+
+[check.limit]
+limit = 99999999999999999999
+=> check.toml:2:9: key 'limit' holds a number that is too large
+
+preset = ["pattern"]
+=> check.toml:1:11: missing option 'pattern', a regular expression
+  help: options of a preset are keys of its own table, [check.pattern]
+
+preset = ["reader"]
+=> check.toml:1:11: cannot read 'broken.toml': permission denied

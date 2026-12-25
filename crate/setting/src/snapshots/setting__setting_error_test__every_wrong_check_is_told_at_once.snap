@@ -1,0 +1,6 @@
+---
+source: crate/setting/src/setting_error_test.rs
+expression: "failure(\"[check.a]\\ncommand = [\\\"a\\\"]\\nfile = [\\\"*\\\"]\\n[check.b]\\nformat = [\\\"b\\\"]\\n[check.c]\\ncommand = []\\n\")"
+---
+check.toml:2:1: 'a' judges file by file, name the other files it reads; also check.toml:5:1: 'b' judges file by file, name the other files it reads; also check.toml:7:11: key 'command' must not be empty
+  help: input = [] when it reads none, or its configuration: input = [".x.toml"]

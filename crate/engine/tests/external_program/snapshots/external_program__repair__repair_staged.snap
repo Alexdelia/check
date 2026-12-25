@@ -1,0 +1,7 @@
+---
+source: crate/engine/tests/external_program/repair.rs
+expression: "project().shown(&[\"run\", \"fix\", \"staged\"])"
+---
+error: --fix repairs the worktree only
+help: --fix repairs the worktree: leave out --staged
+exit Some(64)

@@ -1,0 +1,8 @@
+---
+source: crate/engine/tests/external_program/kind.rs
+expression: "project.shown(&[\"run\", \"full\"])"
+---
+warning: a: nix does not see untracked module/b.nix
+help: git add --intent-to-add module/b.nix
+OK 1|0/1 TIME
+exit Some(0)

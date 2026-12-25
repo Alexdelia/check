@@ -1,0 +1,10 @@
+---
+source: crate/setting/src/input_key_test.rs
+expression: "[failure(\"[check.x]\\ncommand = [\\\"x\\\"]\\nfile = [\\\"*\\\"]\\n\"),\nfailure(\"[check.x]\\nformat = [\\\"x\\\"]\\n\"),\nfailure_in(&[\".prettierrc\", \"prettier.config.js\", \"a.js\", \"web/.prettierrc\"],\n\"[check.x]\\nformat = [\\\"/bin/prettier\\\"]\\n\",),].join(\"\\n\")"
+---
+check.toml:2:1: 'x' judges file by file, name the other files it reads
+  help: input = [] when it reads none, or its configuration: input = [".x.toml"]
+check.toml:2:1: 'x' judges file by file, name the other files it reads
+  help: input = [] when it reads none, or its configuration: input = [".x.toml"]
+check.toml:2:1: 'x' judges file by file, name the other files it reads
+  help: input = [] when it reads none, or its configuration: input = [".prettierrc", "prettier.config.js"]

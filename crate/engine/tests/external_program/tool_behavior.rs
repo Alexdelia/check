@@ -1,0 +1,66 @@
+use std::fs;
+
+use insta::assert_snapshot;
+
+use crate::project::Project;
+
+const SETTING: &str = "[check.a]\ncommand = [\"tool\"]\ninput = [\"**\"]\n";
+
+fn project(body: &str) -> Project {
+	let project = Project::new(SETTING);
+	project.tool("tool", body);
+	project
+}
+
+#[test]
+fn hanging_tool_that_ignores_the_first_signal_is_stopped_at_its_timeout() {
+	let project =
+		project("trap '' TERM INT\necho started\nwhile :; do read -r -t 1 <>\"$top/never\"; done");
+	drop(project.fifo("never"));
+
+	assert_snapshot!(
+		"timed_out",
+		project.shown(&["run", "full", "--timeout", "300"])
+	);
+	assert_eq!(
+		project.shown(&["run", "plan", "full"]),
+		"a new\nexit Some(0)\n"
+	);
+}
+
+#[test]
+fn flood_is_cut_and_never_passes() {
+	let project = project("line=$(printf '%04000d' 0)\nyes \"$line\"");
+
+	let output = project.shown(&["run", "full"]);
+	let shown = output
+		.split_inclusive('\n')
+		.skip_while(|line| line.starts_with("RUN a "))
+		.collect::<String>();
+
+	assert!(shown.starts_with("KO a TIME\nerror: stopped after 64 MiB of output\n"));
+	assert!(shown.ends_with("KO 0|1/1 TIME a\nexit Some(1)\n"));
+	assert!(shown.lines().count() < 30);
+	assert!(shown.lines().all(|line| line.len() < 320));
+}
+
+#[test]
+fn daemon_left_behind_does_not_hold_the_run() {
+	let project = project("sleep 600 &\necho $! >\"$top/daemon\"\necho done");
+
+	assert_eq!(
+		project.shown(&["run", "full"]),
+		"OK 1|0/1 TIME\nexit Some(0)\n"
+	);
+	let daemon = fs::read_to_string(project.path("daemon")).unwrap();
+	let state = fs::read_to_string(format!("/proc/{pid}/comm", pid = daemon.trim()));
+	assert_ne!(state.unwrap_or_default().trim(), "sleep");
+}
+
+#[test]
+fn tool_that_closes_its_output_is_still_waited_for() {
+	let project = project("exec >&- 2>&-\necho late >\"$top/late\"\nexit 1");
+
+	assert_eq!(project.code(&["run", "full"]), 1_i32);
+	assert_eq!(project.line_count("late"), 1);
+}

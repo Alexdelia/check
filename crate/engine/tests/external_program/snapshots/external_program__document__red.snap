@@ -1,0 +1,47 @@
+---
+source: crate/engine/tests/external_program/document.rs
+expression: "serde_json::to_string_pretty(&document).unwrap()"
+---
+{
+  "base": {
+    "commit": "MASKED",
+    "name": "main"
+  },
+  "check": [
+    {
+      "cached": false,
+      "duration_ms": "MASKED",
+      "finding": [
+        {
+          "code": null,
+          "column": 1,
+          "detail": null,
+          "line": 2,
+          "message": "bad word",
+          "path": "a.txt",
+          "severity": "error",
+          "touched": true
+        }
+      ],
+      "log": "RUN/word.log",
+      "message": null,
+      "name": "word",
+      "reason": "new",
+      "status": "failed",
+      "unit": {
+        "cached": 0,
+        "run": 2,
+        "total": 2
+      }
+    }
+  ],
+  "duration_ms": "MASKED",
+  "error": null,
+  "fixed": [],
+  "passed": false,
+  "run_dir": "MASKED",
+  "target": "worktree",
+  "touched": 2,
+  "version": 1,
+  "warning": []
+}

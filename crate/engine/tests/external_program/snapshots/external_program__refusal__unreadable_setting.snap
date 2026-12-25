@@ -1,0 +1,6 @@
+---
+source: crate/engine/tests/external_program/refusal.rs
+expression: "project.shown(&[\"run\"])"
+---
+error: check.toml: cannot read: Permission denied (os error 13)
+exit Some(78)

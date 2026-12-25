@@ -1,0 +1,10 @@
+---
+source: crate/engine/tests/external_program/push.rs
+expression: project.masked(&captured)
+---
+KO word:feat-login TIME
+error: a.txt: 1:bad
+warning: pushed as feat/Login
+log: TOP/tmp/check-1000/log/RUN/word.feat+Login.log
+KO 2|1/3 CACHE 1 TIME word:feat-login
+exit Some(1)

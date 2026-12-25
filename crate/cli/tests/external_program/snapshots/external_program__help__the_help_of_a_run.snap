@@ -1,0 +1,111 @@
+---
+source: crate/cli/tests/external_program/help.rs
+expression: "Project::sample().check(&[\"--help\"]).output"
+---
+run the checks of check.toml on what the branch touched, results are stored by content
+
+Usage: check [OPTIONS] [NAME]...
+       check <COMMAND>
+
+Commands:
+  audit   trace a check once, list the files it reads and does not declare
+  cache   stored results, snapshots and dev shells: size and cleanup
+  config  user config file
+  doctor  check the tools this app needs
+  exec    run a program as one logged task
+  replay  show a past run again
+  report  show the final state of a run, waiting for one still in progress
+  shell   shell integration
+  hook    git hooks that run check
+  init    write a check.toml for this repository, never over an existing one
+  list    checks of check.toml: name, stage, unit, preset or command
+  help    Print this message or the help of the given subcommand(s)
+
+Arguments:
+  [NAME]...
+          only these checks, whatever their stage
+
+Options:
+  -h, --help
+          print help
+
+  -V, --version
+          print version
+
+      --skip <NAME>
+          leave checks out: a or a,b, repeatable; also CHECK_SKIP=a,b
+
+      --stage <STAGE>
+          highest stage to run: commit, push (default) or manual
+
+      --full
+          every file, not only what the branch touched
+
+      --force
+          run again even when the result is stored
+
+      --fix
+          repair what can be repaired, then check again
+
+      --plan
+          say what would run and why, run nothing
+
+      --file <PATH>
+          only what this file or folder can affect, repeatable
+
+      --base <REV>
+          compare with the merge base of this revision
+
+      --staged
+          judge the index instead of the worktree
+
+      --commit <REV>
+          judge a commit instead of the worktree
+
+      --fail-fast
+          stop at the first failed check
+
+  -j, --jobs <N>
+          processor slots of this run
+
+      --offline
+          leave out checks that need the network
+
+      --timeout <DURATION>
+          time limit per check, such as 90s or 5m
+
+      --json
+          print 1 JSON document on stdout, nothing else
+
+  -v, --verbose
+          every row, reasons, processes
+
+Output options:
+      --color <WHEN>
+          when to use color
+          
+          [possible values: auto, always, never]
+
+      --live <WHEN>
+          when to draw the live terminal view
+
+          Possible values:
+          - auto:   live view on a sized terminal
+          - always: live view even into a pipe
+          - never:  never draw the live view
+
+      --markup
+          print styles as readable tags
+
+      --glyphs <SET>
+          icon set
+
+          Possible values:
+          - nerd:  nerd font icons
+          - ascii: plain ASCII icons
+
+`OK 3|0/3 CACHE 11 SKIP 1`: passed|failed/run, CACHE proven before, SKIP not concerned
+exit: 0 passed, 1 a check failed, 64 usage, 69 only programs are missing, 78 bad or missing
+check.toml, 130 interrupted
+more of a failure: check report --all
+why a check runs: check --plan

@@ -1,0 +1,16 @@
+pub(crate) const BIOME_JSON: &[u8] = include_bytes!("sample/biome.json");
+pub(crate) const BIOME_SARIF: &[u8] = include_bytes!("sample/biome.sarif");
+pub(crate) const CARGO_CONFIG_PATH: &[u8] = include_bytes!("sample/cargo-config-path.jsonl");
+pub(crate) const CARGO_DENY: &[u8] = include_bytes!("sample/cargo-deny.jsonl");
+pub(crate) const CARGO_DENY_ADVISORY: &[u8] = include_bytes!("sample/cargo-deny-advisory.jsonl");
+pub(crate) const CARGO_DENY_CONFIG: &[u8] = include_bytes!("sample/cargo-deny-config.jsonl");
+pub(crate) const CARGO_LINK: &[u8] = include_bytes!("sample/cargo-link.jsonl");
+pub(crate) const CARGO_LINT: &[u8] = include_bytes!("sample/cargo-lint.jsonl");
+pub(crate) const CARGO_MACRO: &[u8] = include_bytes!("sample/cargo-macro.jsonl");
+pub(crate) const CARGO_MANIFEST_KEY: &[u8] = include_bytes!("sample/cargo-manifest-key.jsonl");
+pub(crate) const CARGO_OUTDATED: &[u8] = include_bytes!("sample/cargo-outdated.jsonl");
+pub(crate) const CARGO_TYPE: &[u8] = include_bytes!("sample/cargo-type.jsonl");
+pub(crate) const HADOLINT_SARIF: &[u8] = include_bytes!("sample/hadolint.sarif");
+pub(crate) const RUFF_JSON: &[u8] = include_bytes!("sample/ruff.json");
+pub(crate) const RUFF_SARIF: &[u8] = include_bytes!("sample/ruff.sarif");
+pub(crate) const STATIX_JSON: &[u8] = include_bytes!("sample/statix.json");

@@ -1,0 +1,6 @@
+---
+source: crate/engine/tests/external_program/outcome.rs
+expression: "project.shown(&[\"run\", \"plan\"])"
+---
+word 2 files, new
+exit Some(0)

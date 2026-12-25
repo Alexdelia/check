@@ -1,0 +1,11 @@
+---
+source: crate/engine/tests/external_program/outcome.rs
+expression: "project.shown(&[\"run\", \"full\"])"
+---
+KO a TIME
+error: killed was killed by a signal: last words
+$ killed
+killed by a signal
+log: TOP/tmp/check-1000/log/RUN/a.log
+KO 0|1/1 TIME a
+exit Some(1)

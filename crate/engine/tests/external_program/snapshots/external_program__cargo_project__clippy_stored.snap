@@ -1,0 +1,6 @@
+---
+source: crate/engine/tests/external_program/cargo_project.rs
+expression: "project.shown(&[\"run\", \"full\"])"
+---
+OK 0|0/0 CACHE 1 TIME
+exit Some(0)

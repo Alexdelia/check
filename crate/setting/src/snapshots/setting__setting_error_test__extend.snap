@@ -1,0 +1,20 @@
+---
+source: crate/setting/src/setting_error_test.rs
+expression: shown
+---
+check.toml:1:10: key 'extend' must be a list of paths, not a string
+  help: write extend = ["a.toml"]
+
+check.toml:1:11: file 'a.toml' does not exist
+  help: a path is relative to the repo root, or absolute
+
+check.toml:1:11: cannot read 'broken.toml': permission denied
+
+check.toml:1:11: path '../a.toml' must be relative to the repo root and stay inside of it, a file outside of the repo is given by its absolute path
+
+check.toml:1:11: file 'check.toml' is already part of this setting
+
+check.toml:1:21: file 'a.toml' is already part of this setting
+
+a.toml:1:1: an extended file cannot extend another one
+  help: list every file in 'extend' of check.toml

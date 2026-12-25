@@ -1,0 +1,11 @@
+---
+source: crate/engine/tests/external_program/repair.rs
+expression: "project.shown(&[\"run\", \"fix\"])"
+---
+warning: check.toml:6: check.tidy: '*.tidy' matches no file
+KO word TIME
+error: a.txt: 1:bad
+log: TOP/tmp/check-1000/log/RUN/word.log
+warning: --fix did not repair all of word
+KO 1|1/2 SKIP 1 TIME word
+exit Some(1)

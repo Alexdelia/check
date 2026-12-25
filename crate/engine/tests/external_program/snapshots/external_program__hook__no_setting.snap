@@ -1,0 +1,6 @@
+---
+source: crate/engine/tests/external_program/hook.rs
+expression: "project.shown(&[\"hook\", \"pre-commit\"])"
+---
+check: no check.toml, nothing to do
+exit Some(0)

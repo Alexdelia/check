@@ -1,0 +1,33 @@
+use std::path::{Component, Path};
+
+use finding::{Finding, Severity};
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct FindingRule {
+	pub warning_fails: bool,
+}
+
+impl FindingRule {
+	pub(crate) const fn fails(self, finding: &Finding) -> bool {
+		match finding.severity {
+			Severity::Error => true,
+			Severity::Info => false,
+			Severity::Warning => self.warning_fails,
+		}
+	}
+
+	pub(crate) fn proves(self, finding: &Finding) -> bool {
+		self.fails(finding) && has_project_path(finding)
+	}
+}
+
+pub(crate) fn has_project_path(finding: &Finding) -> bool {
+	finding.path.as_deref().is_some_and(is_inside)
+}
+
+fn is_inside(path: &Path) -> bool {
+	matches!(
+		path.components().next(),
+		Some(Component::CurDir | Component::Normal(_))
+	)
+}

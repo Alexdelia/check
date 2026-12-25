@@ -1,0 +1,11 @@
+---
+source: crate/engine/tests/external_program/outcome.rs
+expression: "project.shown(&[\"run\", \"full\"])"
+---
+KO a TIME
+error: DATABASE_URL must be set
+warning: DATABASE_URL is set in your shell but not passed
+help: pass_env = ["DATABASE_URL"]
+log: TOP/tmp/check-1000/log/RUN/a.log
+KO 0|1/1 TIME a
+exit Some(1)

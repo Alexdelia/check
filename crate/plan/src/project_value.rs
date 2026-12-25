@@ -1,0 +1,156 @@
+use std::ffi::OsStr;
+use std::io;
+use std::os::unix::ffi::OsStrExt as _;
+use std::path::{Path, PathBuf};
+
+use once::KeyEncoder;
+use tree::{Entry, EntryKind};
+
+use crate::entry_text::entry_text;
+use crate::part_draft::FORMAT_VERSION;
+use crate::repo_path::inside;
+use crate::survey::Survey;
+
+const ABSENT: &str = "absent";
+const FOLDER_DOMAIN: &str = "check linked folder";
+const LINK_LIMIT: usize = 16;
+const LINK_SEPARATOR: &str = " -> ";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Reach {
+	Listing,
+	Place,
+	Worktree,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct ProjectValue {
+	pub disk_path: Option<PathBuf>,
+	pub folder: Option<PathBuf>,
+	pub path_list: Vec<PathBuf>,
+	pub text: String,
+	pub unkeyed: Option<PathBuf>,
+}
+
+enum Step {
+	End(Option<String>),
+	Inside(PathBuf),
+}
+
+impl ProjectValue {
+	pub(crate) fn find(survey: &Survey<'_>, path: &Path, reach: Reach) -> io::Result<Option<Self>> {
+		let mut value = Self::default();
+		let mut current = path.to_path_buf();
+		for _ in 0..LINK_LIMIT {
+			match value.step(survey, &current, reach)? {
+				Step::End(Some(text)) => {
+					value.text.push_str(&text);
+					return Ok(Some(value));
+				}
+				Step::End(None) if value.path_list.is_empty() => return Ok(None),
+				Step::End(None) => break,
+				Step::Inside(next) => current = next,
+			}
+		}
+		value.text.push_str(ABSENT);
+		Ok(Some(value))
+	}
+
+	fn follow(
+		&mut self,
+		survey: &Survey<'_>,
+		(link, entry): (&Path, &Entry),
+		rest: &Path,
+	) -> io::Result<Step> {
+		self.path_list.push(link.to_path_buf());
+		self.text.push_str(&entry_text(entry));
+		self.text.push_str(LINK_SEPARATOR);
+		let start = Path::new(OsStr::from_bytes(survey.link_content(link)?));
+		let target = if rest.as_os_str().is_empty() {
+			start.to_path_buf()
+		} else {
+			start.join(rest)
+		};
+		let folder = link.parent().unwrap_or(link);
+		match inside(folder, &target) {
+			Some(next) => Ok(Step::Inside(next)),
+			None if !survey.view.is_disk && target.is_relative() => Ok(Step::End(None)),
+			None => self
+				.outside(survey, &survey.view.place.join(folder).join(&target))
+				.map(Step::End),
+		}
+	}
+
+	fn linked_folder(&mut self, survey: &Survey<'_>, folder: &Path) -> String {
+		let mut encoder = KeyEncoder::new(FOLDER_DOMAIN, FORMAT_VERSION);
+		for file in &survey.file_list {
+			if file.path.starts_with(folder) {
+				encoder.push_byte_list(file.path.as_os_str().as_bytes());
+				encoder.push_text(&entry_text(file.entry));
+				self.path_list.push(file.path.to_path_buf());
+			}
+		}
+		self.folder = Some(folder.to_path_buf());
+		format!("folder {key}", key = encoder.key())
+	}
+
+	fn on_disk(
+		&mut self,
+		survey: &Survey<'_>,
+		path: &Path,
+		reach: Reach,
+	) -> io::Result<Option<String>> {
+		let is_linked = !self.path_list.is_empty();
+		let found = match reach {
+			Reach::Listing if is_linked => survey.worktree_value(path)?,
+			Reach::Listing => None,
+			Reach::Place => survey.disk_file.value(&survey.view.place.join(path))?,
+			Reach::Worktree => survey.worktree_value(path)?,
+		};
+		if found.is_some() {
+			self.disk_path = Some(path.to_path_buf());
+			return Ok(found);
+		}
+		if is_linked && survey.is_worktree() {
+			return self.outside(survey, &survey.view.place.join(path));
+		}
+		Ok(None)
+	}
+
+	fn outside(&mut self, survey: &Survey<'_>, path: &Path) -> io::Result<Option<String>> {
+		if let Some(text) = survey.disk_file.value(path)? {
+			return Ok(Some(text));
+		}
+		let Some(folder) = survey.disk_file.folder(path)? else {
+			return Ok(None);
+		};
+		if folder.is_over_limit {
+			self.unkeyed = self.path_list.first().cloned();
+		}
+		Ok(Some(folder.text))
+	}
+
+	fn step(&mut self, survey: &Survey<'_>, path: &Path, reach: Reach) -> io::Result<Step> {
+		let tree = &survey.view.listing.tree;
+		if let Some(entry) = tree.get(path) {
+			if entry.kind == EntryKind::Symlink {
+				return self.follow(survey, (path, entry), Path::new(""));
+			}
+			self.path_list.push(path.to_path_buf());
+			return Ok(Step::End(Some(entry_text(entry))));
+		}
+		let link = path.ancestors().skip(1).find_map(|folder| {
+			tree.get(folder)
+				.filter(|entry| entry.kind == EntryKind::Symlink)
+				.map(|entry| (folder, entry))
+		});
+		if let Some((folder, entry)) = link {
+			let rest = path.strip_prefix(folder).unwrap_or(path);
+			return self.follow(survey, (folder, entry), rest);
+		}
+		if !self.path_list.is_empty() && survey.folder(path).is_some() {
+			return Ok(Step::End(Some(self.linked_folder(survey, path))));
+		}
+		self.on_disk(survey, path, reach).map(Step::End)
+	}
+}

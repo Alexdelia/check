@@ -1,0 +1,55 @@
+---
+source: crate/setting/src/preset/catalog_test.rs
+expression: text
+---
+ascii-only: AsciiOnly
+commit-message: CommitMessage(CommitMessage { ascii: true, body: false, limit: 80, pattern: None })
+file-size: FileSize { limit: 300 }
+final-newline: FinalNewline
+large-file: LargeFile { limit: 1048576 }
+merge-conflict: MergeConflict
+no-comment: NoComment
+no-lint-suppression: NoLintSuppression
+no-node: NoNode
+no-unsafe: NoUnsafe
+pattern: Pattern(ProhibitedPattern { message: None, pattern: "todo" })
+private-key: PrivateKey
+syntax: Syntax
+trailing-space: TrailingSpace
+typos: typos --format json --force-exclude --
+	fix: typos --write-changes --force-exclude --
+gitleaks: gitleaks dir --no-banner --no-color --log-level warn --redact=100 --report-format json --report-path - --exit-code 7 --
+shellcheck: shellcheck --format=json1 --color=never --
+shfmt: shfmt --write --apply-ignore -- copy
+deadnix: deadnix --output-format json --fail --
+statix: statix check --format json --unrestricted --
+	fix: statix fix --unrestricted --
+nixfmt: nixfmt --filename={file} - < file
+nix-build: nix --extra-experimental-features nix-command flakes build --no-link --no-update-lock-file --print-build-logs .#default
+nix-flake: nix --extra-experimental-features nix-command flakes flake check --no-build --no-update-lock-file
+rustfmt: rustfmt --emit stdout --color never < file
+clippy: cargo clippy --locked --message-format=json --workspace {variant} -- --cap-lints warn
+	fix: cargo clippy --locked --fix --allow-dirty --allow-staged --allow-no-vcs --workspace --all-targets -- --deny warnings
+test: TestRule { argument_list: ["--workspace"], config: None, coverage: None, outside_list: [], profile: None, program_list: [] }
+coverage: TestRule { argument_list: ["--workspace"], config: None, coverage: Some(CoverageRule { function: 100.0, line: 100.0, region: 100.0 }), outside_list: [], profile: None, program_list: [] }
+doctest: cargo test --doc --locked --workspace {variant}
+rustdoc: cargo doc --no-deps --locked --message-format=json --workspace {variant}
+deny: cargo-deny --locked --offline --format json --color never check bans licenses sources
+advisory: cargo-deny --locked --format json --color never check advisories
+outdated: cargo-outdated outdated --color never --format json --exit-code 7 --workspace --root-deps-only
+machete: cargo-machete --quiet --skip-target-dir
+ruff: ruff check --no-cache --force-exclude --output-format json --
+	fix: ruff check --no-cache --force-exclude --fix --
+ruff-format: ruff format --no-cache --force-exclude --stdin-filename={root}/{file} - < file
+ty: ty check --no-progress --color never --output-format sarif
+biome: biome check --colors=off --no-errors-on-unmatched --reporter=sarif --max-diagnostics=none --
+	fix: biome check --colors=off --no-errors-on-unmatched --write --
+biome-format: biome format --write --colors=off --no-errors-on-unmatched -- copy
+tombi: tombi lint --offline --no-cache --quiet --diagnostics-format sarif --diagnostics-file /dev/stdout --
+tombi-format: tombi format --offline --no-cache --quiet --stdin-filename={file} - < file
+taplo-format: taplo format --colors never --stdin-filepath={file} - < file
+yamllint: yamllint --format parsable --strict --
+yamlfmt: yamlfmt -in < file
+stylua: stylua --color never --search-parent-directories --respect-ignores --stdin-filepath={file} - < file
+hadolint: hadolint --no-color --format sarif --
+actionlint: actionlint -no-color -oneline

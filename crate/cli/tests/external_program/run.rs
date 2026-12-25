@@ -1,0 +1,94 @@
+use crate::project::Project;
+
+#[test]
+fn a_second_run_comes_from_the_store() {
+	let project = Project::sample();
+	let first = project.check(&["--full"]);
+	assert_eq!(first.code, Some(0_i32), "{first:?}");
+	assert!(first.output.contains("OK 3|0/3"), "{first:?}");
+	let second = project.check(&["--full"]);
+	assert_eq!(second.code, Some(0_i32), "{second:?}");
+	assert!(second.output.contains("CACHE 3"), "{second:?}");
+	let forced = project.check(&["--full", "--force"]);
+	assert!(forced.output.contains("OK 3|0/3"), "{forced:?}");
+}
+
+#[test]
+fn a_failure_is_shown_and_exits_1() {
+	let project = Project::sample();
+	project.write("data.txt", "forbidden\n");
+	let ended = project.check(&[]);
+	assert_eq!(ended.code, Some(1_i32), "{ended:?}");
+	assert!(ended.output.contains("KO"), "{ended:?}");
+	assert!(ended.output.contains("1:forbidden"), "{ended:?}");
+}
+
+#[test]
+fn a_repair_is_written_and_passes() {
+	let project = Project::sample();
+	project.write("data.txt", "fine");
+	assert_eq!(project.check(&[]).code, Some(1_i32));
+	let repaired = project.check(&["--fix"]);
+	assert_eq!(repaired.code, Some(0_i32), "{repaired:?}");
+	assert_eq!(project.read("data.txt"), "fine\n");
+}
+
+#[test]
+fn a_plan_runs_nothing() {
+	let project = Project::sample();
+	project.write("data.txt", "forbidden\n");
+	let plan = project.check(&["--plan"]);
+	assert_eq!(plan.code, Some(0_i32), "{plan:?}");
+	assert!(plan.output.contains("word"), "{plan:?}");
+	assert_eq!(project.check(&[]).code, Some(1_i32));
+}
+
+#[test]
+fn a_check_is_chosen_or_left_out() {
+	let project = Project::sample();
+	project.write("data.txt", "forbidden\n");
+	assert_eq!(project.check(&["final-newline"]).code, Some(0_i32));
+	assert_eq!(project.check(&["--skip", "word"]).code, Some(0_i32));
+	assert_eq!(
+		project.check(&["--skip", "word,final-newline"]).code,
+		Some(0_i32)
+	);
+	assert_eq!(project.check(&["word"]).code, Some(1_i32));
+	let mut command = project.command(&project.root());
+	let by_variable = command.env("CHECK_SKIP", "word, final-newline").output();
+	assert_eq!(by_variable.expect("not started").status.code(), Some(0_i32));
+}
+
+#[test]
+fn the_index_and_a_commit_are_judged_apart_from_the_worktree() {
+	let project = Project::sample();
+	project.write("data.txt", "forbidden\n");
+	assert_eq!(project.check(&["--staged"]).code, Some(0_i32));
+	assert_eq!(project.check(&["--commit", "HEAD"]).code, Some(0_i32));
+	project.git(&["add", "data.txt"]);
+	project.write("data.txt", "fine\n");
+	assert_eq!(project.check(&["--staged"]).code, Some(1_i32));
+	assert_eq!(project.check(&[]).code, Some(0_i32));
+}
+
+#[test]
+fn a_file_is_named_from_the_folder_of_the_caller() {
+	let project = Project::sample();
+	project.write("sub/a.txt", "no newline");
+	let mut command = project.command(&project.root().join("sub"));
+	let ended = command
+		.args(["--file", "a.txt"])
+		.output()
+		.expect("not started");
+	assert_eq!(ended.status.code(), Some(1_i32));
+	assert_eq!(project.check(&["--file", "other.txt"]).code, Some(0_i32));
+}
+
+#[test]
+fn a_report_shows_the_last_run_again() {
+	let project = Project::sample();
+	project.write("data.txt", "forbidden\n");
+	assert_eq!(project.check(&[]).code, Some(1_i32));
+	let report = project.check(&["report"]);
+	assert!(report.output.contains("1:forbidden"), "{report:?}");
+}

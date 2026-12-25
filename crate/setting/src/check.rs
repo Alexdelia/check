@@ -1,0 +1,56 @@
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use crate::{FileRule, Kind, Stage};
+
+#[derive(Clone, Debug)]
+pub struct Check {
+	pub after_list: Vec<String>,
+	pub cache: CacheRule,
+	pub description: Option<String>,
+	pub directory: PathBuf,
+	pub env_map: BTreeMap<String, String>,
+	pub file: FileRule,
+	pub glob_list: Vec<OwnGlob>,
+	pub hint: Option<String>,
+	pub input: Option<FileRule>,
+	pub is_slot_fixed: bool,
+	pub kind: Kind,
+	pub lane: Option<String>,
+	pub name: String,
+	pub network: bool,
+	pub pass_env_list: Vec<String>,
+	pub preset: Option<String>,
+	pub recorded: bool,
+	pub slot: Option<u32>,
+	pub stage: Stage,
+	pub timeout: Option<Duration>,
+	pub unit: UnitRule,
+}
+
+#[derive(Clone, Debug)]
+pub struct OwnGlob {
+	pub line: u32,
+	pub pattern: String,
+	pub rule: FileRule,
+	pub source: PathBuf,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum CacheRule {
+	#[default]
+	Content,
+	For(Duration),
+	Never,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub enum UnitRule {
+	Directory {
+		marker: String,
+	},
+	#[default]
+	File,
+	Project,
+}

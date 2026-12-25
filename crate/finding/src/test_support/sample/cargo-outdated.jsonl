@@ -1,0 +1,2 @@
+{"crate_name":"member","dependencies":[{"name":"bitflags","project":"1.3.2","compat":"---","latest":"2.13.2","kind":"Normal","platform":null}]}
+{"crate_name":"old","dependencies":[{"name":"bitflags","project":"1.3.2","compat":"---","latest":"2.13.2","kind":"Normal","platform":null},{"name":"itoa","project":"0.4.8","compat":"---","latest":"1.0.19","kind":"Development","platform":null},{"name":"tokio","project":"1.40.0","compat":"---","latest":"1.55.0","kind":"Normal","platform":null}]}

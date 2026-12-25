@@ -1,0 +1,32 @@
+[package]
+name = "check-judge"
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "judge"
+
+[dependencies]
+capture.workspace = true
+finding.workspace = true
+futures.workspace = true
+jiff.workspace = true
+once.workspace = true
+rust.workspace = true
+setting.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+tree.workspace = true
+verdict.workspace = true
+
+[dev-dependencies]
+capture = { workspace = true, features = ["test-util"] }
+clock.workspace = true
+futures = { workspace = true, features = ["executor"] }
+proptest.workspace = true
+
+[lints]
+workspace = true

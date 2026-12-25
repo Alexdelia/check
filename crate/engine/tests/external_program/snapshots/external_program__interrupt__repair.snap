@@ -1,0 +1,7 @@
+---
+source: crate/engine/tests/external_program/interrupt.rs
+expression: project.masked(&captured)
+---
+warning: not run: a (stopped)
+KO 0|0/0 SKIP 1 TIME
+exit Some(130)

@@ -1,0 +1,7 @@
+---
+source: crate/engine/tests/external_program/dev_shell.rs
+expression: project.masked(&captured)
+---
+building the dev shell
+error: interrupted while the dev shell was built
+exit Some(130)

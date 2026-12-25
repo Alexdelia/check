@@ -1,0 +1,9 @@
+---
+source: crate/engine/src/message_test.rs
+expression: "catalog(&THEME, &[(\"message\", message(\"unused variable\"))])"
+---
+message
+  nerd ansi   |unused variable|
+  ascii ansi  |unused variable|
+  plain       |unused variable|
+  markup      |{message}unused variable{/}|

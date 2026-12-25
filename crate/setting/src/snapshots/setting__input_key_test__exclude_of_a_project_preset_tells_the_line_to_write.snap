@@ -1,0 +1,8 @@
+---
+source: crate/setting/src/input_key_test.rs
+expression: "[\"[check.suite]\\nexclude = [\\\"vendor/**\\\", \\\"!vendor/own/**\\\"]\\n\",\n\"[check.web]\\nexclude = [\\\"vendor/**\\\"]\\n\",].map(failure).join(\"\\n\")"
+---
+check.toml:2:1: 'exclude' has no meaning on 'suite', it judges the whole project
+  help: leave files out of its input: input = ["!vendor/**", "vendor/own/**"]
+check.toml:2:1: 'exclude' has no meaning on 'web', it judges the whole project
+  help: leave files out of its input: input = ["**", "!vendor/**"]

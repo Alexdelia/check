@@ -1,0 +1,16 @@
+---
+source: crate/engine/tests/external_program/repair.rs
+expression: "project.shown(&[\"run\", \"--jobs\", \"1\"])"
+---
+KO final-newline TIME
+error: a.md:1: missing final newline [final-newline]
+log: TOP/tmp/check-1000/log/RUN/final-newline.log
+KO tidy TIME
+error: a.tidy:1: not formatted
+log: TOP/tmp/check-1000/log/RUN/tidy.log
+KO word TIME
+error: a.txt: 1:bad
+log: TOP/tmp/check-1000/log/RUN/word.log
+warning: check --fix repairs final-newline tidy word
+KO 0|3/3 TIME final-newline tidy word
+exit Some(1)

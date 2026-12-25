@@ -1,0 +1,8 @@
+---
+source: crate/engine/tests/external_program/hook.rs
+expression: project.masked(&captured)
+---
+warning: check.toml:6: check.word: '*.txt' matches no file
+warning: fixed a.md
+OK 1|0/1 SKIP 1 TIME
+exit Some(0)

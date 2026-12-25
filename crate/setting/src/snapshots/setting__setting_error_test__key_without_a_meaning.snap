@@ -1,0 +1,190 @@
+---
+source: crate/setting/src/setting_error_test.rs
+expression: shown
+---
+[check.newline]
+fix = ["x"]
+=> check.toml:2:1: key 'fix' has no meaning on the policy 'newline'
+  help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+
+[check.newline]
+env = { A = "1" }
+=> check.toml:2:1: key 'env' has no meaning on the policy 'newline'
+  help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+
+[check.message]
+file = ["a"]
+=> check.toml:2:1: key 'file' has no meaning on the policy 'message'
+  help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout
+
+[check.message]
+stage = "commit"
+=> check.toml:2:9: 'message' judges the commit message, its stage is always 'message'
+  help: remove the key 'stage'
+
+[check.x]
+command = ["x"]
+stage = "message"
+=> check.toml:3:9: stage 'message' is only for a check of the commit message
+  help: stages: commit, push, manual
+
+[check.x]
+command = ["x"]
+argument = ["y"]
+=> check.toml:3:1: key 'argument' has no meaning on the command 'x'
+  help: put the arguments in 'command'
+
+[check.x]
+command = ["x"]
+config = "a"
+=> check.toml:3:1: key 'config' has no meaning on the command 'x'
+  help: give the file as an argument, '{root}/<path>', and list it in 'input'
+
+[check.x]
+format = ["x"]
+fix = ["x"]
+=> check.toml:3:1: key 'fix' has no meaning on the formatter 'x'
+  help: remove it, a formatter repairs what it reports
+
+[check.x]
+format = ["x"]
+argument = ["x"]
+=> check.toml:3:1: key 'argument' has no meaning on the formatter 'x'
+  help: put the arguments in 'format'
+
+[check.tidy]
+parser = "gcc"
+=> check.toml:2:1: key 'parser' has no meaning on the preset 'tidy'
+  help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout
+
+[check.tidy]
+argument = ["-a"]
+=> check.toml:2:1: preset 'tidy' takes no 'argument'
+  help: remove 'argument'
+
+[check.tidy]
+config = "a"
+=> check.toml:2:1: preset 'tidy' takes no 'config'
+  help: remove 'config'
+
+[check.unit-test]
+variant = [["a"]]
+=> check.toml:2:1: key 'variant' has no meaning on the preset 'unit-test'
+  help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, marker, network, pass_env, preset, program, slot, stage, timeout
+
+[check.suite]
+file = ["a"]
+=> check.toml:2:1: key 'file' has no meaning on 'suite', which gives 1 verdict for the project
+  help: add files it reads with 'input', '!pattern' there takes files away
+
+[check.web]
+file = ["a"]
+=> check.toml:2:1: key 'file' has no meaning on 'web', which gives 1 verdict for the project
+  help: say which files it reads with 'input'
+
+[check.shell-lint]
+marker = "a"
+=> check.toml:2:1: key 'marker' has no meaning on 'shell-lint', which gives 1 verdict per file
+  help: a command with 'marker' takes 'input', not 'file'
+
+[check.x]
+command = ["x"]
+file = ["a"]
+marker = "a"
+=> check.toml:4:1: key 'marker' has no meaning on 'x', which gives 1 verdict per file
+  help: a command with 'marker' takes 'input', not 'file'
+
+[check.x]
+command = ["x"]
+directory = "a"
+marker = "a"
+=> check.toml:4:1: 'marker' and 'directory' both say where the command runs
+  help: keep 1 of them
+
+[check.x]
+command = ["x", "{file}"]
+=> check.toml:2:17: '{file}' needs the key 'file'
+
+[check.x]
+command = ["x"]
+fix = ["y", "{file}"]
+=> check.toml:3:13: '{file}' needs the key 'file'
+
+[check.x]
+command = ["x", "{file}"]
+marker = "a"
+=> check.toml:2:17: '{file}' cannot be used here, the check runs once per directory
+
+[check.suite]
+fix = ["cargo", "{file}"]
+=> check.toml:2:17: '{file}' cannot be used here, the check gives 1 verdict for the project
+
+[check.x]
+format = ["x", "{variant}"]
+input = []
+=> check.toml:2:16: '{variant}' cannot be used in 'format'
+
+[check.x]
+format = ["x", "-f={variant}"]
+input = []
+=> check.toml:2:16: '{variant}' cannot be used in 'format'
+
+[check.x]
+command = ["x", "{variant}"]
+=> check.toml:2:17: '{variant}' needs the key 'variant'
+
+[check.x]
+command = ["x", "-f={variant}"]
+variant = [["a"]]
+=> check.toml:2:17: '{variant}' must be an argument of its own
+
+[check.x]
+command = ["x"]
+variant = [["{file}"]]
+=> check.toml:3:13: '{file}' cannot be used here, its place is decided by the preset or the command
+
+[check.shell-lint]
+argument = ["{file}"]
+=> check.toml:2:13: '{file}' cannot be used here, its place is decided by the preset or the command
+
+[check.x]
+format = ["x", "-f={file}"]
+input = []
+=> check.toml:2:10: '{file}' must be an argument of its own, after the program
+
+[check.x]
+command = ["x"]
+warning_fails = true
+=> check.toml:3:1: 'warning_fails' needs a 'parser' that reads warnings, 'raw' reads none
+  help: parsers: biome, cargo, cargo-deny, cargo-machete, cargo-outdated, deadnix, doctest, gcc, gitleaks, hadolint, path-list, ruff, rustfmt, sarif, shellcheck, statix, typos, or { pattern = ".." }
+
+[check.x]
+command = ["x"]
+parser = "raw"
+warning_fails = true
+=> check.toml:4:1: 'warning_fails' needs a 'parser' that reads warnings, 'raw' reads none
+  help: parsers: biome, cargo, cargo-deny, cargo-machete, cargo-outdated, deadnix, doctest, gcc, gitleaks, hadolint, path-list, ruff, rustfmt, sarif, shellcheck, statix, typos, or { pattern = ".." }
+
+[check.x]
+command = ["x"]
+format = ["x"]
+=> check.toml:3:1: check 'x' has both 'command' and 'format'
+  help: keep 1 of them
+
+[check.x]
+command = ["x"]
+preset = "newline"
+=> check.toml:3:1: check 'x' has both 'command' and 'preset'
+  help: keep 1 of them
+
+preset = ["newline"]
+[check.newline]
+command = ["x"]
+=> check.toml:3:1: 'newline' is in the list 'preset', its table cannot give 'command'
+  help: take it out of the list 'preset' or give this check another name
+
+preset = ["newline"]
+[check.newline]
+preset = "tidy"
+=> check.toml:3:1: 'newline' is in the list 'preset', its table cannot give 'preset'
+  help: take it out of the list 'preset' or give this check another name

@@ -1,0 +1,10 @@
+---
+source: crate/engine/tests/external_program/refusal.rs
+expression: "project.shown(&[\"run\", \"full\"])"
+---
+KO a TIME
+error: cannot start ./dx/tool: it is not executable
+help: chmod +x dx/tool
+log: TOP/tmp/check-1000/log/RUN/a.log
+KO 0|1/1 TIME a
+exit Some(1)

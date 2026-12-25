@@ -1,0 +1,11 @@
+---
+source: crate/engine/tests/external_program/hook.rs
+expression: project.masked(&captured)
+---
+warning: check.toml:6: check.word: '*.txt' matches no file
+KO final-newline TIME
+error: a.md:1: missing final newline [final-newline]
+log: TOP/tmp/check-1000/log/RUN/final-newline.log
+warning: check --base HEAD --stage commit --fix repairs final-newline
+KO 0|1/1 SKIP 1 TIME final-newline
+exit Some(1)

@@ -1,0 +1,138 @@
+[workspace]
+resolver = "3"
+members = ["crate/*"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+repository = "https://github.com/Alexdelia/check"
+license = "GPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+app = { package = "cli-core-app", git = "https://github.com/Alexdelia/cli-core", branch = "main", version = "0.1.0" }
+assert_cmd = "2"
+capture = { package = "check-capture", path = "crate/capture", version = "1.0.0" }
+clap = { version = "4", features = ["derive", "wrap_help"] }
+clap_complete = { version = "4", features = ["unstable-dynamic"] }
+cli_core = { package = "cli-core", git = "https://github.com/Alexdelia/cli-core", branch = "main", version = "0.1.0" }
+clock = { package = "cli-core-clock", git = "https://github.com/Alexdelia/cli-core", branch = "main", version = "0.1.0" }
+engine = { package = "check-engine", path = "crate/engine", version = "1.0.0" }
+environment = { package = "check-environment", path = "crate/environment", version = "1.0.0" }
+finding = { package = "check-finding", path = "crate/finding", version = "1.0.0" }
+futures = { version = "0.3", default-features = false, features = ["std"] }
+globset = { version = "0.4", default-features = false }
+hook = { package = "check-hook", path = "crate/hook", version = "1.0.0" }
+ignore = "0.4"
+insta = { version = "1", default-features = false }
+jiff = { version = "1", default-features = false, features = ["std"] }
+judge = { package = "check-judge", path = "crate/judge", version = "1.0.0" }
+lockfile = { package = "cli-core-lockfile", git = "https://github.com/Alexdelia/cli-core", branch = "main", version = "0.1.0" }
+notification = { package = "cli-core-notification", git = "https://github.com/Alexdelia/cli-core", branch = "main", version = "0.1.0" }
+once = { package = "cli-core-once", git = "https://github.com/Alexdelia/cli-core", branch = "main", version = "0.1.0" }
+pipeline = { package = "cli-core-pipeline", git = "https://github.com/Alexdelia/cli-core", branch = "main", version = "0.1.0" }
+plan = { package = "check-plan", path = "crate/plan", version = "1.0.0" }
+policy = { package = "check-policy", path = "crate/policy", version = "1.0.0" }
+proc = { package = "cli-core-proc", git = "https://github.com/Alexdelia/cli-core", branch = "main", version = "0.1.0" }
+proptest = { version = "1", default-features = false, features = ["std"] }
+regex = { version = "1", default-features = false, features = ["std", "unicode-gencat", "unicode-perl", "unicode-script"] }
+rewrite = { package = "check-rewrite", path = "crate/rewrite", version = "1.0.0" }
+rust = { package = "check-rust", path = "crate/rust", version = "1.0.0" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+setting = { package = "check-setting", path = "crate/setting", version = "1.0.0" }
+sha1 = { version = "0.11", default-features = false }
+sha2 = { version = "0.11", default-features = false }
+shell = { package = "check-shell", path = "crate/shell", version = "1.0.0" }
+source = { package = "check-source", path = "crate/source", version = "1.0.0" }
+tempfile = "3"
+tokio = { version = "1", default-features = false }
+toml = { version = "1", default-features = false, features = ["display", "parse", "serde", "std"] }
+trace = { package = "check-trace", path = "crate/trace", version = "1.0.0" }
+tree = { package = "check-tree", path = "crate/tree", version = "1.0.0" }
+ui = { package = "cli-core-ui", git = "https://github.com/Alexdelia/cli-core", branch = "main", version = "0.1.0" }
+verdict = { package = "check-verdict", path = "crate/verdict", version = "1.0.0" }
+workspace = { package = "check-workspace", path = "crate/workspace", version = "1.0.0" }
+
+[workspace.lints.cargo]
+unused_dependencies = "deny"
+unused_workspace_dependencies = "deny"
+
+[workspace.lints.clippy]
+alloc_instead_of_core = "allow"
+big_endian_bytes = "allow"
+blanket_clippy_restriction_lints = "allow"
+cargo = { level = "deny", priority = -1 }
+complexity = { level = "deny", priority = -1 }
+correctness = { level = "deny", priority = -1 }
+doc_paragraphs_missing_punctuation = "allow"
+exhaustive_enums = "allow"
+exhaustive_structs = "allow"
+float_arithmetic = "allow"
+implicit_return = "allow"
+integer_division_remainder_used = "allow"
+little_endian_bytes = "allow"
+missing_docs_in_private_items = "allow"
+missing_errors_doc = "allow"
+missing_inline_in_public_items = "allow"
+missing_panics_doc = "allow"
+missing_trait_methods = "allow"
+modulo_arithmetic = "allow"
+nursery = { level = "deny", priority = -1 }
+pattern_type_mismatch = "allow"
+pedantic = { level = "deny", priority = -1 }
+perf = { level = "deny", priority = -1 }
+pub_use = "allow"
+pub_with_shorthand = "allow"
+question_mark_used = "allow"
+redundant_pub_crate = "allow"
+restriction = { level = "deny", priority = -1 }
+self_named_module_files = "allow"
+semicolon_outside_block = "allow"
+separated_literal_suffix = "allow"
+single_call_fn = "allow"
+std_instead_of_alloc = "allow"
+std_instead_of_core = "allow"
+style = { level = "deny", priority = -1 }
+suspicious = { level = "deny", priority = -1 }
+
+[workspace.lints.rust]
+ambiguous_negative_literals = "deny"
+closure_returning_async_block = "deny"
+dead_code_pub_in_binary = "deny"
+deprecated_in_future = "deny"
+deref_into_dyn_supertrait = "deny"
+elided_lifetimes_in_paths = "deny"
+explicit_outlives_requirements = "deny"
+ffi_unwind_calls = "deny"
+impl_trait_redundant_captures = "deny"
+let_underscore_drop = "deny"
+macro_use_extern_crate = "deny"
+meta_variable_misuse = "deny"
+missing_copy_implementations = "deny"
+missing_debug_implementations = "deny"
+non_ascii_idents = "deny"
+raw_borrows_via_references = "deny"
+redundant_imports = "deny"
+redundant_lifetimes = "deny"
+single_use_lifetimes = "deny"
+trivial_casts = "deny"
+trivial_numeric_casts = "deny"
+unit_bindings = "deny"
+unnameable_types = "deny"
+unreachable_pub = "deny"
+unsafe_code = "forbid"
+unstable_features = "deny"
+unused_extern_crates = "deny"
+unused_import_braces = "deny"
+unused_lifetimes = "deny"
+unused_macro_rules = "deny"
+unused_qualifications = "deny"
+unused_results = "deny"
+variant_size_differences = "deny"
+
+[workspace.metadata.crane]
+name = "check"
+
+[profile.dev]
+debug = "line-tables-only"

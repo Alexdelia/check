@@ -1,0 +1,25 @@
+[package]
+name = "check-tree"
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "tree"
+
+[dependencies]
+capture.workspace = true
+ignore.workspace = true
+lockfile.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+
+[dev-dependencies]
+capture = { workspace = true, features = ["test-util"] }
+proptest.workspace = true
+
+[lints]
+workspace = true

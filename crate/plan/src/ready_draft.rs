@@ -1,0 +1,190 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::io;
+use std::path::{Path, PathBuf};
+
+use environment::CheckEnvironment;
+use once::Key;
+use verdict::{RunRecord, Subject, VerdictStore};
+
+use crate::answer::Answer;
+use crate::check_survey::CheckSurvey;
+use crate::entry_text::entry_text;
+use crate::identity::{HISTORY, Identity};
+use crate::path_text::path_text;
+use crate::planner::age_limit;
+use crate::unit::{Unit, UnitPlace};
+use crate::unread_store::UnreadStore;
+use crate::why::Why;
+use crate::{PlannedUnit, ReadyCheck};
+
+#[derive(Debug)]
+pub(crate) struct ReadyDraft<'plan> {
+	pub answer: Answer<'plan>,
+	pub environment: CheckEnvironment,
+	pub identity: &'plan Identity<'plan>,
+	pub is_forced: bool,
+	pub store: Option<&'plan VerdictStore>,
+	pub survey: &'plan CheckSurvey<'plan>,
+	pub work: Key,
+}
+
+impl ReadyDraft<'_> {
+	fn failed_path_list(&self) -> impl Iterator<Item = &Path> {
+		self.answer
+			.failed_list
+			.iter()
+			.filter_map(|failed| failed.subject.path())
+	}
+
+	fn input_map(&self) -> BTreeMap<String, String> {
+		let survey = self.survey;
+		if survey.is_file_unit() || self.answer.run_list.is_empty() {
+			return BTreeMap::new();
+		}
+		let untracked_set = &survey.survey.view.listing.untracked_set;
+		let tells_untracked = survey.tracks_nothing_unseen();
+		let listed = survey.position_list.iter().filter_map(|position| {
+			let file = survey.file(*position)?;
+			let text = survey
+				.link
+				.text(*position)
+				.map_or_else(|| entry_text(file.entry), ToOwned::to_owned);
+			let is_untracked = tells_untracked && untracked_set.contains(file.path);
+			Some((
+				path_text(file.path),
+				if is_untracked {
+					format!("untracked {text}")
+				} else {
+					text
+				},
+			))
+		});
+		listed
+			.chain(
+				survey
+					.literal_map
+					.iter()
+					.map(|(path, text)| (path_text(path), text.clone())),
+			)
+			.collect()
+	}
+
+	fn input_set(&self) -> BTreeSet<PathBuf> {
+		if self.answer.run_list.is_empty() && self.answer.failed_list.is_empty() {
+			return BTreeSet::new();
+		}
+		let mut input_set = self.identity.draft.path_set.clone();
+		if self.survey.is_file_unit() {
+			input_set.extend(self.answer.run_list.iter().filter_map(file_path));
+			input_set.extend(
+				self.failed_path_list()
+					.filter(|path| self.survey.survey.position(path).is_some())
+					.map(Path::to_path_buf),
+			);
+			return input_set;
+		}
+		for position in &self.survey.position_list {
+			if let Some(file) = self.survey.file(*position)
+				&& self.is_read(file.path)
+			{
+				let _: bool = input_set.insert(file.path.to_path_buf());
+				input_set.extend(self.survey.link.path_list(*position).iter().cloned());
+			}
+		}
+		input_set
+	}
+
+	fn is_read(&self, path: &Path) -> bool {
+		let is_read_by_run = self.answer.run_list.iter().any(|unit| match unit.place {
+			UnitPlace::File(..) | UnitPlace::Message(_) => false,
+			UnitPlace::Folder(folder) => self.survey.folder_reads(folder, path),
+			UnitPlace::Project => true,
+		});
+		is_read_by_run
+			|| self
+				.answer
+				.failed_list
+				.iter()
+				.any(|failed| match &failed.subject {
+					Subject::Directory(folder) => self.survey.folder_reads(folder, path),
+					Subject::File(_) => false,
+					Subject::Project => true,
+				})
+	}
+
+	fn last_run(&self, run_list: &[PlannedUnit]) -> io::Result<Option<RunRecord>> {
+		self.store
+			.filter(|_| !run_list.is_empty())
+			.map(|store| {
+				store
+					.last_run(&self.work)
+					.map_err(|error| UnreadStore::error(store, error))
+			})
+			.transpose()
+			.map(Option::flatten)
+	}
+
+	pub(crate) fn ready(self) -> io::Result<ReadyCheck> {
+		let input_set = self.input_set();
+		let record = RunRecord {
+			input_map: self.input_map(),
+			part_map: self.identity.draft.part_map.clone(),
+			passed: false,
+		};
+		let run_list: Vec<PlannedUnit> = self.answer.run_list.iter().map(Unit::planned).collect();
+		let last = self.last_run(&run_list)?;
+		let reason = Why {
+			is_expired: self.answer.is_expired,
+			is_forced: self.is_forced,
+			is_outdated: self.answer.is_outdated,
+			last: last.as_ref(),
+			record: &record,
+			run_list: &run_list,
+		}
+		.reason();
+		let ignored_set: BTreeSet<&PathBuf> = self
+			.survey
+			.literal_map
+			.keys()
+			.chain(&self.identity.draft.ignored_set)
+			.collect();
+		let unkeyed = self.unkeyed();
+		Ok(ReadyCheck {
+			age_limit: age_limit(self.survey.check.cache),
+			binary_list: self
+				.answer
+				.binary_list
+				.iter()
+				.map(|unit| unit.key)
+				.collect(),
+			environment: self.environment,
+			failed_list: self.answer.failed_list,
+			identity: self.identity.key,
+			ignored_list: ignored_set.into_iter().cloned().collect(),
+			input_set,
+			passed_count: self.answer.passed_count,
+			reads_history: self.identity.draft.part_map.contains_key(HISTORY),
+			reason,
+			record,
+			run_list,
+			unkeyed,
+			work: self.work,
+		})
+	}
+
+	fn unkeyed(&self) -> Option<PathBuf> {
+		self.identity.draft.unkeyed.clone().or_else(|| {
+			self.survey
+				.position_list
+				.iter()
+				.find_map(|position| self.survey.link.unkeyed(*position))
+		})
+	}
+}
+
+fn file_path(unit: &Unit<'_>) -> Option<PathBuf> {
+	match unit.place {
+		UnitPlace::File(_, path) => Some(path.to_path_buf()),
+		UnitPlace::Folder(_) | UnitPlace::Message(_) | UnitPlace::Project => None,
+	}
+}

@@ -1,0 +1,13 @@
+---
+source: crate/engine/tests/external_program/hint.rs
+expression: "long.shown(&[\"run\", \"full\"])"
+---
+KO a TIME
+error: two
+$ tool
+one
+exit code 1
+help: read the guide
+log: TOP/tmp/check-1000/log/RUN/a.log
+KO 0|1/1 TIME a
+exit Some(1)

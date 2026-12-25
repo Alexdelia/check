@@ -1,0 +1,15 @@
+---
+source: crate/setting/src/origin_conflict_test.rs
+expression: "[conflict(\"[check.x]\\nformat = [\\\"y\\\"]\\n\",\n\"\\n[check.x]\\ncommand = [\\\"x\\\"]\\n\"),\nconflict(\"[check.x]\\ncommand = [\\\"y\\\"]\\n\", \"\\n[check.x]\\nformat = [\\\"x\\\"]\\n\"),\nconflict(\"[check.tidy]\\ncommand = [\\\"y\\\"]\\n\", \"\\npreset = [\\\"tidy\\\"]\\n\"),\nconflict(\"preset = [\\\"newline\\\", \\\"tidy\\\"]\\n\",\n\"\\n[check.tidy]\\ncommand = [\\\"y\\\"]\\n\"),].join(\"\\n\\n\")"
+---
+check.toml:3:1: check 'x' has both 'command' and 'format'
+  help: 'command' is given in /store/s.toml:3, give this check another name, 'enable = false' under [check.x] drops the other
+
+check.toml:3:1: check 'x' has both 'command' and 'format'
+  help: 'format' is given in /store/s.toml:3, give this check another name, 'enable = false' under [check.x] drops the other
+
+check.toml:3:1: 'tidy' is in the list 'preset', its table cannot give 'command'
+  help: the list is in /store/s.toml:2, give this check another name, 'enable = false' under [check.tidy] drops the other
+
+check.toml:2:22: 'tidy' is in the list 'preset', its table cannot give 'command'
+  help: 'command' is given in /store/s.toml:3, take 'tidy' out of this list, a table with another name can give preset = "tidy"

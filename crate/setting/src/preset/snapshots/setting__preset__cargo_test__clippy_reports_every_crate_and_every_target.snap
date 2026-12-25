@@ -1,0 +1,19 @@
+---
+source: crate/setting/src/preset/cargo_test.rs
+expression: "[Request::default(),\nRequest::default().argument(&[\"--package\", \"a\", \"--lib\"]),\nRequest::default().argument(&[\"--workspace\", \"--all-targets\"]),\nRequest::default().argument(&[\"--example=a\"]),\nRequest::default().option(\"lint\",\nvec![\"--deny\",\n\"clippy::todo\"]),].map(|request|\nargv_text(&request.command(\"clippy\"))).join(\"\\n\")"
+---
+cargo clippy --locked --message-format=json --workspace {variant} -- --cap-lints warn
+  variant [[], ["--all-targets"]]
+  fix cargo clippy --locked --fix --allow-dirty --allow-staged --allow-no-vcs --workspace --all-targets -- --deny warnings
+cargo clippy --locked --message-format=json --package a --lib {variant} -- --cap-lints warn
+  variant []
+  fix cargo clippy --locked --fix --allow-dirty --allow-staged --allow-no-vcs --package a --lib -- --deny warnings
+cargo clippy --locked --message-format=json --workspace --all-targets {variant} -- --cap-lints warn
+  variant []
+  fix cargo clippy --locked --fix --allow-dirty --allow-staged --allow-no-vcs --workspace --all-targets -- --deny warnings
+cargo clippy --locked --message-format=json --example=a {variant} -- --cap-lints warn
+  variant []
+  fix cargo clippy --locked --fix --allow-dirty --allow-staged --allow-no-vcs --example=a -- --deny warnings
+cargo clippy --locked --message-format=json --workspace {variant} -- --cap-lints warn --deny clippy::todo
+  variant [[], ["--all-targets"]]
+  fix cargo clippy --locked --fix --allow-dirty --allow-staged --allow-no-vcs --workspace --all-targets -- --deny warnings --deny clippy::todo

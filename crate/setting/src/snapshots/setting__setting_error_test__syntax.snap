@@ -1,0 +1,12 @@
+---
+source: crate/setting/src/setting_error_test.rs
+expression: shown
+---
+[check.x]
+command = ["x"
+file = ["a"]
+=> check.toml:3:1: invalid toml: missing comma between array elements, expected `,`
+
+base = "a"
+base = "b"
+=> check.toml:2:1: invalid toml: duplicate key

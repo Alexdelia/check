@@ -1,0 +1,6 @@
+---
+source: crate/engine/tests/external_program/outcome.rs
+expression: "project.shown(&[\"run\"])"
+---
+OK 1|0/1 TIME
+exit Some(0)

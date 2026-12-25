@@ -1,0 +1,9 @@
+---
+source: crate/engine/tests/external_program/outcome.rs
+expression: "project.shown(&[\"run\"])"
+---
+warning: check.toml:3: check.word: '*.txt' matches no file
+warning: no file touched since main: nothing was judged
+help: check --full
+OK 0|0/0 SKIP 1 TIME
+exit Some(0)

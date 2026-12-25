@@ -1,0 +1,46 @@
+use std::env::args_os;
+use std::ffi::OsString;
+use std::process::ExitCode;
+
+use app::AppId;
+use cli_core::proc::UninheritedEnv;
+use clock::SystemClock;
+use ui::Theme;
+use ui::run_dir::RunScopeName;
+
+use crate::command::Cli;
+use crate::dispatch::dispatch;
+use crate::json_refusal::json_refusal;
+use crate::target_runner::target_runner;
+use crate::value_tip::value_tip_refusal;
+use crate::worktree_scope::WorktreeScope;
+
+pub(crate) const APP: AppId = AppId {
+	about: "run the checks of check.toml on what the branch touched, results are stored by content",
+	env_prefix: "CHECK",
+	name: "check",
+	scope: Some(RunScopeName {
+		any_flag: "--any-worktree",
+		noun: "worktree",
+	}),
+	version: env!("CARGO_PKG_VERSION"),
+};
+pub(crate) const THEME: &Theme = &engine::THEME;
+
+pub fn main_entry() -> ExitCode {
+	let clock = SystemClock::start();
+	let argument_list: Vec<OsString> = args_os().collect();
+	let ended = target_runner(APP, THEME, &argument_list)
+		.or_else(|| json_refusal(APP, THEME, &argument_list))
+		.or_else(|| value_tip_refusal(APP, &argument_list));
+	if let Some(exit) = ended {
+		return ExitCode::from(exit);
+	}
+	cli_core::main::<Cli, _>(
+		APP,
+		UninheritedEnv::NONE,
+		THEME,
+		&WorktreeScope,
+		|cli, typed, option, context| dispatch(&cli, clock, typed, option, context),
+	)
+}
