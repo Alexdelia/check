@@ -1,0 +1,192 @@
+# check
+
+One runner for every check of a repository. It replaces prek (or pre-commit) and `nix flake check`.
+
+- runs only what the branch touched, and reuses every stored result whose inputs did not change
+- results are keyed by content: the same work counts in every worktree, hook and command of the machine
+- made for agents: 1 line when green, exact locations when red, whole logs on disk, `--json` for the rest
+- 1 file, `check.toml`, and 46 presets
+
+```
+$ check
+OK 3|0/3 CACHE 11 SKIP 1 2s 010ms
+
+$ check
+KO clippy 2s 310ms
+error: crate/ui/src/a.rs:12:9: unused variable: `x` [unused_variables]
+log: /tmp/check-1000/log/2026-12-25T18:45:17+01:00_check_4242/clippy.log
+KO 2|1/3 CACHE 11 SKIP 1 2s 350ms clippy
+```
+
+`OK 3|0/3`: passed|failed/run. `CACHE`: proven before. `SKIP`: not concerned.
+
+## Install
+
+```sh
+nix run github:Alexdelia/check -- --help
+nix profile install github:Alexdelia/check
+```
+
+Home manager, for git hooks and editors that run outside of a dev shell:
+
+```nix
+{
+  imports = [ inputs.check.homeModules.default ];
+  programs.check.enable = true;
+}
+```
+
+Linux only (`x86_64`, `aarch64`).
+
+## Start
+
+```sh
+check init          # writes check.toml, translates .pre-commit-config.yaml
+check --full        # every check, every file
+check hook install  # pre-commit, pre-push, commit-msg
+```
+
+After that, `check` is enough.
+
+| want | command |
+|---|---|
+| what the branch touched | `check` |
+| 1 check | `check clippy` |
+| what 1 file or folder can affect | `check --file src/a.rs` |
+| everything | `check --full` |
+| repair, then check again | `check --fix` |
+| what would run, and why | `check --plan` |
+| every finding of the last run | `check report --all` |
+| 1 JSON document | `check --json` |
+| run again what is stored | `check --force clippy` |
+| the index, or a commit | `check --staged`, `check --commit HEAD~1` |
+| every preset | `check list --preset` |
+| files a check reads without saying so | `check audit <name>` |
+| size and cleanup of what is stored | `check cache`, `check cache clean --older-than 7d` |
+
+Exit: `0` passed, `1` a check failed, `64` usage, `69` only programs are missing, `78` bad or missing `check.toml`, `130` interrupted.
+
+## check.toml
+
+```toml
+preset = ["nixfmt", "rustfmt", "typos"]  # presets used as they are
+exclude = ["vendor/"]                    # files no check sees
+
+[shell]
+nix = true                               # run in the dev shell of flake.nix
+
+[check.shellcheck]                       # a preset, tuned
+argument = ["--shell=bash", "--enable=all"]
+
+[check.clippy]
+argument = ["--workspace"]
+variant = [[], ["--all-targets"]]        # 1 run per entry, all must pass
+
+[check.clippy-lib]                       # a second use of a preset
+preset = "clippy"
+argument = ["--lib", "--no-default-features"]
+
+[check.scad]                             # any command, 1 result per file
+command = ["scad-check"]
+file = ["*.scad"]
+
+[check.module]                           # any command, 1 result for the project
+command = ["nix", "build", "--no-link", ".#checks.x86_64-linux.module"]
+input = ["*.nix", "flake.lock"]
+stage = "push"
+
+[check.format]                           # a formatter that only knows how to write
+format = ["treefmt", "--no-cache"]
+```
+
+Top level: `base`, `check`, `exclude`, `extend`, `hook.fix`, `preset`, `shell.{nix,attribute,input}`, `timeout`.
+
+| key of a check | meaning |
+|---|---|
+| `preset` | preset to start from, default the name of the check |
+| `command` | program and arguments; `{file}`, `{root}`, `{variant}` are replaced |
+| `format` | formatter that rewrites the files it is given |
+| `fix` | command that repairs what `command` reports |
+| `file` | files given to the command, 1 result each |
+| `input` | files the command reads; `"recorded"`: traced instead of listed |
+| `marker` | 1 run per folder holding a file of this name |
+| `variant` | 1 run per list of arguments |
+| `batch` | several files per process |
+| `exclude` | files taken away from `file` and `input` |
+| `argument`, `config` | arguments and configuration file of a preset |
+| `directory` | where the command runs |
+| `stage` | `commit`, `push`, `manual`, `message` |
+| `env`, `pass_env` | variables set, variables let through from the caller |
+| `cache` | `false`, or how long a pass is good: `"24h"` |
+| `network` | the result depends on the outside world |
+| `timeout`, `slot`, `lane`, `after` | time limit, processor slots, never at the same time, order |
+| `parser` | how findings are read: a tool, `sarif`, or `{ pattern = ".." }` |
+| `pass_exit`, `finding_exit`, `warning_fails` | what counts as passed and as found |
+| `program` | other programs whose version matters |
+| `description`, `hint`, `enable` | text, text under a failure, on or off |
+
+Without `file` and `input` the whole repository is the input: slower, never wrong. An unknown key is an error with the closest name.
+
+Patterns: `*.md` matches at any depth, `dx/**` and `/README.md` start at the root, `vendor/` is a folder, `!x` takes away.
+
+## How it decides
+
+A result is reused only when all of this is the same: content of the inputs, configuration files the tool finds, arguments, programs, variables, dev shell. Times and paths do not count.
+
+- the environment of a check is built, never the caller's: a variable it needs goes in `pass_env`
+- a file that moves during the run: the result is told, not stored
+- a failure is stored only when it names a place in an input
+- Rust tests: 1 result per test binary, only binaries whose inputs changed run again
+- the same work asked twice at the same time runs once, the second waits for it
+
+## Hooks
+
+- `pre-commit` judges the index, repairs formatting and stages it again (`[hook] fix = false` to refuse)
+- `pre-push` judges each pushed commit; normally everything is stored already
+- a hook that was there before is kept and runs first
+- a dev shell can install them: `shellHook = "check hook install";`
+- coming from prek: `prek uninstall` first
+
+## Nix
+
+```nix
+{
+  devShells.x86_64-linux.default = pkgs.mkShell {
+    packages = [ inputs.check.packages.x86_64-linux.default ]
+      ++ inputs.check.lib.package { inherit pkgs; file = ./check.toml; };
+    shellHook = "check hook install";
+  };
+
+  checks.x86_64-linux.default = inputs.check.lib.check {
+    shell = self.devShells.x86_64-linux.default;
+    src = ./.;
+    vendor = craneLib.vendorCargoDeps { src = ./.; };
+    argumentList = [ "--skip" "nix-flake" ];
+  };
+}
+```
+
+- `lib.package`: the programs behind the presets of a `check.toml`; the Rust toolchain stays yours
+- `lib.check`: `check --full --offline` in the sandbox; presets that call nix must be skipped there
+- CI: `nix develop -c check --full`
+- the version of `check` found in the dev shell wins over the one that was started
+
+## Known limits
+
+Not seen, so a stored result can be too old. `check audit <name>` finds most of them, `input` closes them:
+
+- a file read by a custom command outside of its `input`
+- a file named only by a variable, or inside a shell string
+- a Rust test that reads files or starts programs of a package it does not depend on
+- a tool behind a mise, asdf or volta shim, or rebuilt under the same version
+- files ignored by git (`.env`, generated code)
+
+Also:
+
+- `input = "recorded"` costs 80 to 300 ms per traced command, and does not see permission bits other than execute, nor extended attributes
+- `--fix`: an edit made by an editor in the same microseconds can be lost
+- a waiting run suspended with ctrl+z holds the others back until `fg`
+
+## License
+
+GPL-3.0-only. Built on [cli-core](https://github.com/Alexdelia/cli-core).
