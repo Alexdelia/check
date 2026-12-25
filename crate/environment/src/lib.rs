@@ -66,4 +66,5 @@ pub use caller::Caller;
 pub use check_environment::CheckEnvironment;
 pub use environment_source::EnvironmentSource;
 pub use place::Place;
+pub use program_need::needed_program_list;
 pub use recipe::Recipe;

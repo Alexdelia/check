@@ -119,6 +119,32 @@ fn index_file_replaces_the_index() {
 }
 
 #[test]
+fn change_after_the_written_tree_is_named() {
+	let repository = Repository::new();
+	repository.write("a", "1");
+	repository.write("b", "1");
+	repository.run(&["add", "--all"]);
+	let git = repository.git();
+	let written = git.write_index(None).unwrap();
+	let changed = || git.staged_change(&written, None).unwrap();
+	assert_eq!(changed(), None);
+	repository.write("a", "2");
+	repository.write("new", "1");
+	repository.run(&["add", "--intent-to-add", "new"]);
+	assert_eq!(changed(), None);
+	let _: u64 = fs::copy(repository.path(".git/index"), repository.path(".git/other")).unwrap();
+	repository.run(&["add", "new"]);
+	assert_eq!(changed().as_deref(), Some(Path::new("new")));
+	repository.run(&["rm", "--quiet", "--cached", "new", "b"]);
+	assert_eq!(changed().as_deref(), Some(Path::new("b")));
+	assert_eq!(
+		git.staged_change(&written, Some(Path::new(".git/other")))
+			.unwrap(),
+		None
+	);
+}
+
+#[test]
 fn unmerged_path_is_named() {
 	let repository = conflicted();
 	let git = repository.git();

@@ -17,8 +17,11 @@ use crate::check_run::CheckRun;
 use crate::document::{Document, DocumentError};
 use crate::finding_view::{FindingView, counted};
 use crate::fix_pass::{FixPass, RepairRule, Repaired};
+use crate::index_guard::IndexGuard;
 use crate::ref_name::RefName;
-use crate::report_document::{DocumentSource, document_value, failure_document, joined_document};
+use crate::report_document::{
+	DocumentSource, document_error, document_value, failure_document, joined_document,
+};
 use crate::row_end::RowTeller;
 use crate::run_error::RunError;
 use crate::run_hint::RunHint;
@@ -35,6 +38,7 @@ pub(crate) struct SessionRun<'run> {
 	pub clock: &'run dyn Clock,
 	pub document: &'run RefCell<Option<Document>>,
 	pub folder_parent: PathBuf,
+	pub guard: Option<&'run RefCell<Option<IndexGuard>>>,
 	pub host: &'run EngineHost<'run>,
 	pub repair: RepairRule,
 }
@@ -46,6 +50,7 @@ struct Ended {
 
 struct Judged<'run> {
 	end_map: &'run BTreeMap<String, Rc<CheckEnd>>,
+	error: Option<RunError>,
 	exit: Exit,
 	ref_name: RefName<'run>,
 	repaired: &'run Repaired,
@@ -59,15 +64,20 @@ impl SessionRun<'_> {
 		let exit = if is_stopped {
 			Exit::signaled(INTERRUPT)
 		} else {
-			judged.exit
+			judged
+				.error
+				.as_ref()
+				.map_or(judged.exit, |error| error.exit)
 		};
 		let document = DocumentSource {
 			duration: self.host.started.saturating_add(self.clock.elapsed()),
 			end_map: judged.end_map,
-			error: is_stopped.then(|| DocumentError {
-				message: "interrupted".to_owned(),
-				..DocumentError::default()
-			}),
+			error: is_stopped
+				.then(|| DocumentError {
+					message: "interrupted".to_owned(),
+					..DocumentError::default()
+				})
+				.or_else(|| judged.error.as_ref().map(document_error)),
 			exit,
 			fixed_list: &judged.repaired.path_list,
 			opened: &judged.repaired.opened,
@@ -78,6 +88,24 @@ impl SessionRun<'_> {
 		}
 		.document();
 		Ended { document, exit }
+	}
+
+	fn index_change<'call>(
+		&'call self,
+		session: &'call Session<'call>,
+		exit: Exit,
+		repaired: &'call Repaired,
+	) -> LocalFuture<'call, Option<RunError>> {
+		Box::pin(async move {
+			let place = self.guard.filter(|_| exit == Exit::Ok)?;
+			let guard = IndexGuard::of(&repaired.opened.workspace);
+			let change = guard.change_on_thread().await;
+			*place.borrow_mut() = Some(guard);
+			if let Some(error) = &change {
+				session.error(None, error.notice());
+			}
+			change
+		})
 	}
 
 	fn judged<'call>(
@@ -116,19 +144,16 @@ impl SessionRun<'_> {
 				hint,
 			};
 			outcome.tell(&run);
-			let limit = if self.repair.tells_all() {
-				usize::MAX
-			} else {
-				FIXED_LIMIT
-			};
-			tell_fixed(session, &repaired.path_list, limit);
+			self.tell_fixed(session, &repaired.path_list);
 			let exit = outcome.exit();
 			let warning_list = document_warning_list(&run, &end_map);
 			run.finish().await;
+			let error = self.index_change(session, exit, repaired).await;
 			self.ended(
 				session,
 				Judged {
 					end_map: &end_map,
+					error,
 					exit,
 					ref_name,
 					repaired,
@@ -203,6 +228,21 @@ impl SessionRun<'_> {
 			exit
 		})
 	}
+
+	fn tell_fixed(&self, session: &Session<'_>, path_list: &[PathBuf]) {
+		let limit = if self.repair.tells_all() {
+			usize::MAX
+		} else {
+			FIXED_LIMIT
+		};
+		for path in path_list.iter().take(limit) {
+			session.warn(None, prose!("fixed {}", resource::path::file(path)));
+		}
+		let hidden = path_list.len().saturating_sub(limit);
+		if hidden > 0 {
+			session.warn(None, prose!("+{} more fixed", counted(hidden)));
+		}
+	}
 }
 
 fn document_warning_list(
@@ -227,15 +267,5 @@ fn refused(session: &Session<'_>, request: &crate::RunRequest, error: &RunError)
 	Ended {
 		document: failure_document(error, Some(request)),
 		exit: error.exit,
-	}
-}
-
-fn tell_fixed(session: &Session<'_>, path_list: &[PathBuf], limit: usize) {
-	for path in path_list.iter().take(limit) {
-		session.warn(None, prose!("fixed {}", resource::path::file(path)));
-	}
-	let hidden = path_list.len().saturating_sub(limit);
-	if hidden > 0 {
-		session.warn(None, prose!("+{} more fixed", counted(hidden)));
 	}
 }

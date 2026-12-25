@@ -4,13 +4,13 @@ use std::io::{self, ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 
 use app::Exit;
-use setting::{FILE_NAME, LeftOut, initial_file};
+use setting::{FILE_NAME, initial_file, preset};
 use shell::{ShellRequest, build_env};
 use tree::plain_tree;
 use ui::prose;
 use ui::resource::{diagnostic, hinted_command, path};
 
-use super::draft::Draft;
+use super::draft::{Draft, MissingCheck};
 use super::hook_translation::translate_file;
 use super::init_notice::{named_next, told};
 use super::repository_view::RepositoryView;
@@ -44,12 +44,7 @@ pub(crate) fn init_command(
 		root: root.path.clone(),
 		search_path: host.caller.search_path(),
 	};
-	let guess = initial_file(
-		&view.path_reference_list(),
-		&|path| view.text(path),
-		&|_| true,
-	);
-	if Draft::read(&guess.text).uses_nix {
+	if proposed(&view).uses_nix {
 		view.search_path = shell_path(argument, host, &root, screen)?;
 	}
 	let (draft, left_out_list) = drafted(&view);
@@ -71,13 +66,12 @@ pub(crate) fn init_command(
 	Ok(Exit::Ok)
 }
 
-pub(crate) fn drafted(view: &RepositoryView) -> (Draft, Vec<LeftOut>) {
-	let initial = initial_file(
-		&view.path_reference_list(),
-		&|path| view.text(path),
-		&|program| view.found_program(program).is_some(),
-	);
-	let mut draft = Draft::read(&initial.text);
+pub(crate) fn drafted(view: &RepositoryView) -> (Draft, Vec<MissingCheck>) {
+	let mut draft = proposed(view);
+	let left_out_list = left_out_list(view, &draft);
+	for missing in &left_out_list {
+		draft.remove(&missing.check.name);
+	}
 	if let Some(source) = view.text(Path::new(SOURCE_NAME)) {
 		match SourceFile::read(&source) {
 			Ok(found) => translate_file(&found, view, &mut draft),
@@ -93,7 +87,7 @@ pub(crate) fn drafted(view: &RepositoryView) -> (Draft, Vec<LeftOut>) {
 			"its `checks` are not translated, keep what only nix can judge with the preset nix-build and its key `attribute`",
 		);
 	}
-	(draft, initial.left_out_list)
+	(draft, left_out_list)
 }
 
 fn already_there() -> Failure {
@@ -110,12 +104,33 @@ fn holds_flake_check(flake: &str) -> bool {
 		.any(|line| FLAKE_CHECK_LIST.iter().any(|start| line.starts_with(start)))
 }
 
+fn left_out_list(view: &RepositoryView, draft: &Draft) -> Vec<MissingCheck> {
+	draft
+		.check_list
+		.iter()
+		.map(|check| MissingCheck {
+			check: check.clone(),
+			program_list: view.missing_program_list(
+				preset(&check.name).and_then(|found| found.program),
+				&check.text(),
+			),
+		})
+		.filter(|missing| !missing.program_list.is_empty())
+		.collect()
+}
+
 fn listed(root: &ProjectRoot) -> Result<Vec<PathBuf>, Failure> {
 	let tree = match &root.git {
 		Some(git) => git.worktree_tree()?.tree,
 		None => plain_tree(&root.path).map_err(|error| Failure::at(&root.path, &error))?,
 	};
 	Ok(tree.iter().map(|(path, _)| path.to_path_buf()).collect())
+}
+
+fn proposed(view: &RepositoryView) -> Draft {
+	Draft::read(&initial_file(&view.path_reference_list(), &|path| {
+		view.text(path)
+	}))
 }
 
 fn shell_path(

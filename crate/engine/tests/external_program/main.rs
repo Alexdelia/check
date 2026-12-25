@@ -15,9 +15,13 @@ mod hook;
 #[cfg(test)]
 mod hook_project;
 #[cfg(test)]
+mod index_change;
+#[cfg(test)]
 mod interrupt;
 #[cfg(test)]
 mod kind;
+#[cfg(test)]
+mod line_end;
 #[cfg(test)]
 mod outcome;
 #[cfg(test)]

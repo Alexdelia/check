@@ -49,37 +49,21 @@ const WALK_LIST: [&str; 9] = [
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct FileAccess {
 	pub is_opaque: bool,
-	pub is_plain: bool,
-	pub walk: Walk,
-}
-
-#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
-pub enum Walk {
-	#[default]
-	Absent,
-	Known,
-	Unknown,
+	pub walks: bool,
 }
 
 impl FileAccess {
-	#[must_use]
-	pub fn any(self) -> bool {
-		self.is_opaque || self.is_plain || self.walk != Walk::Absent
-	}
-
 	const fn read(is_plain: bool) -> Self {
 		Self {
 			is_opaque: !is_plain,
-			is_plain,
-			walk: Walk::Absent,
+			walks: false,
 		}
 	}
 
 	const fn walked(is_plain: bool) -> Self {
 		Self {
 			is_opaque: !is_plain,
-			is_plain,
-			walk: if is_plain { Walk::Known } else { Walk::Unknown },
+			walks: true,
 		}
 	}
 }
@@ -90,8 +74,7 @@ impl BitOr for FileAccess {
 	fn bitor(self, rhs: Self) -> Self {
 		Self {
 			is_opaque: self.is_opaque || rhs.is_opaque,
-			is_plain: self.is_plain || rhs.is_plain,
-			walk: self.walk.max(rhs.walk),
+			walks: self.walks || rhs.walks,
 		}
 	}
 }

@@ -1,6 +1,8 @@
+use std::os::unix::fs::symlink;
+
 use assert_cmd::Command;
 
-use crate::project::{Project, ended};
+use crate::project::{Project, ended, program_on_path};
 
 const HOOK_FILE: &str = "\
 repos:
@@ -83,6 +85,35 @@ fn a_folder_without_git_is_read_from_the_disk() {
 	let init = ended(project.command(&project.root()).args(["init", "--print"]));
 	assert_eq!(init.code, Some(0_i32), "{init:?}");
 	assert!(init.output.contains("shellcheck"), "{init:?}");
+}
+
+#[test]
+fn a_preset_that_lacks_a_second_program_is_left_out_and_named() {
+	let project = Project::new(&[
+		(".github/workflows/a.yml", "on: push\n"),
+		("a.py", "a = 1\n"),
+		("flake.nix", "{ }\n"),
+	]);
+	project.write_script("bin/actionlint", "");
+	project.write_script("bin/ty", "");
+	symlink(program_on_path("git"), project.root().join("bin/git")).expect("no link");
+	let init = ended(
+		project
+			.command(&project.root())
+			.env("PATH", project.root().join("bin"))
+			.env("CHECK_SHELL", "inherit")
+			.args(["init", "--print"]),
+	);
+	assert_eq!(init.code, Some(0_i32), "{init:?}");
+	assert!(!init.output.contains("\"ty\""), "{init:?}");
+	assert!(!init.output.contains("actionlint"), "{init:?}");
+	for name in [
+		"actionlint (pyflakes, shellcheck)",
+		"nix-flake (nix)",
+		"ty (python3)",
+	] {
+		assert!(init.error.contains(name), "{name}: {init:?}");
+	}
 }
 
 #[test]

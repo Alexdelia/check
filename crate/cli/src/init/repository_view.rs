@@ -3,6 +3,7 @@ use std::io;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
+use environment::needed_program_list;
 use setting::{FILE_NAME, Listing, Project, SettingError, load_listed};
 
 const EXECUTABLE_MASK: u32 = 0o111;
@@ -23,15 +24,11 @@ impl RepositoryView {
 
 	pub(crate) fn found_program(&self, name: &str) -> Option<PathBuf> {
 		let caller_path = self.caller_path.iter().filter(|_| name == SHELL_BUILDER);
-		self.search_path
-			.iter()
-			.chain(caller_path)
-			.map(|folder| folder.join(name))
-			.find(|program| {
-				program.metadata().is_ok_and(|metadata| {
-					metadata.is_file() && metadata.permissions().mode() & EXECUTABLE_MASK != 0
-				})
-			})
+		found_in(self.search_path.iter().chain(caller_path), name)
+	}
+
+	fn has_companion(&self, name: &str) -> bool {
+		found_in(self.search_path.iter().chain(&self.caller_path), name).is_some()
 	}
 
 	pub(crate) fn holds(&self, path: &Path) -> bool {
@@ -58,6 +55,27 @@ impl RepositoryView {
 		)
 	}
 
+	pub(crate) fn missing_program_list(&self, program: Option<&str>, text: &str) -> Vec<String> {
+		let needed_list: Vec<String> = self.loaded(text).map_or_default(|project| {
+			project
+				.check_list
+				.iter()
+				.flat_map(needed_program_list)
+				.collect()
+		});
+		let mut missing_list: Vec<String> = program
+			.filter(|name| self.found_program(name).is_none())
+			.map(ToOwned::to_owned)
+			.into_iter()
+			.collect();
+		for name in needed_list {
+			if !self.has_companion(&name) && !missing_list.contains(&name) {
+				missing_list.push(name);
+			}
+		}
+		missing_list
+	}
+
 	pub(crate) fn path_reference_list(&self) -> Vec<&Path> {
 		self.path_list.iter().map(PathBuf::as_path).collect()
 	}
@@ -78,4 +96,19 @@ impl RepositoryView {
 	pub(crate) fn text(&self, path: &Path) -> Option<String> {
 		String::from_utf8(self.content(path)?).ok()
 	}
+}
+
+fn found_in<'folder>(
+	mut folder_list: impl Iterator<Item = &'folder PathBuf>,
+	name: &str,
+) -> Option<PathBuf> {
+	folder_list.find_map(|folder| {
+		let program = folder.join(name);
+		program
+			.metadata()
+			.is_ok_and(|metadata| {
+				metadata.is_file() && metadata.permissions().mode() & EXECUTABLE_MASK != 0
+			})
+			.then_some(program)
+	})
 }

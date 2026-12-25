@@ -59,47 +59,17 @@ fn proc_macro_may_read_every_file() {
 
 #[test]
 fn only_the_check_of_the_examples_runs_them() {
-	let file_list = [
-		("a/Cargo.toml", PACKAGE),
-		(
-			"a/src/lib.rs",
-			"/// ```\n/// std::fs::read_dir(\".\");\n/// ```\n",
-		),
-	];
-	assert!(reads_note("doctest", &file_list));
-	assert!(!reads_note("clippy", &file_list));
-	let outside = [
-		("a/Cargo.toml", PACKAGE),
-		("a/src/lib.rs", "fn f() { std::fs::read_dir(\".\"); }"),
-	];
-	assert_read(&outside, false);
-}
-
-#[test]
-fn example_beside_a_library_that_hides_what_it_reads_reads_every_document() {
-	const EXAMPLE: &str = "/// ```\n/// a::shown();\n/// ```\npub fn shown() {}\n";
-	for hidden in [
-		"fs::read_to_string(format!(\"{root}/{name}\"))",
-		"fs::read_to_string(root.join(\"NO\").with_extension(\"md\"))",
-		"File::open(path)",
-		"root.parent()",
-		"env::var(\"NOTE\")",
-		"/// ```\n/// std::fs::read(name);\n/// ```",
-		"/** ```\n * std::fs::read(name);\n * ``` */",
-		"#[doc = \"```\\nstd::fs::read(name);\\n```\"]",
+	let with_library = |text| [("a/Cargo.toml", PACKAGE), ("a/src/lib.rs", text)];
+	for example in [
+		"/// ```\n/// a::shown();\n/// ```\npub fn shown() {}\n",
+		"/** ```\n * a::shown();\n * ``` */",
+		"#[doc = \"```\\na::shown();\\n```\"]",
 	] {
-		let file_list = [
-			("a/Cargo.toml", PACKAGE),
-			("a/src/lib.rs", EXAMPLE),
-			("a/src/part.rs", hidden),
-		];
-		assert!(reads_note("doctest", &file_list), "{hidden}");
-		assert!(!reads_note("clippy", &file_list), "{hidden}");
+		assert!(reads_note("doctest", &with_library(example)), "{example}");
+		assert!(!reads_note("clippy", &with_library(example)), "{example}");
+		assert!(!reads_note("rustdoc", &with_library(example)), "{example}");
 	}
-	assert_read(
-		&[("a/Cargo.toml", PACKAGE), ("a/src/lib.rs", EXAMPLE)],
-		false,
-	);
+	assert_read(&with_library("fn f() { std::fs::read_dir(\".\"); }"), false);
 }
 
 #[test]

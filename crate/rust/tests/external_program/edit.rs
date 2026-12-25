@@ -38,7 +38,7 @@ fn reverted_edit_starts_only_the_build() {
 }
 
 #[test]
-fn comment_that_moves_no_line_runs_nothing() {
+fn comment_that_moves_no_line_runs_only_the_tests_of_its_package() {
 	let sandbox = Sandbox::new();
 	drop(sandbox.passed());
 	sandbox.replace(
@@ -48,7 +48,7 @@ fn comment_that_moves_no_line_runs_nothing() {
 	);
 	let outcome = sandbox.passed();
 	assert!(outcome.report().text.starts_with("built (2): part, tool\n"));
-	assert_eq!(outcome.run_list(), NONE);
+	assert_eq!(outcome.run_list(), ["part"]);
 }
 
 #[test]
@@ -56,7 +56,7 @@ fn changed_program_runs_the_test_that_starts_it() {
 	let sandbox = Sandbox::new();
 	drop(sandbox.passed());
 	sandbox.replace("tool/src/main.rs", "part::double(4)", "4 + 4");
-	assert_eq!(sandbox.passed().run_list(), ["tool::run"]);
+	assert_eq!(sandbox.passed().run_list(), ["tool::bin/tool", "tool::run"]);
 }
 
 #[test]

@@ -1,6 +1,7 @@
 use policy::Policy;
 use setting::{ArgvGroup, CoverageRule, Kind, TestRule, ToolCommand, ToolFormat};
 
+use crate::needed_program_list;
 use crate::program_need::ProgramNeed;
 use crate::test_support::{Sandbox, of_kind};
 
@@ -9,7 +10,7 @@ fn owned(text_list: &[&str]) -> Vec<String> {
 }
 
 fn name_list(kind: Kind) -> Vec<String> {
-	ProgramNeed::of(&of_kind(kind)).unwrap().name_list
+	needed_program_list(&of_kind(kind))
 }
 
 fn need(program: &str) -> ProgramNeed {

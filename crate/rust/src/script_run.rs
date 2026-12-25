@@ -2,7 +2,7 @@ use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use source::{Code, Walk};
+use source::Code;
 
 const BUILD_SCRIPT: &str = "build.rs";
 const CARGO_FILE_LIST: [&str; 2] = ["Cargo.lock", "Cargo.toml"];
@@ -34,7 +34,7 @@ impl ScriptRun {
 	fn reads_rust(&self) -> bool {
 		fs::read_to_string(self.package.join(BUILD_SCRIPT)).map_or(true, |text| {
 			let code = Code::of(&text);
-			code.file_access().walk != Walk::Absent
+			code.file_access().walks
 				|| code
 					.literal_list()
 					.filter(|literal| !literal.contains(DECLARATION))

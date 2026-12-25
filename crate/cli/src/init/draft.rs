@@ -11,7 +11,7 @@ const VARIANT_KEY: &str = "variant";
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Draft {
 	pub check_list: Vec<DraftCheck>,
-	pub missing_list: Vec<DraftCheck>,
+	pub missing_list: Vec<MissingCheck>,
 	pub note_list: Vec<Note>,
 	pub stand_in_list: Vec<String>,
 	pub uses_nix: bool,
@@ -22,6 +22,12 @@ pub(crate) struct DraftCheck {
 	pub is_translated: bool,
 	pub name: String,
 	pub table: Table,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct MissingCheck {
+	pub check: DraftCheck,
+	pub program_list: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

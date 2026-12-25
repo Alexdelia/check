@@ -8,13 +8,12 @@ use tree::EntryKind;
 
 use crate::TestRequest;
 use crate::disk_input::DiskInput;
-use crate::document_reach::DocumentReach;
 use crate::workspace::{Package, Workspace};
 
 const BUILD_SCRIPT: &str = "build.rs";
 const DOMAIN: &str = "check-rust-input";
 const SOURCE_FOLDER: &str = "src";
-const VERSION: u32 = 4;
+const VERSION: u32 = 6;
 
 pub(crate) struct InputSource<'run> {
 	pub compiled_set: &'run BTreeSet<PathBuf>,
@@ -33,7 +32,6 @@ struct FolderEncoder {
 #[derive(Debug)]
 pub(crate) struct InputDigest {
 	pub digest_map: BTreeMap<PathBuf, FolderDigest>,
-	pub document: DocumentReach,
 	pub path_list: Vec<PathBuf>,
 	pub shared: Key,
 }
@@ -46,7 +44,6 @@ pub(crate) struct FolderDigest {
 
 struct DigestBuilder<'run> {
 	built_set: BTreeSet<PathBuf>,
-	document_list: Vec<(PathBuf, Key)>,
 	encoder_map: BTreeMap<PathBuf, FolderEncoder>,
 	path_list: Vec<PathBuf>,
 	shared: KeyEncoder,
@@ -76,12 +73,6 @@ impl FolderEncoder {
 }
 
 impl InputFile<'_> {
-	fn key(&self) -> Key {
-		let mut encoder = KeyEncoder::new(DOMAIN, VERSION);
-		self.push(&mut encoder);
-		encoder.key()
-	}
-
 	fn push(&self, encoder: &mut KeyEncoder) {
 		encoder.push_byte_list(self.path.as_os_str().as_bytes());
 		encoder.push_count(kind_number(self.kind));
@@ -99,11 +90,7 @@ impl InputDigest {
 		if let Some(digest) = self.digest_map.get(&package.directory) {
 			encoder.push_key(&digest.own);
 		}
-		let dependency_list = workspace.dependency_closure(package);
-		for key in self.document.key_list(package, &dependency_list) {
-			encoder.push_key(key);
-		}
-		for dependency in dependency_list {
+		for dependency in workspace.dependency_closure(package) {
 			if let Some(digest) = self.digest_map.get(&dependency.directory) {
 				encoder.push_text(&dependency.name);
 				encoder.push_key(&digest.data);
@@ -125,7 +112,6 @@ impl InputDigest {
 				.into_iter()
 				.map(|(folder, encoder)| (folder, encoder.finish()))
 				.collect(),
-			document: DocumentReach::read(source, builder.document_list),
 			path_list: builder.path_list,
 			shared: builder.shared.key(),
 		}
@@ -137,40 +123,32 @@ impl<'run> DigestBuilder<'run> {
 		let place = self.source.root.join(path);
 		let owner_list = owner_list(&place, &self.encoder_map);
 		let owner = owner_list.first();
-		if owner.is_some_and(|folder| self.is_code(&place, folder)) {
-			return;
-		}
+		let is_compiled = self.source.compiled_set.contains(&place);
+		let is_unused = !is_compiled && owner.is_some_and(|folder| self.built_set.contains(folder));
+		let is_code = !is_unused && owner.is_some_and(|folder| is_code_place(&place, folder));
 		self.path_list.push(path.to_path_buf());
 		let file = InputFile {
 			disk: self.source.disk,
 			kind,
 			path,
 		};
-		if owner.is_none_or(|folder| self.source.is_top(folder)) {
-			if (self.source.request.document)(path) {
-				self.document_list.push((path.to_path_buf(), file.key()));
-			} else {
-				file.push(&mut self.shared);
-			}
+		if (self.source.request.document)(path)
+			|| owner.is_none_or(|folder| !is_code && self.source.is_top(folder))
+		{
+			file.push(&mut self.shared);
 		}
-		let is_compiled = self.source.compiled_set.contains(&place);
 		for (depth, folder) in owner_list.iter().enumerate() {
 			let is_outer = depth > 0;
-			if is_outer && (is_compiled || self.source.is_top(folder)) {
+			if is_outer && (is_code || is_compiled || self.source.is_top(folder)) {
 				continue;
 			}
 			if let Some(encoder) = self.encoder_map.get_mut(folder) {
 				file.push(&mut encoder.own);
-				if is_outer || !is_rust(path) || is_code_place(&place, folder) {
+				if is_outer || !is_rust(path) || is_unused {
 					file.push(&mut encoder.data);
 				}
 			}
 		}
-	}
-
-	fn is_code(&self, place: &Path, folder: &Path) -> bool {
-		is_code_place(place, folder)
-			&& (self.source.compiled_set.contains(place) || !self.built_set.contains(folder))
 	}
 
 	fn new(source: &'run InputSource<'run>) -> Self {
@@ -187,7 +165,6 @@ impl<'run> DigestBuilder<'run> {
 				.filter_map(|path| owner_list(path, &encoder_map).into_iter().next())
 				.collect(),
 			encoder_map,
-			document_list: Vec::new(),
 			path_list: Vec::new(),
 			shared: KeyEncoder::new(DOMAIN, VERSION),
 			source,

@@ -1,10 +1,11 @@
+use std::collections::BTreeSet;
 use std::path::Path;
 
-use setting::{FILE_NAME, LeftOut, preset};
+use setting::FILE_NAME;
 use ui::prose;
 use ui::resource::{diagnostic, hinted_command, path, value};
 
-use super::draft::Draft;
+use super::draft::{Draft, MissingCheck};
 use crate::failure::Failure;
 use crate::screen::Screen;
 
@@ -19,7 +20,7 @@ pub(super) fn named_next(screen: &mut Screen<'_>) -> Result<(), Failure> {
 
 pub(super) fn told(
 	draft: &Draft,
-	left_out_list: &[LeftOut],
+	left_out_list: &[MissingCheck],
 	screen: &mut Screen<'_>,
 ) -> Result<(), Failure> {
 	if draft.check_list.is_empty() {
@@ -83,39 +84,38 @@ fn line_list(draft: &Draft) -> Vec<String> {
 		draft
 			.missing_list
 			.iter()
-			.filter(|check| !check.table.is_empty())
-			.map(|check| {
+			.filter(|missing| !missing.check.table.is_empty())
+			.map(|missing| {
 				format!(
 					"left out, program not on the PATH: {shown}, its table: {{ {keys} }}",
-					shown = with_program(&check.name),
-					keys = check.key_text().trim_end().replace('\n', ", ")
+					keys = missing.check.key_text().trim_end().replace('\n', ", "),
+					shown = with_program(missing)
 				)
 			}),
 	);
 	line_list
 }
 
-fn missing_list(draft: &Draft, left_out_list: &[LeftOut]) -> Vec<String> {
+fn missing_list(draft: &Draft, left_out_list: &[MissingCheck]) -> Vec<String> {
 	let is_told = |name: &str| {
 		draft
 			.missing_list
 			.iter()
-			.any(|check| check.name == name && !check.table.is_empty())
+			.any(|missing| missing.check.name == name && !missing.check.table.is_empty())
 	};
-	let mut name_list: Vec<&str> = left_out_list
+	let name_set: BTreeSet<String> = left_out_list
 		.iter()
-		.map(|left_out| left_out.preset.as_str())
-		.chain(draft.missing_list.iter().map(|check| check.name.as_str()))
-		.filter(|name| !is_told(name))
+		.chain(&draft.missing_list)
+		.filter(|missing| !is_told(&missing.check.name))
+		.map(with_program)
 		.collect();
-	name_list.sort_unstable();
-	name_list.dedup();
-	name_list.into_iter().map(with_program).collect()
+	name_set.into_iter().collect()
 }
 
-fn with_program(name: &str) -> String {
-	match preset(name).and_then(|found| found.program) {
-		Some(program) if program != name => format!("{name} ({program})"),
-		_ => name.to_owned(),
+pub(super) fn with_program(missing: &MissingCheck) -> String {
+	let name = &missing.check.name;
+	if missing.program_list == [name.as_str()] {
+		return name.clone();
 	}
+	format!("{name} ({list})", list = missing.program_list.join(", "))
 }

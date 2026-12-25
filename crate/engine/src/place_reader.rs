@@ -7,6 +7,16 @@ use std::sync::Arc;
 use rewrite::Reader;
 use workspace::Workspace;
 
+pub(crate) type ContentMap = BTreeMap<PathBuf, Vec<u8>>;
+
+pub(crate) fn known_reader(known_map: Arc<ContentMap>, other: Reader) -> Reader {
+	Arc::new(move |path: &Path| {
+		known_map
+			.get(path)
+			.map_or_else(|| other(path), |content| Ok(Some(content.clone())))
+	})
+}
+
 pub(crate) fn place_reader(root: &Path) -> Reader {
 	let place = root.to_path_buf();
 	Arc::new(move |path: &Path| regular_content(&place.join(path)))

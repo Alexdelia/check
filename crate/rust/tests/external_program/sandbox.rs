@@ -182,7 +182,7 @@ impl Sandbox {
 				environment: "",
 				force: self.force,
 				identity: KeyEncoder::new("external-program", 1).key(),
-				input: &|path| path.extension().is_none_or(|extension| extension != "md"),
+				input: &|_| true,
 				outside_list: &[],
 				profile: None,
 				root: &root,

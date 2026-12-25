@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use source::{Code, Walk};
+use source::Code;
 use toml::{Table, Value};
 
 use crate::project_view::ProjectView;
@@ -58,7 +58,7 @@ fn declares_what_it_reads(project: &ProjectView<'_>, script: &Path) -> bool {
 		.peekable();
 	declaration_list.peek().is_some()
 		&& declaration_list.all(|literal| !literal.contains(PLACEHOLDER))
-		&& access.walk == Walk::Absent
+		&& !access.walks
 		&& !access.is_opaque
 		&& !code.hides_inclusion()
 }

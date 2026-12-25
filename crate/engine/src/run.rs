@@ -25,6 +25,7 @@ use crate::{EngineHost, Output, RunRequest};
 pub(crate) struct Start<'run> {
 	pub argument_list: &'run [OsString],
 	pub clock: &'run Arc<dyn Clock>,
+	pub guards_index: bool,
 	pub host: &'run EngineHost<'run>,
 	pub needs_setting: bool,
 	pub option: OutputOption,
@@ -202,6 +203,7 @@ pub fn run(
 	Start {
 		argument_list,
 		clock: &clock,
+		guards_index: false,
 		host,
 		needs_setting: true,
 		option,

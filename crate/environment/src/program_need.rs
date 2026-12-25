@@ -74,6 +74,11 @@ fn is_project_file(name: &str) -> bool {
 		|| (name.contains(PLACE_SEPARATOR) && !name.starts_with(PLACE_SEPARATOR))
 }
 
+#[must_use]
+pub fn needed_program_list(check: &Check) -> Vec<String> {
+	ProgramNeed::of(check).map_or_default(|need| need.name_list)
+}
+
 fn test_program_list(rule: &TestRule) -> impl Iterator<Item = &str> {
 	TEST_PROGRAM_LIST
 		.into_iter()

@@ -24,7 +24,7 @@ pub(crate) fn translated(
 		missing_list: draft
 			.missing_list
 			.iter()
-			.map(|check| check.name.clone())
+			.map(|missing| missing.check.name.clone())
 			.collect(),
 		note_list: draft
 			.note_list

@@ -11,9 +11,14 @@ const RUST: &[(&str, &str)] = &[
 ];
 const RUST_PROGRAM: &[&str] = &[
 	"cargo",
+	"cargo-clippy",
 	"cargo-deny",
 	"cargo-llvm-cov",
 	"cargo-nextest",
+	"clippy-driver",
+	"git",
+	"rustc",
+	"rustdoc",
 	"rustfmt",
 ];
 
@@ -79,7 +84,7 @@ fn coverage_that_runs_the_tests_replaces_them() {
 #[test]
 fn a_flake_attribute_is_kept() {
 	let flake = [("flake.nix", "{ }\n")];
-	let found = translated_entry("nix build .#default .#other -L", &flake, &["nix"]);
+	let found = translated_entry("nix build .#default .#other -L", &flake, &["git", "nix"]);
 	assert!(
 		found
 			.text

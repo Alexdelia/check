@@ -140,7 +140,7 @@ impl Project {
 			environment: self.environment,
 			force: self.force,
 			identity: key("identity"),
-			input: &|path| path.extension().is_none_or(|extension| extension != "md"),
+			input: &|_| true,
 			outside_list: &[],
 			profile: self.profile,
 			root: &self.root(),

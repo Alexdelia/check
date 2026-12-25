@@ -43,9 +43,6 @@ mod dependency_graph_test;
 mod disk_input;
 #[cfg(test)]
 mod disk_input_test;
-mod document_reach;
-#[cfg(test)]
-mod document_reach_test;
 mod elf;
 mod failure_cause;
 #[cfg(test)]
@@ -59,9 +56,6 @@ mod failure_list_test;
 mod file_stamp;
 mod finished_report;
 mod folder_copy;
-mod foreign_variable;
-#[cfg(test)]
-mod foreign_variable_test;
 mod gap_finding;
 #[cfg(test)]
 mod gap_finding_test;
@@ -111,7 +105,6 @@ mod seed_target_test;
 mod selection;
 #[cfg(test)]
 mod selection_test;
-mod source_mark;
 mod stale_guard;
 #[cfg(test)]
 mod stale_guard_test;

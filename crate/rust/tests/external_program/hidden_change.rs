@@ -67,7 +67,13 @@ fn started_program_of_a_dependency_is_a_program_of_the_test() {
 	assert_eq!(changed.report().test_failed, 1);
 	assert_eq!(
 		changed.run_list(),
-		["part::any", "tool::helper", "tool::run"]
+		[
+			"part",
+			"part::any",
+			"part::bin/helper",
+			"tool::helper",
+			"tool::run"
+		]
 	);
 }
 
@@ -107,4 +113,22 @@ fn two_worktrees_share_verdicts_and_never_a_wrong_one() {
 	let first = judged_like_plain(&sandbox);
 	assert!(first.report().passed);
 	assert_eq!(first.run_list(), NONE);
+}
+
+#[test]
+fn text_of_a_compiled_source_is_read_by_the_tests_of_its_package() {
+	let sandbox = Sandbox::without_coverage();
+	sandbox.write(
+		"part/tests/text.rs",
+		"#[test]\nfn text() {\n\tassert!(!std::fs::read_to_string(\"src/lib.rs\").unwrap().contains(\"later\"));\n}\n",
+	);
+	assert!(judged_like_plain(&sandbox).report().passed);
+	sandbox.replace(
+		"part/src/lib.rs",
+		"mod part_test;\n",
+		"mod part_test;\n// later\n",
+	);
+	let changed = judged_like_plain(&sandbox);
+	assert_eq!(changed.report().test_failed, 1);
+	assert_eq!(changed.run_list(), ["part", "part::text"]);
 }

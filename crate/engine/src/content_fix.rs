@@ -14,14 +14,14 @@ use verdict::Subject;
 use crate::check_job::CheckJob;
 use crate::check_run::CheckRun;
 use crate::companion::companion_list;
-use crate::place_reader::target_reader;
+use crate::place_reader::{ContentMap, known_reader, target_reader};
 use crate::private_folder::CheckFolder;
 use crate::step_lane::StepLane;
 use crate::stopwatch::Stopwatch;
 
 pub(crate) struct ContentFix<'run> {
-	pub allowed_set: Option<&'run BTreeSet<PathBuf>>,
 	pub check_list: Vec<(&'run Arc<PlannedCheck>, &'run ReadyCheck)>,
+	pub disk_map: Option<Arc<ContentMap>>,
 	pub run: &'run CheckRun<'run>,
 	pub stop: &'run StopSignal,
 }
@@ -92,9 +92,14 @@ impl<'run> ContentFix<'run> {
 			)
 			.collect();
 		let workspace = Arc::clone(&self.run.opened.workspace);
+		let disk_map = self.disk_map.clone().unwrap_or_default();
 		Box::pin(async move {
-			let path_list: Vec<PathBuf> = path_set.into_iter().collect();
-			on_thread(move || target_reader(&workspace, &path_list)).await?
+			let path_list: Vec<PathBuf> = path_set
+				.into_iter()
+				.filter(|path| !disk_map.contains_key(path))
+				.collect();
+			let other = on_thread(move || target_reader(&workspace, &path_list)).await??;
+			Ok(known_reader(disk_map, other))
 		})
 	}
 
@@ -170,10 +175,10 @@ impl<'run> ContentFix<'run> {
 		unpassed_list(ready)
 			.into_iter()
 			.filter(|subject| {
-				self.allowed_set.is_none_or(|allowed_set| {
+				self.disk_map.as_ref().is_none_or(|disk_map| {
 					subject
 						.path()
-						.is_some_and(|path| allowed_set.contains(path))
+						.is_some_and(|path| disk_map.contains_key(path))
 				})
 			})
 			.collect()

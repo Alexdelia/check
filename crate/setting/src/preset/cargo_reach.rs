@@ -11,9 +11,7 @@ use crate::source_sign::SourceSign;
 use crate::{PresetInput, PresetReach};
 
 pub(super) fn build_reach(input: &PresetInput<'_>) -> PresetReach {
-	signed_reach(input, |sign_list| {
-		sign_list.iter().any(|sign| sign.hides_inclusion)
-	})
+	signed_reach(input, |sign| sign.hides_inclusion)
 }
 
 fn cargo_reach(directory_list: Option<Vec<PathBuf>>, whole: bool) -> PresetReach {
@@ -58,11 +56,7 @@ fn directory_list(project: &ProjectView<'_>, directory: &Path) -> Option<Vec<Pat
 }
 
 pub(super) fn example_reach(input: &PresetInput<'_>) -> PresetReach {
-	signed_reach(input, |sign_list| {
-		let holds = |is_wanted: fn(&SourceSign) -> bool| sign_list.iter().any(is_wanted);
-		holds(|sign| sign.hides_inclusion)
-			|| (holds(|sign| sign.holds_example) && holds(|sign| sign.hides_access))
-	})
+	signed_reach(input, |sign| sign.hides_inclusion || sign.holds_example)
 }
 
 fn is_reached(directory_list: Option<&[PathBuf]>, directory: &Path) -> bool {
@@ -115,18 +109,14 @@ pub(super) fn test_reach(input: &PresetInput<'_>) -> PresetReach {
 	cargo_reach(directory_list(input.project, input.directory), true)
 }
 
-fn signed_reach(input: &PresetInput<'_>, hides: impl Fn(&[SourceSign]) -> bool) -> PresetReach {
+fn signed_reach(input: &PresetInput<'_>, hides: impl Fn(&SourceSign) -> bool) -> PresetReach {
 	let directory_list = directory_list(input.project, input.directory);
 	let is_reached = |path: &Path| is_reached(directory_list.as_deref(), path);
 	let whole = hides_what_a_build_reads(input.project, is_reached) || {
 		let scan = input.project.source_scan(NameScope::LeftOut(INPUT.exclude));
-		let sign_list: Vec<SourceSign> = scan
-			.sign_list
+		scan.sign_list
 			.iter()
-			.filter(|(source, _)| is_reached(source))
-			.map(|(_, sign)| *sign)
-			.collect();
-		hides(&sign_list)
+			.any(|(source, sign)| is_reached(source) && hides(sign))
 	};
 	cargo_reach(directory_list, whole)
 }

@@ -10,7 +10,7 @@ use crate::source_sign::SourceSign;
 const BY_NAME: u8 = 1;
 const BY_PATH: u8 = 0;
 const FIELD_END: u8 = 0;
-const FORMAT: u8 = 4;
+const FORMAT: u8 = 5;
 const RULE_TEXT_LIST: &[&str] = &[
 	include_str!("name_pattern.rs"),
 	include_str!("named_path.rs"),
@@ -44,8 +44,7 @@ pub(crate) fn answer(scan: &SourceScan) -> Vec<u8> {
 	}
 	for (source, sign) in &scan.sign_list {
 		byte_list.push(SIGN);
-		byte_list
-			.extend([sign.hides_access, sign.hides_inclusion, sign.holds_example].map(u8::from));
+		byte_list.extend([sign.hides_inclusion, sign.holds_example].map(u8::from));
 		push_path(&mut byte_list, source);
 	}
 	byte_list
@@ -104,12 +103,11 @@ pub(crate) fn scan(answer: &[u8]) -> Option<SourceScan> {
 	let mut found = SourceScan::default();
 	while let Some((&kind, after)) = rest.split_first() {
 		rest = if kind == SIGN {
-			let (&[access, inclusion, example], after_flag) = after.split_first_chunk()?;
+			let (&[inclusion, example], after_flag) = after.split_first_chunk()?;
 			let (source, end) = path(after_flag)?;
 			found.sign_list.push((
 				source.to_path_buf(),
 				SourceSign {
-					hides_access: flag(access)?,
 					hides_inclusion: flag(inclusion)?,
 					holds_example: flag(example)?,
 				},

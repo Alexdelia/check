@@ -10,7 +10,6 @@ fn package(name: &str, dependency_list: &[&str]) -> Package {
 			.map(|dependency| Path::new("/w").join(dependency))
 			.collect(),
 		directory: Path::new("/w").join(name),
-		has_outside_target: false,
 		id: format!("{name}-id"),
 		name: name.to_owned(),
 	}
@@ -67,17 +66,4 @@ fn closure_follows_circles_and_leaves_the_package_out() {
 	};
 	assert_eq!(name_list("a-id"), ["b", "c"]);
 	assert_eq!(name_list("d-id"), ["a", "b", "c"]);
-}
-
-#[test]
-fn target_outside_of_its_package_is_told() {
-	let with_target = |place: &str| {
-		let name = "\"kind\":[\"bin\"],\"name\":\"two\"";
-		let text =
-			metadata(Path::new("/w")).replace(name, &format!("\"src_path\":\"{place}\",{name}"));
-		let workspace = Workspace::from_metadata(text.as_bytes()).unwrap();
-		workspace.package("two-id").unwrap().has_outside_target
-	};
-	assert!(with_target("/w/shared/main.rs"));
-	assert!(!with_target("/w/crate/two/src/main.rs"));
 }

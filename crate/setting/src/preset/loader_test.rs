@@ -93,7 +93,7 @@ fn wrong_option_is_shown_at_its_line() {
 }
 
 #[test]
-fn first_setting_of_a_rust_repository_holds_what_it_can_run() {
+fn first_setting_of_a_rust_repository_holds_what_its_files_ask_for() {
 	let path_list = [
 		"Cargo.toml",
 		"crate/app/Cargo.toml",
@@ -105,7 +105,7 @@ fn first_setting_of_a_rust_repository_holds_what_it_can_run() {
 	.map(Path::new);
 
 	insta::assert_snapshot!(
-		initial_file(&path_list, &|_| None, &|program| program != "cargo-deny").text,
+		initial_file(&path_list, &|_| None),
 		@r#"
 	preset = [
 		"merge-conflict",
@@ -118,6 +118,8 @@ fn first_setting_of_a_rust_repository_holds_what_it_can_run() {
 		"statix",
 		"nixfmt",
 		"nix-flake",
+		"deny",
+		"advisory",
 		"outdated",
 	]
 
@@ -132,10 +134,7 @@ fn first_setting_of_a_rust_repository_holds_what_it_can_run() {
 
 #[test]
 fn cargo_is_not_proposed_without_a_manifest_at_the_root() {
-	let text = initial_file(&[Path::new("tool/app/Cargo.toml")], &|_| None, &|program| {
-		program.starts_with("cargo")
-	})
-	.text;
+	let text = initial_file(&[Path::new("tool/app/Cargo.toml")], &|_| None);
 
 	assert!(!text.contains("clippy") && !text.contains("test"), "{text}");
 }
@@ -160,7 +159,7 @@ fn repository_that_runs_hooks_of_its_own_is_proposed_the_same_checks_and_loads()
 		Some("Cargo.toml") => Some("[package]\nname = \"a\"\nedition = \"2024\"\n".to_owned()),
 		_ => path_list.contains(&path).then(String::new),
 	};
-	let text = initial_file(&path_list, &read, &|_| true).text;
+	let text = initial_file(&path_list, &read);
 	let project = load(Path::new(SETTING), &|path| {
 		Ok(if path == Path::new(SETTING) {
 			Some(text.clone())

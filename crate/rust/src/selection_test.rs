@@ -97,7 +97,7 @@ fn changed_data_runs_the_package_and_its_dependents() {
 	project.write("crate/one/data.txt", "2");
 	assert_eq!(project.report(&passing(&project)).binary_run, 3);
 	project.write("crate/one/README.md", "text");
-	assert_eq!(after(&project), KEEP_ALL);
+	assert_eq!(project.report(&passing(&project)).binary_run, 3);
 }
 
 #[test]

@@ -7,6 +7,7 @@ mod check_graph;
 mod check_job;
 mod check_log;
 mod check_run;
+mod checkout_line_end;
 mod command_fix;
 mod companion;
 mod conclusion;
@@ -30,9 +31,13 @@ mod forwarded;
 mod hook_run;
 #[cfg(test)]
 mod hook_run_test;
+mod index_guard;
 mod input_stamp;
 mod judged;
 mod kept_hook;
+mod line_end;
+#[cfg(test)]
+mod line_end_test;
 mod long_capture;
 mod message;
 #[cfg(test)]

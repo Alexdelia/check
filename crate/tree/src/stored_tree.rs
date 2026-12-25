@@ -59,12 +59,42 @@ pub(crate) fn index_tree(git: &Git<'_>, index_file: Option<&Path>) -> Result<Tre
 	Ok(Tree::from_entry_list(entry_list))
 }
 
-fn private_index(source: &Path, directory: &Path) -> Result<PathBuf, GitError> {
+pub(crate) fn private_index(
+	git: &Git<'_>,
+	index_file: Option<&Path>,
+	directory: &Path,
+) -> Result<PathBuf, GitError> {
+	let source = index_file.map_or_else(
+		|| git.git_dir().join("index"),
+		|path| git.directory().join(path),
+	);
 	let copy = directory.join("index");
-	match fs::copy(source, &copy) {
-		Err(error) if error.kind() != ErrorKind::NotFound => Err(GitError::file(source, error)),
+	match fs::copy(&source, &copy) {
+		Err(error) if error.kind() != ErrorKind::NotFound => Err(GitError::file(&source, error)),
 		_ => Ok(copy),
 	}
+}
+
+pub(crate) fn staged_change(
+	git: &Git<'_>,
+	tree_id: &ObjectId,
+	index_file: Option<&Path>,
+) -> Result<Option<PathBuf>, GitError> {
+	let call = with_index(
+		git.steady_call(&[
+			"diff-index",
+			"--cached",
+			"--name-only",
+			"--no-renames",
+			"--ita-invisible-in-index",
+			"--ignore-submodules=none",
+			"-z",
+			&tree_id.to_string(),
+		]),
+		index_file,
+	);
+	let captured = git.passed(&call)?;
+	Ok(record_list(&captured.stdout).next().map(path_of))
 }
 
 fn staged_entry(header: &[u8]) -> Option<Entry> {
@@ -75,12 +105,8 @@ fn staged_entry(header: &[u8]) -> Option<Entry> {
 }
 
 pub(crate) fn write_index(git: &Git<'_>, index_file: Option<&Path>) -> Result<ObjectId, GitError> {
-	let source = index_file.map_or_else(
-		|| git.git_dir().join("index"),
-		|path| git.directory().join(path),
-	);
-	let directory = TempDir::new().map_err(|error| GitError::file(&source, error))?;
-	let index = private_index(&source, directory.path())?;
+	let directory = TempDir::new().map_err(|error| GitError::file(git.git_dir(), error))?;
+	let index = private_index(git, index_file, directory.path())?;
 	let call = with_index(git.steady_call(&["write-tree"]), Some(&index));
 	let captured = git.passed(&call)?;
 	parsed(&call, &captured.stdout)

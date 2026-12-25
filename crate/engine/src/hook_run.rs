@@ -64,7 +64,12 @@ impl HookRun<'_> {
 			base: BaseRule::Head,
 			target: Target::Index(index_file),
 		};
-		self.started(context, open, Stage::Commit, repair)
+		let request = self.run_request(open, Stage::Commit);
+		Start {
+			guards_index: true,
+			..self.start(&request, repair)
+		}
+		.run(context)
 	}
 
 	fn is_set(&self, variable: &str) -> bool {
@@ -86,7 +91,8 @@ impl HookRun<'_> {
 			base: BaseRule::Head,
 			target: Target::Message(self.host.caller.directory.join(path)),
 		};
-		self.started(context, open, Stage::Message, RepairRule::Never)
+		let request = self.run_request(open, Stage::Message);
+		self.start(&request, RepairRule::Never).run(context)
 	}
 
 	pub(crate) fn refused(&self, context: &mut Context<'_>, error: &RunError) -> Exit {
@@ -169,6 +175,7 @@ impl HookRun<'_> {
 		Start {
 			argument_list: self.argument_list,
 			clock: self.clock,
+			guards_index: false,
 			host: self.host,
 			needs_setting: false,
 			option: self.option,
@@ -177,17 +184,6 @@ impl HookRun<'_> {
 			request,
 			stdin: &self.request.stdin,
 		}
-	}
-
-	fn started(
-		&self,
-		context: &mut Context<'_>,
-		open: OpenRequest,
-		stage: Stage,
-		repair: RepairRule,
-	) -> Exit {
-		let request = self.run_request(open, stage);
-		self.start(&request, repair).run(context)
 	}
 }
 

@@ -120,7 +120,7 @@ fn changed_development_dependency_runs_its_users() {
 	sandbox.replace("kit/src/lib.rs", "\t4\n", "\t5\n");
 	let changed = judged_like_plain(&sandbox);
 	assert_eq!(changed.report().test_failed, 1);
-	assert_eq!(changed.run_list(), ["part"]);
+	assert_eq!(changed.run_list(), ["kit", "part"]);
 }
 
 #[test]

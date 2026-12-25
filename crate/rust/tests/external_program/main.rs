@@ -3,6 +3,8 @@ mod build_input;
 #[cfg(test)]
 mod coverage;
 #[cfg(test)]
+mod document;
+#[cfg(test)]
 mod edit;
 #[cfg(test)]
 mod failure;

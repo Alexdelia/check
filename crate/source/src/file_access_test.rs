@@ -1,4 +1,4 @@
-use crate::{Code, FileAccess, Walk};
+use crate::{Code, FileAccess};
 
 fn access(text: &str) -> FileAccess {
 	Code::of(text).file_access()
@@ -23,7 +23,6 @@ fn name_that_is_no_plain_literal_is_opaque() {
 		"use std::fs::File as Opened; Opened::open(path)",
 	] {
 		assert!(access(text).is_opaque, "{text}");
-		assert!(access(text).any(), "{text}");
 	}
 }
 
@@ -35,22 +34,16 @@ fn plain_literal_inside_the_package_is_known() {
 		"File::open(\"a\")",
 		"std::fs::read(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/a\"))",
 	] {
-		assert_eq!(
-			access(text),
-			FileAccess {
-				is_plain: true,
-				..FileAccess::default()
-			},
-			"{text}"
-		);
+		assert_eq!(access(text), FileAccess::default(), "{text}");
 	}
 }
 
 #[test]
 fn walk_is_told_apart() {
-	assert_eq!(access("fs::read_dir(\"doc\")").walk, Walk::Known);
-	assert_eq!(access("walkdir::WalkDir::new(x)").walk, Walk::Unknown);
-	assert_eq!(access("fs::read(x)").walk, Walk::Absent);
+	for text in ["fs::read_dir(\"doc\")", "walkdir::WalkDir::new(x)"] {
+		assert!(access(text).walks, "{text}");
+	}
+	assert!(!access("fs::read(x)").walks);
 }
 
 #[test]
@@ -60,6 +53,6 @@ fn code_that_reads_nothing_has_no_access() {
 		"fs::write(path, text); fs::create_dir_all(path)",
 		"let file = 1; copy(a, b)",
 	] {
-		assert!(!access(text).any(), "{text}");
+		assert_eq!(access(text), FileAccess::default(), "{text}");
 	}
 }

@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -10,8 +11,8 @@ use crate::{
 	WorktreeListing,
 };
 use crate::{
-	base, default_branch, discovery, reference, resolved_tree, revision, stage, stored_tree,
-	worktree,
+	base, checkout_form, default_branch, discovery, reference, resolved_tree, revision, stage,
+	stored_tree, unmoved_file, worktree,
 };
 
 const NO_ANSWER_CODE: i32 = 1;
@@ -62,6 +63,18 @@ impl<'capture> Git<'capture> {
 	#[must_use]
 	pub(crate) const fn capture(&self) -> &'capture dyn Capture {
 		self.capture
+	}
+
+	pub fn checkout_form(
+		&self,
+		index_file: Option<&Path>,
+		file_list: &[StagedFile],
+	) -> Result<Vec<Vec<u8>>, GitError> {
+		checkout_form::checkout_form(self, index_file, file_list)
+	}
+
+	pub fn clean_id_list(&self, file_list: &[StagedFile]) -> Result<Vec<ObjectId>, GitError> {
+		checkout_form::clean_id_list(self, file_list)
 	}
 
 	pub fn commit(&self, revision: &str) -> Result<Option<ObjectId>, GitError> {
@@ -172,6 +185,14 @@ impl<'capture> Git<'capture> {
 		stage::stage(self, index_file, file_list)
 	}
 
+	pub fn staged_change(
+		&self,
+		tree_id: &ObjectId,
+		index_file: Option<&Path>,
+	) -> Result<Option<PathBuf>, GitError> {
+		stored_tree::staged_change(self, tree_id, index_file)
+	}
+
 	pub(crate) fn steady_call(&self, argument_list: &[&str]) -> Call {
 		self.steady_call_with(argument_list, &[])
 	}
@@ -185,6 +206,15 @@ impl<'capture> Git<'capture> {
 
 	pub fn tree_id(&self, commit: &ObjectId) -> Result<ObjectId, GitError> {
 		revision::tree_id(self, commit)
+	}
+
+	pub fn unmoved_map(
+		&self,
+		index_file: Option<&Path>,
+		judged: &Tree,
+		path_list: &[PathBuf],
+	) -> Result<BTreeMap<PathBuf, Vec<u8>>, GitError> {
+		unmoved_file::unmoved_map(self, index_file, judged, path_list)
 	}
 
 	#[must_use]

@@ -12,57 +12,28 @@ const DEV_SHELL_MARK_LIST: [&str; 2] = ["devShell", "mkShell"];
 const FLAKE_FILE: &str = "flake.nix";
 const LINE_WIDTH: usize = 80;
 
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct InitialFile {
-	pub left_out_list: Vec<LeftOut>,
-	pub text: String,
-}
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct LeftOut {
-	pub preset: String,
-	pub program: String,
-}
-
 struct Proposal<'preset> {
 	name: &'preset str,
-	program: Option<&'preset str>,
 	table: Option<String>,
 }
 
 #[must_use]
-pub fn initial_file(
-	path_list: &[&Path],
-	read: &dyn Fn(&Path) -> Option<String>,
-	installed: &dyn Fn(&str) -> bool,
-) -> InitialFile {
-	initial_file_with(path_list, read, installed, preset_list())
+pub fn initial_file(path_list: &[&Path], read: &dyn Fn(&Path) -> Option<String>) -> String {
+	initial_file_with(path_list, read, preset_list())
 }
 
 pub(crate) fn initial_file_with(
 	path_list: &[&Path],
 	read: &dyn Fn(&Path) -> Option<String>,
-	installed: &dyn Fn(&str) -> bool,
 	preset_list: &[Preset],
-) -> InitialFile {
-	let (proposal_list, left_out_list): (Vec<Proposal<'_>>, Vec<Proposal<'_>>) = preset_list
+) -> String {
+	let proposal_list: Vec<Proposal<'_>> = preset_list
 		.iter()
 		.filter(|preset| matching(preset.detect, path_list).next().is_some())
 		.map(|preset| proposal(preset, path_list))
 		.filter(|proposal| loads(proposal, path_list, read, preset_list))
-		.partition(|proposal| proposal.program.is_none_or(installed));
-	InitialFile {
-		left_out_list: left_out_list
-			.into_iter()
-			.filter_map(|proposal| {
-				Some(LeftOut {
-					preset: proposal.name.to_owned(),
-					program: proposal.program?.to_owned(),
-				})
-			})
-			.collect(),
-		text: text(&proposal_list, read),
-	}
+		.collect();
+	text(&proposal_list, read)
 }
 
 fn holds_dev_shell(flake: &str) -> bool {
@@ -123,7 +94,6 @@ fn proposal<'preset>(preset: &'preset Preset, path_list: &[&Path]) -> Proposal<'
 		config.map_or_default(|path| format!("config = {path}\n", path = toml::Value::from(path)));
 	Proposal {
 		name: preset.name,
-		program: preset.program,
 		table: (config.is_some() || !preset.option.is_empty())
 			.then(|| format!("\n[check.{name}]\n{line}", name = preset.name)),
 	}

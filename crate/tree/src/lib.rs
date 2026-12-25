@@ -6,6 +6,9 @@ mod base_test;
 mod change_time;
 #[cfg(test)]
 mod change_time_test;
+mod checkout_form;
+#[cfg(test)]
+mod checkout_form_test;
 mod content;
 #[cfg(test)]
 mod content_test;
@@ -52,6 +55,7 @@ mod placement_test;
 mod plain_tree;
 #[cfg(test)]
 mod plain_tree_test;
+mod private_tree;
 mod record;
 mod reference;
 mod removal;
@@ -105,6 +109,9 @@ mod tracked_file;
 mod tree;
 #[cfg(test)]
 mod tree_test;
+mod unmoved_file;
+#[cfg(test)]
+mod unmoved_file_test;
 mod worktree;
 mod worktree_listing;
 #[cfg(test)]

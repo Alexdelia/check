@@ -1,28 +1,25 @@
 use crate::TestEnd;
 use crate::test_support::{Project, ran, ran_with};
 
-fn metadata_count(project: &Project) -> usize {
+fn is_metadata_asked_first(project: &Project) -> bool {
 	let step = project.tool_step(|_, _| None);
 	assert!(project.report(&step).passed);
-	step.argument_list()
-		.iter()
-		.filter(|argument_list| argument_list.iter().any(|argument| argument == "metadata"))
-		.count()
+	step.argument_list()[0][1] == "metadata"
 }
 
 #[test]
 fn metadata_is_asked_again_only_when_a_manifest_or_the_list_of_sources_changed() {
 	let project = Project::new();
-	assert_eq!(metadata_count(&project), 1);
-	assert_eq!(metadata_count(&project), 0);
+	assert!(is_metadata_asked_first(&project));
+	assert!(!is_metadata_asked_first(&project));
 	project.write("crate/one/src/lib.rs", "other");
-	assert_eq!(metadata_count(&project), 0);
+	assert!(!is_metadata_asked_first(&project));
 	project.write("crate/two/src/bin/new.rs", "");
-	assert_eq!(metadata_count(&project), 1);
+	assert!(is_metadata_asked_first(&project));
 	project.write("Cargo.lock", "new");
-	assert_eq!(metadata_count(&project), 1);
+	assert!(is_metadata_asked_first(&project));
 	project.write("crate/one/Cargo.toml", "new");
-	assert_eq!(metadata_count(&project), 1);
+	assert!(is_metadata_asked_first(&project));
 }
 
 #[test]

@@ -7,15 +7,16 @@ use capture::{LocalFuture, on_thread};
 use pipeline::StopSignal;
 use plan::{PlanState, PlannedCheck, ReadyCheck};
 use proc::Session;
-use rewrite::ApplyPlace;
+use rewrite::{ApplyPlace, FileChange};
 use setting::Kind;
 use tree::Tree;
-use workspace::Workspace;
 
 use crate::check_run::CheckRun;
+use crate::checkout_line_end::CheckoutLineEnd;
 use crate::command_fix::CommandFix;
-use crate::content_fix::ContentFix;
+use crate::content_fix::{ContentFix, unpassed_list};
 use crate::opened::{Opened, ProjectSource};
+use crate::place_reader::ContentMap;
 use crate::ref_name::RefName;
 use crate::run_error::RunError;
 use crate::written::Written;
@@ -45,6 +46,13 @@ pub(crate) struct Repaired {
 }
 
 impl RepairRule {
+	fn index_file(&self) -> Option<&Path> {
+		match self {
+			Self::Index(index_file) => index_file.as_deref(),
+			Self::Never | Self::Worktree => None,
+		}
+	}
+
 	pub(crate) const fn tells_all(&self) -> bool {
 		matches!(self, Self::Index(_))
 	}
@@ -100,15 +108,17 @@ impl FixPass<'_> {
 		opened: &'call Opened,
 	) -> LocalFuture<'call, io::Result<Written>> {
 		Box::pin(async move {
-			let allowed_set = match self.rule {
-				RepairRule::Index(_) => Some(same_on_disk(&opened.workspace).await?),
+			let disk_map = match self.rule {
+				RepairRule::Index(index_file) => {
+					Some(Arc::new(unmoved_map(opened, index_file.clone()).await?))
+				}
 				RepairRule::Never | RepairRule::Worktree => None,
 			};
 			let run = self.check_run(opened);
 			let (_switch, stop) = StopSignal::pair();
 			let fix = ContentFix {
-				allowed_set: allowed_set.as_ref(),
 				check_list: repairable_list(opened).collect(),
+				disk_map,
 				run: &run,
 				stop: &stop,
 			};
@@ -125,15 +135,7 @@ impl FixPass<'_> {
 					)
 				})
 				.collect();
-			let workspace = Arc::clone(&opened.workspace);
-			let written = on_thread(move || {
-				let place = ApplyPlace {
-					ledger: &workspace.repository.draft(),
-					root: &workspace.root,
-				};
-				Written::of(repair.change_list, place)
-			})
-			.await?;
+			let written = self.written(opened, repair.change_list).await?;
 			warning_list.extend(written.warning_list);
 			Ok(Written {
 				warning_list,
@@ -215,6 +217,35 @@ impl FixPass<'_> {
 				.map(|error| format!("repaired files are not staged: {error}"))
 		})
 	}
+
+	fn written<'call>(
+		&'call self,
+		opened: &'call Opened,
+		change_list: Vec<FileChange>,
+	) -> LocalFuture<'call, io::Result<Written>> {
+		Box::pin(async move {
+			let workspace = Arc::clone(&opened.workspace);
+			let rule = self.rule.clone();
+			on_thread(move || {
+				let settled_list = match &workspace.git {
+					Some(git) => CheckoutLineEnd {
+						git,
+						index_file: rule.index_file(),
+						is_index_repair: matches!(rule, RepairRule::Index(_)),
+					}
+					.applied(change_list)
+					.map_err(io::Error::other)?,
+					None => change_list,
+				};
+				let place = ApplyPlace {
+					ledger: &workspace.repository.draft(),
+					root: &workspace.root,
+				};
+				Ok(Written::of(settled_list, place))
+			})
+			.await?
+		})
+	}
 }
 
 fn changed_list(before: &Tree, after: &Tree) -> Vec<PathBuf> {
@@ -238,18 +269,25 @@ fn repairable_list(opened: &Opened) -> impl Iterator<Item = (&Arc<PlannedCheck>,
 		.filter(|(_, ready)| !(ready.run_list.is_empty() && ready.failed_list.is_empty()))
 }
 
-fn same_on_disk(workspace: &Arc<Workspace>) -> LocalFuture<'_, io::Result<BTreeSet<PathBuf>>> {
+fn unmoved_map(
+	opened: &Opened,
+	index_file: Option<PathBuf>,
+) -> LocalFuture<'_, io::Result<ContentMap>> {
 	Box::pin(async move {
-		let known = Arc::clone(workspace);
+		let path_set: BTreeSet<PathBuf> = repairable_list(opened)
+			.flat_map(|(_, ready)| unpassed_list(ready))
+			.filter_map(|subject| subject.path().map(Path::to_path_buf))
+			.collect();
+		let path_list: Vec<PathBuf> = path_set.into_iter().collect();
+		let workspace = Arc::clone(&opened.workspace);
 		on_thread(move || {
-			let disk = known.disk().map_err(io::Error::other)?;
-			Ok(known
-				.listing
-				.tree
-				.iter()
-				.filter(|(path, entry)| disk.tree.get(path) == Some(*entry))
-				.map(|(path, _)| path.to_path_buf())
-				.collect())
+			workspace.git.as_ref().map_or_else(
+				|| Ok(ContentMap::new()),
+				|git| {
+					git.unmoved_map(index_file.as_deref(), &workspace.listing.tree, &path_list)
+						.map_err(io::Error::other)
+				},
+			)
 		})
 		.await?
 	})

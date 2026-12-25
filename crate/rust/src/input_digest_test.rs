@@ -10,11 +10,12 @@ use crate::input_digest::{InputDigest, InputSource};
 use crate::test_support::{Project, wait};
 use crate::workspace::{Package, Workspace};
 
-const FILE_LIST: [&str; 13] = [
+const FILE_LIST: [&str; 15] = [
 	"README.md",
 	"dx/config.toml",
 	"dx/tool.rs",
 	"one/Cargo.toml",
+	"one/README.md",
 	"one/build.rs",
 	"one/data/build.rs",
 	"one/inner/data.txt",
@@ -22,6 +23,7 @@ const FILE_LIST: [&str; 13] = [
 	"one/src/a.snap",
 	"one/src/lib.rs",
 	"one/tests/run.rs",
+	"one/tests/ui/pass.rs",
 	"two/data.txt",
 	"two/src/lib.rs",
 ];
@@ -44,7 +46,6 @@ fn workspace(root: &Path, layout: &Layout<'_>) -> Workspace {
 			.map(|(name, dependency)| Package {
 				dependency_list: vec![root.join(dependency)],
 				directory: root.join(name).components().collect(),
-				has_outside_target: false,
 				id: (*name).to_owned(),
 				name: (*name).to_owned(),
 			})
@@ -119,18 +120,19 @@ fn change_reaches_the_packages_that_may_read_the_file() {
 	assert_reach(
 		&PLAIN,
 		&[
-			("README.md", &[]),
+			("README.md", &["one", "two", "three"]),
 			("dx/config.toml", &["one", "two", "three"]),
 			("dx/tool.rs", &["one", "two", "three"]),
 			("new.json", &["one", "two", "three"]),
 			("one/Cargo.toml", &["one", "two", "three"]),
-			("one/build.rs", &[]),
+			("one/README.md", &["one", "two", "three"]),
+			("one/build.rs", &["one"]),
 			("one/data/build.rs", &["one"]),
 			("one/src/a.snap", &["one", "two", "three"]),
-			("one/src/lib.rs", &[]),
+			("one/src/lib.rs", &["one"]),
 			("one/tests/run.rs", &["one"]),
 			("two/data.txt", &["two", "three"]),
-			("two/src/lib.rs", &[]),
+			("two/src/lib.rs", &["two"]),
 		],
 	);
 }
@@ -146,7 +148,7 @@ fn root_package_owns_the_rest_and_shares_it() {
 		&[
 			("dx/config.toml", &["one", "two", "three", ""]),
 			("one/data/build.rs", &["one"]),
-			("src/lib.rs", &[]),
+			("src/lib.rs", &[""]),
 			("two/data.txt", &["two", "three"]),
 		],
 	);
@@ -162,7 +164,7 @@ fn package_reads_what_a_package_inside_of_it_holds() {
 		&layout,
 		&[
 			("one/inner/data.txt", &["one", "one/inner", "two"]),
-			("one/inner/src/lib.rs", &[]),
+			("one/inner/src/lib.rs", &["one/inner"]),
 			("one/data/build.rs", &["one"]),
 		],
 	);
@@ -171,15 +173,17 @@ fn package_reads_what_a_package_inside_of_it_holds() {
 #[test]
 fn source_that_no_unit_compiled_is_data() {
 	let layout = Layout {
-		compiled_list: &["one/src/lib.rs"],
+		compiled_list: &["one/src/lib.rs", "one/tests/run.rs"],
 		..PLAIN
 	};
 	assert_reach(
 		&layout,
 		&[
-			("one/src/lib.rs", &[]),
+			("one/src/lib.rs", &["one"]),
 			("one/src/template.rs", &["one", "two", "three"]),
-			("two/src/template.rs", &[]),
+			("one/tests/run.rs", &["one"]),
+			("one/tests/ui/pass.rs", &["one", "two", "three"]),
+			("two/src/template.rs", &["two"]),
 		],
 	);
 }

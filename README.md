@@ -195,7 +195,8 @@ Not seen, so a stored result can be too old. `check audit <name>` finds most of 
 - a file named only by a variable, or inside a shell string
 - a script or program behind the script a command names: what it starts, and the git history it reads; the word `git` in a `Makefile`, `justfile`, `Rakefile`, `package.json` that the command runs is seen
 - a dev shell that reads its flake as a whole: a bare `./.`, `self.rev`, `readDir ./.`; `[shell] input` closes it, and `--force` builds the shell again. A path joined to `self` or `./.` is seen; one joined to a value that is not understood takes every file, so the shell is built again after each edit: `[shell] input` closes that too
-- a Rust test that reads files or starts programs of a package it does not depend on; documents outside of its package are inputs once a source of it, or of a dependency, shows any way out (`..`, an absolute path, `parent`, `git`, ..)
+- a Rust test that reads files or starts programs of a package it does not depend on; every document of the repository (`*.md`, `LICENSE`, `check.toml`, ..) is an input of every test, and of the doctests once a package holds one
+- a Rust test that reads the text of a compiled source of another package: an edit that leaves its own binary the same, a comment, does not run it again
 - a proc macro that reads files outside of the package it is used in, without telling cargo
 - a tool behind a mise, asdf or volta shim, or rebuilt under the same version
 - files ignored by git (`.env`, generated code) and files outside of the repository; a build of a cargo preset that reads one is not stored and names it, a path dependency outside of the repository is compared, with its own path dependencies and workspace
@@ -204,6 +205,8 @@ Also:
 
 - `input = "recorded"` costs 80 to 300 ms per traced command, and does not see permission bits other than execute, nor extended attributes
 - `--fix`: an edit made by an editor in the same microseconds can be lost; extended attributes of a repaired file are lost
+- a commit hook lists the index a last time right before it ends, and refuses the commit when it is no longer the judged one; a `git add` in the 2 to 20 ms between that and git reading the index is committed unjudged
+- cache folder deleted right after a SIGKILL inside `--fix`: drafts stay beside the files, delete `.check-<digits>-*`
 - a waiting run suspended with ctrl+z holds the others back until `fg`
 - after SIGKILL of `check`, the tool it was running goes on to its end
 

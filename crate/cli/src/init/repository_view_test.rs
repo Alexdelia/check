@@ -20,6 +20,24 @@ fn only_the_builder_of_the_dev_shell_may_come_from_the_caller() {
 }
 
 #[test]
+fn every_program_a_preset_needs_is_looked_for() {
+	let sample = SampleRepository::new(&[("a.py", "")], &["ty"]);
+	let missing = |program| {
+		sample
+			.view
+			.missing_program_list(Some(program), "[check.ty]\n")
+	};
+	assert_eq!(missing("ty"), ["python3"]);
+	assert_eq!(missing("gone"), ["gone", "python3"]);
+	let caller = sample.outside("caller");
+	fs::create_dir_all(&caller).expect("no folder");
+	let python = caller.join("python3");
+	fs::write(&python, "").expect("no program");
+	fs::set_permissions(python, Permissions::from_mode(0o755)).expect("not executable");
+	assert_eq!(missing("ty"), Vec::<String>::new());
+}
+
+#[test]
 fn a_program_that_cannot_run_is_not_found() {
 	let sample = SampleRepository::new(&[], &["lint"]);
 	let path = sample.outside("bin/lint");

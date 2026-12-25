@@ -5,7 +5,7 @@ use toml::{Table, Value};
 
 use super::command_line::program_name;
 use super::config_file::config_file;
-use super::draft::{Draft, DraftCheck};
+use super::draft::{Draft, DraftCheck, MissingCheck};
 use super::own_check::own_check;
 use super::repository_view::RepositoryView;
 use super::tool_key::tool_key;
@@ -150,11 +150,12 @@ pub(super) fn put_preset(
 			check.set("exclude", tool.exclude_list.clone());
 		}
 	}
-	let is_missing = found
-		.program
-		.is_some_and(|program| view.found_program(program).is_none());
-	if is_missing {
-		draft.missing_list.push(check);
+	let program_list = view.missing_program_list(found.program, &check.text());
+	if !program_list.is_empty() {
+		draft.missing_list.push(MissingCheck {
+			check,
+			program_list,
+		});
 		return Ok(());
 	}
 	put_valid(tool, Some(found), check, view, draft)

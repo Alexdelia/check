@@ -132,7 +132,7 @@ fn totals_with_recalled_binaries_and_a_started_example_are_the_same() {
 	);
 	sandbox.replace("part/src/part_test.rs", "{double, half}", "double");
 	let edited = assert_totals_of_cargo_llvm_cov(&sandbox);
-	assert_eq!(edited.run_list(), ["part"]);
+	assert_eq!(edited.run_list(), ["part", "part::show"]);
 	assert!(edited.report().passed);
 	sandbox.replace("part/examples/show.rs", "part::half(4)", "2");
 	let uncovered = assert_totals_of_cargo_llvm_cov(&sandbox);
