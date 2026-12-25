@@ -144,6 +144,13 @@ impl Project {
 	}
 }
 
+pub(crate) fn program_on_path(name: &str) -> PathBuf {
+	env::split_paths(&env::var_os("PATH").expect("PATH is unset"))
+		.map(|folder| folder.join(name))
+		.find(|path| path.is_file())
+		.unwrap_or_else(|| panic!("{name} is not on PATH"))
+}
+
 pub(crate) fn ended(command: &mut Command) -> Ended {
 	let output = command.output().expect("not started");
 	Ended {

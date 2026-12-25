@@ -2,9 +2,14 @@ use std::fs;
 
 use insta::assert_snapshot;
 
-use crate::project::{Project, SETTING, ended};
+use crate::project::{Project, SETTING, ended, program_on_path};
 
-const USER_HOOK: &str = "#!/usr/bin/env bash\necho mine >>\"$HOME/ran\"\n";
+fn user_hook() -> String {
+	format!(
+		"#!{bash}\necho mine >>\"$HOME/ran\"\n",
+		bash = program_on_path("bash").display()
+	)
+}
 
 fn installed(project: &Project) {
 	let ended = project.check(&["hook", "install"]);
@@ -58,7 +63,7 @@ fn a_second_install_says_nothing() {
 #[test]
 fn a_hook_already_there_runs_first_and_comes_back() {
 	let project = Project::sample();
-	project.write_script(".git/hooks/pre-commit", USER_HOOK);
+	project.write_script(".git/hooks/pre-commit", &user_hook());
 	installed(&project);
 	project.git(&["commit", "--allow-empty", "--message", "both"]);
 	assert_eq!(
@@ -66,7 +71,7 @@ fn a_hook_already_there_runs_first_and_comes_back() {
 		"mine\n"
 	);
 	assert_eq!(project.check(&["hook", "uninstall"]).code, Some(0_i32));
-	assert_eq!(project.read(".git/hooks/pre-commit"), USER_HOOK);
+	assert_eq!(project.read(".git/hooks/pre-commit"), user_hook());
 	assert!(!project.root().join(".git/hooks/pre-push").exists());
 }
 
@@ -173,7 +178,7 @@ fn no_repository_has_no_hook() {
 #[test]
 fn the_status_names_the_state_of_each_hook() {
 	let project = Project::sample();
-	project.write_script(".git/hooks/pre-commit", USER_HOOK);
+	project.write_script(".git/hooks/pre-commit", &user_hook());
 	let status = project.check(&["hook", "status"]);
 	assert_eq!(status.code, Some(0_i32), "{status:?}");
 	assert_snapshot!(project.without_root(&status.output), @"
@@ -191,11 +196,11 @@ fn the_status_names_the_state_of_each_hook() {
 #[test]
 fn two_foreign_hooks_change_nothing() {
 	let project = Project::sample();
-	project.write_script(".git/hooks/pre-commit", USER_HOOK);
-	project.write_script(".git/hooks/pre-commit.legacy", USER_HOOK);
+	project.write_script(".git/hooks/pre-commit", &user_hook());
+	project.write_script(".git/hooks/pre-commit.legacy", &user_hook());
 	let refused = project.check(&["hook", "install"]);
 	assert_eq!(refused.code, Some(64_i32), "{refused:?}");
-	assert_eq!(project.read(".git/hooks/pre-commit"), USER_HOOK);
+	assert_eq!(project.read(".git/hooks/pre-commit"), user_hook());
 	assert!(!project.root().join(".git/hooks/pre-push").exists());
 }
 
