@@ -71,11 +71,9 @@ fn metadata_failure_is_reported_once_with_its_place() {
 	let parsed = parse_stderr(&Parser::CargoDeny, stderr);
 	assert_eq!(
 		view(&parsed),
-		[
-			"error Cargo.toml:6:7 unclosed array, expected `]` [-]",
-			"error  it broke [-]"
-		]
+		["error Cargo.toml:6:7 unclosed array, expected `]` [-]"]
 	);
+	assert_eq!(parsed.refusal.as_deref(), Some("it broke"));
 	assert!(parsed.text.ends_with("it broke\nno config"));
 }
 

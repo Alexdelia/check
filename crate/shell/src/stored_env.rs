@@ -4,6 +4,7 @@ use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
 
@@ -11,17 +12,17 @@ use crate::git_folder::{GitFolder, is_git, is_relative_git};
 use crate::key_file::KeyFile;
 use crate::known_path::KnownPath;
 use crate::place::{Place, PlaceFolder};
+use crate::recent_use::note_use;
 use crate::store_path::{is_present, store_path_list};
 use crate::template::Template;
 use crate::{ShellEnv, ShellRequest};
 
-const FORMAT: u32 = 2;
+const FORMAT: u32 = 3;
 const PRIVATE_FILE_MODE: u32 = 0o600;
 
 #[derive(Debug, Deserialize, Serialize)]
 pub(crate) struct StoredEnv {
 	attribute: Option<String>,
-	data_path_list: Vec<Template>,
 	format: u32,
 	from_git: bool,
 	merges_git_folders: bool,
@@ -39,24 +40,17 @@ struct StoredVariable {
 impl StoredEnv {
 	pub(crate) fn env(&self, request: &ShellRequest<'_>) -> ShellEnv {
 		let folder = PlaceFolder::of(request);
-		let filled_list = |template_list: &[Template]| {
-			template_list
-				.iter()
-				.map(|entry| PathBuf::from(entry.filled(&folder)))
-				.collect()
-		};
+		let at = |place| folder.at(place);
 		ShellEnv {
-			data_path_list: filled_list(&self.data_path_list),
-			path_list: filled_list(&self.path_list),
+			path_list: self
+				.path_list
+				.iter()
+				.map(|entry| PathBuf::from(entry.filled(&at)))
+				.collect(),
 			variable_map: self
 				.variable_list
 				.iter()
-				.map(|variable| {
-					(
-						variable.name.filled(&folder),
-						variable.value.filled(&folder),
-					)
-				})
+				.map(|variable| (variable.name.filled(&at), variable.value.filled(&at)))
 				.collect(),
 		}
 	}
@@ -70,7 +64,6 @@ impl StoredEnv {
 	) -> Self {
 		Self {
 			attribute: request.attribute.map(str::to_owned),
-			data_path_list: lasting_entry_list(&env.data_path_list, known_list),
 			format: FORMAT,
 			from_git: is_git(request.root),
 			merges_git_folders: !git.is_linked()
@@ -93,11 +86,13 @@ impl StoredEnv {
 		}
 	}
 
-	pub(crate) fn read(request: &ShellRequest<'_>) -> Option<Self> {
-		let byte_list = fs::read(KeyFile::of(request).environment()).ok()?;
-		serde_json::from_slice::<Self>(&byte_list)
+	pub(crate) fn read(request: &ShellRequest<'_>, now: SystemTime) -> Option<Self> {
+		let path = KeyFile::of(request).environment();
+		let stored = serde_json::from_slice::<Self>(&fs::read(&path).ok()?)
 			.ok()
-			.filter(|stored| stored.serves(request))
+			.filter(|stored| stored.serves(request))?;
+		note_use(&path, now);
+		Some(stored)
 	}
 
 	fn serves(&self, request: &ShellRequest<'_>) -> bool {
@@ -131,9 +126,8 @@ fn lasting_entry_list(entry_list: &[PathBuf], known_list: &[KnownPath]) -> Vec<T
 }
 
 fn value_list(env: &ShellEnv) -> impl Iterator<Item = &OsStr> {
-	env.data_path_list
+	env.path_list
 		.iter()
-		.chain(&env.path_list)
 		.map(|entry| entry.as_os_str())
 		.chain(env.variable_map.values().map(OsString::as_os_str))
 }

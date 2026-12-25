@@ -54,6 +54,7 @@ pub(crate) struct Fix {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Invocation {
+	pub execution_successful: Option<bool>,
 	#[serde(default)]
 	pub tool_configuration_notifications: Vec<Notification>,
 	#[serde(default)]
@@ -68,6 +69,7 @@ pub(crate) struct Location {
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct Notification {
+	pub level: Option<String>,
 	pub message: Message,
 }
 

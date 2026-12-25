@@ -52,7 +52,12 @@ impl ShellBuild<'_> {
 		let request = self.request;
 		let work = WorkFolder::create(request)
 			.map_err(|error| ShellError::at(&KeyFile::of(request).temporary(), error))?;
-		let handed = handed_env(request, &work, caller_env(self.caller, self.store));
+		let handed = handed_env(
+			request,
+			&work,
+			self.caller,
+			caller_env(self.caller, self.store),
+		);
 		let captured = self.captured(&work, &handed)?;
 		if !self.is_current() {
 			return Err(ShellError::new(
@@ -68,12 +73,17 @@ impl ShellBuild<'_> {
 			.ok_or_else(|| {
 				let is_shell_started = KeyFile::of(request).has_profile();
 				BuildFailure {
-					error: ShellError::failed(&captured, is_shell_started),
+					error: ShellError::failed(&captured, is_shell_started, request.root),
 					is_of_definition: captured.code.is_some(),
 				}
 			})?;
 		let git = work.git_folder(request.root);
-		let known_list = known_path_list(request.root, &git, &work.temporary_list(&shell));
+		let known_list = known_path_list(
+			request.root,
+			&git,
+			&work.hook_list(),
+			&work.temporary_list(&shell),
+		);
 		let change = shell_change(&shell, &handed);
 		Ok(StoredEnv::of(
 			&change,

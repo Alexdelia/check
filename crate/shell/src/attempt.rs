@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::build_failure::BuildFailure;
 use crate::key_file::KeyFile;
 use crate::literal::Literal;
-use crate::{ShellError, ShellRequest};
+use crate::{ShellError, ShellPlace, ShellRequest};
 
 #[derive(Debug)]
 pub(crate) struct Arrival<'request> {
@@ -39,6 +39,7 @@ struct FailedAttempt {
 	attribute: Option<String>,
 	message: String,
 	output: String,
+	place: Option<ShellPlace>,
 	root: Literal,
 }
 
@@ -101,6 +102,7 @@ impl Turn<'_> {
 			Attempt::Failed(failed) if failed.is_of(self.request) => Some(ShellError {
 				message: failed.message,
 				output: failed.output,
+				place: failed.place,
 			}),
 			Attempt::Failed(_) | Attempt::Running => None,
 		}
@@ -118,6 +120,7 @@ impl FailedAttempt {
 			attribute: request.attribute.map(str::to_owned),
 			message: error.message.clone(),
 			output: error.output.clone(),
+			place: error.place.clone(),
 			root: Literal::from(request.root.as_os_str().as_bytes()),
 		}
 	}

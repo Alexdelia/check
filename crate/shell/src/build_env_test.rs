@@ -10,7 +10,7 @@ use capture::{Call, Capture, Captured};
 use lockfile::LockFile;
 
 use crate::test_support::{FakeNix, ShellSandbox, environment};
-use crate::{ShellEnv, ShellRequest, build_env, cached_env};
+use crate::{ShellEnv, build_env, cached_env};
 
 const DX: [&str; 5] = [
 	"DX_DIR=ROOT/dx",
@@ -23,7 +23,6 @@ const DX: [&str; 5] = [
 fn dx_env(sandbox: &ShellSandbox) -> ShellEnv {
 	let folder = sandbox.root().join("dx");
 	ShellEnv {
-		data_path_list: vec![PathBuf::from("/tool/share")],
 		path_list: vec![PathBuf::from("/tool")],
 		variable_map: environment(&[("DX_DIR", folder.to_str().unwrap())]),
 	}
@@ -101,13 +100,17 @@ fn second_process_waits_and_uses_the_result_of_the_first() {
 #[test]
 fn new_key_removes_the_oldest_one() {
 	let sandbox = ShellSandbox::new();
-	for key in ["1", "2", "3", "4", "5", "6"] {
+	for number in 1_i32..=17_i32 {
 		let nix = sandbox.nix(&DX);
-		drop(sandbox.build(&nix, &sandbox.request(key)).unwrap());
+		drop(
+			sandbox
+				.build(&nix, &sandbox.request(&number.to_string()))
+				.unwrap(),
+		);
 	}
 	assert_eq!(cached_env(&sandbox.request("1")), None);
 	assert!(cached_env(&sandbox.request("2")).is_some());
-	assert_eq!(sandbox.name_list().len(), 20);
+	assert_eq!(sandbox.name_list().len(), 16 * 4);
 }
 
 #[test]
@@ -145,14 +148,15 @@ fn leftover_of_a_killed_process_is_gone_before_nix_starts() {
 	let request = sandbox.request("key");
 	let directory = sandbox.directory();
 	fs::create_dir_all(directory.join("key.tmp/old")).unwrap();
-	fs::write(directory.join("key.tmp/environment"), "OLD=1\0").unwrap();
+	fs::create_dir_all(sandbox.work()).unwrap();
+	fs::write(sandbox.work().join("environment"), "OLD=1\0").unwrap();
 	fs::write(directory.join("key.draft"), "").unwrap();
 	sandbox.add_profile("key");
 	let nix = FakeNix {
 		during: Box::new(|| {
 			assert!(!directory.join("key.draft").exists());
 			assert!(!directory.join("key.tmp/old").exists());
-			assert!(!directory.join("key.tmp/environment").exists());
+			assert!(!sandbox.work().join("environment").exists());
 			assert!(
 				!sandbox
 					.name_list()
@@ -163,6 +167,21 @@ fn leftover_of_a_killed_process_is_gone_before_nix_starts() {
 		..FakeNix::failing(1_i32, "error: bad")
 	};
 	assert_eq!(sandbox.build(&nix, &request).unwrap_err().message, "bad");
+}
+
+#[test]
+fn nix_left_by_a_killed_process_cannot_write_where_a_later_one_reads() {
+	let sandbox = ShellSandbox::new();
+	let left = sandbox.directory().join("key.tmp/1");
+	fs::create_dir_all(&left).unwrap();
+	let nix = FakeNix {
+		during: Box::new(|| {
+			drop(fs::write(left.join("environment"), "OLD=1\0").unwrap_err());
+		}),
+		..sandbox.nix(&DX)
+	};
+	let env = sandbox.build(&nix, &sandbox.request("key")).unwrap();
+	assert_eq!(env, dx_env(&sandbox));
 }
 
 #[test]
@@ -210,58 +229,6 @@ fn folder_without_a_flake_never_starts_nix() {
 	assert!(error.message.ends_with("/repo: no flake.nix here"));
 	assert_eq!(capture.call_list(), Vec::new());
 	assert!(!sandbox.directory().exists());
-}
-
-#[test]
-fn unusable_directory_is_an_error() {
-	let sandbox = ShellSandbox::new();
-	let file = sandbox.root().join("flake.nix");
-	for (directory, message) in [(file.as_path(), "flake.nix: "), (Path::new(""), ": ")] {
-		let request = ShellRequest {
-			directory,
-			..sandbox.request("key")
-		};
-		let caller = |name: &str| sandbox.caller(name);
-		let error =
-			build_env(&ScriptedCapture::default(), &request, &caller, &|_| None).unwrap_err();
-		assert!(error.message.contains(message), "{error}");
-	}
-}
-
-#[test]
-fn lock_or_file_that_cannot_be_written_is_an_error() {
-	let sandbox = ShellSandbox::new();
-	let request = sandbox.request("key");
-	let nix = sandbox.nix(&DX);
-	fs::create_dir_all(sandbox.directory().join("key.draft")).unwrap();
-	let draft = sandbox.build(&nix, &request).unwrap_err();
-	assert!(draft.message.contains("key.json: "), "{draft}");
-	fs::create_dir_all(sandbox.directory().join("key.lock")).unwrap();
-	let lock = sandbox.build(&nix, &request).unwrap_err();
-	assert!(lock.message.contains("key.lock: "), "{lock}");
-}
-
-#[test]
-fn result_that_cannot_take_its_place_leaves_no_draft() {
-	let sandbox = ShellSandbox::new();
-	let nix = sandbox.nix(&DX);
-	fs::create_dir_all(sandbox.directory().join("key.json/full")).unwrap();
-	let error = sandbox.build(&nix, &sandbox.request("key")).unwrap_err();
-	assert!(error.message.contains("key.json: "), "{error}");
-	assert_eq!(sandbox.name_list(), ["key.json"]);
-}
-
-#[test]
-fn blocked_temporary_folder_is_an_error() {
-	let sandbox = ShellSandbox::new();
-	fs::create_dir_all(sandbox.directory()).unwrap();
-	fs::write(sandbox.directory().join("key.tmp"), "").unwrap();
-	let capture = ScriptedCapture::default();
-	let error = sandbox
-		.build(&capture, &sandbox.request("key"))
-		.unwrap_err();
-	assert!(error.message.contains("key.tmp: "), "{error}");
-	assert_eq!(capture.call_list(), Vec::new());
 }
 
 #[test]

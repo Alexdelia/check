@@ -3,6 +3,7 @@ use serde::Deserialize;
 use crate::diagnostic_block::{Margin, block_list};
 use crate::document::{Piece, piece_list};
 use crate::report::Report;
+use crate::tool::network_failure::is_network_failure;
 use crate::tool::{Output, cargo_block};
 use crate::{Finding, Parsed};
 
@@ -57,14 +58,19 @@ pub(crate) fn parse(output: Output<'_>) -> Parsed {
 	for piece in piece_list(output.stdout) {
 		match piece {
 			Piece::Document(package) => read_package(&package, &mut update_list, &mut report),
-			Piece::Line(line) => report.line(line),
+			Piece::Line(line) => report.report_line(line),
 		}
 	}
 	for update in &update_list {
 		report.describe(update.finding());
 	}
 	for block in block_list(output.stderr, Margin::None) {
-		report.add(cargo_block::finding(&block));
+		let found = cargo_block::finding(&block);
+		if is_network_failure(&found) {
+			report.refuse(&found.message);
+		} else {
+			report.add(found);
+		}
 	}
 	report.text(output.stderr);
 	report.finish()

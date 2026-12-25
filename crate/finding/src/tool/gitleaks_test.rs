@@ -80,6 +80,38 @@ fn clean_run_and_broken_configuration() {
 	);
 	assert_eq!(view(&parsed), [""; 0]);
 	assert_eq!(parsed.text, "8:42PM FTL unable to load gitleaks config");
+	assert_eq!(
+		parsed.refusal.as_deref(),
+		Some("unable to load gitleaks config")
+	);
+}
+
+#[test]
+fn scan_that_missed_something_is_a_refusal_though_no_leak_was_found() {
+	for (stderr, refusal) in [
+		(
+			"3:44PM ERR [git] fatal: not a git repository\n3:44PM ERR error=\"stderr is not empty\"\n3:44PM INF no leaks found\n",
+			Some("[git] fatal: not a git repository"),
+		),
+		(
+			"3:44PM WRN skipping file: permission denied path=a.txt\n",
+			Some("skipping file: permission denied path=a.txt"),
+		),
+		(
+			"3:44PM WRN Invalid .gitleaksignore entry\n3:44PM INF no leaks found\n",
+			None,
+		),
+	] {
+		let parsed = parse_both(&Parser::Gitleaks, b"[]\n", stderr.as_bytes());
+		assert_eq!(parsed.refusal.as_deref(), refusal);
+	}
+	let stderr = format!("3:44PM ERR cannot read {SECRET}\n");
+	let parsed = parse_both(
+		&Parser::Gitleaks,
+		report(SECRET).as_bytes(),
+		stderr.as_bytes(),
+	);
+	assert_eq!(parsed.refusal.as_deref(), Some("cannot read REDACTED"));
 }
 
 fn leak(description: &str, secret: &str) -> String {
@@ -103,6 +135,7 @@ fn report_in_another_format_is_hidden() {
 		);
 		assert_eq!(view(&parsed), [""; 0]);
 		assert_eq!(parsed.text, format!("{HIDDEN}\n8:42PM WRN leaks found: 1"));
+		assert_eq!(parsed.refusal.as_deref(), Some(HIDDEN));
 	}
 }
 

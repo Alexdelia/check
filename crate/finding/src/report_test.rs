@@ -81,3 +81,29 @@ fn control_character_never_reaches_the_text() {
 	report.describe(Finding::error("x").at("\u{1b}[1ma"));
 	assert_eq!(report.finish().text, "one\ntwo\nthree  \na: x");
 }
+
+#[test]
+fn first_refusal_is_kept_as_1_line() {
+	let mut report = Report::default();
+	report.refuse("no\n  network.");
+	report.refuse("other");
+	assert_eq!(report.finish().refusal.as_deref(), Some("no network"));
+}
+
+#[test]
+fn only_the_start_of_a_json_report_is_a_refusal() {
+	for (line, is_refused) in [
+		("{\"runs\": [", true),
+		("[", true),
+		("  [{\"file\": 1", true),
+		("[err] odd", false),
+		("[]", false),
+		("plain", false),
+	] {
+		let mut report = Report::default();
+		report.report_line(line);
+		let parsed = report.finish();
+		assert_eq!(parsed.refusal.is_some(), is_refused, "{line}");
+		assert_eq!(parsed.text, line);
+	}
+}

@@ -1,26 +1,17 @@
 use std::iter;
 use std::path::PathBuf;
-use std::sync::LazyLock;
 
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 
-use crate::byte_text;
-use crate::diagnostic_block::{Margin, block_list};
 use crate::document::{Piece, piece_list, position};
-use crate::matcher::{Matcher, group};
 use crate::report::Report;
-use crate::tool::{Output, cargo_block};
+use crate::tool::{Output, cargo_deny_log};
 use crate::{Finding, Parsed, Severity};
 
-const HEADER: &str = "error: ";
 const REQUIREMENT: &str = "version requirements that preclude updating:";
 const SOLUTION: &str = "Solution:";
 const SUBJECT_LIMIT: usize = 80;
-
-static CONFIG: LazyLock<Matcher> = LazyLock::new(|| {
-	Matcher::new(r"^(?P<start>failed to \w+ config) from '(?P<path>[^']+)'(?P<end>.*)$")
-});
 
 #[derive(Clone, Debug, Deserialize)]
 struct Advisory {
@@ -219,9 +210,11 @@ pub(crate) fn parse(output: Output<'_>) -> Parsed {
 				let finding = diagnostic.finding(config.as_ref());
 				report.describe_with(finding, &diagnostic.notes.join("\n"));
 			}
-			Piece::Document(Message::Log(log)) => read_log(&log, &mut report),
+			Piece::Document(Message::Log(log)) => {
+				cargo_deny_log::read(&log.level, &log.message, &mut report);
+			}
 			Piece::Document(Message::Summary(_)) => {}
-			Piece::Line(line) => report.line(line),
+			Piece::Line(line) => report.report_line(line),
 		}
 	}
 	report.finish()
@@ -231,42 +224,5 @@ fn config_path(piece: Piece<'_, Message>) -> Option<PathBuf> {
 	let Piece::Document(Message::Log(log)) = piece else {
 		return None;
 	};
-	let captures = CONFIG.capture(&log.message)?;
-	group(&captures, "path").map(byte_text::path)
-}
-
-fn log_finding(message: &str) -> Finding {
-	if let Some(captures) = CONFIG.capture(message) {
-		let start = group(&captures, "start").unwrap_or_default();
-		let end = group(&captures, "end").unwrap_or_default();
-		return Finding {
-			path: group(&captures, "path").map(byte_text::path),
-			..Finding::error(format!("{start}{end}"))
-		};
-	}
-	if let Some(block) = block_list(message, Margin::None)
-		.iter()
-		.find(|block| block.severity == Severity::Error)
-	{
-		return cargo_block::finding(block);
-	}
-	inline_error(message)
-}
-
-fn inline_error(message: &str) -> Finding {
-	let error = message
-		.find(HEADER)
-		.and_then(|offset| message.get(offset..))
-		.map(|error| error.trim_start_matches(HEADER))
-		.map_or_else(String::new, |error| format!("{HEADER}{error}"));
-	block_list(&error, Margin::None)
-		.first()
-		.map_or_else(|| Finding::error(message), cargo_block::finding)
-}
-
-fn read_log(log: &Log, report: &mut Report) {
-	report.text(&log.message);
-	if log.level == "ERROR" {
-		report.add(log_finding(&log.message));
-	}
+	cargo_deny_log::config_path(&log.message)
 }

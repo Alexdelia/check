@@ -1,16 +1,23 @@
 use std::collections::HashSet;
+use std::sync::LazyLock;
 
 use crate::byte_text;
+use crate::matcher::Matcher;
 use crate::plain_text::plain;
 use crate::{Finding, Parsed, Severity};
 
 const DETAIL_LIMIT: usize = 6;
 const NO_MESSAGE: &str = "reported";
+const UNREADABLE: &str = "its JSON report is not readable";
+
+static JSON_START: LazyLock<Matcher> =
+	LazyLock::new(|| Matcher::new(r#"^\s*(?:\{|\[\s*(?:[{"\[]|$))"#));
 
 #[derive(Default)]
 pub(crate) struct Report {
 	finding_list: Vec<Finding>,
 	line_list: Vec<String>,
+	refusal: Option<String>,
 	seen_set: HashSet<Finding>,
 }
 
@@ -55,13 +62,26 @@ impl Report {
 					..finding
 				})
 				.collect(),
-			refusal: None,
+			refusal: self.refusal,
 			text: self.line_list.join("\n").trim_end().to_owned(),
 		}
 	}
 
 	pub(crate) fn line(&mut self, line: &str) {
 		self.line_list.push(clean(line));
+	}
+
+	pub(crate) fn refuse(&mut self, reason: &str) {
+		if self.refusal.is_none() {
+			self.refusal = Some(normal_message(reason));
+		}
+	}
+
+	pub(crate) fn report_line(&mut self, line: &str) {
+		if JSON_START.capture(line).is_some() {
+			self.refuse(UNREADABLE);
+		}
+		self.line(line);
 	}
 
 	pub(crate) fn text(&mut self, text: &str) {

@@ -90,11 +90,30 @@ fn passed_and_suppressed_results_are_not_findings() {
 }
 
 #[test]
-fn tool_notification_is_text() {
+fn failure_of_the_tool_is_a_refusal_and_text() {
 	let stdout = br#"{"runs":[{"results":null,"invocations":[{"executionSuccessful":false,"toolExecutionNotifications":[{"level":"error","message":{"text":"cannot read a.py"}}]}]}]}"#;
 	let parsed = parse_stdout(&Parser::Sarif, stdout);
 	assert_eq!(view(&parsed), [""; 0]);
 	assert_eq!(parsed.text, "cannot read a.py");
+	assert_eq!(parsed.refusal.as_deref(), Some("cannot read a.py"));
+	for (run, refusal) in [
+		(
+			r#"{"invocations":[{"executionSuccessful":false}]}"#,
+			Some("the tool says that it did not complete"),
+		),
+		(
+			r#"{"invocations":[{"executionSuccessful":false}],"results":[{"message":{"text":"x"}}]}"#,
+			None,
+		),
+		(
+			r#"{"invocations":[{"executionSuccessful":true,"toolConfigurationNotifications":[{"level":"warning","message":{"text":"old rule"}}]}]}"#,
+			None,
+		),
+	] {
+		let text = format!(r#"{{"runs":[{run}]}}"#);
+		let found = parse_stdout(&Parser::Sarif, text.as_bytes());
+		assert_eq!(found.refusal.as_deref(), refusal, "{run}");
+	}
 }
 
 #[test]

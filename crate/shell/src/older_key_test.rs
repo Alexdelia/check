@@ -21,27 +21,28 @@ fn add_environment(sandbox: &ShellSandbox, key: &str, second: u64) {
 }
 
 #[test]
-fn the_4_most_recent_older_keys_stay() {
+fn the_15_most_recently_used_older_keys_stay() {
 	let sandbox = sandbox();
-	for (key, second) in [("new", 0), ("a", 5), ("b", 1), ("c", 4), ("d", 2), ("e", 3)] {
-		add_environment(&sandbox, key, second);
+	add_environment(&sandbox, "new", 0);
+	add_environment(&sandbox, "a", 1);
+	add_environment(&sandbox, "b", 1);
+	let busy_list: Vec<String> = (10_i32..24_i32)
+		.map(|number| format!("used-{number}"))
+		.collect();
+	for key in &busy_list {
+		add_environment(&sandbox, key, 5);
 	}
 	sandbox.add_profile("a");
+	add_environment(&sandbox, "a", 2);
 	sandbox.add_profile("b");
 	fs::create_dir_all(sandbox.directory().join("b.tmp")).unwrap();
 	remove_older_key(&sandbox.request("new"));
-	assert_eq!(
-		sandbox.name_list(),
-		[
-			"a.json",
-			"a.profile",
-			"a.profile-7-link",
-			"c.json",
-			"d.json",
-			"e.json",
-			"new.json"
-		]
-	);
+	let expected: Vec<String> = ["a.json", "a.profile", "a.profile-7-link", "new.json"]
+		.map(String::from)
+		.into_iter()
+		.chain(busy_list.iter().map(|key| format!("{key}.json")))
+		.collect();
+	assert_eq!(sandbox.name_list(), expected);
 }
 
 #[test]

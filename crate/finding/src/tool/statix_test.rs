@@ -1,5 +1,5 @@
 use crate::Parser;
-use crate::test_support::{parse_stderr, parse_stdout, sample, view};
+use crate::test_support::{parse_both, parse_stderr, parse_stdout, sample, view};
 
 #[test]
 fn json_report_comes_with_its_fix() {
@@ -24,6 +24,7 @@ fn errfmt_line_is_read() {
 			"warning a>b.nix:2:26 This let-in expression has no entries [empty_let_in]",
 			"error broken.nix:1:1 Unexpected end of file [syntax_error]",
 			"warning  odd [-]",
+			"error  other [-]",
 		]
 	);
 	assert!(parsed.text.ends_with("other"));
@@ -68,10 +69,34 @@ fn broken_configuration_is_a_finding_without_a_place() {
 		assert_eq!(
 			view(&parsed),
 			[
-				"error  config error: unable to parse config file: TOML parse error at line 1, column 7: unclosed array, expected `]` [-]"
+				"error  config error: unable to parse config file: TOML parse error at line 1, column 7: unclosed array, expected `]` [-]",
+				"error  other [-]",
 			]
 		);
 		assert_eq!(parsed.finding_list[0].line, None);
 		assert_eq!(parsed.text, text.trim_end());
 	}
+}
+
+#[test]
+fn every_text_that_is_no_report_is_1_error() {
+	for (stdout, stderr, expected) in [
+		(
+			"",
+			"\nthread 'main' panicked at bin/src/main.rs:3:1:\nindex out of bounds\n",
+			"error  thread 'main' panicked at bin/src/main.rs:3:1: [-]\nindex out of bounds",
+		),
+		(
+			"{\n  \"file\": \"a.nix\",\n",
+			"",
+			"error  the report of statix is not readable [-]\n  \"file\": \"a.nix\",",
+		),
+	] {
+		let parsed = parse_both(&Parser::Statix, stdout.as_bytes(), stderr.as_bytes());
+		assert_eq!(view(&parsed), [expected]);
+	}
+	let interleaved = [sample::STATIX_JSON, b"\nodd\n", sample::STATIX_JSON].concat();
+	let parsed = parse_stdout(&Parser::Statix, &interleaved);
+	assert_eq!(view(&parsed).len(), 3);
+	assert_eq!(view(&parsed)[2], "error  odd [-]");
 }

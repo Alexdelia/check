@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 
+use crate::git_setting::is_git_setting;
+
 const OUTPUT_LIST: &str = "outputs";
 
 const SESSION_LIST: [&str; 15] = [
@@ -21,14 +23,16 @@ const SESSION_LIST: [&str; 15] = [
 	"_",
 ];
 
-const BUILDER_LIST: [&str; 71] = [
+const BUILDER_LIST: [&str; 73] = [
 	"HOST_PATH",
 	"NIX_ATTRS_JSON_FILE",
 	"NIX_ATTRS_SH_FILE",
 	"NIX_BUILD_CORES",
 	"NIX_BUILD_TOP",
+	"NIX_ENFORCE_PURITY",
 	"NIX_GCROOT",
 	"NIX_LOG_FD",
+	"XDG_DATA_DIRS",
 	"__darwinAllowLocalNetworking",
 	"__ignoreNulls",
 	"__impureHostDeps",
@@ -140,6 +144,7 @@ pub(crate) fn is_builder_noise(name: &OsStr) -> bool {
 			|| BUILDER_LIST.contains(&text)
 			|| HOOK_AND_PHASE_LIST.contains(&text)
 			|| is_builder_switch(text)
+			|| is_git_setting(text)
 	})
 }
 

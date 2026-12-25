@@ -44,9 +44,13 @@ fn missing_manifest_is_a_finding() {
 }
 
 #[test]
-fn missing_directory_is_text() {
+fn missing_directory_is_a_refusal() {
 	let stderr = b"Error: Errors when walking over directories:\n/nope: IO error\n";
 	let parsed = parse_both(&Parser::CargoMachete, b"Done!\n", stderr);
 	assert_eq!(view(&parsed), [""; 0]);
 	assert!(parsed.text.ends_with("/nope: IO error"));
+	assert_eq!(
+		parsed.refusal.as_deref(),
+		Some("Errors when walking over directories: /nope: IO error")
+	);
 }

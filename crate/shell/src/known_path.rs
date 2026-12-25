@@ -45,6 +45,7 @@ impl KnownPath {
 pub(crate) fn known_path_list(
 	root: &Path,
 	git: &GitFolder,
+	hook_list: &[PathBuf],
 	temporary_list: &[PathBuf],
 ) -> Vec<KnownPath> {
 	let common_list = if git.is_linked() {
@@ -55,6 +56,7 @@ pub(crate) fn known_path_list(
 	[
 		(Place::Common, common_list),
 		(Place::Git, path_spelling_list(&git.own)),
+		(Place::Hook, hook_list.to_vec()),
 		(Place::Root, path_spelling_list(root)),
 		(Place::Temporary, temporary_list.to_vec()),
 	]

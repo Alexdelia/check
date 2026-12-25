@@ -52,7 +52,7 @@ fn builder_noise_and_outputs_are_dropped() {
 }
 
 #[test]
-fn package_more_changes_only_the_search_paths() {
+fn package_more_changes_only_the_search_path() {
 	let one = changed(&environment(&[
 		("CC", "gcc"),
 		("NIX_CFLAGS_COMPILE", " -frandom-seed=9570phqw0r"),
@@ -79,8 +79,26 @@ fn package_more_changes_only_the_search_paths() {
 		environment(&[("CC", "gcc"), ("NIX_CFLAGS_COMPILE_FOR_BUILD", " -O1")])
 	);
 	assert_eq!(
-		two.data_path_list,
-		["/s/typos/share", "/s/hello/share"].map(PathBuf::from)
+		two.path_list,
+		["/s/typos/bin", "/s/hello/bin"].map(PathBuf::from)
+	);
+}
+
+#[test]
+fn library_folder_of_the_outputs_is_no_linker_flag() {
+	let change = changed(&environment(&[
+		("NIX_LDFLAGS", "-rpath /r one/outputs/out/lib  -L/s/lib"),
+		("NIX_LDFLAGS_FOR_BUILD", "-rpath /r one/outputs/out/lib "),
+		("OTHER", "-rpath /r one/outputs/out/lib"),
+		("out", "/r one/outputs/out"),
+		("outputs", "out"),
+	]));
+	assert_eq!(
+		change.variable_map,
+		environment(&[
+			("NIX_LDFLAGS", "  -L/s/lib"),
+			("OTHER", "-rpath /r one/outputs/out/lib"),
+		])
 	);
 }
 

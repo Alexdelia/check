@@ -4,6 +4,9 @@ mod biome_test;
 pub(crate) mod cargo;
 mod cargo_block;
 pub(crate) mod cargo_deny;
+mod cargo_deny_log;
+#[cfg(test)]
+mod cargo_deny_log_test;
 #[cfg(test)]
 mod cargo_deny_test;
 mod cargo_diagnostic;
@@ -21,6 +24,8 @@ pub(crate) mod deadnix;
 #[cfg(test)]
 mod deadnix_test;
 pub(crate) mod doctest;
+#[cfg(test)]
+mod doctest_test;
 pub(crate) mod gcc;
 #[cfg(test)]
 mod gcc_test;
@@ -28,7 +33,12 @@ pub(crate) mod gitleaks;
 #[cfg(test)]
 mod gitleaks_test;
 pub(crate) mod hadolint;
+#[cfg(test)]
+mod hadolint_test;
 mod json;
+mod network_failure;
+#[cfg(test)]
+mod network_failure_test;
 mod output;
 pub(crate) mod path_list;
 #[cfg(test)]

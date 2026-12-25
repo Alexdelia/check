@@ -11,12 +11,16 @@ where
 	R: FnMut(&mut Report, D),
 {
 	let mut report = Report::default();
-	for text in [output.stdout, output.stderr] {
-		for piece in piece_list(text) {
-			match piece {
-				Piece::Document(document) => read(&mut report, document),
-				Piece::Line(line) => report.line(line),
-			}
+	for piece in piece_list(output.stdout) {
+		match piece {
+			Piece::Document(document) => read(&mut report, document),
+			Piece::Line(line) => report.report_line(line),
+		}
+	}
+	for piece in piece_list(output.stderr) {
+		match piece {
+			Piece::Document(document) => read(&mut report, document),
+			Piece::Line(line) => report.line(line),
 		}
 	}
 	report.finish()

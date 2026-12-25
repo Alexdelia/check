@@ -2,6 +2,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
+use std::process;
 
 use capture::Capture;
 use tempfile::TempDir;
@@ -126,7 +127,7 @@ impl ShellSandbox {
 			("BIN", self.program_folder()),
 			("ROOT", self.root.clone()),
 			("STORE", self.store.clone()),
-			("WORK", self.directory.join("key.tmp")),
+			("WORK", self.work()),
 		];
 		let text = variable_list
 			.iter()
@@ -171,9 +172,15 @@ impl ShellSandbox {
 		&self.temporary
 	}
 
+	pub(crate) fn work(&self) -> PathBuf {
+		self.directory
+			.join("key.tmp")
+			.join(process::id().to_string())
+	}
+
 	pub(crate) fn write(&self, env: &ShellEnv, request: &ShellRequest<'_>) {
 		let git = GitFolder::of(request.root);
-		let known_list = known_path_list(request.root, &git, &[]);
+		let known_list = known_path_list(request.root, &git, &[], &[]);
 		fs::create_dir_all(&self.directory).unwrap();
 		StoredEnv::of(env, request, &git, &known_list, &self.store)
 			.write(request)

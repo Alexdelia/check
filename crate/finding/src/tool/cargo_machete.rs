@@ -8,6 +8,8 @@ use crate::report::Report;
 use crate::tool::Output;
 use crate::{Finding, Parsed};
 
+const REFUSAL: &str = "Error: ";
+
 static FAILURE: LazyLock<Matcher> = LazyLock::new(|| {
 	Matcher::new(concat!(
 		r"^error when handling (?P<path>.+?): (?P<message>.*?)",
@@ -21,6 +23,7 @@ pub(crate) fn parse(output: Output<'_>) -> Parsed {
 	for text in [output.stdout, output.stderr] {
 		read_unused(text, &mut report);
 		read_failure(text, &mut report);
+		read_refusal(text, &mut report);
 		report.text(text);
 	}
 	report.finish()
@@ -47,6 +50,12 @@ fn read_failure(text: &str, report: &mut Report) {
 				format!("{message}: {reason}")
 			})
 		});
+	}
+}
+
+fn read_refusal(text: &str, report: &mut Report) {
+	if let Some((_, reason)) = format!("\n{text}").split_once(&format!("\n{REFUSAL}")) {
+		report.refuse(reason);
 	}
 }
 

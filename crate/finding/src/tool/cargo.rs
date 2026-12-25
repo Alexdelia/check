@@ -6,6 +6,7 @@ use crate::diagnostic_block::{Margin, block_list};
 use crate::document::{Piece, piece_list};
 use crate::report::Report;
 use crate::tool::cargo_diagnostic::Diagnostic;
+use crate::tool::network_failure::is_network_failure;
 use crate::tool::{Output, cargo_block};
 use crate::{Finding, Parsed, Severity};
 
@@ -50,8 +51,14 @@ impl Reader {
 
 	fn read_stderr(&mut self, stderr: &str) {
 		for block in block_list(stderr, Margin::None) {
-			if !cargo_block::is_reported_elsewhere(&block, self.has_error) {
-				self.add(cargo_block::finding(&block));
+			if cargo_block::is_reported_elsewhere(&block, self.has_error) {
+				continue;
+			}
+			let found = cargo_block::finding(&block);
+			if is_network_failure(&found) {
+				self.report.refuse(&found.message);
+			} else {
+				self.add(found);
 			}
 		}
 		self.report.text(stderr);

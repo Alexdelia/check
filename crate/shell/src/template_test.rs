@@ -15,18 +15,22 @@ fn known(path: &str) -> KnownPath {
 	KnownPath::new(Place::Root, PathBuf::from(path))
 }
 
-fn folder(root: &str) -> PlaceFolder {
-	PlaceFolder::of(&ShellRequest {
+fn in_root(template: &Template, root: &str) -> OsString {
+	let folder = PlaceFolder::of(&ShellRequest {
 		attribute: None,
 		directory: Path::new("/d"),
 		key: "key",
 		root: Path::new(root),
 		temporary: Path::new("/t"),
-	})
+	});
+	template.filled(&|place| folder.at(place))
 }
 
 fn moved(value: &str) -> OsString {
-	Template::of(OsStr::new(value), &[known(REPOSITORY)]).filled(&folder("/b/tree"))
+	in_root(
+		&Template::of(OsStr::new(value), &[known(REPOSITORY)]),
+		"/b/tree",
+	)
 }
 
 #[test]
@@ -63,7 +67,7 @@ fn sibling_whose_name_continues_the_root_stays() {
 	let filled = |ending: &str| {
 		let value = format!("{root}{ending}");
 		let template = Template::of(OsStr::new(&value), &known_list);
-		(template.filled(&folder("/b")), OsString::from(value))
+		(in_root(&template, "/b"), OsString::from(value))
 	};
 	for ending in [
 		" copy/x",
@@ -82,7 +86,7 @@ fn sibling_whose_name_continues_the_root_stays() {
 	fs::remove_dir_all(sandbox.root().with_file_name("repo copy")).unwrap();
 	let value = format!("{root} copy");
 	let template = Template::of(OsStr::new(&value), &[known(root)]);
-	assert_eq!(template.filled(&folder("/b")), "/b copy");
+	assert_eq!(in_root(&template, "/b"), "/b copy");
 }
 
 #[test]
@@ -96,7 +100,7 @@ fn non_utf8_value_survives_the_file() {
 	);
 	let read: Template = serde_json::from_str(&text).unwrap();
 	assert_eq!(
-		read.filled(&folder("/b")),
+		in_root(&read, "/b"),
 		OsString::from_vec(b"\xff:/b/\xfe".to_vec())
 	);
 }
@@ -105,7 +109,7 @@ fn non_utf8_value_survives_the_file() {
 fn text_that_looks_like_a_placeholder_is_only_text() {
 	let template = Template::of(OsStr::new("{root} root"), &[known("/a")]);
 	assert!(!template.holds(Place::Root));
-	assert_eq!(template.filled(&folder("/b")), "{root} root");
+	assert_eq!(in_root(&template, "/b"), "{root} root");
 }
 
 #[test]
@@ -115,5 +119,5 @@ fn longest_known_path_wins() {
 		KnownPath::new(Place::Temporary, PathBuf::from("/a/repo")),
 	];
 	let template = Template::of(OsStr::new("/a/repo/x:/a/x"), &known_list);
-	assert_eq!(template.filled(&folder("/b")), "/t/x:/b/x");
+	assert_eq!(in_root(&template, "/b"), "/t/x:/b/x");
 }

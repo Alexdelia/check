@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
 
@@ -10,6 +11,20 @@ while [ -e block ]; do
 	sleep 0.01
 done &
 export ONE=1 TWO=2
+";
+
+const GIT_HOOK_INSTALL: &str = "
+export HOOK=\"$(git rev-parse --path-format=absolute --git-path hooks)\"
+echo exit 1 >\"$HOOK/pre-commit\"
+";
+
+const STDENV: &str = "
+export outputs=out out=\"$PWD/outputs/out\"
+export NIX_CFLAGS_COMPILE=\" -frandom-seed=$(printf %.10s \"$(cksum <<<\"$PWD\")abcdefghij\" | tr ' ' a)\"
+export NIX_LDFLAGS=\"-rpath $PWD/outputs/out/lib -L/s/lib\"
+export NIX_ENFORCE_PURITY=\"$PWD\" XDG_DATA_DIRS=\"/s/$RANDOM\"
+export TEXT=$'a\\nb='\"$PWD\"$'/x\\n'
+PATH=\"$PWD/bin:$PATH\"
 ";
 
 #[test]
@@ -60,4 +75,35 @@ fn folder_made_by_the_hook_moves_to_the_temporary_folder_of_the_reader() {
 	write_hook(&root, "export OWN=\"$TMPDIR/own\"\n");
 	let env = sandbox.build(&root).unwrap();
 	assert_eq!(value(&env, "OWN"), sandbox.path("run/own"));
+}
+
+#[test]
+fn git_hook_written_by_the_shell_never_lands_in_the_repository() {
+	let sandbox = HookSandbox::new();
+	let root = sandbox.add_root("repo");
+	sandbox.git(&root, &["init", "--quiet"]);
+	write_hook(&root, GIT_HOOK_INSTALL);
+	let env = sandbox.build(&root).unwrap();
+	assert!(!root.join(".git/hooks/pre-commit").exists());
+	assert_eq!(value(&env, "HOOK"), root.join(".git/hooks"));
+	assert!(!format!("{env:?}").contains("key.tmp"));
+	assert!(
+		!env.variable_map
+			.contains_key(OsStr::new("GIT_CONFIG_COUNT"))
+	);
+}
+
+#[test]
+fn clones_in_2_folders_give_the_same_environment() {
+	let sandbox = HookSandbox::new();
+	let env_list = ["one", "two of them"].map(|name| {
+		let root = sandbox.add_root(name);
+		write_hook(&root, STDENV);
+		let env = sandbox.build(&root).unwrap();
+		sandbox.forget();
+		assert!(format!("{env:?}").contains(root.to_str().unwrap()));
+		env.rebased(&root, Path::new("/moved"))
+	});
+	assert_eq!(value(&env_list[0], "TEXT"), Path::new("a\nb=/moved/x\n"));
+	assert_eq!(env_list[0], env_list[1]);
 }

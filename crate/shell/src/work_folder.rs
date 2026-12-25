@@ -4,6 +4,7 @@ use std::fs::{self, DirBuilder};
 use std::io::{self, ErrorKind};
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
+use std::process;
 
 use capture::Captured;
 
@@ -33,13 +34,16 @@ impl WorkFolder {
 
 	pub(crate) fn create(request: &ShellRequest<'_>) -> io::Result<Self> {
 		let work = Self {
-			path: KeyFile::of(request).temporary(),
+			path: KeyFile::of(request)
+				.temporary()
+				.join(process::id().to_string()),
 		};
 		DirBuilder::new()
 			.mode(PRIVATE_FOLDER_MODE)
 			.recursive(true)
 			.create(&work.path)?;
 		absent(fs::remove_file(work.environment()))?;
+		fs::create_dir_all(work.hook())?;
 		if !is_git(request.root) {
 			create_repository(&work.git())?;
 		}
@@ -64,6 +68,14 @@ impl WorkFolder {
 		} else {
 			GitFolder::plain(self.git())
 		}
+	}
+
+	pub(crate) fn hook(&self) -> PathBuf {
+		self.path.join("hook")
+	}
+
+	pub(crate) fn hook_list(&self) -> Vec<PathBuf> {
+		path_spelling_list(&self.hook())
 	}
 
 	pub(crate) fn output(&self) -> PathBuf {

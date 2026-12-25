@@ -1,11 +1,12 @@
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
 use crate::known_path::KnownPath;
 use crate::literal::Literal;
-use crate::place::{Place, PlaceFolder};
+use crate::place::Place;
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(transparent)]
@@ -21,16 +22,19 @@ enum Piece {
 }
 
 impl Piece {
-	fn byte_list<'piece>(&'piece self, folder: &'piece PlaceFolder) -> &'piece [u8] {
+	fn byte_list<'piece>(&'piece self, folder: &dyn Fn(Place) -> &'piece Path) -> &'piece [u8] {
 		match self {
 			Self::Literal(literal) => literal.as_ref(),
-			Self::Place(place) => folder.at(*place).as_os_str().as_bytes(),
+			Self::Place(place) => folder(*place).as_os_str().as_bytes(),
 		}
 	}
 }
 
 impl Template {
-	pub(crate) fn filled(&self, folder: &PlaceFolder) -> OsString {
+	pub(crate) fn filled<'folder>(
+		&'folder self,
+		folder: &dyn Fn(Place) -> &'folder Path,
+	) -> OsString {
 		OsString::from_vec(
 			self.piece_list
 				.iter()

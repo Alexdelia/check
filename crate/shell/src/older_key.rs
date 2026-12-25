@@ -6,7 +6,7 @@ use std::time::SystemTime;
 use crate::ShellRequest;
 use crate::key_file::{ENVIRONMENT, KeyFile, LOCK, name_list};
 
-const KEPT_COUNT: usize = 4;
+const KEPT_COUNT: usize = 15;
 
 pub(crate) fn remove_older_key(request: &ShellRequest<'_>) {
 	for key in stale_key_list(request) {

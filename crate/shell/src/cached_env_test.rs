@@ -1,7 +1,9 @@
 use std::ffi::OsStr;
-use std::fs;
+use std::fs::{self, File};
 use std::path::Path;
+use std::time::{Duration, SystemTime};
 
+use crate::cached_env::cached_env_at;
 use crate::test_support::{ShellSandbox, environment};
 use crate::{ShellEnv, ShellRequest, cached_env};
 
@@ -9,7 +11,7 @@ const VARIABLE_LIST: [&str; 4] = [
 	"DX_DIR=ROOT/dx",
 	"PATH=ROOT/bin:STORE/abc-typos/bin:/BIN",
 	"RUST_SRC_PATH=STORE/def-source/lib",
-	"XDG_DATA_DIRS=STORE/abc-typos/share",
+	"XDG_DATA_DIRS=STORE/other-doc/share",
 ];
 
 fn built(sandbox: &ShellSandbox, root: &Path, variable_list: &[&str]) -> ShellEnv {
@@ -51,10 +53,6 @@ fn another_worktree_gets_its_own_root() {
 		[other.join("bin"), sandbox.store().join("abc-typos/bin")]
 	);
 	assert_eq!(
-		env.data_path_list,
-		[sandbox.store().join("abc-typos/share")]
-	);
-	assert_eq!(
 		env.variable_map[OsStr::new("DX_DIR")],
 		other.join("dx").as_os_str()
 	);
@@ -79,7 +77,7 @@ fn other_key_attribute_format_or_broken_file_is_none() {
 	sandbox.set_attribute(None);
 	let path = sandbox.directory().join("key.json");
 	let text = fs::read_to_string(&path).unwrap();
-	fs::write(&path, text.replace("\"format\":2", "\"format\":1")).unwrap();
+	fs::write(&path, text.replace("\"format\":3", "\"format\":2")).unwrap();
 	assert_eq!(cached_env(&sandbox.request("key")), None);
 	fs::write(&path, text.trim_end_matches('}')).unwrap();
 	assert_eq!(cached_env(&sandbox.request("key")), None);
@@ -145,6 +143,61 @@ fn git_folder_of_the_main_worktree_never_serves_a_linked_one() {
 }
 
 #[test]
+fn private_hook_folder_is_never_named() {
+	let sandbox = ShellSandbox::new();
+	let linked = sandbox.add_linked_root("linked");
+	let variable_list = [
+		"GIT_CONFIG_COUNT=1",
+		"GIT_CONFIG_KEY_0=core.hooksPath",
+		"GIT_CONFIG_VALUE_0=/set/by/the/hook",
+		"HOOK=WORK/hook",
+		"PATH=/BIN",
+	];
+	let env = built(&sandbox, &linked, &variable_list);
+	let hook = sandbox.root().join(".git/hooks");
+	let expected = environment(&[("HOOK", hook.to_str().unwrap())]);
+	assert_eq!(env.variable_map, expected);
+	assert_eq!(read(&sandbox, &linked).unwrap().variable_map, expected);
+}
+
+#[test]
+fn read_keeps_a_used_environment_young() {
+	let sandbox = sandbox();
+	let path = sandbox.directory().join("key.json");
+	let used = SystemTime::UNIX_EPOCH
+		.checked_add(Duration::from_hours(10))
+		.unwrap();
+	File::open(&path).unwrap().set_modified(used).unwrap();
+	let request = sandbox.request("key");
+	let modified_after = |age| {
+		let now = used.checked_add(age).unwrap();
+		assert!(cached_env_at(&request, now).is_some());
+		fs::metadata(&path).unwrap().modified().unwrap()
+	};
+	assert_eq!(modified_after(Duration::from_hours(1)), used);
+	let later = Duration::from_secs(3601);
+	assert_eq!(modified_after(later), used.checked_add(later).unwrap());
+	assert!(cached_env(&request).is_some());
+	assert!(fs::metadata(&path).unwrap().modified().unwrap() > used.checked_add(later).unwrap());
+}
+
+#[test]
+fn environment_that_does_not_serve_is_no_use() {
+	let mut sandbox = sandbox();
+	let path = sandbox.directory().join("key.json");
+	File::open(&path)
+		.unwrap()
+		.set_modified(SystemTime::UNIX_EPOCH)
+		.unwrap();
+	sandbox.set_attribute(Some("ci"));
+	assert_eq!(cached_env(&sandbox.request("key")), None);
+	assert_eq!(
+		fs::metadata(&path).unwrap().modified().unwrap(),
+		SystemTime::UNIX_EPOCH
+	);
+}
+
+#[test]
 fn private_repository_of_a_snapshot_is_never_named() {
 	let sandbox = ShellSandbox::new();
 	let env = built(
@@ -171,12 +224,10 @@ fn temporary_folder_of_the_shell_becomes_the_one_of_the_reader() {
 			"OWN=WORK/x",
 			"PATH=WORK/nix-shell.1/bin:/s:/BIN",
 			"TMPDIR=WORK/nix-shell.1",
-			"XDG_DATA_DIRS=WORK/share",
 		],
 	);
 	let temporary = sandbox.temporary().to_str().unwrap();
 	assert_eq!(env.path_list, [Path::new("/s")]);
-	assert_eq!(env.data_path_list, Vec::<&Path>::new());
 	assert_eq!(
 		env.variable_map,
 		environment(&[

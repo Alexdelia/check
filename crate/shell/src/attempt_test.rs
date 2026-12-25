@@ -1,10 +1,10 @@
 use std::fs;
+use std::path::PathBuf;
 
-use crate::ShellError;
-use crate::ShellRequest;
 use crate::attempt::Arrival;
 use crate::build_failure::BuildFailure;
 use crate::test_support::ShellSandbox;
+use crate::{ShellError, ShellPlace, ShellRequest};
 
 fn sandbox() -> ShellSandbox {
 	let sandbox = ShellSandbox::new();
@@ -16,6 +16,11 @@ fn bad() -> ShellError {
 	ShellError {
 		message: String::from("bad"),
 		output: String::from("tail"),
+		place: Some(ShellPlace {
+			column: None,
+			line: 4,
+			path: PathBuf::from("dx/shell.nix"),
+		}),
 	}
 }
 

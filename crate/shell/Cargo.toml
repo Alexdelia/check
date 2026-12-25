@@ -11,6 +11,7 @@ name = "shell"
 
 [dependencies]
 capture.workspace = true
+clock.workspace = true
 lockfile.workspace = true
 serde.workspace = true
 serde_json.workspace = true

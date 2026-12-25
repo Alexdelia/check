@@ -4,6 +4,8 @@ use std::path::Path;
 
 use capture::Captured;
 
+use crate::shell_place::{ShellPlace, innermost_place};
+
 const ERROR_KEYWORD: &str = "error:";
 const TAIL_LINE_COUNT: usize = 40;
 
@@ -11,6 +13,7 @@ const TAIL_LINE_COUNT: usize = 40;
 pub struct ShellError {
 	pub message: String,
 	pub output: String,
+	pub place: Option<ShellPlace>,
 }
 
 impl ShellError {
@@ -21,15 +24,19 @@ impl ShellError {
 		Self::new(&format!("{path}: {cause}", path = path.display()))
 	}
 
-	pub(crate) fn failed(captured: &Captured, is_shell_started: bool) -> Self {
+	pub(crate) fn failed(captured: &Captured, is_shell_started: bool, root: &Path) -> Self {
 		let error_text = captured.error_text();
-		let message = if is_shell_started {
-			hook_ending(captured.code, &error_text)
+		let (message, place) = if is_shell_started {
+			(hook_ending(captured.code, &error_text), None)
 		} else {
-			nix_message(&error_text).unwrap_or_else(|| nix_ending(captured.code))
+			(
+				nix_message(&error_text).unwrap_or_else(|| nix_ending(captured.code)),
+				innermost_place(&error_text, root),
+			)
 		};
 		Self {
 			output: tail(&[&String::from_utf8_lossy(&captured.stdout), &error_text]),
+			place,
 			..Self::new(&message)
 		}
 	}
@@ -38,6 +45,7 @@ impl ShellError {
 		Self {
 			message: lowercase_start(&message.lines().collect::<Vec<_>>().join(" ")),
 			output: String::new(),
+			place: None,
 		}
 	}
 }

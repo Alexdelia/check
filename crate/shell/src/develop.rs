@@ -5,6 +5,7 @@ use capture::Call;
 
 use crate::ShellRequest;
 use crate::git_folder::is_git;
+use crate::git_setting::git_setting_list;
 use crate::key_file::KeyFile;
 use crate::work_folder::WorkFolder;
 
@@ -25,7 +26,7 @@ pub(crate) fn develop_call(
 		.argument_list([work.output(), work.error()])
 		.argument_list(["nix", "--extra-experimental-features", FEATURE, "develop"])
 		.argument(flake_reference(request))
-		.argument_list(["--no-write-lock-file", "--profile"])
+		.argument_list(["--no-update-lock-file", "--profile"])
 		.argument(KeyFile::of(request).profile())
 		.argument_list(["--command", "bash", "-c", PRINT_ENV, "bash"])
 		.argument(work.environment())
@@ -38,6 +39,7 @@ pub(crate) fn develop_call(
 pub(crate) fn handed_env(
 	request: &ShellRequest<'_>,
 	work: &WorkFolder,
+	caller: &dyn Fn(&str) -> Option<OsString>,
 	caller_env: BTreeMap<OsString, OsString>,
 ) -> BTreeMap<OsString, OsString> {
 	let private_repository = [
@@ -53,6 +55,7 @@ pub(crate) fn handed_env(
 				.chain([("GIT_TERMINAL_PROMPT", OsString::from(NO_PROMPT))])
 				.map(|(name, value)| (OsString::from(name), value)),
 		)
+		.chain(git_setting_list(caller, &work.hook()))
 		.collect()
 }
 

@@ -1,8 +1,8 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use capture::Captured;
 
-use crate::ShellError;
+use crate::{ShellError, ShellPlace};
 
 fn failed(code: Option<i32>, stderr: &str, is_shell_started: bool) -> ShellError {
 	let captured = Captured {
@@ -10,7 +10,7 @@ fn failed(code: Option<i32>, stderr: &str, is_shell_started: bool) -> ShellError
 		stderr: stderr.as_bytes().to_vec(),
 		stdout: b"hook says hi\n".to_vec(),
 	};
-	ShellError::failed(&captured, is_shell_started)
+	ShellError::failed(&captured, is_shell_started, Path::new("/repo"))
 }
 
 #[test]
@@ -65,6 +65,21 @@ fn failed_hook_is_named_with_its_code_and_last_line() {
 	] {
 		assert_eq!(failed(code, stderr, true).message, message);
 	}
+}
+
+#[test]
+fn place_comes_from_nix_and_never_from_the_hook() {
+	let stderr = "error: bad\n at /repo/dx/shell.nix:4:1:";
+	assert_eq!(
+		failed(Some(1_i32), stderr, false).place,
+		Some(ShellPlace {
+			column: Some(1),
+			line: 4,
+			path: PathBuf::from("dx/shell.nix"),
+		})
+	);
+	assert_eq!(failed(Some(1_i32), stderr, true).place, None);
+	assert_eq!(ShellError::new(stderr).place, None);
 }
 
 #[test]

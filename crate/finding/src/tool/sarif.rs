@@ -10,6 +10,8 @@ use crate::tool::{Output, json, sarif_location};
 use crate::uri::{decoded, file_path};
 use crate::{Finding, Parsed, Severity};
 
+const INCOMPLETE: &str = "the tool says that it did not complete";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Address {
 	RawPath,
@@ -62,8 +64,12 @@ impl Reader<'_> {
 				None => report.describe(finding),
 			}
 		}
-		for notification in self.run.invocations.iter().flat_map(notification_list) {
-			report.line(notification);
+		for invocation in &self.run.invocations {
+			read_invocation(invocation, report);
+			let has_no_result = self.run.results.iter().all(Vec::is_empty);
+			if has_no_result && invocation.execution_successful == Some(false) {
+				report.refuse(INCOMPLETE);
+			}
 		}
 	}
 
@@ -158,12 +164,20 @@ fn message(message: &Message, rule: Option<&Rule>) -> String {
 	template.map_or_else(String::new, |text| filled(text, &message.arguments))
 }
 
-fn notification_list(invocation: &Invocation) -> impl Iterator<Item = &str> {
-	invocation
+fn read_invocation(invocation: &Invocation, report: &mut Report) {
+	for notification in invocation
 		.tool_configuration_notifications
 		.iter()
 		.chain(&invocation.tool_execution_notifications)
-		.filter_map(|notification| notification.message.content())
+	{
+		let content = notification.message.content();
+		if notification.level.as_deref() == Some("error") {
+			report.refuse(content.unwrap_or(INCOMPLETE));
+		}
+		if let Some(text) = content {
+			report.line(text);
+		}
+	}
 }
 
 fn severity(result: &SarifResult, rule: Option<&Rule>) -> Severity {

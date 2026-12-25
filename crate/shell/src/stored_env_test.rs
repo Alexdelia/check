@@ -15,7 +15,6 @@ fn non_utf8() -> OsString {
 fn non_utf8_names_values_and_paths_survive() {
 	let sandbox = ShellSandbox::new();
 	let env = ShellEnv {
-		data_path_list: vec![PathBuf::from(non_utf8())],
 		path_list: vec![PathBuf::from(non_utf8())],
 		variable_map: [(non_utf8(), non_utf8())].into(),
 	};

@@ -1,5 +1,4 @@
 use std::iter;
-use std::str::Lines;
 use std::sync::LazyLock;
 
 use regex::Captures;
@@ -15,6 +14,8 @@ use crate::tool::Output;
 use crate::{Finding, Parsed, Severity};
 
 const CONFIG_ERROR: &str = "config error: ";
+const CUT_REPORT: &str = "the report of statix is not readable";
+const NO_REPORT: &str = "[]";
 
 static LINE: LazyLock<Matcher> = LazyLock::new(|| {
 	Matcher::new(concat!(
@@ -73,19 +74,26 @@ impl Place {
 
 pub(crate) fn parse(output: Output<'_>) -> Parsed {
 	let mut report = Report::default();
-	read_failure(output.stdout, &mut report);
+	let mut line_list = Vec::new();
 	for piece in piece_list(output.stdout) {
 		match piece {
 			Piece::Document(file) => read_file(&file, &mut report),
-			Piece::Line(line) => read_line(line, &mut report),
+			Piece::Line(line) => {
+				line_list.push(line);
+				read_line(line, &mut report);
+			}
 		}
 	}
-	read_failure(output.stderr, &mut report);
+	read_failure(line_list.into_iter(), &mut report);
+	read_failure(output.stderr.lines(), &mut report);
 	report.text(output.stderr);
 	report.finish()
 }
 
-fn broken_configuration<'text>(line: &'text str, rest: &mut Lines<'text>) -> Option<Finding> {
+fn broken_configuration<'text>(
+	line: &'text str,
+	rest: &mut impl Iterator<Item = &'text str>,
+) -> Option<Finding> {
 	if !line.starts_with(CONFIG_ERROR) {
 		return None;
 	}
@@ -126,6 +134,10 @@ fn finding(file: &File, rule: &Rule, diagnostic: &Diagnostic) -> Finding {
 	finding.detailed(detail)
 }
 
+fn is_report(line: &str) -> bool {
+	["", NO_REPORT].contains(&line.trim()) || LINE.capture(line).is_some()
+}
+
 fn line_finding(captures: &Captures<'_>) -> Finding {
 	Finding {
 		code: group(captures, "code").map(ToOwned::to_owned),
@@ -139,13 +151,24 @@ fn line_finding(captures: &Captures<'_>) -> Finding {
 	}
 }
 
-fn read_failure(text: &str, report: &mut Report) {
-	let mut line_list = text.lines();
+fn read_failure<'text>(mut line_list: impl Iterator<Item = &'text str>, report: &mut Report) {
+	let mut unknown_list = Vec::new();
 	while let Some(line) = line_list.next() {
-		if let Some(found) = unreadable(line).or_else(|| broken_configuration(line, &mut line_list))
-		{
-			report.add(found);
+		if is_report(line) {
+			continue;
 		}
+		match unreadable(line).or_else(|| broken_configuration(line, &mut line_list)) {
+			Some(found) => report.add(found),
+			None => unknown_list.push(line),
+		}
+	}
+	if let Some((first, rest)) = unknown_list.split_first() {
+		let found = if first.starts_with(['{', '[']) {
+			Finding::error(CUT_REPORT)
+		} else {
+			Finding::error(*first)
+		};
+		report.add(found.detailed(rest.join("\n")));
 	}
 }
 
