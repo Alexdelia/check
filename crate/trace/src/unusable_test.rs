@@ -36,13 +36,68 @@ fn trace_without_an_end_is_unusable() {
 		failure("1 stat(\"/a\", {}) = 0\n1 open(\"/b"),
 		"trace not usable: the last line is cut: 1 open(\"/b"
 	);
-	assert_eq!(access_list("1 stat(\"/a\", {}) = 0\n410987 ???(").len(), 1);
+}
+
+#[test]
+fn trace_that_misses_the_end_of_a_process_is_unusable() {
+	let stopped = |text: &str, process: u32| {
+		assert_eq!(
+			failure(text),
+			format!("trace not usable: the tracer stopped before the end of process {process}"),
+			"{text}"
+		);
+	};
+	stopped("1 stat(\"/a\", {}) = 0\n", 1);
+	stopped(
+		"1 fork() = 2\n2 stat(\"/a\", {}) = 0\n1 +++ exited with 0 +++\n",
+		2,
+	);
+	stopped("1 fork() = 2\n1 +++ exited with 0 +++\n", 2);
+	stopped("1 stat(\"/a\", {}) = 0\n410987 ???( <unfinished ...>\n", 1);
+}
+
+#[test]
+fn file_reached_through_a_process_is_unusable() {
+	for path in [
+		"/proc/self/cwd/a",
+		"/proc/7/root/etc/a",
+		"/proc/thread-self/fd/3/a",
+	] {
+		assert_eq!(
+			failure(&format!("1 stat(\"{path}\", {{}}) = 0\n")),
+			format!("trace not usable: a file was reached through {path}")
+		);
+	}
+	for path in [
+		"/proc/self/cwd",
+		"/proc/self/fd/3",
+		"/proc/7/stat",
+		"/proc/cpuinfo",
+		"/proc",
+	] {
+		assert_eq!(
+			access_list(&format!("1 stat(\"{path}\", {{}}) = 0\n")),
+			[],
+			"{path}"
+		);
+	}
+}
+
+#[test]
+fn process_that_left_the_tracer_is_unusable() {
+	assert_eq!(
+		failure("1 clone(child_stack=NULL, flags=CLONE_UNTRACED|SIGCHLD) = 2\n"),
+		"trace not usable: a process left the tracer with clone"
+	);
 }
 
 #[test]
 fn trace_without_a_call_is_unusable() {
 	for text in ["", "nothing\n", "1 +++ exited with 0 +++\n"] {
-		assert_eq!(failure(text), "trace not usable: no call was recorded");
+		assert_eq!(
+			failure(text),
+			"trace not usable: no call was recorded, is tracing allowed here?"
+		);
 	}
 }
 

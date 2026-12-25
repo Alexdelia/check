@@ -4,8 +4,8 @@ use crate::action::{Action, ActionKind};
 use crate::answer::Answer;
 use crate::call::{Call, Outcome};
 use crate::call_path::path_list;
-use crate::change::{linked, made, moved, removed, truncated};
-use crate::lookup::{entered, executed, listed, looked, note, opened};
+use crate::change::{linked, made, mode_changed, moved, removed, truncated};
+use crate::lookup::{entered, executed, link_read, listed, looked, note, opened};
 use crate::path_use::Moment;
 use crate::socket::Address;
 use crate::trace_text::unusable;
@@ -22,14 +22,17 @@ pub(crate) enum Event {
 	Unseen(Unseen),
 }
 
-fn born(call: &Call<'_>) -> Vec<Event> {
+fn born(call: &Call<'_>) -> io::Result<Vec<Event>> {
 	if call.number == 0 {
-		return Vec::new();
+		return Ok(Vec::new());
 	}
-	vec![Event::Born {
+	if call.mentions(b"CLONE_UNTRACED") {
+		return Err(unusable("a process left the tracer with", call.name));
+	}
+	Ok(vec![Event::Born {
 		child: call.number,
 		shares_folder: call.mentions(b"CLONE_FS"),
-	}]
+	}])
 }
 
 fn changes_what_paths_mean(call: &Call<'_>) -> bool {
@@ -55,17 +58,28 @@ fn connected(call: &Call<'_>) -> Vec<Event> {
 }
 
 pub(crate) fn event_list(call: &Call<'_>) -> io::Result<Vec<Event>> {
+	if matches!(call.name, b"sendmmsg" | b"sendmsg" | b"sendto") {
+		return Ok(connected(call));
+	}
 	let path_list = path_list(call)?;
 	let first = path_list.first().cloned();
 	Ok(match call.name {
 		b"creat" | b"open" | b"openat" | b"openat2" => opened(call, first),
 		b"execve" | b"execveat" => executed(call, first),
-		b"access" | b"faccessat" | b"faccessat2" | b"lstat" | b"newfstatat" | b"readlink"
-		| b"readlinkat" | b"stat" | b"statx" => looked(call, first),
+		b"access" | b"faccessat" | b"faccessat2" | b"fstatat64" | b"lstat" | b"lstat64"
+		| b"newfstatat" | b"stat" | b"stat64" | b"statx" => looked(call, first),
+		b"chown" | b"chown32" | b"fchownat" | b"futimesat" | b"getxattr" | b"lchown"
+		| b"lchown32" | b"lgetxattr" | b"listxattr" | b"llistxattr" | b"lremovexattr"
+		| b"lsetxattr" | b"name_to_handle_at" | b"open_tree" | b"removexattr" | b"setxattr"
+		| b"statfs" | b"statfs64" | b"utime" | b"utimensat" | b"utimensat_time64" | b"utimes" => {
+			looked(call, first)
+		}
+		b"readlink" | b"readlinkat" => link_read(call, first),
+		b"chmod" | b"fchmod" | b"fchmodat" | b"fchmodat2" => mode_changed(call, first),
 		b"truncate" | b"truncate64" => truncated(call, first),
 		b"chdir" | b"fchdir" => entered(call, first),
 		b"getdents" | b"getdents64" => listed(call),
-		b"clone" | b"clone3" | b"fork" | b"vfork" => born(call),
+		b"clone" | b"clone3" | b"fork" | b"vfork" => born(call)?,
 		b"link" | b"linkat" | b"rename" | b"renameat" | b"renameat2" => moved(call, path_list),
 		b"symlink" | b"symlinkat" => linked(call, path_list),
 		b"mkdir" | b"mkdirat" | b"mknod" | b"mknodat" => made(call, first),
@@ -73,7 +87,9 @@ pub(crate) fn event_list(call: &Call<'_>) -> io::Result<Vec<Event>> {
 		b"bind" if call.is_done() => named(call),
 		b"connect" => connected(call),
 		b"io_uring_setup" if call.is_done() => vec![Event::Unseen(Unseen::AsyncRing)],
-		b"chroot" | b"mount" | b"move_mount" | b"pivot_root" if changes_what_paths_mean(call) => {
+		b"chroot" | b"mount" | b"move_mount" | b"pivot_root" | b"setns" | b"umount2"
+			if changes_what_paths_mean(call) =>
+		{
 			return Err(unusable(
 				"the program changed what a path means with",
 				call.name,

@@ -127,3 +127,7 @@
 2330932 openat(AT_FDCWD</work>, "/nix/store/fnbh-glibc-2.44-79/lib/libc.so.6", O_RDONLY|O_CLOEXEC) = 3</nix/store/fnbh-glibc-2.44-79/lib/libc.so.6>
 2330932 rseq({cpu_id_start=0, cpu_id=RSEQ_CPU_ID_UNINITIALIZED, rseq_cs=NULL, flags=0, node_id=0, mm_cid=0, slice_ctrl={request=0, granted=0, __reserved=0}, __reserved=0}, 32, 0, 0x53053053) = 0
 2330932 renameat2(AT_FDCWD</work>, "output.draft", AT_FDCWD</work>, "listed/output", RENAME_NOREPLACE) = 0
+2330932 +++ exited with 0 +++
+2330931 +++ exited with 0 +++
+2330908 +++ exited with 0 +++
+2330899 +++ exited with 0 +++

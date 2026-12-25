@@ -112,3 +112,5 @@
 2331058 newfstatat(AT_FDCWD</work>, "/shellcheckrc", 0x4200509100, 0) = -1 ENOENT (No such file or directory)
 2331058 newfstatat(AT_FDCWD</work>, "/home/user/.shellcheckrc", 0x42005093f0, 0) = -1 ENOENT (No such file or directory)
 2331058 newfstatat(AT_FDCWD</work>, "/home/user/.config/shellcheckrc", 0x42005098b0, 0) = -1 ENOENT (No such file or directory)
+2331065 +++ exited with 0 +++
+2331058 +++ exited with 0 +++

@@ -85,7 +85,7 @@ fn path_through_a_linked_folder_is_recorded_under_its_real_name_too() {
 }
 
 #[test]
-fn file_that_ends_in_the_store_is_only_where_it_leads() {
+fn file_that_ends_in_the_store_is_its_links_and_where_they_lead() {
 	let list = store_file_list();
 	let [first, second, ..] = list.as_slice() else {
 		return;
@@ -97,7 +97,10 @@ fn file_that_ends_in_the_store_is_only_where_it_leads() {
 		let recorded = sandbox.record(&[("again", access)]);
 		assert_eq!(
 			sandbox.stored_list(&recorded),
-			[("again".to_owned(), access)]
+			[
+				("again".to_owned(), access),
+				("tool".to_owned(), Access::Stat),
+			]
 		);
 		let text = serde_json::to_string(&recorded).unwrap();
 		assert!(text.contains(first.to_str().unwrap()), "{text}");
@@ -124,8 +127,8 @@ fn interpreter_of_a_script_is_an_input() {
 		&format!("#!{nested}\n", nested = nested.display()),
 	);
 	sandbox.write("plain", &format!("#!{nested}\n", nested = nested.display()));
-	sandbox.write("odd", "#!relative\n");
-	for name in ["nested", "script", "odd"] {
+	sandbox.write("attribute", "#![feature(test)]\n");
+	for name in ["nested", "script", "attribute"] {
 		sandbox.mode(name, 0o755);
 	}
 	let name_list = |name| {
@@ -138,7 +141,7 @@ fn interpreter_of_a_script_is_an_input() {
 	};
 	assert_eq!(name_list("script"), ["nested", "script", "shell"]);
 	assert_eq!(name_list("plain"), ["plain"]);
-	assert_eq!(name_list("odd"), ["odd"]);
+	assert_eq!(name_list("attribute"), ["attribute"]);
 	let recorded = sandbox.record(&[("script", Access::Read)]);
 	sandbox.write("shell", "2");
 	assert_eq!(sandbox.difference(&recorded).as_deref(), Some("shell"));
@@ -172,5 +175,39 @@ fn step_up_that_stays_inside_the_root_is_stored_relative() {
 			("one/../two/b".to_owned(), Access::Read),
 			("two/b".to_owned(), Access::Read),
 		]
+	);
+}
+
+#[test]
+fn interpreter_that_is_missing_must_stay_missing() {
+	let sandbox = Sandbox::new();
+	let shell = sandbox.path("shell");
+	sandbox.write("script", &format!("#!{shell}\n", shell = shell.display()));
+	sandbox.mode("script", 0o755);
+	let recorded = sandbox.record(&[("script", Access::Read)]);
+	assert_eq!(
+		sandbox.stored_list(&recorded),
+		[
+			("script".to_owned(), Access::Read),
+			("shell".to_owned(), Access::Absent),
+		]
+	);
+	sandbox.write("shell", "");
+	assert_eq!(sandbox.difference(&recorded).as_deref(), Some("shell"));
+}
+
+#[test]
+fn interpreter_found_from_an_unknown_folder_cannot_be_recorded() {
+	let sandbox = Sandbox::new();
+	sandbox.write("script", "#!bin/shell\n");
+	sandbox.mode("script", 0o755);
+	let error = sandbox
+		.try_record(&[("script", Access::Read)], &[])
+		.unwrap_err();
+	assert!(
+		error
+			.to_string()
+			.ends_with("/script: its interpreter is found from an unknown folder"),
+		"{error}"
 	);
 }

@@ -2,9 +2,12 @@ use crate::call::Call;
 use crate::path_use::Moment;
 
 const CREATES: &[u8] = b"O_CREAT";
+const EMPTIES: &[u8] = b"O_TRUNC";
 const FOLDER: &[u8] = b"O_DIRECTORY";
-const OVERWRITE_LIST: [&[u8]; 3] = [b"O_EXCL", b"O_TRUNC", b"O_WRONLY"];
 const LOOK_LIST: [&[u8]; 2] = [b"O_PATH", b"O_TMPFILE"];
+const MAKES: &[u8] = b"O_EXCL";
+const ONLY_WRITES: &[u8] = b"O_WRONLY";
+const READS_AND_WRITES: &[u8] = b"O_RDWR";
 
 pub(crate) fn is_creating(call: &Call<'_>) -> bool {
 	call.name == b"creat" || call.mentions(CREATES)
@@ -15,21 +18,38 @@ pub(crate) fn is_folder_only(call: &Call<'_>) -> bool {
 }
 
 pub(crate) fn moment_list(call: &Call<'_>) -> &'static [Moment] {
-	let mentions_any = |list: &[&[u8]]| list.iter().any(|flag| call.mentions(flag));
-	if mentions_any(&LOOK_LIST) {
-		&[Moment::Stat]
-	} else if call.name == b"creat" || mentions_any(&OVERWRITE_LIST) {
-		&[Moment::Write]
-	} else if call.mentions(b"O_RDWR") {
-		if is_creating(call) {
-			&[Moment::Create, Moment::Read, Moment::Write]
-		} else {
-			&[Moment::Read, Moment::Write]
-		}
-	} else if is_folder_only(call) {
+	if LOOK_LIST.iter().any(|flag| call.mentions(flag)) {
 		&[Moment::Stat]
 	} else if is_creating(call) {
+		moment_list_of_creation(call)
+	} else {
+		moment_list_of_existing(call)
+	}
+}
+
+fn moment_list_of_creation(call: &Call<'_>) -> &'static [Moment] {
+	if call.mentions(MAKES) {
+		&[Moment::Absent, Moment::Write]
+	} else if call.name == b"creat" || call.mentions(EMPTIES) {
+		&[Moment::Write]
+	} else if call.mentions(ONLY_WRITES) {
+		&[Moment::Create, Moment::Keep]
+	} else if call.mentions(READS_AND_WRITES) {
+		&[Moment::Create, Moment::Read, Moment::Keep]
+	} else {
 		&[Moment::Create, Moment::Read]
+	}
+}
+
+fn moment_list_of_existing(call: &Call<'_>) -> &'static [Moment] {
+	if call.mentions(EMPTIES) {
+		&[Moment::Exist, Moment::Write]
+	} else if call.mentions(ONLY_WRITES) {
+		&[Moment::Exist, Moment::Keep]
+	} else if call.mentions(READS_AND_WRITES) {
+		&[Moment::Read, Moment::Keep]
+	} else if is_folder_only(call) {
+		&[Moment::Stat]
 	} else {
 		&[Moment::Read]
 	}

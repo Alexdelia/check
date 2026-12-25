@@ -9,6 +9,21 @@ const FOLDER_LIST: [&[u8]; 5] = [b"/dev", b"/proc", b"/run/nscd", b"/sys", b"/va
 
 const STORE: &[u8] = b"/nix/store/";
 
+pub(crate) fn is_behind_a_process(path: &[u8]) -> bool {
+	let mut step_list = path
+		.split(|byte| *byte == b'/')
+		.filter(|step| !step.is_empty());
+	if step_list.next() != Some(b"proc") || step_list.next().is_none() {
+		return false;
+	}
+	let is_door = match step_list.next() {
+		Some(b"cwd" | b"root") => true,
+		Some(b"fd") => step_list.next().is_some(),
+		_ => false,
+	};
+	is_door && step_list.next().is_some()
+}
+
 pub(crate) fn is_in_store(path: &Path) -> bool {
 	path.as_os_str().as_bytes().starts_with(STORE)
 }

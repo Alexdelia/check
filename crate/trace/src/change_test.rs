@@ -1,38 +1,103 @@
+use std::path::Path;
+
 use crate::Access;
 use crate::test_support::{access_list, read, written_list};
 
 #[test]
-fn every_change_is_own_output() {
+fn everything_the_run_makes_was_absent_and_is_its_own() {
 	for call in [
 		r#"mkdir("x", 0777) = 0"#,
 		r#"mkdirat(AT_FDCWD</work>, "x", 0777) = 0"#,
 		r#"mknodat(AT_FDCWD</work>, "x", S_IFIFO|0666) = 0"#,
 		r#"symlink("target", "x") = 0"#,
 		r#"symlinkat("target", AT_FDCWD</work>, "x") = 0"#,
-		r#"unlink("x") = 0"#,
-		r#"unlinkat(AT_FDCWD</work>, "x", 0) = 0"#,
-		r#"rmdir("x") = 0"#,
-		r#"truncate("x", 0) = 0"#,
 		r#"linkat(5</work/#1>(deleted), "", AT_FDCWD</work>, "x", AT_EMPTY_PATH) = 0"#,
 		r#"bind(3<socket:[1]>, {sa_family=AF_UNIX, sun_path="x"}, 7) = 0"#,
 	] {
 		let text = format!("1 {call}\n");
 		assert_eq!(written_list(&text), ["/work/x"], "{call}");
-		assert_eq!(access_list(&text), [], "{call}");
+		assert_eq!(
+			access_list(&text),
+			[("/work/x".to_owned(), Access::Absent)],
+			"{call}"
+		);
+		assert!(read(&text).modified_set.is_empty(), "{call}");
 	}
+}
+
+#[test]
+fn file_that_had_to_be_there_to_be_changed_is_a_modified_input() {
+	for call in [
+		r#"unlink("x") = 0"#,
+		r#"unlinkat(AT_FDCWD</work>, "x", 0) = 0"#,
+		r#"rmdir("x") = 0"#,
+		r#"truncate("x", 0) = 0"#,
+		r#"rename("x", "y") = 0"#,
+		r#"renameat2(AT_FDCWD</work>, "y", AT_FDCWD</work>, "x", RENAME_EXCHANGE) = 0"#,
+		r#"open("x", O_WRONLY) = 3</work/x>"#,
+		r#"open("x", O_WRONLY|O_TRUNC) = 3</work/x>"#,
+	] {
+		let text = format!("1 {call}\n");
+		let path = Path::new("/work/x");
+		assert!(read(&text).modified_set.contains(path), "{call}");
+		let own = format!("1 creat(\"x\", 0644) = 3</work/x>\n{text}");
+		assert!(!read(&own).modified_set.contains(path), "{call}");
+	}
+}
+
+#[test]
+fn replaced_file_is_only_written() {
+	let trace = read("1 creat(\"a\", 0644) = 3</work/a>\n1 rename(\"a\", \"b\") = 0\n");
+	assert!(trace.modified_set.is_empty());
+	assert!(trace.created_set.is_empty());
+	assert!(trace.access_map.is_empty());
+}
+
+#[test]
+fn mode_changed_after_a_use_is_a_modified_input() {
+	let modified = |text: &str| !read(text).modified_set.is_empty();
+	let stat = "1 stat(\"x\", {}) = 0\n";
+	for call in [
+		"1 chmod(\"x\", 0755) = 0\n",
+		"1 fchmod(3</work/x>, 0755) = 0\n",
+		"1 fchmodat(AT_FDCWD</work>, \"x\", 0755) = 0\n",
+		"1 fchmodat2(AT_FDCWD</work>, \"x\", 0755, 0) = 0\n",
+	] {
+		assert!(modified(&[stat, call].concat()), "{call}");
+		assert!(!modified(&[call, stat].concat()), "{call}");
+		assert_eq!(
+			access_list(call),
+			[("/work/x".to_owned(), Access::Stat)],
+			"{call}"
+		);
+	}
+	let missing = "1 chmod(\"x\", 0755) = -1 ENOENT (No such file or directory)\n";
+	assert_eq!(
+		access_list(missing),
+		[("/work/x".to_owned(), Access::Absent)]
+	);
 }
 
 #[test]
 fn renamed_file_is_gone_and_its_target_is_written() {
 	let text = "52397 renameat2(AT_FDCWD</work>, \"out.tmp\", 5</work/sub>, \"out.txt\", RENAME_NOREPLACE) = 0\n";
 	assert_eq!(written_list(text), ["/work/out.tmp", "/work/sub/out.txt"]);
-	assert_eq!(access_list(text), []);
+	assert_eq!(
+		access_list(text),
+		[("/work/sub/out.txt".to_owned(), Access::Absent)]
+	);
 }
 
 #[test]
 fn hard_link_reads_its_source() {
 	let text = "1 link(\"a\", \"b\") = 0\n";
-	assert_eq!(access_list(text), [("/work/a".to_owned(), Access::Read)]);
+	assert_eq!(
+		access_list(text),
+		[
+			("/work/a".to_owned(), Access::Read),
+			("/work/b".to_owned(), Access::Absent),
+		]
+	);
 	assert_eq!(written_list(text), ["/work/b"]);
 }
 
@@ -100,7 +165,10 @@ fn child_of_an_own_folder_stays_own_when_the_folder_is_renamed() {
 	assert_eq!(
 		access_list(text),
 		[
+			("/work/draft".to_owned(), Access::Absent),
+			("/work/draft/a".to_owned(), Access::Absent),
 			("/work/draft/b".to_owned(), Access::Stat),
+			("/work/final/a".to_owned(), Access::Absent),
 			("/work/final/b".to_owned(), Access::Read),
 		]
 	);
@@ -120,9 +188,11 @@ fn path_through_an_own_link_is_the_path_it_leads_to() {
 	assert_eq!(
 		access_list(text),
 		[
+			("/work/again".to_owned(), Access::Absent),
 			("/work/tmp/../source/a.rs".to_owned(), Access::Stat),
 			("/work/tmp/../source/b.rs".to_owned(), Access::Stat),
 			("/work/tmp/../source/c.rs".to_owned(), Access::Absent),
+			("/work/tmp/draft".to_owned(), Access::Absent),
 		]
 	);
 }
@@ -136,7 +206,10 @@ fn removed_own_link_leads_nowhere() {
 	);
 	assert_eq!(
 		access_list(text),
-		[("/work/link/a".to_owned(), Access::Absent)]
+		[
+			("/work/link".to_owned(), Access::Absent),
+			("/work/link/a".to_owned(), Access::Absent),
+		]
 	);
 }
 
@@ -147,5 +220,5 @@ fn own_links_in_a_circle_end() {
 		"1 symlink(\"a\", \"b\") = 0\n",
 		"1 stat(\"a/x\", 0x1) = -1 ELOOP (Too many levels of symbolic links)\n",
 	);
-	assert_eq!(read(text).access_map.len(), 1);
+	assert_eq!(read(text).access_map.len(), 3);
 }

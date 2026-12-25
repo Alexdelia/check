@@ -26,4 +26,11 @@ impl Access {
 			self
 		}
 	}
+
+	pub(crate) const fn through_link(self) -> Self {
+		match self {
+			Self::Absent => Self::Stat,
+			Self::List | Self::Read | Self::Stat => self,
+		}
+	}
 }

@@ -4,6 +4,7 @@ use once::ContentHash;
 use serde::{Deserialize, Serialize};
 
 use crate::Access;
+use crate::stamp::Stamp;
 use crate::stored_path::StoredPath;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -18,10 +19,10 @@ pub(crate) struct Fingerprint {
 pub(crate) enum State {
 	Absent,
 	Content(String),
-	File,
+	File(Stamp),
 	Folder,
 	Listing(ContentHash),
-	Program,
+	Program(Stamp),
 	ProgramContent(String),
 	Refused,
 	Special,
@@ -38,7 +39,16 @@ impl Fingerprint {
 		}
 	}
 
-	pub(crate) fn is_script(&self) -> bool {
+	pub(crate) fn holds(&self, now: &Self) -> bool {
+		let is_nothing_again = self.access == Access::Absent && now.state == State::Absent;
+		is_nothing_again || now == self
+	}
+
+	pub(crate) const fn is_listing(&self) -> bool {
+		matches!(self.access, Access::List) || matches!(self.state, State::Listing(_))
+	}
+
+	pub(crate) fn is_program_text(&self) -> bool {
 		self.access == Access::Read && matches!(self.state, State::ProgramContent(_))
 	}
 

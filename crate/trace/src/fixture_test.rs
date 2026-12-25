@@ -47,7 +47,10 @@ fn shell_script() {
 	check(
 		include_bytes!("../tests/fixture/shell-script.strace"),
 		&[
-			(Access::Absent, &["/work/folder name/missing"]),
+			(
+				Access::Absent,
+				&["/work/folder name/missing", "/work/listed/output"],
+			),
 			(Access::List, &["/work/listed"]),
 			(
 				Access::Read,

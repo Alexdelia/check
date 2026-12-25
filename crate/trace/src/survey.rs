@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fs::{self, File, Metadata};
 use std::io::{self, ErrorKind};
 use std::os::unix::fs::PermissionsExt as _;
@@ -8,8 +8,10 @@ use once::ContentHash;
 
 use crate::listing::listing;
 use crate::never_input::is_in_store;
+use crate::stamp::Stamp;
 use crate::state::{Fingerprint, State};
 use crate::stored_path::StoredPath;
+use crate::way::{Way, WayTable};
 use crate::{Access, Place};
 
 const EXECUTE_BIT_SET: u32 = 0o111;
@@ -17,8 +19,8 @@ const EXECUTE_BIT_SET: u32 = 0o111;
 #[derive(Debug)]
 pub(crate) struct Survey<'place> {
 	place: &'place Place<'place>,
-	real_folder_map: BTreeMap<PathBuf, PathBuf>,
 	real_root: PathBuf,
+	way_table: WayTable,
 }
 
 impl<'place> Survey<'place> {
@@ -44,6 +46,10 @@ impl<'place> Survey<'place> {
 			.map(|hash| hash.to_string())
 	}
 
+	pub(crate) fn entry(&mut self, absolute: &Path) -> Way {
+		self.way_table.entry(absolute)
+	}
+
 	pub(crate) fn fingerprint(
 		&mut self,
 		stored: &Path,
@@ -65,7 +71,7 @@ impl<'place> Survey<'place> {
 				.map(|state| Fingerprint::new(access, state));
 		}
 		let state = match fs::metadata(&absolute) {
-			Ok(followed) => self.state(stored, access, own_set, &followed)?,
+			Ok(followed) => self.state(stored, access.through_link(), own_set, &followed)?,
 			Err(error) => unreachable_state(&error),
 		};
 		Ok(Fingerprint {
@@ -102,33 +108,13 @@ impl<'place> Survey<'place> {
 	pub(crate) fn new(place: &'place Place<'place>) -> Self {
 		Self {
 			place,
-			real_folder_map: BTreeMap::new(),
 			real_root: fs::canonicalize(place.root).unwrap_or_else(|_| place.root.to_path_buf()),
-		}
-	}
-
-	pub(crate) fn real(&mut self, absolute: &Path) -> PathBuf {
-		match (absolute.parent(), absolute.file_name()) {
-			(Some(folder), Some(name)) => self.real_folder(folder).join(name),
-			(None, _) | (_, None) => self.real_folder(absolute),
+			way_table: WayTable::default(),
 		}
 	}
 
 	pub(crate) fn real_folder(&mut self, folder: &Path) -> PathBuf {
-		if let Some(real) = self.real_folder_map.get(folder) {
-			return real.clone();
-		}
-		let real = fs::canonicalize(folder).unwrap_or_else(|_| {
-			match (folder.parent(), folder.file_name()) {
-				(Some(above), Some(name)) => self.real_folder(above).join(name),
-				(None, _) | (_, None) => folder.to_path_buf(),
-			}
-		});
-		drop(
-			self.real_folder_map
-				.insert(folder.to_path_buf(), real.clone()),
-		);
-		real
+		self.way_table.through_folder(folder).end
 	}
 
 	fn state(
@@ -140,10 +126,10 @@ impl<'place> Survey<'place> {
 	) -> io::Result<State> {
 		let absolute = self.absolute(stored);
 		if metadata.is_dir() {
-			return if access == Access::List {
-				self.listing_state(stored, &absolute, own_set)
-			} else {
-				Ok(State::Folder)
+			return match access {
+				Access::Absent | Access::List => self.listing_state(stored, &absolute, own_set),
+				Access::Read => Ok(State::Folder),
+				Access::Stat => looked_at(&absolute, fs::read_dir(&absolute), State::Folder),
 			};
 		}
 		if !metadata.is_file() {
@@ -151,11 +137,13 @@ impl<'place> Survey<'place> {
 		}
 		let is_program = metadata.permissions().mode() & EXECUTE_BIT_SET != 0;
 		if stored.is_absolute() && access == Access::Stat {
-			return Ok(if is_program {
-				State::Program
+			let stamp = Stamp::of(metadata);
+			let state = if is_program {
+				State::Program(stamp)
 			} else {
-				State::File
-			});
+				State::File(stamp)
+			};
+			return looked_at(&absolute, File::open(&absolute), state);
 		}
 		match self.content(stored, &absolute) {
 			Ok(id) if is_program => Ok(State::ProgramContent(id)),
@@ -168,7 +156,7 @@ impl<'place> Survey<'place> {
 		let target = if is_link {
 			fs::canonicalize(absolute).ok()
 		} else {
-			stored.is_absolute().then(|| self.real(absolute))
+			stored.is_absolute().then(|| self.entry(absolute).end)
 		};
 		target.filter(|path| is_in_store(path))
 	}
@@ -181,6 +169,10 @@ impl<'place> Survey<'place> {
 			.filter(|inside| !leaves_its_start(inside))
 			.unwrap_or(absolute)
 			.to_path_buf()
+	}
+
+	pub(crate) fn way(&mut self, absolute: &Path) -> Way {
+		self.way_table.through(absolute)
 	}
 }
 
@@ -197,6 +189,10 @@ fn leaves_its_start(relative: &Path) -> bool {
 			Component::CurDir | Component::Prefix(_) | Component::RootDir => Some(depth),
 		})
 		.is_none()
+}
+
+fn looked_at<Opened>(path: &Path, opened: io::Result<Opened>, state: State) -> io::Result<State> {
+	opened.map_or_else(|error| refused_or(path, &error), |_| Ok(state))
 }
 
 pub(crate) fn named_error(path: &Path, error: &io::Error) -> io::Error {

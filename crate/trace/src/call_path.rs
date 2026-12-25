@@ -4,6 +4,7 @@ use crate::answer::Answer;
 use crate::argument::ArgumentKind;
 use crate::byte_path::joined;
 use crate::call::{Call, Outcome};
+use crate::never_input::is_behind_a_process;
 use crate::trace_text::unusable;
 
 pub(crate) fn descriptor_path(call: &Call<'_>) -> Option<Vec<u8>> {
@@ -31,7 +32,11 @@ pub(crate) fn path_list(call: &Call<'_>) -> io::Result<Vec<Vec<u8>>> {
 			ArgumentKind::Text => {
 				let folder = base.replace(b"");
 				if !value.is_empty() {
-					list.extend(path(folder, value, is_inside_folder));
+					let named = path(folder, value, is_inside_folder);
+					if named.as_deref().is_some_and(is_behind_a_process) {
+						return Err(unusable("a file was reached through", value));
+					}
+					list.extend(named);
 				}
 			}
 		}

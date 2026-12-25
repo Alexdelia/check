@@ -30,7 +30,7 @@ impl RecordedInput {
 		let mut survey = Survey::new(place);
 		for (path, recorded) in &self.input_map {
 			let now = survey.fingerprint(path, recorded.access, &self.own_set)?;
-			if now != *recorded {
+			if !recorded.holds(&now) {
 				return Ok(Some(path.clone()));
 			}
 		}
@@ -44,14 +44,9 @@ impl RecordedInput {
 	fn is_new_entry_of_a_listed_folder(&self, path: &Path) -> bool {
 		let mut entry = path;
 		while let Some(folder) = entry.parent() {
-			let access = self
-				.input_map
-				.get(folder)
-				.map(|fingerprint| fingerprint.access);
-			match access {
-				Some(Access::Absent) => return true,
-				Some(Access::List) => return !self.own_set.contains(entry),
-				Some(Access::Read | Access::Stat) => return false,
+			match self.input_map.get(folder) {
+				Some(known) if known.is_listing() => return !self.own_set.contains(entry),
+				Some(known) => return known.access == Access::Absent,
 				None if self.was_there(folder) => return false,
 				None => entry = folder,
 			}

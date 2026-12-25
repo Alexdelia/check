@@ -82,12 +82,26 @@ fn any_byte_of_a_path_survives() {
 }
 
 #[test]
+fn look_outside_the_root_survives() {
+	let sandbox = Sandbox::new();
+	sandbox.write("../plain", "1");
+	sandbox.write("../program", "1");
+	sandbox.mode("../program", 0o755);
+	let recorded = sandbox.record(&[("../plain", Access::Stat), ("../program", Access::Stat)]);
+	let text = serde_json::to_string(&recorded).unwrap();
+	assert_eq!(
+		serde_json::from_str::<RecordedInput>(&text).unwrap(),
+		recorded
+	);
+}
+
+#[test]
 fn damaged_text_is_refused() {
 	for text in [
 		"{}",
 		r#"{"input":{},"link":{},"own":{},"more":1}"#,
-		r#"{"input":{"read":{"":{"\u0000z":"file"}}},"link":{},"own":{}}"#,
-		r#"{"input":{"read":{"":{"\u0000zz":"file"}}},"link":{},"own":{}}"#,
+		r#"{"input":{"read":{"":{"\u0000z":"folder"}}},"link":{},"own":{}}"#,
+		r#"{"input":{"read":{"":{"\u0000zz":"folder"}}},"link":{},"own":{}}"#,
 		r#"{"input":{},"link":{"":{"a":"b"}},"own":{}}"#,
 		r#"{"input":{},"link":{"":{"a":"\u0000"}},"own":{}}"#,
 		r#"{"input":{},"link":{},"own":{"":["\u00001"]}}"#,

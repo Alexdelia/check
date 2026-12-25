@@ -1,4 +1,3 @@
-use std::ffi::OsString;
 use std::path::Path;
 
 use crate::tracer_argument_list;
@@ -27,7 +26,15 @@ fn paths_are_whole_and_calls_are_printed_when_they_end() {
 	for expected in [["-s", "4096"], ["-e", "status=!detached"], ["-I", "2"]] {
 		assert!(list.windows(2).any(|pair| pair == expected), "{expected:?}");
 	}
-	for flag in ["-f", "--seccomp-bpf", "-qq", "-y", "--signal=none"] {
+	for flag in [
+		"-f",
+		"--seccomp-bpf",
+		"-q",
+		"-y",
+		"--decode-pids=pidns",
+		"--signal=!SIGCHLD,SIGCONT,SIGURG,SIGWINCH",
+		"inject=io_uring_setup:error=ENOSYS",
+	] {
 		assert!(list.contains(&flag.to_owned()), "{flag}");
 	}
 }
@@ -56,8 +63,15 @@ fn every_syscall_the_reader_needs_is_asked_for() {
 		"?io_uring_setup",
 		"?rseq",
 		"?pivot_root",
+		"?readlink",
+		"?readlinkat",
+		"?fchmodat",
+		"?sendto",
+		"?stat64",
+		"?statfs",
+		"?utimensat",
+		"?setns",
 	] {
 		assert!(name_list.contains(&name), "{name}");
 	}
-	assert!(!list.contains(&OsString::from("?readlink")));
 }

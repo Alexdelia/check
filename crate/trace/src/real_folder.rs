@@ -22,6 +22,12 @@ impl RealFolderSet {
 				.is_some_and(|known| known.starts_with(&inside))
 	}
 
+	pub(crate) fn forget(&mut self, folder: &[u8]) {
+		let inside = [folder, b"/"].concat();
+		self.known_set
+			.retain(|known| known != folder && !known.starts_with(&inside));
+	}
+
 	pub(crate) fn know(&mut self, folder: &[u8]) {
 		if !folder.is_empty() && !self.known_set.contains(folder) {
 			let _: bool = self.known_set.insert(folder.to_vec());

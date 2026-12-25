@@ -15,15 +15,26 @@ mod cursor;
 mod fixture_test;
 #[cfg(test)]
 mod fold_test;
+mod inode;
 mod interpreter;
 mod listing;
 #[cfg(test)]
 mod listing_test;
+mod living_process;
+#[cfg(test)]
+mod living_process_test;
+mod loader;
+#[cfg(test)]
+mod loader_test;
 mod lookup;
 #[cfg(test)]
 mod lookup_test;
 mod never_input;
 mod opening;
+#[cfg(test)]
+mod own_answer_test;
+#[cfg(test)]
+mod parent_step_test;
 mod path_log;
 mod path_use;
 mod place;
@@ -32,6 +43,7 @@ mod process_table;
 mod process_test;
 #[cfg(test)]
 mod property_test;
+mod real_folder;
 mod recorded_input;
 #[cfg(test)]
 mod recorded_input_test;
@@ -39,11 +51,19 @@ mod recorded_input_test;
 mod recorded_link_test;
 #[cfg(test)]
 mod recorded_name_test;
+#[cfg(test)]
+mod recorded_way_test;
 mod recorder;
 mod recording;
+mod repository;
+#[cfg(test)]
+mod repository_test;
+#[cfg(test)]
+mod side_call_test;
 mod socket;
 #[cfg(test)]
 mod socket_test;
+mod stamp;
 mod state;
 mod stored_input;
 #[cfg(test)]
@@ -62,6 +82,8 @@ mod tracer_test;
 mod unseen;
 #[cfg(test)]
 mod unusable_test;
+mod use_map;
+mod way;
 
 pub use access::Access;
 pub use place::Place;

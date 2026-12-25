@@ -31,3 +31,4 @@
 2331035 getdents64(4</work/folder name>, 0x5eefb1ae2f30 /* 3 entries */, 32768) = 72
 2331035 getdents64(4</work/folder name>, 0x5eefb1ae2f30 /* 0 entries */, 32768) = 0
 2331035 getdents64(3</work>, 0x5eefb1adaef0 /* 0 entries */, 32768) = 0
+2331035 +++ exited with 0 +++

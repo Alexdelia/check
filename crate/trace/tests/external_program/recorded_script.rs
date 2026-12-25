@@ -26,8 +26,8 @@ const SOURCE_LIST: [(&str, &str); 5] = [
 	("run", SCRIPT),
 ];
 
-fn recorded_run() -> Option<(Project, RecordedInput)> {
-	let project = Project::with_tracer()?;
+fn recorded_run() -> (Project, RecordedInput) {
+	let project = Project::with_tracer();
 	for (name, text) in SOURCE_LIST {
 		project.write(name, text);
 	}
@@ -36,18 +36,18 @@ fn recorded_run() -> Option<(Project, RecordedInput)> {
 	assert_eq!(trace.unseen_list, Vec::<Unseen>::new());
 	for own in ["listing", "listed/output", "output.draft"] {
 		assert!(trace.written_set.contains(&project.path(own)), "{own}");
+	}
+	for own in ["listing", "output.draft"] {
 		assert!(!trace.access_map.contains_key(&project.path(own)), "{own}");
 	}
 	let recorded = project.recorded(&trace);
 	assert_eq!(project.difference(&recorded), None);
-	Some((project, recorded))
+	(project, recorded)
 }
 
 #[test]
 fn every_use_is_recorded_with_its_kind() {
-	let Some((_project, recorded)) = recorded_run() else {
-		return;
-	};
+	let (_project, recorded) = recorded_run();
 	let inside: Vec<_> = recorded
 		.path_list()
 		.filter(|entry| entry.0.is_relative())
@@ -71,9 +71,7 @@ fn every_use_is_recorded_with_its_kind() {
 
 #[test]
 fn change_of_any_input_is_seen_and_undone() {
-	let Some((project, recorded)) = recorded_run() else {
-		return;
-	};
+	let (project, recorded) = recorded_run();
 	for name in ["folder name/deep", "looked_at", "read_file", "run"] {
 		let text = fs::read_to_string(project.path(name)).unwrap();
 		project.write(name, "changed\n");
@@ -94,10 +92,8 @@ fn change_of_any_input_is_seen_and_undone() {
 
 #[test]
 fn change_of_anything_else_leaves_the_record_valid() {
-	let Some((project, recorded)) = recorded_run() else {
-		return;
-	};
-	for name in ["listed/one", "listed/output", "listing", "new", "unrelated"] {
+	let (project, recorded) = recorded_run();
+	for name in ["listed/one", "listing", "new", "unrelated"] {
 		project.write(name, "changed\n");
 		assert_eq!(project.difference(&recorded), None, "{name}");
 	}

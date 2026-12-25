@@ -1,4 +1,5 @@
 use crate::byte_path::{is_absolute, joined};
+use crate::path_log::Landing;
 use crate::path_use::Moment;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -15,13 +16,17 @@ pub(crate) enum ActionKind {
 	Note { follows: bool, moment: Moment },
 	OpenAs,
 	Remove,
-	Rename,
+	Rename(Landing),
 	Symlink,
 }
 
 impl Action {
 	pub(crate) fn is_absolute(&self) -> bool {
-		is_absolute(&self.path) && (self.kind != ActionKind::Rename || is_absolute(&self.target))
+		is_absolute(&self.path) && (!self.is_rename() || is_absolute(&self.target))
+	}
+
+	const fn is_rename(&self) -> bool {
+		matches!(self.kind, ActionKind::Rename(_))
 	}
 
 	pub(crate) const fn new(kind: ActionKind, path: Vec<u8>) -> Self {
@@ -42,7 +47,7 @@ impl Action {
 
 	pub(crate) fn within(mut self, folder: &[u8]) -> Self {
 		self.path = joined(folder, &self.path);
-		if self.kind == ActionKind::Rename {
+		if self.is_rename() {
 			self.target = joined(folder, &self.target);
 		}
 		self

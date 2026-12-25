@@ -42,6 +42,13 @@ impl Way {
 }
 
 impl WayTable {
+	pub(crate) fn entry(&mut self, path: &Path) -> Way {
+		match (path.parent(), path.file_name()) {
+			(Some(folder), Some(name)) => self.through_folder(folder).into_entry(name.as_ref()),
+			(None, _) | (_, None) => self.through_folder(path),
+		}
+	}
+
 	fn folder(&mut self, folder: &Path, link_budget: &mut usize) -> Way {
 		if let Some(known) = self.folder_map.get(folder) {
 			return known.clone();
@@ -59,13 +66,6 @@ impl WayTable {
 
 	pub(crate) fn through_folder(&mut self, folder: &Path) -> Way {
 		self.folder(folder, &mut LONGEST_LINK_CHAIN.clone())
-	}
-
-	pub(crate) fn to_entry(&mut self, path: &Path) -> Way {
-		match (path.parent(), path.file_name()) {
-			(Some(folder), Some(name)) => self.through_folder(folder).into_entry(name.as_ref()),
-			(None, _) | (_, None) => self.through_folder(path),
-		}
 	}
 
 	fn walked(&mut self, path: &Path, link_budget: &mut usize) -> Way {

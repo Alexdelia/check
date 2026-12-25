@@ -29,6 +29,11 @@ impl PathLog {
 		self.note(path, Moment::Write, false, line);
 	}
 
+	pub(crate) fn bind(&mut self, path: Vec<u8>, line: u64) {
+		let name = self.through_own_link(self.name(path), true);
+		self.arrive(name, line);
+	}
+
 	pub(crate) fn into_trace(mut self) -> Trace {
 		for (path, name_map) in &self.alias_map {
 			for (name, line) in name_map {
@@ -79,19 +84,15 @@ impl PathLog {
 		self.leave(name, line);
 	}
 
-	pub(crate) fn rename(
-		&mut self,
-		source: Vec<u8>,
-		target: Vec<u8>,
-		landing: Landing,
-		line: u64,
-	) {
+	pub(crate) fn rename(&mut self, source: Vec<u8>, target: Vec<u8>, landing: Landing, line: u64) {
 		let from = self.name(source);
 		let to = self.name(target);
 		for child in self.use_map.own_child_list(&from) {
 			self.arrive(joined(&to, &child), line);
 		}
 		drop(self.own_link_map.remove(&to));
+		self.real_folder_set.forget(&from);
+		self.real_folder_set.forget(&to);
 		if let Some(text) = self.own_link_map.remove(&from) {
 			drop(self.own_link_map.insert(to.clone(), text));
 		}
@@ -120,6 +121,7 @@ impl PathLog {
 	pub(crate) fn symlink(&mut self, path: Vec<u8>, target: Vec<u8>, line: u64) {
 		let name = self.name(path);
 		drop(self.own_link_map.insert(name.clone(), target));
+		self.real_folder_set.forget(&name);
 		self.arrive(name, line);
 	}
 

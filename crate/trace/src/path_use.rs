@@ -45,6 +45,13 @@ impl Default for PathUse {
 }
 
 impl PathUse {
+	pub(crate) const fn absent_since(self, moment: u64) -> Self {
+		Self {
+			absent: moment,
+			..self
+		}
+	}
+
 	pub(crate) fn access(&self) -> Option<Access> {
 		let own = self.own_since();
 		if self.list < own {
@@ -80,11 +87,11 @@ impl PathUse {
 		let judged = self.list.min(self.read).min(self.stat);
 		let is_content_changed = self.is_written() && judged < own;
 		let is_mode_changed = judged < self.mode && self.mode < own;
-		let was_needed = self.exist < self.first_change();
+		let was_needed = self.exist < self.first_change().min(self.absent);
 		is_content_changed || is_mode_changed || was_needed
 	}
 
-	pub(crate) fn is_own(&self) -> bool {
+	fn is_own(&self) -> bool {
 		self.own_since() != NEVER
 	}
 
@@ -94,11 +101,6 @@ impl PathUse {
 
 	pub(crate) const fn listed_since(&self) -> u64 {
 		self.list
-	}
-
-	pub(crate) fn may_have_appeared_after(&self, moment: u64) -> bool {
-		let change = self.first_change();
-		moment < change && change < self.first_sight() && self.new_since() == NEVER
 	}
 
 	pub(crate) fn merge(&mut self, other: &Self) {

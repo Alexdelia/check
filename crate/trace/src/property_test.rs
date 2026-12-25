@@ -59,6 +59,7 @@ proptest! {
 			b"1 openat(AT_FDCWD<", &printed_folder, b">, ", &quoted(&file),
 			b", O_RDONLY) = 3<", &descriptor(&whole), b">\n",
 			b"1 getdents64(4<", &printed_folder, b">, 0x1, 32768) = 80\n",
+			b"1 +++ exited with 0 +++\n",
 		]);
 		let trace = Trace::read(text.as_slice(), Path::new("/work")).unwrap();
 		assert_eq!(

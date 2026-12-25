@@ -107,7 +107,10 @@ fn open_flag_decides_between_look_read_and_write() {
 	assert_eq!(opened("O_RDWR"), (Some(Access::Read), 1));
 	assert_eq!(opened("O_WRONLY|O_CREAT|O_TRUNC, 0666"), (None, 1));
 	assert_eq!(opened("O_WRONLY|O_CREAT|O_APPEND, 0666"), (None, 1));
-	assert_eq!(opened("O_RDWR|O_CREAT|O_EXCL, 0600"), (None, 1));
+	assert_eq!(
+		opened("O_RDWR|O_CREAT|O_EXCL, 0600"),
+		(Some(Access::Absent), 1)
+	);
 	assert_eq!(opened("O_RDWR|O_TRUNC"), (None, 1));
 	assert_eq!(
 		opened("{flags=O_RDONLY, resolve=RESOLVE_BENEATH}, 24"),
@@ -116,6 +119,34 @@ fn open_flag_decides_between_look_read_and_write() {
 	assert_eq!(
 		written_list("1 creat(\"x\", 0644) = 3</work/x>\n"),
 		["/work/x"]
+	);
+}
+
+#[test]
+fn file_that_is_no_link_was_there() {
+	for call in [
+		r#"readlink("x", 0x1, 4096) = -1 EINVAL (Invalid argument)"#,
+		r#"readlinkat(AT_FDCWD</work>, "x", 0x1, 4096) = -1 EINVAL (Invalid argument)"#,
+	] {
+		assert_eq!(answer(call), Some(Access::Stat), "{call}");
+	}
+	assert_eq!(
+		answer(r#"readlink("x", 0x1, 4096) = -1 ENOENT (No such file or directory)"#),
+		Some(Access::Absent)
+	);
+}
+
+#[test]
+fn call_of_a_32_bit_program_is_a_look() {
+	for name in ["stat64", "lstat64"] {
+		assert_eq!(
+			answer(&format!("{name}(\"x\", {{}}) = 0")),
+			Some(Access::Stat)
+		);
+	}
+	assert_eq!(
+		answer("fstatat64(AT_FDCWD</work>, \"x\", {}, 0) = 0"),
+		Some(Access::Stat)
 	);
 }
 

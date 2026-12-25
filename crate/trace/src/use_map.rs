@@ -15,61 +15,46 @@ pub(crate) struct UseMap {
 }
 
 impl UseMap {
-	fn access(&self, name: &[u8], path_use: &PathUse) -> Option<Access> {
-		let access = path_use.access();
-		if !matches!(access, None | Some(Access::Absent)) || !self.is_in_a_new_folder(name, path_use)
-		{
-			return access;
-		}
-		path_use.is_written().then_some(Access::Absent)
-	}
-
 	fn folder_listed_since(&self, name: &[u8]) -> u64 {
 		self.used
 			.get(folder_of(name))
 			.map_or(NEVER, PathUse::listed_since)
 	}
 
+	fn folder_new_since(&self, name: &[u8], first_use: u64) -> Option<u64> {
+		if has_parent_step(name) {
+			return None;
+		}
+		let mut folder = parent(name);
+		while !folder.is_empty() {
+			let new_since = self.used.get(folder).map_or(NEVER, PathUse::new_since);
+			if new_since < first_use {
+				return Some(new_since);
+			}
+			folder = parent(folder);
+		}
+		None
+	}
+
 	pub(crate) fn into_trace(self) -> Trace {
 		let mut trace = Trace::default();
 		for (name, path_use) in &self.used {
-			self.judge(name, path_use, &mut trace);
+			self.judge(name, &self.whole_use(name, *path_use), &mut trace);
 		}
 		trace
 	}
 
-	fn is_in_a_new_folder(&self, name: &[u8], path_use: &PathUse) -> bool {
-		if has_parent_step(name) {
-			return false;
-		}
-		let first = path_use.first_moment();
-		let mut folder = parent(name);
-		while !folder.is_empty() {
-			let is_new = self
-				.used
-				.get(folder)
-				.is_some_and(|above| above.new_since() < first);
-			if is_new {
-				return true;
-			}
-			folder = parent(folder);
-		}
-		false
-	}
-
 	fn judge(&self, name: &[u8], path_use: &PathUse, trace: &mut Trace) {
 		let path = path_buf(name.to_vec());
-		let access = self.access(name, path_use);
 		let listed_since = self.folder_listed_since(name);
+		let access = path_use.access();
 		let is_written = path_use.is_written();
-		let is_new = path_use.new_since() != NEVER || self.is_in_a_new_folder(name, path_use);
+		let is_new = path_use.new_since() != NEVER;
 		let is_own_answer = is_written && access == Some(Access::Absent);
-		if access.is_some() && !is_own_answer && is_repository_state(&path) {
+		if !is_own_answer && access.is_some_and(|used| is_repository_state(&path, used)) {
 			trace.unseen_list.push(Unseen::Repository(path.clone()));
 		}
-		if path_use.is_modified_input()
-			|| (!is_new && path_use.may_have_appeared_after(listed_since))
-		{
+		if path_use.is_modified_input() {
 			let _: bool = trace.modified_set.insert(path.clone());
 		}
 		let is_made_before_the_listing =
@@ -97,7 +82,7 @@ impl UseMap {
 		self.used
 			.range::<[u8], _>((Bound::Included(start.as_slice()), Bound::Unbounded))
 			.take_while(|entry| entry.0.starts_with(&start))
-			.filter(|entry| entry.1.is_own())
+			.filter(|entry| entry.1.is_written())
 			.filter_map(|entry| entry.0.strip_prefix(start.as_slice()))
 			.map(<[u8]>::to_vec)
 			.collect()
@@ -127,6 +112,11 @@ impl UseMap {
 		if shared.listed_since() != NEVER {
 			path_use.note(Moment::List, line);
 		}
+	}
+
+	fn whole_use(&self, name: &[u8], path_use: PathUse) -> PathUse {
+		self.folder_new_since(name, path_use.first_moment())
+			.map_or(path_use, |moment| path_use.absent_since(moment))
 	}
 }
 

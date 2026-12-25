@@ -8,6 +8,19 @@ use crate::opening::{is_creating, is_folder_only, moment_list};
 use crate::path_use::Moment;
 use crate::syscall::Event;
 
+const LOOK_AT_LINK_LIST: [&[u8]; 10] = [
+	b"lchown",
+	b"lchown32",
+	b"lgetxattr",
+	b"llistxattr",
+	b"lremovexattr",
+	b"lsetxattr",
+	b"lstat",
+	b"lstat64",
+	b"readlink",
+	b"readlinkat",
+];
+
 const NOT_FOLLOWED: &[u8] = b"NOFOLLOW";
 
 pub(crate) fn entered(call: &Call<'_>, first: Option<Vec<u8>>) -> Vec<Event> {
@@ -28,7 +41,7 @@ pub(crate) fn executed(call: &Call<'_>, first: Option<Vec<u8>>) -> Vec<Event> {
 	match answer {
 		Answer::Missing | Answer::NotFolder => note(path, Moment::Absent, call),
 		Answer::Present | Answer::Refused => note(path, Moment::Read, call),
-		Answer::Silent | Answer::TooLong => Vec::new(),
+		Answer::Invalid | Answer::Silent | Answer::TooLong => Vec::new(),
 	}
 }
 
@@ -39,7 +52,16 @@ fn failed_look(call: &Call<'_>, answer: Answer, path: Vec<u8>) -> Vec<Event> {
 		Answer::Missing => note(path, Moment::Absent, call),
 		Answer::NotFolder if !wants_folder => note(path, Moment::Absent, call),
 		Answer::NotFolder | Answer::Present | Answer::Refused => note(path, Moment::Stat, call),
-		Answer::Silent | Answer::TooLong => Vec::new(),
+		Answer::Invalid | Answer::Silent | Answer::TooLong => Vec::new(),
+	}
+}
+
+pub(crate) fn link_read(call: &Call<'_>, first: Option<Vec<u8>>) -> Vec<Event> {
+	match first {
+		Some(path) if call.outcome == Outcome::Failed(Answer::Invalid) => {
+			note(path, Moment::Stat, call)
+		}
+		other => looked(call, other),
 	}
 }
 
@@ -64,8 +86,7 @@ pub(crate) fn note(path: Vec<u8>, moment: Moment, call: &Call<'_>) -> Vec<Event>
 	if is_never_input(&path) {
 		return Vec::new();
 	}
-	let follows = !matches!(call.name, b"lstat" | b"readlink" | b"readlinkat")
-		&& !call.mentions(NOT_FOLLOWED);
+	let follows = !LOOK_AT_LINK_LIST.contains(&call.name) && !call.mentions(NOT_FOLLOWED);
 	vec![Event::Done(Action::note(path, moment, follows))]
 }
 

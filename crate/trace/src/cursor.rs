@@ -108,6 +108,10 @@ impl<'line> Cursor<'line> {
 		start.get(..start.len().saturating_sub(self.rest.len()))
 	}
 
+	pub(crate) const fn rest(&self) -> &'line [u8] {
+		self.rest
+	}
+
 	pub(crate) fn skip_space(&mut self) {
 		let _: &[u8] = self.take_while(|byte| byte == b' ');
 	}

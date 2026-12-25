@@ -1,8 +1,9 @@
-use std::collections::BTreeMap;
-use std::fs::{self, Permissions};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::{self, File, Permissions};
 use std::io;
 use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use tempfile::TempDir;
 
@@ -16,6 +17,18 @@ pub(crate) struct Sandbox {
 }
 
 impl Sandbox {
+	pub(crate) fn age(&self, name: &str, second: u64) {
+		let time = SystemTime::UNIX_EPOCH
+			.checked_add(Duration::from_secs(second))
+			.unwrap();
+		File::options()
+			.write(true)
+			.open(self.path(name))
+			.unwrap()
+			.set_modified(time)
+			.unwrap();
+	}
+
 	pub(crate) fn difference(&self, recorded: &RecordedInput) -> Option<String> {
 		self.with_place(|place| recorded.difference(place))
 			.unwrap()
@@ -60,6 +73,19 @@ impl Sandbox {
 		self.try_record(input_list, &[]).unwrap()
 	}
 
+	pub(crate) fn record_unproven(
+		&self,
+		input_list: &[(&str, Access)],
+		written_list: &[&str],
+	) -> RecordedInput {
+		let trace = Trace {
+			created_set: BTreeSet::new(),
+			..self.trace(input_list, written_list)
+		};
+		self.with_place(|place| RecordedInput::new(&trace, place))
+			.unwrap()
+	}
+
 	pub(crate) fn record_with_output(
 		&self,
 		input_list: &[(&str, Access)],
@@ -80,6 +106,18 @@ impl Sandbox {
 			.collect()
 	}
 
+	fn trace(&self, input_list: &[(&str, Access)], written_list: &[&str]) -> Trace {
+		Trace {
+			access_map: input_list
+				.iter()
+				.map(|(name, access)| (self.path(name), *access))
+				.collect(),
+			created_set: written_list.iter().map(|name| self.path(name)).collect(),
+			written_set: written_list.iter().map(|name| self.path(name)).collect(),
+			..Trace::default()
+		}
+	}
+
 	pub(crate) fn track(&mut self, name: &str, id: &'static str) {
 		let _: Option<&str> = self.tracked_map.insert(PathBuf::from(name), id);
 	}
@@ -89,19 +127,16 @@ impl Sandbox {
 		input_list: &[(&str, Access)],
 		written_list: &[&str],
 	) -> io::Result<RecordedInput> {
-		let trace = Trace {
-			access_map: input_list
-				.iter()
-				.map(|(name, access)| (self.path(name), *access))
-				.collect(),
-			written_set: written_list.iter().map(|name| self.path(name)).collect(),
-			..Trace::default()
-		};
+		let trace = self.trace(input_list, written_list);
 		self.with_place(|place| RecordedInput::new(&trace, place))
 	}
 
 	fn with_place<Output>(&self, act: impl FnOnce(&Place<'_>) -> Output) -> Output {
-		let ignored = |path: &Path| self.ignored_list.iter().any(|name| path == self.path(name));
+		let ignored = |path: &Path| {
+			self.ignored_list
+				.iter()
+				.any(|name| path.starts_with(self.path(name)))
+		};
 		let tracked = |path: &Path| self.tracked_map.get(path).map(|id| (*id).to_owned());
 		act(&Place {
 			ignored: &ignored,

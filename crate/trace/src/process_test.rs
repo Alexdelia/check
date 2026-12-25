@@ -163,3 +163,13 @@ fn process_whose_folder_stays_unknown_makes_the_trace_unusable() {
 		"trace not usable: the folder of a process is unknown, it used secret"
 	);
 }
+
+#[test]
+fn process_of_an_inner_number_space_is_known_by_its_outer_number() {
+	let line_list = [
+		"1 chdir(\"/parent\") = 0",
+		"1 fork() = 2 /* 702 in strace's PID NS */",
+		"702 stat(\"a\", {}) = 0",
+	];
+	assert_eq!(path_list(&line_list), ["/parent", "/parent/a"]);
+}

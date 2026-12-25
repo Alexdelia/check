@@ -116,3 +116,12 @@
 2330998 statx(5</work/source/main.rs>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_ALL|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=13, ...}) = 0
 2331000 openat(AT_FDCWD</work>, "./listed/one", O_RDONLY|O_CLOEXEC) = 3</work/listed/one>
 2331000 statx(3</work/listed/one>, "", AT_STATX_SYNC_AS_STAT|AT_EMPTY_PATH, STATX_ALL, {stx_mask=STATX_ALL|STATX_MNT_ID, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=1, ...}) = 0
+2331000 +++ exited with 0 +++
+2330997 +++ exited with 0 +++
+2330999 +++ exited with 0 +++
+2331001 +++ exited with 0 +++
+2331002 +++ exited with 0 +++
+2330998 +++ exited with 0 +++
+2330996 +++ exited with 0 +++
+2330995 +++ exited with 0 +++
+2330960 +++ exited with 0 +++

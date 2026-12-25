@@ -75,7 +75,8 @@ fn answer(cursor: &mut Cursor<'_>) -> Option<(Outcome, u32)> {
 		let error = Answer::of_error(cursor.word());
 		cursor.take(b" (").then_some((Outcome::Failed(error), 0))
 	} else {
-		cursor.number().map(|number| (Outcome::Done, number))
+		let number = cursor.number()?;
+		Some((Outcome::Done, outer_number(cursor).unwrap_or(number)))
 	}
 }
 
@@ -88,4 +89,8 @@ fn argument_list<'line>(cursor: &mut Cursor<'line>) -> Option<Vec<Argument<'line
 		}
 	}
 	Some(list)
+}
+
+fn outer_number(cursor: &mut Cursor<'_>) -> Option<u32> {
+	cursor.take(b" /* ").then(|| cursor.number()).flatten()
 }

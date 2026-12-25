@@ -121,3 +121,20 @@ fn ring_that_was_set_up_hides_work() {
 		[]
 	);
 }
+
+#[test]
+fn message_sent_without_a_connection_is_named() {
+	assert_eq!(
+		unseen_list(&[
+			r#"sendto(3<socket:[1]>, "long"..., 5000, 0, {sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("127.0.0.1")}, 16) = 5000"#,
+			r#"sendmsg(3<socket:[1]>, {msg_name={sa_family=AF_INET, sin_port=htons(54), sin_addr=inet_addr("127.0.0.1")}, msg_namelen=16, msg_iov=[{iov_base="a", iov_len=1}], msg_iovlen=1}, 0) = 1"#,
+			r#"sendmmsg(3<socket:[1]>, [{msg_hdr={msg_name={sa_family=AF_INET, sin_port=htons(55), sin_addr=inet_addr("127.0.0.1")}}, msg_len=1}], 1, 0) = 1"#,
+			r#"sendto(3<socket:[1]>, "a", 1, MSG_NOSIGNAL, NULL, 0) = 1"#,
+		]),
+		[
+			network("127.0.0.1:53"),
+			network("127.0.0.1:54"),
+			network("127.0.0.1:55"),
+		]
+	);
+}
