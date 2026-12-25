@@ -149,9 +149,9 @@ A Rust workspace of 22 test binaries, 27 checks with clippy and 100% coverage, 8
 
 | case | `check` | `nix flake check` | `prek`, pre-push |
 |---|---|---|---|
-| cold | 80 s | 150 s | 129 s |
+| cold | 75 s | 150 s | 129 s |
 | nothing changed | 0.05 s | | 60 s |
-| 1 Rust line, small crate | 2.9 s | 113 s | |
+| 1 Rust line, small crate | 2.8 s | 113 s | |
 | 1 Rust line, crate most others use | 25 s | 113 s | |
 | 1 line in `README.md` | 9 s | 21 s | |
 
