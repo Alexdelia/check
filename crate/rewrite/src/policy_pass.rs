@@ -4,11 +4,14 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::thread;
+use std::time::Duration;
 
 use clock::Clock;
+use finding::Finding;
 use policy::{Policy, is_binary};
 
-use crate::policy_ledger::{PolicyLedger, Sight, SightOutcome};
+use crate::policy_chain::chained_repair;
+use crate::policy_ledger::{PolicyLedger, Sight};
 use crate::{PolicyTask, Reader};
 
 pub(crate) struct PolicyPass<'task> {
@@ -25,6 +28,32 @@ struct Target<'task> {
 }
 
 impl<'task> PolicyPass<'task> {
+	fn judged_list(&self, target: &Target<'task>, content: &[u8]) -> Vec<Sight<'task>> {
+		let content_is_binary = is_binary(content);
+		let mut sight_list: Vec<Sight<'task>> = target
+			.policy_list
+			.iter()
+			.map(|&(task, policy)| {
+				let start = self.clock.elapsed();
+				let finding_list = if content_is_binary && policy.text_only() {
+					Vec::new()
+				} else {
+					policy.judge(target.path, content)
+				};
+				Sight {
+					change: None,
+					duration: self.clock.elapsed().saturating_sub(start),
+					finding_list,
+					is_proven: true,
+					path: target.path,
+					task,
+				}
+			})
+			.collect();
+		self.repair(target, content, &mut sight_list);
+		sight_list
+	}
+
 	pub(crate) fn ledger_map(self, thread_count: usize) -> BTreeMap<usize, PolicyLedger> {
 		let helper_count = thread_count.min(self.target_list.len()).saturating_sub(1);
 		thread::scope(|scope| {
@@ -59,30 +88,32 @@ impl<'task> PolicyPass<'task> {
 		}
 	}
 
-	fn sight(
-		&self,
-		target: &Target<'task>,
-		task: usize,
-		policy: &Policy,
-		read: &Read,
-	) -> Sight<'task> {
+	fn repair(&self, target: &Target<'task>, content: &[u8], sight_list: &mut [Sight<'task>]) {
+		let has_repairable = target
+			.policy_list
+			.iter()
+			.zip(&*sight_list)
+			.any(|((_, policy), sight)| policy.repairs() && !sight.finding_list.is_empty());
+		if !has_repairable {
+			return;
+		}
 		let start = self.clock.elapsed();
-		let outcome = match read {
-			Read::Content {
-				content: _,
-				is_binary: true,
-			} if policy.text_only() => SightOutcome::Passed,
-			Read::Content {
-				content,
-				is_binary: _,
-			} => SightOutcome::judged(policy, target.path, content),
-			Read::Failed(cause) => SightOutcome::unread(target.path, cause),
+		let repair_list: Vec<(usize, &Policy)> = target
+			.policy_list
+			.iter()
+			.copied()
+			.filter(|(_, policy)| policy.repairs())
+			.collect();
+		let Some(repair) = chained_repair(target.path, content, &repair_list) else {
+			return;
 		};
-		Sight {
-			duration: self.clock.elapsed().saturating_sub(start),
-			outcome,
-			path: target.path,
-			task,
+		if let Some(sight) = sight_list
+			.iter_mut()
+			.find(|sight| sight.task == repair.task)
+		{
+			let spent = self.clock.elapsed().saturating_sub(start);
+			sight.duration = sight.duration.saturating_add(spent);
+			sight.change = Some(repair.change);
 		}
 	}
 
@@ -92,13 +123,10 @@ impl<'task> PolicyPass<'task> {
 			.target_list
 			.get(self.next.fetch_add(1, Ordering::Relaxed))
 		{
-			let read = Read::new((self.reader)(target.path));
-			own_list.extend(
-				target
-					.policy_list
-					.iter()
-					.map(|&(task, policy)| self.sight(target, task, policy, &read)),
-			);
+			match content((self.reader)(target.path)) {
+				Ok(content) => own_list.append(&mut self.judged_list(target, &content)),
+				Err(cause) => own_list.append(&mut unread_list(target, &cause)),
+			}
 		}
 		self.sight_list
 			.lock()
@@ -107,21 +135,11 @@ impl<'task> PolicyPass<'task> {
 	}
 }
 
-enum Read {
-	Content { content: Vec<u8>, is_binary: bool },
-	Failed(String),
-}
-
-impl Read {
-	fn new(read: io::Result<Option<Vec<u8>>>) -> Self {
-		match read {
-			Ok(Some(content)) => Self::Content {
-				is_binary: is_binary(&content),
-				content,
-			},
-			Ok(None) => Self::Failed("cannot read: it is not in the judged files".to_owned()),
-			Err(cause) => Self::Failed(format!("cannot read: {cause}")),
-		}
+fn content(read: io::Result<Option<Vec<u8>>>) -> Result<Vec<u8>, String> {
+	match read {
+		Ok(Some(content)) => Ok(content),
+		Ok(None) => Err("cannot read: it is not in the judged files".to_owned()),
+		Err(cause) => Err(format!("cannot read: {cause}")),
 	}
 }
 
@@ -138,5 +156,20 @@ fn target_list(task_list: &[PolicyTask]) -> Vec<Target<'_>> {
 	policy_map
 		.into_iter()
 		.map(|(path, policy_list)| Target { path, policy_list })
+		.collect()
+}
+
+fn unread_list<'task>(target: &Target<'task>, cause: &str) -> Vec<Sight<'task>> {
+	target
+		.policy_list
+		.iter()
+		.map(|&(task, _)| Sight {
+			change: None,
+			duration: Duration::ZERO,
+			finding_list: vec![Finding::error(cause).at(target.path)],
+			is_proven: false,
+			path: target.path,
+			task,
+		})
 		.collect()
 }

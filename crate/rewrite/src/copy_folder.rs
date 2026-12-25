@@ -1,4 +1,4 @@
-use std::io;
+use std::io::{self, ErrorKind};
 use std::path::{self, Path, PathBuf};
 use std::sync::Arc;
 use std::{fs, iter};
@@ -6,17 +6,23 @@ use std::{fs, iter};
 use tempfile::{Builder, TempDir};
 
 use crate::judged_file::JudgedFile;
+use crate::plain_file::plain_metadata;
 use crate::relative_path::clean;
-use crate::{FormatRequest, Reader};
 
 const FOLDER_PREFIX: &str = "format-";
 
+#[derive(Debug)]
 pub(crate) struct CopyRequest {
-	companion_list: Vec<PathBuf>,
-	file_list: Vec<Arc<JudgedFile>>,
-	reader: Reader,
-	root: PathBuf,
-	scratch: PathBuf,
+	pub companion_list: Arc<[Companion]>,
+	pub file_list: Vec<Arc<JudgedFile>>,
+	pub root: PathBuf,
+	pub scratch: PathBuf,
+}
+
+#[derive(Debug)]
+pub(crate) struct Companion {
+	pub content: Vec<u8>,
+	pub path: PathBuf,
 }
 
 #[derive(Debug)]
@@ -26,32 +32,19 @@ pub(crate) struct CopyFolder {
 	top: PathBuf,
 }
 
-impl CopyRequest {
-	pub(crate) fn new(request: &FormatRequest<'_>, file_list: &[Arc<JudgedFile>]) -> Self {
-		Self {
-			companion_list: request.companion_list.to_vec(),
-			file_list: file_list.to_vec(),
-			reader: Arc::clone(request.reader),
-			root: request.root.to_path_buf(),
-			scratch: request.scratch.to_path_buf(),
-		}
-	}
+#[derive(Debug)]
+pub(crate) enum Made {
+	Content(Vec<u8>),
+	Nothing,
+	Unreadable(io::Error),
 }
 
 impl CopyFolder {
-	pub(crate) fn discard(self) -> io::Result<()> {
-		self.private.close()
-	}
-
 	pub(crate) fn fill(request: &CopyRequest) -> Result<Self, String> {
 		let folder = Self::new(&request.scratch, &request.root)
 			.map_err(|cause| format!("cannot make a private folder: {cause}"))?;
-		for path in &request.companion_list {
-			let content = (request.reader)(path)
-				.map_err(|cause| format!("cannot read {path}: {cause}", path = path.display()))?;
-			if let Some(known) = content {
-				folder.write(path, &known)?;
-			}
+		for companion in &*request.companion_list {
+			folder.write(&companion.path, &companion.content)?;
 		}
 		for file in &request.file_list {
 			let run_folder = folder.root().join(&file.folder);
@@ -59,6 +52,15 @@ impl CopyFolder {
 			folder.write(&file.path, &file.content)?;
 		}
 		Ok(folder)
+	}
+
+	pub(crate) fn made(self, file_list: &[Arc<JudgedFile>]) -> Vec<Made> {
+		let made_list = file_list
+			.iter()
+			.map(|file| made(&self.place(&file.path)))
+			.collect();
+		let _: Option<()> = self.private.close().ok();
+		made_list
 	}
 
 	fn new(scratch: &Path, root: &Path) -> io::Result<Self> {
@@ -74,24 +76,16 @@ impl CopyFolder {
 		})
 	}
 
-	pub(crate) fn place(&self, path: &Path) -> PathBuf {
+	fn place(&self, path: &Path) -> PathBuf {
 		mirrored(&self.top, &clean(&self.project.join(path)))
-	}
-
-	pub(crate) fn readable(&self, words: &[u8]) -> Vec<u8> {
-		String::from_utf8_lossy(words)
-			.replace(&*self.top.to_string_lossy(), "")
-			.into_bytes()
-	}
-
-	pub(crate) fn restore(&self, batch: &[Arc<JudgedFile>]) -> Result<(), String> {
-		batch
-			.iter()
-			.try_for_each(|file| self.write(&file.path, &file.content))
 	}
 
 	pub(crate) fn root(&self) -> PathBuf {
 		self.place(Path::new(""))
+	}
+
+	pub(crate) fn top(&self) -> &Path {
+		&self.top
 	}
 
 	fn write(&self, path: &Path, content: &[u8]) -> Result<(), String> {
@@ -101,6 +95,20 @@ impl CopyFolder {
 			.try_for_each(fs::create_dir_all)
 			.and_then(|()| fs::write(&place, content))
 			.map_err(|cause| uncopied(path, &cause))
+	}
+}
+
+fn made(place: &Path) -> Made {
+	match plain_metadata(place).and_then(|metadata| {
+		if metadata.is_some() {
+			fs::read(place)
+		} else {
+			Err(ErrorKind::NotFound.into())
+		}
+	}) {
+		Ok(content) => Made::Content(content),
+		Err(cause) if cause.kind() == ErrorKind::NotFound => Made::Nothing,
+		Err(cause) => Made::Unreadable(cause),
 	}
 }
 

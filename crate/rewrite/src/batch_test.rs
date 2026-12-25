@@ -21,19 +21,22 @@ fn share_spreads_over_the_permits_without_starting_a_process_per_file() {
 #[test]
 fn batch_ends_at_its_count_or_at_its_bytes() {
 	assert_eq!(
-		batch_list(vec![1, 2, 3, 4, 5], 2, |_| 1),
-		[vec![1, 2], vec![3, 4], vec![5]]
+		batch_list(vec!["a", "b", "c", "d", "e"], 2, |_| 1),
+		[vec!["a", "b"], vec!["c", "d"], vec!["e"]]
 	);
 	assert_eq!(
-		batch_list(vec![60, 60, 10, 200, 10], 9, |size| size * 1024),
+		batch_list(vec![60_usize, 60, 10, 200, 10], 9, |size| size * 1024),
 		[vec![60], vec![60, 10], vec![200], vec![10]]
 	);
-	assert_eq!(batch_list(vec![1, 2], 0, |_| 1), [vec![1], vec![2]]);
-	assert!(batch_list(Vec::<u8>::new(), 4, |_| 1).is_empty());
+	assert_eq!(batch_list(vec!["a", "b"], 0, |_| 1), [["a"], ["b"]]);
+	assert_eq!(
+		batch_list(Vec::<u8>::new(), 4, |_| 1),
+		Vec::<Vec<u8>>::new()
+	);
 }
 
 #[test]
 fn halves_lose_nothing_and_are_never_empty_from_2_files() {
-	assert_eq!(halves(vec![1, 2, 3]), (vec![1, 2], vec![3]));
-	assert_eq!(halves(vec![1, 2]), (vec![1], vec![2]));
+	assert_eq!(halves(vec!["a", "b", "c"]), (vec!["a", "b"], vec!["c"]));
+	assert_eq!(halves(vec!["a", "b"]), (vec!["a"], vec!["b"]));
 }

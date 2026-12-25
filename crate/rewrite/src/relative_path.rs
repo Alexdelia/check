@@ -6,7 +6,7 @@ pub(crate) fn clean(path: &Path) -> PathBuf {
 			match component {
 				Component::CurDir => {}
 				Component::ParentDir if cleaned.file_name().is_some() => {
-					let _ = cleaned.pop();
+					cleaned = cleaned.parent().map_or_default(Path::to_path_buf);
 				}
 				Component::ParentDir if cleaned.has_root() => {}
 				Component::Normal(_)

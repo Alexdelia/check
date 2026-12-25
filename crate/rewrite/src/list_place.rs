@@ -13,7 +13,8 @@ use crate::relative_path::clean;
 
 #[derive(Debug)]
 pub(crate) struct ListPlace {
-	pub folder: PathBuf,
+	folder: PathBuf,
+	root: PathBuf,
 	root_list: Vec<PathBuf>,
 }
 
@@ -24,13 +25,23 @@ pub(crate) struct NamedSet {
 }
 
 impl ListPlace {
-	pub(crate) fn named_set(
-		&self,
-		root: &Path,
-		stdout: &[u8],
-		batch: &[Arc<JudgedFile>],
-	) -> NamedSet {
-		let folder = root.join(&self.folder);
+	pub(crate) fn folder(&self) -> &Path {
+		&self.folder
+	}
+
+	pub(crate) fn holds(&self, file_list: &[Arc<JudgedFile>]) -> LocalFuture<'_, bool> {
+		let root = self.root.clone();
+		let owned_list = file_list.to_vec();
+		Box::pin(async move {
+			on_thread(move || has_judged_content(&root, &owned_list))
+				.await
+				.unwrap_or(false)
+		})
+	}
+
+	pub(crate) fn named_set(&self, stdout: &[u8], batch: &[Arc<JudgedFile>]) -> NamedSet {
+		let folder = self.root.join(&self.folder);
+		let known_set: BTreeSet<&Path> = batch.iter().map(|file| file.path.as_path()).collect();
 		let mut named = NamedSet::default();
 		for line in stdout.split(|byte| *byte == b'\n') {
 			if line.trim_ascii().is_empty() {
@@ -41,7 +52,7 @@ impl ListPlace {
 				.root_list
 				.iter()
 				.filter_map(|start| absolute.strip_prefix(start).ok())
-				.find(|path| batch.iter().any(|file| file.path == *path));
+				.find(|path| known_set.contains(path));
 			match known {
 				Some(path) => drop(named.path_set.insert(path.to_path_buf())),
 				None => named.has_stranger = true,
@@ -59,15 +70,13 @@ impl ListPlace {
 		let owned_list = file_list.to_vec();
 		Box::pin(async move {
 			on_thread(move || {
-				let has_judged_content = owned_list.iter().all(|file| {
-					fs::read(root.join(&file.path)).is_ok_and(|content| content == file.content)
-				});
-				has_judged_content.then(|| Self {
+				has_judged_content(&root, &owned_list).then(|| Self {
 					folder: existing_folder(&root, &directory),
 					root_list: [Some(clean(&root)), fs::canonicalize(&root).ok()]
 						.into_iter()
 						.flatten()
 						.collect(),
+					root,
 				})
 			})
 			.await
@@ -75,4 +84,10 @@ impl ListPlace {
 			.flatten()
 		})
 	}
+}
+
+fn has_judged_content(root: &Path, file_list: &[Arc<JudgedFile>]) -> bool {
+	file_list
+		.iter()
+		.all(|file| fs::read(root.join(&file.path)).is_ok_and(|content| content == file.content))
 }

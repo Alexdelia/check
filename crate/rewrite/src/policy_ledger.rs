@@ -2,27 +2,18 @@ use std::path::Path;
 use std::time::Duration;
 
 use finding::Finding;
-use policy::Policy;
 use verdict::{FailedUnit, Failure, JudgeEnd, Judgment, Subject};
 
 use crate::{FileChange, PolicyRewrite, Rewrite};
 
 #[derive(Debug)]
 pub(crate) struct Sight<'task> {
+	pub change: Option<FileChange>,
 	pub duration: Duration,
-	pub outcome: SightOutcome,
+	pub finding_list: Vec<Finding>,
+	pub is_proven: bool,
 	pub path: &'task Path,
 	pub task: usize,
-}
-
-#[derive(Debug)]
-pub(crate) enum SightOutcome {
-	Failed {
-		change: Option<FileChange>,
-		finding_list: Vec<Finding>,
-		is_proven: bool,
-	},
-	Passed,
 }
 
 #[derive(Debug, Default)]
@@ -33,53 +24,22 @@ pub(crate) struct PolicyLedger {
 	passed_list: Vec<Subject>,
 }
 
-impl SightOutcome {
-	pub(crate) fn judged(policy: &Policy, path: &Path, content: &[u8]) -> Self {
-		let finding_list = policy.judge(path, content);
-		if finding_list.is_empty() {
-			return Self::Passed;
-		}
-		Self::Failed {
-			change: policy.repair(path, content).map(|repaired| FileChange {
-				content: repaired,
-				judged: content.to_vec(),
-				path: path.to_path_buf(),
-			}),
-			finding_list,
-			is_proven: true,
-		}
-	}
-
-	pub(crate) fn unread(path: &Path, cause: &str) -> Self {
-		Self::Failed {
-			change: None,
-			finding_list: vec![Finding::error(cause).at(path)],
-			is_proven: false,
-		}
-	}
-}
-
 impl PolicyLedger {
 	pub(crate) fn add(&mut self, sight: Sight<'_>) {
 		self.duration = self.duration.saturating_add(sight.duration);
+		self.change_list.extend(sight.change);
 		let subject = Subject::File(sight.path.to_path_buf());
-		match sight.outcome {
-			SightOutcome::Failed {
-				change,
-				finding_list,
-				is_proven,
-			} => {
-				self.change_list.extend(change);
-				self.failed_list.push(FailedUnit {
-					failure: Failure {
-						text: finding_text(&finding_list),
-						finding_list,
-					},
-					is_proven,
-					subject,
-				});
-			}
-			SightOutcome::Passed => self.passed_list.push(subject),
+		if sight.finding_list.is_empty() {
+			self.passed_list.push(subject);
+		} else {
+			self.failed_list.push(FailedUnit {
+				failure: Failure {
+					text: finding_text(&sight.finding_list),
+					finding_list: sight.finding_list,
+				},
+				is_proven: sight.is_proven,
+				subject,
+			});
 		}
 	}
 

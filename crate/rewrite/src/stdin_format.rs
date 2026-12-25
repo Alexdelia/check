@@ -19,37 +19,40 @@ pub(crate) fn judge_stdin<'run>(
 	})
 }
 
+fn captured<'run>(
+	run: &'run ToolRun<'run>,
+	template: &'run [String],
+	file: &'run Arc<JudgedFile>,
+) -> LocalFuture<'run, Option<Captured>> {
+	Box::pin(async move {
+		let permit = run.permit().await?;
+		let root = run.request().root;
+		let call = tool_call(template, root, &file.folder, slice::from_ref(file))
+			.with_stdin(file.content.clone());
+		run.captured(template, call, permit).await
+	})
+}
+
 fn judge_file<'run>(run: &'run ToolRun<'run>, file: Arc<JudgedFile>) -> LocalFuture<'run, ()> {
 	Box::pin(async move {
-		let template = template_of(run.request.format, &file.path);
-		let ended = run
-			.captured(template, || {
-				tool_call(
-					template,
-					run.request.root,
-					&file.folder,
-					slice::from_ref(&file),
-				)
-				.with_stdin(file.content.clone())
-			})
-			.await;
-		let Some(captured) = ended else {
+		let template = template_of(run.request().format, &file.path);
+		let Some(ended) = captured(run, template, &file).await else {
 			return;
 		};
-		if !captured.passed() {
+		if !ended.passed() {
 			let words = Captured {
 				stdout: Vec::new(),
-				..captured
+				..ended
 			};
 			run.fail(template, &file.path, &words);
-		} else if is_blank(&captured.stdout) && !is_blank(&file.content) {
+		} else if is_blank(&ended.stdout) && !is_blank(&file.content) {
 			run.break_with(format!(
 				"{program} printed nothing for {path}",
 				path = file.path.display(),
 				program = program(template),
 			));
 		} else {
-			run.compare(&file, captured.stdout);
+			run.compare(&file, ended.stdout);
 		}
 		run.progress();
 	})

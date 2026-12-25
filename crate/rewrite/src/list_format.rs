@@ -1,3 +1,4 @@
+use std::os::unix::ffi::OsStrExt as _;
 use std::sync::Arc;
 
 use capture::LocalFuture;
@@ -34,17 +35,16 @@ impl<'run> Listing<'run> {
 		batch: &'call [Arc<JudgedFile>],
 	) -> LocalFuture<'call, Option<Listed>> {
 		Box::pin(async move {
-			let root = self.run.request.root;
-			let folder = &self.place.folder;
+			let root = self.run.request().root;
+			let call = tool_call(self.template, root, self.place.folder(), batch);
 			let captured = self
 				.run
-				.captured(self.template, || {
-					tool_call(self.template, root, folder, batch)
-				})
+				.captured(self.template, call, self.run.permit().await?)
 				.await?;
-			let named = self.place.named_set(root, &captured.stdout, batch);
+			let named = self.place.named_set(&captured.stdout, batch);
+			let is_clean = captured.passed() && !named.has_stranger;
 			Some(Listed {
-				is_proof: captured.passed() && !named.has_stranger,
+				is_proof: is_clean && self.place.holds(batch).await,
 				named,
 			})
 		})
@@ -64,17 +64,16 @@ impl<'run> Listing<'run> {
 				let (named_list, other_list): (FileList, FileList) = rest
 					.into_iter()
 					.partition(|file| listed.named.path_set.contains(&file.path));
+				let is_silent = named_list.is_empty();
+				unproven_list.extend(named_list);
 				if listed.is_proof {
 					for file in &other_list {
 						self.run.pass(&file.path);
 					}
 					self.run.progress();
-					rest = Vec::new();
-				} else {
-					rest = other_list;
+					return unproven_list;
 				}
-				let is_silent = named_list.is_empty();
-				unproven_list.extend(named_list);
+				rest = other_list;
 				if is_silent {
 					break;
 				}
@@ -90,7 +89,7 @@ pub(crate) fn judge_list<'run>(
 	file_list: FileList,
 ) -> LocalFuture<'run, FileList> {
 	Box::pin(async move {
-		let format = run.request.format;
+		let format = run.request().format;
 		let Some(argv) = format
 			.list_argv
 			.as_ref()
@@ -98,17 +97,18 @@ pub(crate) fn judge_list<'run>(
 		else {
 			return file_list;
 		};
-		let Some(place) = ListPlace::read(run.request, &file_list).await else {
+		let Some(place) = ListPlace::read(run.request(), &file_list).await else {
 			return file_list;
 		};
 		let template = with_file(argv);
-		let (listed_list, mut unproven_list): (FileList, FileList) = file_list
-			.into_iter()
-			.partition(|file| template_of(format, &file.path) == format.argv);
+		let (listed_list, mut unproven_list): (FileList, FileList) =
+			file_list.into_iter().partition(|file| {
+				has_plain_name(file) && template_of(format, &file.path) == format.argv
+			});
 		let limit = if takes_one_file(&template) {
 			1
 		} else {
-			share(listed_list.len(), run.request.permit_count)
+			share(listed_list.len(), run.request().permit_count)
 		};
 		let listing = Listing {
 			place: &place,
@@ -124,4 +124,8 @@ pub(crate) fn judge_list<'run>(
 		unproven_list.extend(unproven_batch_list.into_iter().flatten());
 		unproven_list
 	})
+}
+
+fn has_plain_name(file: &JudgedFile) -> bool {
+	!file.path.as_os_str().as_bytes().contains(&b'\n')
 }

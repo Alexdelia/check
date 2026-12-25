@@ -17,7 +17,7 @@ use crate::{FormatRequest, Rewrite};
 pub(crate) struct ToolRun<'run> {
 	halt: Semaphore,
 	ledger: RefCell<Ledger>,
-	pub request: &'run FormatRequest<'run>,
+	request: &'run FormatRequest<'run>,
 	started: Cell<usize>,
 }
 
@@ -26,28 +26,27 @@ impl<'run> ToolRun<'run> {
 		self.end(breakage(message), String::new());
 	}
 
-	pub(crate) fn captured<'call, B>(
+	pub(crate) fn captured<'call>(
 		&'call self,
 		template: &'call [String],
-		build: B,
-	) -> LocalFuture<'call, Option<Captured>>
-	where
-		B: FnOnce() -> Call + 'call,
-	{
+		call: Call,
+		permit: SemaphorePermit<'call>,
+	) -> LocalFuture<'call, Option<Captured>> {
 		Box::pin(async move {
-			let _permit = self.permit().await?;
 			let label = self.next_label();
 			self.ledger
 				.borrow_mut()
 				.command(command_text(template, self.request.root));
-			let call = self
+			let scoped = self
 				.request
 				.env_list
 				.iter()
-				.fold(build().env_clear(), |call, (name, value)| {
-					call.env(name, value)
+				.fold(call.env_clear(), |scoped, (name, value)| {
+					scoped.env(name, value)
 				});
-			match self.request.step.run(Step::new(&label, call)).await {
+			let end = self.request.step.run(Step::new(&label, scoped)).await;
+			drop(permit);
+			match end {
 				StepEnd::NotStarted(cause) => {
 					self.end(not_started(program(template), &cause), String::new());
 					None
@@ -99,9 +98,9 @@ impl<'run> ToolRun<'run> {
 		self.ledger.into_inner().finish()
 	}
 
-	pub(crate) fn new(request: &'run FormatRequest<'run>) -> Self {
+	pub(crate) const fn new(request: &'run FormatRequest<'run>) -> Self {
 		Self {
-			halt: Semaphore::new(0),
+			halt: Semaphore::const_new(0),
 			ledger: RefCell::new(Ledger::new()),
 			request,
 			started: Cell::new(0),
@@ -123,7 +122,7 @@ impl<'run> ToolRun<'run> {
 		self.ledger.borrow_mut().pass(path);
 	}
 
-	fn permit(&self) -> LocalFuture<'_, Option<SemaphorePermit<'run>>> {
+	pub(crate) fn permit(&self) -> LocalFuture<'_, Option<SemaphorePermit<'run>>> {
 		Box::pin(async move {
 			let halted = pin!(self.halt.acquire());
 			let permit = pin!(self.request.permit.acquire());
@@ -141,6 +140,10 @@ impl<'run> ToolRun<'run> {
 	pub(crate) fn progress(&self) {
 		let progress = self.ledger.borrow().progress();
 		(self.request.progress)(progress);
+	}
+
+	pub(crate) const fn request(&self) -> &'run FormatRequest<'run> {
+		self.request
 	}
 }
 
