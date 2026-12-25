@@ -1,0 +1,19 @@
+{ pkgs, toolchain }:
+let
+  inherit (pkgs) lib;
+  programOnly = import ./program-only.nix { inherit pkgs; };
+  presetProgramList = lib.concatLists (
+    lib.attrValues (import ./preset-program.nix { inherit pkgs; })
+  );
+in
+pkgs.mkShell {
+  packages = [
+    toolchain
+    pkgs.coreutils
+    pkgs.git
+    pkgs.strace
+    (programOnly pkgs.bash)
+    (programOnly pkgs.util-linux)
+  ]
+  ++ lib.unique presetProgramList;
+}
