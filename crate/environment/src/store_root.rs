@@ -15,17 +15,17 @@ fn placed(path: &Path) -> Option<PathBuf> {
 }
 
 pub(crate) fn root_name(path: &Path, store_folder: &Path) -> Option<String> {
-	match path.strip_prefix(store_folder).ok()?.components().next()? {
-		Component::Normal(name) => Some(name.to_string_lossy().into_owned()),
-		_ => None,
-	}
+	let Component::Normal(name) = path.strip_prefix(store_folder).ok()?.components().next()? else {
+		return None;
+	};
+	Some(name.to_string_lossy().into_owned())
 }
 
 pub(crate) fn root_text(path: &Path, real: &Path, store_folder: &Path) -> Option<String> {
 	let last = root_name(real, store_folder)?;
-	let first = iter::successors(placed(path), |link| followed(link))
+	let wrapper = iter::successors(placed(path), |link| followed(link))
 		.take(FOLLOWED_LIMIT)
 		.find_map(|link| root_name(&link, store_folder))
-		.filter(|first| *first != last);
-	Some(first.map_or_else(|| last.clone(), |first| format!("{first} {last}")))
+		.filter(|root| *root != last);
+	Some(wrapper.map_or_else(|| last.clone(), |root| format!("{root} {last}")))
 }

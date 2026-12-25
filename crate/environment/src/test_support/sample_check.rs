@@ -1,0 +1,43 @@
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use setting::{CacheRule, Check, FileRule, Kind, Stage, ToolCommand, UnitRule};
+
+pub(crate) fn command(argv: &[&str]) -> Check {
+	of_kind(Kind::Command(ToolCommand {
+		argv: argv.iter().map(|argument| (*argument).to_owned()).collect(),
+		..ToolCommand::default()
+	}))
+}
+
+pub(crate) fn of_kind(kind: Kind) -> Check {
+	Check {
+		after_list: Vec::new(),
+		cache: CacheRule::Content,
+		description: None,
+		directory: PathBuf::new(),
+		env_map: BTreeMap::new(),
+		file: FileRule::default(),
+		glob_list: Vec::new(),
+		hint: None,
+		input: None,
+		kind,
+		lane: None,
+		name: "sample".to_owned(),
+		network: false,
+		pass_env_list: Vec::new(),
+		preset: None,
+		recorded: false,
+		slot: None,
+		stage: Stage::Push,
+		timeout: None,
+		unit: UnitRule::Project,
+	}
+}
+
+pub(crate) fn preset_command(argv: &[&str]) -> Check {
+	Check {
+		preset: Some("sample".to_owned()),
+		..command(argv)
+	}
+}

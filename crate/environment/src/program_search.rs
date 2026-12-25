@@ -9,6 +9,7 @@ pub(crate) struct FoundProgram {
 	pub path: PathBuf,
 }
 
+#[derive(Clone, Copy)]
 pub(crate) struct ProgramSearch<'search> {
 	pub caller_folder_list: &'search [PathBuf],
 	pub shell_folder_list: Option<&'search [PathBuf]>,

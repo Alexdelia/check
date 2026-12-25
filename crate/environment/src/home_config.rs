@@ -15,26 +15,44 @@ const CONFIG_PLACEHOLDER: &str = "$XDG_CONFIG_HOME";
 const DOMAIN: &str = "cargo home";
 const VERSION: u32 = 1;
 
+#[derive(Clone, Copy)]
+pub(crate) struct HomeFolder<'map> {
+	config: Option<&'map Path>,
+	home: Option<&'map Path>,
+}
+
+impl<'map> HomeFolder<'map> {
+	pub(crate) fn of(variable_map: &'map BTreeMap<OsString, OsString>) -> Self {
+		Self {
+			config: folder(variable_map, CONFIG_HOME),
+			home: folder(variable_map, HOME),
+		}
+	}
+
+	pub(crate) fn path(self, entry: &str) -> Option<PathBuf> {
+		let below_home = |below: &str| self.home.map(|folder| folder.join(below));
+		Path::new(entry)
+			.strip_prefix(CONFIG_PLACEHOLDER)
+			.map_or_else(
+				|_| below_home(entry),
+				|below| {
+					self.config
+						.map(Path::to_path_buf)
+						.or_else(|| below_home(CONFIG_BELOW_HOME))
+						.map(|folder| folder.join(below))
+				},
+			)
+	}
+}
+
 pub(crate) fn cargo_part(variable_map: &BTreeMap<OsString, OsString>) -> String {
-	let folder = folder(variable_map, CARGO_HOME);
+	let cargo_home = folder(variable_map, CARGO_HOME);
 	let mut encoder = KeyEncoder::new(DOMAIN, VERSION);
 	for name in CARGO_CONFIG_LIST {
-		let text = folder.map(|home| content_text(&home.join(name)));
+		let text = cargo_home.map(|folder| content_text(&folder.join(name)));
 		encoder.push_optional_text(text.as_deref());
 	}
 	encoder.key().to_string()
-}
-
-fn config_path(entry: &str, home: Option<&Path>, config_home: Option<&Path>) -> Option<PathBuf> {
-	Path::new(entry).strip_prefix(CONFIG_PLACEHOLDER).map_or_else(
-		|_| home.map(|folder| folder.join(entry)),
-		|below| {
-			config_home
-				.map(Path::to_path_buf)
-				.or_else(|| home.map(|folder| folder.join(CONFIG_BELOW_HOME)))
-				.map(|folder| folder.join(below))
-		},
-	)
 }
 
 fn folder<'map>(
@@ -47,16 +65,14 @@ fn folder<'map>(
 		.filter(|path| path.is_absolute())
 }
 
-pub(crate) fn home_part_map(
-	entry_list: &[String],
+pub(crate) fn home_part_map<'entry>(
+	entry_list: impl Iterator<Item = &'entry str>,
 	variable_map: &BTreeMap<OsString, OsString>,
 ) -> BTreeMap<String, String> {
-	let home = folder(variable_map, HOME);
-	let config_home = folder(variable_map, CONFIG_HOME);
+	let home = HomeFolder::of(variable_map);
 	entry_list
-		.iter()
 		.filter_map(|entry| {
-			let path = config_path(entry, home, config_home)?;
+			let path = home.path(entry)?;
 			Some((format!("home {entry}"), content_text(&path)))
 		})
 		.collect()

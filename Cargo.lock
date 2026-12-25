@@ -73,6 +73,7 @@ name = "check-environment"
 version = "0.1.0"
 dependencies = [
  "check-capture",
+ "check-policy",
  "check-setting",
  "check-shell",
  "cli-core-once",

@@ -1,7 +1,6 @@
-use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::{OsStr, OsString};
+use std::collections::BTreeSet;
+use std::ffi::OsStr;
 
-use crate::Caller;
 use crate::name_pattern::matches;
 use crate::variable_name::is_barred;
 
@@ -57,7 +56,7 @@ fn is_plain_word(name: &str) -> bool {
 	!name.contains('_') && name.contains(|letter: char| letter.is_lowercase())
 }
 
-fn is_told(name: &str) -> bool {
+pub(crate) fn is_told(name: &str) -> bool {
 	name.chars().count() >= SHORTEST_NAME
 		&& !is_plain_word(name)
 		&& !is_barred(OsStr::new(name))
@@ -66,28 +65,14 @@ fn is_told(name: &str) -> bool {
 			.any(|pattern| matches(pattern, OsStr::new(name)))
 }
 
-pub(crate) fn named_list(withheld_set: &BTreeSet<String>, text: &str) -> Vec<String> {
+pub(crate) fn named_list(text: &str, is_withheld: impl Fn(&str) -> bool) -> Vec<String> {
 	let found_set: BTreeSet<&str> = text
 		.split(|letter: char| letter != '_' && !letter.is_alphanumeric())
-		.filter(|word| withheld_set.contains(*word))
+		.filter(|word| is_withheld(word))
 		.collect();
 	found_set
 		.into_iter()
 		.take(NAMED_LIMIT)
-		.map(str::to_owned)
-		.collect()
-}
-
-pub(crate) fn withheld_set(
-	caller: &Caller,
-	given_map: &BTreeMap<OsString, OsString>,
-) -> BTreeSet<String> {
-	caller
-		.variable_map
-		.keys()
-		.filter(|name| !given_map.contains_key(*name))
-		.filter_map(|name| name.to_str())
-		.filter(|name| is_told(name))
 		.map(str::to_owned)
 		.collect()
 }

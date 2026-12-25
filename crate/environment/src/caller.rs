@@ -18,8 +18,7 @@ pub struct Caller {
 impl Caller {
 	fn folder_list(&self, name: &str) -> Vec<PathBuf> {
 		self.variable(name)
-			.map(|value| env::split_paths(value).collect())
-			.unwrap_or_default()
+			.map_or_default(|value| env::split_paths(value).collect())
 	}
 
 	#[must_use]

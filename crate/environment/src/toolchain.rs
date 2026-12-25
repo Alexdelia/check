@@ -38,8 +38,12 @@ impl Toolchain<'_> {
 			)
 	}
 
-	pub(crate) fn text(&self, proxy: &Path) -> io::Result<String> {
-		let compiler: PathBuf = proxy.with_file_name(COMPILER);
+	pub(crate) fn text(&self, proxy: &Path, real: &Path) -> io::Result<String> {
+		let compiler: PathBuf = [proxy, real]
+			.map(|path| path.with_file_name(COMPILER))
+			.into_iter()
+			.find(|path| path.is_file())
+			.unwrap_or_else(|| proxy.with_file_name(COMPILER));
 		let variable_list: Vec<(&OsStr, &OsStr)> = self
 			.variable_map
 			.iter()

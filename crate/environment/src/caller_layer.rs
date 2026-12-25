@@ -141,9 +141,8 @@ impl CallerLayer<'_> {
 			.collect()
 	}
 
-	fn own_home(&self) -> Option<&OsStr> {
-		let is_wanted =
-			self.check.network || self.need.uses_nix() || self.passes(OsStr::new(HOME));
+	pub(crate) fn own_home(&self) -> Option<&OsStr> {
+		let is_wanted = self.check.network || self.need.uses_nix() || self.passes(OsStr::new(HOME));
 		self.home()
 			.filter(|_| is_wanted && !self.check.env_map.contains_key(HOME))
 	}
