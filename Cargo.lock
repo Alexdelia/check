@@ -264,7 +264,7 @@ dependencies = [
 [[package]]
 name = "cli-core-clock"
 version = "0.1.0"
-source = "git+https://github.com/Alexdelia/cli-core?branch=main#f62f3ab77d7bb448555892366a73f59237367c98"
+source = "git+https://github.com/Alexdelia/cli-core?branch=main#893d02c5a68150d6e68f548d855d935913f0bf79"
 dependencies = [
  "jiff",
  "tokio",
@@ -273,7 +273,7 @@ dependencies = [
 [[package]]
 name = "cli-core-lockfile"
 version = "0.1.0"
-source = "git+https://github.com/Alexdelia/cli-core?branch=main#f62f3ab77d7bb448555892366a73f59237367c98"
+source = "git+https://github.com/Alexdelia/cli-core?branch=main#893d02c5a68150d6e68f548d855d935913f0bf79"
 dependencies = [
  "cli-core-clock",
  "rustix",
@@ -282,7 +282,7 @@ dependencies = [
 [[package]]
 name = "cli-core-once"
 version = "0.1.0"
-source = "git+https://github.com/Alexdelia/cli-core?branch=main#f62f3ab77d7bb448555892366a73f59237367c98"
+source = "git+https://github.com/Alexdelia/cli-core?branch=main#893d02c5a68150d6e68f548d855d935913f0bf79"
 dependencies = [
  "cli-core-clock",
  "cli-core-lockfile",
