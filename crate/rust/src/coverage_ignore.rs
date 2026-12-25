@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use crate::TestRequest;
 
 const HOME_VARIABLE: &str = "HOME";
+const NIX_STORE: &str = "/nix/store/";
 const SPECIAL: &str = r"\.+*?()|[]{}^$";
 const STANDARD_LIBRARY: &str = r"/rustc/([0-9a-f]+|[0-9]+\.[0-9]+\.[0-9]+)/";
 const TEST_SOURCE: &str =
@@ -30,6 +31,7 @@ pub(crate) fn ignore_pattern(request: &TestRequest<'_>, workspace: &str) -> Stri
 		Some(STANDARD_LIBRARY.to_owned()),
 		Some(project),
 		Some(target),
+		(!workspace.starts_with(NIX_STORE)).then(|| format!("^{NIX_STORE}")),
 	]
 	.into_iter()
 	.chain([registry, toolchain])
