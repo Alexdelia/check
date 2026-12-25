@@ -1,5 +1,7 @@
 use std::path::Path;
 
+use tree::DraftLedger;
+
 use crate::View;
 use crate::disk_listing::disk_listing;
 use crate::followed_link::read_followed;
@@ -20,7 +22,8 @@ fn listed_ignored_absent_and_outside_file_are_told_apart() {
 		("outside.txt", "outside"),
 	]);
 	let root = place.path("work");
-	let listing = disk_listing(None, &root).unwrap();
+	let ledger = DraftLedger::new(place.path("draft"));
+	let listing = disk_listing(None, &root, &ledger).unwrap();
 	let view = disk_view(&root, &listing);
 
 	assert_eq!(text(&view, "a.txt").as_deref(), Some("a"));

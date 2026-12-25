@@ -4,10 +4,11 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use tempfile::TempPath;
+use tree::DraftPage;
 
 use crate::draft::{draft, dress, has_other_name, held, verify_writable};
 use crate::plain_file::{found, is_same_file, plain_metadata, project_file};
-use crate::{Applied, FileChange};
+use crate::{Applied, ApplyPlace, FileChange};
 
 #[derive(Debug)]
 pub(crate) struct ReadyChange<'change> {
@@ -27,22 +28,23 @@ pub(crate) struct ReplacedFile<'change> {
 impl<'change> ReadyChange<'change> {
 	pub(crate) fn new(
 		change: &'change FileChange,
-		root: &Path,
+		place: ApplyPlace<'_>,
+		page: &DraftPage,
 	) -> io::Result<ControlFlow<Applied, Self>> {
-		let target = root.join(&change.path);
-		let Some(original) = project_file(root, &change.path)? else {
+		let target = place.root.join(&change.path);
+		let Some(original) = project_file(place.root, &change.path)? else {
 			return Ok(ControlFlow::Break(Applied::Moved));
 		};
 		if !holds(&target, &change.judged)? {
 			return Ok(ControlFlow::Break(Applied::Moved));
 		}
-		let folder = target.parent().unwrap_or(root);
-		if has_other_name(folder, &original) {
+		let folder = target.parent().unwrap_or(place.root);
+		if has_other_name(folder, &original, place.ledger) {
 			return Ok(ControlFlow::Break(Applied::HardLinked));
 		}
 		verify_writable(&target)?;
-		let draft = draft(folder, &change.content)?;
-		let held = held(&target, folder).ok();
+		let draft = draft(folder, &change.content, page)?;
+		let held = held(&target, folder, page).ok();
 		Ok(ControlFlow::Continue(Self {
 			change,
 			draft,

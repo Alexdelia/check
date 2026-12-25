@@ -54,3 +54,21 @@ fn package_too_large_to_read_is_named() {
 		Some(PathBuf::from("../library"))
 	);
 }
+
+#[test]
+fn workspace_of_a_package_outside_counts_by_its_content() {
+	for preset in PRESET_LIST {
+		let bench = dependent(preset);
+		bench.disk.write(
+			"../Cargo.toml",
+			"[workspace]\n[workspace.package]\nedition = \"2021\"\n",
+		);
+		bench.pass();
+		assert_eq!(bench.outcome(), [format!("{preset} passed 1")]);
+		bench.disk.write(
+			"../Cargo.toml",
+			"[workspace]\n[workspace.package]\nedition = \"2024\"\n",
+		);
+		assert!(bench.outcome()[0].starts_with(&format!("{preset} run ")));
+	}
+}

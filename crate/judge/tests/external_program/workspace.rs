@@ -71,7 +71,7 @@ impl Workspace {
 			rule,
 			runner: &[target_runner().to_string_lossy().into_owned()],
 			scratch: scratch.path(),
-			slot: 2,
+			slot: &|| 2,
 			step,
 			target_dir: &self.path("target"),
 			tree: &plain_tree(&root).unwrap(),

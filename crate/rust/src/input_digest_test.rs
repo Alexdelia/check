@@ -44,6 +44,7 @@ fn workspace(root: &Path, layout: &Layout<'_>) -> Workspace {
 			.map(|(name, dependency)| Package {
 				dependency_list: vec![root.join(dependency)],
 				directory: root.join(name).components().collect(),
+				has_outside_target: false,
 				id: (*name).to_owned(),
 				name: (*name).to_owned(),
 			})

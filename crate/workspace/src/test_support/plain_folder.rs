@@ -10,7 +10,7 @@ use tempfile::TempDir;
 
 use crate::disk_listing::disk_listing;
 use crate::{CacheFolder, Host, OpenError, OpenRequest, Opening, View, open};
-use tree::WorktreeListing;
+use tree::{DraftLedger, WorktreeListing};
 
 struct NoGit;
 
@@ -24,7 +24,7 @@ impl PlainFolder {
 	}
 
 	pub(crate) fn listing(&self) -> WorktreeListing {
-		disk_listing(None, &self.root()).unwrap()
+		disk_listing(None, &self.root(), &DraftLedger::new(self.path("draft"))).unwrap()
 	}
 
 	pub(crate) fn new(file_list: &[(&str, &str)]) -> Self {
@@ -48,6 +48,7 @@ impl PlainFolder {
 				capture: &NoGit,
 				notice: &|_| {},
 				running: None,
+				shell_built_after: None,
 			},
 			request,
 		)

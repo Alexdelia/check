@@ -44,6 +44,7 @@ setting = { package = "check-setting", path = "crate/setting", version = "0.1.0"
 sha1 = { version = "0.11", default-features = false }
 sha2 = { version = "0.11", default-features = false }
 shell = { package = "check-shell", path = "crate/shell", version = "0.1.0" }
+source = { package = "check-source", path = "crate/source", version = "0.1.0" }
 tempfile = "3"
 tokio = { version = "1", default-features = false }
 toml = { version = "1", default-features = false, features = ["display", "parse", "serde", "std"] }
@@ -53,9 +54,12 @@ ui = { package = "cli-core-ui", git = "https://github.com/Alexdelia/cli-core", b
 verdict = { package = "check-verdict", path = "crate/verdict", version = "0.1.0" }
 workspace = { package = "check-workspace", path = "crate/workspace", version = "0.1.0" }
 
+[profile.dev]
+debug = "line-tables-only"
+
 [workspace.lints.cargo]
 unused_dependencies = "deny"
-unused_workspace_dependencies = "allow"
+unused_workspace_dependencies = "deny"
 
 [workspace.lints.clippy]
 alloc_instead_of_core = "allow"

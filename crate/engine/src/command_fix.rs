@@ -8,7 +8,7 @@ use plan::{PlannedCheck, ReadyCheck};
 use setting::Kind;
 use verdict::{JudgeEnd, Judgment};
 
-use crate::admission::{Admission, grant, lane_list};
+use crate::admission::{Admission, lane_list, slot};
 use crate::check_job::CheckJob;
 use crate::check_run::CheckRun;
 use crate::content_fix::unpassed_list;
@@ -32,12 +32,12 @@ impl CommandFix<'_> {
 		Box::pin(async move {
 			let place = Workplace::worktree(&self.run.opened.workspace.root);
 			let lane_list = lane_list(job, &place).await;
-			let grant = grant(job).await;
+			let slot = slot(job).await;
 			Admission {
-				grant,
 				lane_list,
 				lead: None,
 				place,
+				slot,
 			}
 		})
 	}
@@ -88,7 +88,10 @@ impl CommandFix<'_> {
 			let prepared = prepared(job, admission).await?;
 			let clock = self.run.session.clock();
 			let stopwatch = Stopwatch::new(clock, job.timeout());
-			let step = StepLane::new(&self.planned.check.name, self.run, self.stop, &stopwatch);
+			let step = StepLane {
+				slot: admission.slot.as_ref(),
+				..StepLane::new(&self.planned.check.name, self.run, self.stop, &stopwatch)
+			};
 			let progress = ProgressView::new(clock, None);
 			let execution = Execution {
 				admission,

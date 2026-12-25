@@ -8,6 +8,7 @@ use crate::{Access, Place, RecordedInput, Trace};
 
 fn place(root: &Path) -> Place<'_> {
 	Place {
+		fixed: &|_| false,
 		ignored: &|_| false,
 		root,
 		tracked: &|_| None,

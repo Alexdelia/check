@@ -3,7 +3,6 @@ use std::os::unix::fs::MetadataExt as _;
 
 use capture::{Call, Captured, both};
 
-use crate::draft_name::is_draft_path;
 use crate::git_env::Config;
 use crate::record::record_list;
 use crate::tracked_file::{TrackedFile, tracked_file_list};
@@ -109,7 +108,7 @@ fn status(record: &[u8]) -> Option<Status<'_>> {
 		Some(Status::Settled)
 	} else if let Some(path) = record.strip_prefix(UNTRACKED_PREFIX) {
 		let is_nested_repository = path.ends_with(b"/");
-		Some(if is_nested_repository || is_draft_path(path) {
+		Some(if is_nested_repository {
 			Status::Settled
 		} else {
 			Status::Untracked(path)

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use capture::{LocalFuture, on_thread};
-use rewrite::{Applied, FileChange};
+use rewrite::{Applied, ApplyPlace, FileChange};
 use tree::{EntryKind, StagedFile, Tree};
 use workspace::Workspace;
 
@@ -14,8 +14,8 @@ pub(crate) struct Written {
 }
 
 impl Written {
-	pub(crate) fn of(change_list: Vec<FileChange>, root: &Path) -> Self {
-		let end_list = FileChange::apply_list(&change_list, root);
+	pub(crate) fn of(change_list: Vec<FileChange>, place: ApplyPlace<'_>) -> Self {
+		let end_list = FileChange::apply_list(&change_list, place);
 		let mut written = Self::default();
 		for (change, end) in change_list.into_iter().zip(end_list) {
 			let path = change.path.display();

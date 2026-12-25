@@ -11,6 +11,19 @@ use crate::binary_file::BinaryFile;
 use crate::check_survey::CheckSurvey;
 use crate::unit::{Unit, UnitPlace};
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Trust {
+	pub failure: bool,
+	pub pass: bool,
+}
+
+impl Trust {
+	pub(crate) const FULL: Self = Self {
+		failure: true,
+		pass: true,
+	};
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Answer<'plan> {
 	pub binary_list: Vec<Unit<'plan>>,
@@ -52,7 +65,7 @@ impl<'plan> Answer<'plan> {
 		unit_list: Vec<Unit<'plan>>,
 		memory: Option<&CheckMemory>,
 		now: Timestamp,
-		is_trusted: bool,
+		trust: Trust,
 	) -> io::Result<Self> {
 		let mut answer = Self::default();
 		let Some(known) = memory else {
@@ -65,11 +78,15 @@ impl<'plan> Answer<'plan> {
 					answer.is_expired = true;
 					answer.run_list.push(unit);
 				}
+				Recall::Failed(_) if !trust.failure => {
+					answer.is_outdated = true;
+					answer.run_list.push(unit);
+				}
 				Recall::Failed(failure) => answer.failed_list.push(StoredFailure {
 					failure,
 					subject: unit.subject(),
 				}),
-				Recall::Passed if !is_trusted => {
+				Recall::Passed if !trust.pass => {
 					answer.is_outdated = true;
 					answer.run_list.push(unit);
 				}

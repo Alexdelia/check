@@ -65,8 +65,7 @@ mod unread_encoding;
 mod unsettled;
 
 pub use companion::Companion;
-pub use draft::sweep;
-pub use file_change::{Applied, FileChange};
+pub use file_change::{Applied, ApplyPlace, FileChange};
 pub use format_request::FormatRequest;
 pub use judge_format::judge_format;
 pub use judge_policy::{PolicyRewrite, PolicyTask, judge_policy};

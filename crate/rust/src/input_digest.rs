@@ -14,7 +14,7 @@ use crate::workspace::{Package, Workspace};
 const BUILD_SCRIPT: &str = "build.rs";
 const DOMAIN: &str = "check-rust-input";
 const SOURCE_FOLDER: &str = "src";
-const VERSION: u32 = 3;
+const VERSION: u32 = 4;
 
 pub(crate) struct InputSource<'run> {
 	pub compiled_set: &'run BTreeSet<PathBuf>,

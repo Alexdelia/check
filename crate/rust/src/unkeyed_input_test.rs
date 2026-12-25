@@ -67,6 +67,19 @@ fn file_git_does_not_track_is_named() {
 }
 
 #[test]
+fn folder_that_is_1_entry_is_known_when_the_check_takes_the_entry() {
+	for kind in [EntryKind::Submodule, EntryKind::Symlink] {
+		let place = Place::new(&[("left", kind), ("sub", kind)]);
+		place.write("sub/src/lib.rs");
+		place.write("left/src/lib.rs");
+		assert_eq!(
+			place.unkeyed(&["left/src/lib.rs", "sub/src/lib.rs"]),
+			[PathBuf::from("left/src/lib.rs")]
+		);
+	}
+}
+
+#[test]
 fn link_counts_as_the_file_it_leads_to() {
 	let place = Place::new(&[
 		("real.rs", EntryKind::File),

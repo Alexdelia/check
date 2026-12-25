@@ -4,6 +4,7 @@ use toml::{Table, Value};
 
 use crate::relative_path::{climbed, resolved};
 
+const GLOB_SIGN_LIST: [char; 3] = ['*', '?', '['];
 pub(crate) const MANIFEST: &str = "Cargo.toml";
 const PATH_KEY: &str = "path";
 const WORKSPACE_KEY: &str = "workspace";
@@ -24,9 +25,15 @@ pub(crate) fn outside_list(manifest: &Table, directory: &Path) -> Vec<PathBuf> {
 	collect_path(manifest, &mut found);
 	found
 		.into_iter()
-		.map(Path::new)
-		.filter(|path| resolved(directory, path).is_none())
-		.map(|path| climbed(directory, path))
+		.filter_map(|path| outside(directory, Path::new(path)))
+		.collect()
+}
+
+pub(crate) fn outside_member_list(manifest: &Table, directory: &Path) -> Vec<PathBuf> {
+	workspace(manifest)
+		.map_or_default(|workspace| string_list(workspace, "members"))
+		.into_iter()
+		.filter_map(|member| outside(directory, Path::new(before_glob(member))))
 		.collect()
 }
 
@@ -37,15 +44,11 @@ pub(crate) fn parsed(text: &str) -> Option<Table> {
 pub(crate) fn path_list(manifest: &Table, directory: &Path) -> Vec<PathBuf> {
 	let mut found = Vec::new();
 	collect_path(manifest, &mut found);
-	let workspace_path = manifest
-		.get("package")
-		.and_then(|package| package.get(WORKSPACE_KEY))
-		.and_then(Value::as_str);
 	let member_list =
 		workspace(manifest).map_or_default(|workspace| string_list(workspace, "members"));
 	found
 		.into_iter()
-		.chain(workspace_path)
+		.chain(workspace_pointer(manifest))
 		.chain(member_list)
 		.filter_map(|path| resolved(directory, Path::new(path)))
 		.collect()
@@ -53,6 +56,16 @@ pub(crate) fn path_list(manifest: &Table, directory: &Path) -> Vec<PathBuf> {
 
 pub(crate) fn workspace(manifest: &Table) -> Option<&Table> {
 	manifest.get(WORKSPACE_KEY)?.as_table()
+}
+
+pub(crate) fn workspace_pointer(manifest: &Table) -> Option<&str> {
+	manifest.get("package")?.get(WORKSPACE_KEY)?.as_str()
+}
+
+fn before_glob(member: &str) -> &str {
+	member
+		.find(GLOB_SIGN_LIST)
+		.map_or(member, |at| member.get(..at).unwrap_or(member))
 }
 
 fn collect_path<'text>(table: &'text Table, found: &mut Vec<&'text str>) {
@@ -72,6 +85,12 @@ fn collect_path<'text>(table: &'text Table, found: &mut Vec<&'text str>) {
 			| Value::String(_) => {}
 		}
 	}
+}
+
+fn outside(directory: &Path, path: &Path) -> Option<PathBuf> {
+	resolved(directory, path)
+		.is_none()
+		.then(|| climbed(directory, path))
 }
 
 fn string_list<'text>(workspace: &'text Table, key: &str) -> Vec<&'text str> {

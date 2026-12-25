@@ -47,12 +47,16 @@ fn artifact_source_list(
 		.collect()
 }
 
-pub(crate) fn instruction_list(folder: &Path) -> Vec<String> {
-	let text = INSTRUCTION_FILE_LIST
+pub(crate) fn instruction_text(folder: &Path) -> Option<String> {
+	INSTRUCTION_FILE_LIST
 		.iter()
 		.find_map(|name| fs::read(folder.join(name)).ok())
-		.unwrap_or_default();
-	String::from_utf8_lossy(&text)
+		.map(|text| String::from_utf8_lossy(&text).into_owned())
+}
+
+pub(crate) fn instruction_list(folder: &Path) -> Vec<String> {
+	instruction_text(folder)
+		.unwrap_or_default()
 		.lines()
 		.filter_map(|line| {
 			INSTRUCTION_LIST

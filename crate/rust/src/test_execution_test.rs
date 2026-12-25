@@ -38,6 +38,21 @@ fn selection_is_run_in_1_call_without_rebuilding() {
 }
 
 #[test]
+fn slots_are_asked_again_before_the_run() {
+	let project = Project::new();
+	let step = project.tool_step(|label, _| {
+		if label == "build" {
+			project.slot.set(6);
+		}
+		None
+	});
+	assert!(project.report(&step).passed);
+	assert_eq!(step.env(1, "CARGO_BUILD_JOBS").as_deref(), Some("3"));
+	let config = fs::read_to_string(project.path("scratch/nextest.toml")).unwrap();
+	assert!(config.contains("test-threads = 6\n"), "{config}");
+}
+
+#[test]
 fn coverage_runs_the_tests_through_the_runner() {
 	let project = Project::new().covered();
 	let step =

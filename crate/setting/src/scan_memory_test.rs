@@ -6,7 +6,8 @@ use crate::scan_memory::{answer, remembered_scan, scan};
 use crate::{FILE_NAME, Listing, ScanMemory, ScanQuestion, load_listed, load_remembered};
 
 const PATH_LIST: [&str; 3] = ["a/README.md", "a/doc/en.md", "a/src/lib.rs"];
-const SOURCE: &str = "/// WalkDir\ninclude_str!(\"../README.md\")\nformat!(\"doc/{name}\")";
+const SOURCE: &str =
+	"/// ```\n/// a();\n/// ```\ninclude_str!(\"../README.md\")\nformat!(\"doc/{name}\")";
 
 #[derive(Default)]
 struct OneAnswer {
@@ -50,7 +51,8 @@ fn known_answer_is_the_same_and_reads_nothing() {
 	assert_eq!([first_count, second_count], [1, 0]);
 	assert_eq!(first.named_list.len(), 3);
 	assert_eq!(second.named_list, first.named_list);
-	assert!(first.walks_in_example && second.walks_in_example);
+	assert_eq!(first.sign_list.len(), 1);
+	assert_eq!(second.sign_list, first.sign_list);
 }
 
 #[test]

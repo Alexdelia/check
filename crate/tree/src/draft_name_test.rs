@@ -1,17 +1,15 @@
-use std::collections::BTreeSet;
 use std::path::Path;
 
 use crate::test_support::Repository;
-use crate::{HELD_DRAFT_SUFFIX, draft_owner, draft_prefix, plain_tree};
+use crate::{HELD_DRAFT_SUFFIX, draft_prefix, is_draft_name, plain_tree};
 
 #[test]
-fn only_a_whole_draft_name_has_an_owner() {
+fn only_a_whole_draft_name_is_one() {
 	let draft = format!("{prefix}a1B2c3", prefix = draft_prefix(12));
-	assert_eq!(draft_owner(draft.as_bytes()), Some("12"));
-	assert_eq!(
-		draft_owner(format!("{draft}{HELD_DRAFT_SUFFIX}").as_bytes()),
-		Some("12")
-	);
+	assert!(is_draft_name(draft.as_bytes()));
+	assert!(is_draft_name(
+		format!("{draft}{HELD_DRAFT_SUFFIX}").as_bytes()
+	));
 	for name in [
 		".check-",
 		".check--abcdef",
@@ -21,32 +19,19 @@ fn only_a_whole_draft_name_has_an_owner() {
 		".check-1x-abcdef",
 		"check-12-abcdef",
 	] {
-		assert_eq!(draft_owner(name.as_bytes()), None, "{name}");
+		assert!(!is_draft_name(name.as_bytes()), "{name}");
 	}
 }
 
 #[test]
-fn draft_is_in_no_listing_until_it_is_tracked() {
+fn name_alone_hides_no_file() {
 	let repository = Repository::new();
-	repository.write("sub/.check-12-abcdef", "tracked");
+	repository.write("kept", "1");
 	repository.commit("one");
-	repository.write(".check-12-abcdef", "draft");
-	repository.write("sub/.check-12-fedcba.held", "draft");
-	repository.write("sub/.check-list", "1");
+	repository.write(".check-2024-report", "mine");
+	let path = Path::new(".check-2024-report");
 	let listing = repository.git().worktree_tree().unwrap();
-	let path_list: Vec<&Path> = listing.tree.iter().map(|(path, _)| path).collect();
-	assert_eq!(
-		path_list,
-		[
-			Path::new("sub/.check-12-abcdef"),
-			Path::new("sub/.check-list")
-		]
-	);
-	assert_eq!(
-		listing.untracked_set,
-		BTreeSet::from(["sub/.check-list".into()])
-	);
-	let plain = plain_tree(repository.root()).unwrap();
-	let plain_list: Vec<&Path> = plain.iter().map(|(path, _)| path).collect();
-	assert_eq!(plain_list, [Path::new("sub/.check-list")]);
+	assert!(listing.tree.contains(path));
+	assert!(listing.untracked_set.contains(path));
+	assert!(plain_tree(repository.root()).unwrap().contains(path));
 }

@@ -73,6 +73,13 @@ mod session_part;
 mod session_run;
 mod settled;
 mod shell_row;
+mod slot_budget;
+#[cfg(test)]
+mod slot_budget_test;
+mod slot_demand;
+#[cfg(test)]
+mod slot_demand_test;
+mod slot_holding;
 mod snapshot_extra;
 mod source_excerpt;
 #[cfg(test)]

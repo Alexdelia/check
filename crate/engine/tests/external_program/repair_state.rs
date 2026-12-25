@@ -1,5 +1,8 @@
 use std::fs::{self, Permissions};
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+use std::path::PathBuf;
+
+use workspace::CacheFolder;
 
 use crate::project::Project;
 
@@ -12,6 +15,13 @@ for file in \"$@\"; do
 	printf '%s\\n' \"$text\" >\"$file\"
 done
 ";
+
+fn draft_folder(project: &Project) -> PathBuf {
+	CacheFolder::new(project.path("cache"))
+		.repository(&project.root().join(".git"))
+		.path
+		.join("draft")
+}
 
 fn styled(setting: &str) -> Project {
 	let project = Project::new(setting);
@@ -68,16 +78,22 @@ fn formatter_that_is_a_script_of_the_project_starts() {
 }
 
 #[test]
-fn draft_of_a_killed_run_is_never_judged_and_goes_with_the_next_repair() {
+fn draft_of_a_killed_run_is_never_judged_and_goes_with_the_next_run() {
 	let project = Project::new("preset = [\"final-newline\"]\n");
-	project.write(&format!("sub/{DEAD}"), "no end");
 	project.write("sub/a.txt", "good\n");
 	assert_eq!(project.code(&["run", "full"]), 0_i32);
-	assert!(project.root().join("sub").join(DEAD).exists());
+	let draft = project.root().join("sub").join(DEAD);
+	fs::write(&draft, "no end").unwrap();
+	assert_eq!(project.code(&["run", "full"]), 1_i32);
+	assert!(draft.exists());
 
-	assert_eq!(project.code(&["run", "full", "fix"]), 0_i32);
+	let page = draft_folder(&project).join("4294967295-0");
+	fs::create_dir_all(page.parent().unwrap()).unwrap();
+	fs::write(&page, format!("{draft}\0", draft = draft.display())).unwrap();
+	assert_eq!(project.code(&["run", "full"]), 0_i32);
 
-	assert!(!project.root().join("sub").join(DEAD).exists());
+	assert!(!draft.exists());
+	assert!(!page.exists());
 	assert_eq!(text(&project, "sub/a.txt"), "good\n");
 }
 

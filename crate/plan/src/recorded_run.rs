@@ -10,7 +10,7 @@ use trace::{Access, RecordedInput, Trace};
 use verdict::VerdictStore;
 use workspace::View;
 
-use crate::recorded_memory::{RecordedMemory, with_place};
+use crate::recorded_memory::{RecordedMemory, RecordedOutcome, with_place};
 use crate::unrecorded_path::UnrecordedPath;
 
 const CLOCK_STEP: Duration = Duration::from_millis(20);
@@ -18,6 +18,7 @@ const CLOCK_STEP: Duration = Duration::from_millis(20);
 #[derive(Clone, Copy, Debug)]
 pub struct RecordedRun<'run> {
 	pub now: Timestamp,
+	pub outcome: RecordedOutcome,
 	pub run_folder_list: &'run [PathBuf],
 	pub started: Timestamp,
 	pub store: &'run VerdictStore,
@@ -60,8 +61,10 @@ impl RecordedRun<'_> {
 	) -> io::Result<RecordEnd> {
 		let place_unrecorded = unrecorded.at(self.view.place, self.run_folder_list);
 		match self.recorded(&place_unrecorded) {
-			Ok(recorded) => RecordedMemory::keep(self.store, identity, &recorded, self.now)
-				.map(|()| RecordEnd::Kept),
+			Ok(recorded) => {
+				RecordedMemory::keep(self.store, &self.outcome.key(identity), &recorded, self.now)
+					.map(|()| RecordEnd::Kept)
+			}
 			Err(cause) => Ok(RecordEnd::LeftOut(cause)),
 		}
 	}

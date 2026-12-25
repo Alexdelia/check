@@ -52,6 +52,9 @@ mod nix;
 mod option_test;
 mod option_value;
 mod outline;
+mod outside_package;
+#[cfg(test)]
+mod outside_package_test;
 #[cfg(test)]
 mod parser_test;
 mod policy;

@@ -122,7 +122,8 @@ Top level: `base`, `check`, `exclude`, `extend`, `hook.fix`, `preset`, `shell.{n
 | `env`, `pass_env` | variables set, variables let through from the caller |
 | `cache` | `false`, or how long a pass is good: `"24h"` |
 | `network` | the result depends on the outside world |
-| `timeout`, `slot`, `lane`, `after` | time limit, processor slots, never at the same time, order |
+| `timeout`, `lane`, `after` | time limit, never at the same time, order |
+| `slot` | most processor slots it takes; without it a cargo preset starts with 4 and takes free ones, 1/4 of them stay free |
 | `parser` | how findings are read: a tool, `sarif`, or `{ pattern = ".." }` |
 | `pass_exit`, `finding_exit`, `warning_fails` | what counts as passed and as found |
 | `program` | other programs whose version matters |
@@ -180,12 +181,12 @@ Not seen, so a stored result can be too old. `check audit <name>` finds most of 
 
 - a file read by a custom command outside of its `input`
 - a file named only by a variable, or inside a shell string
-- a script or program behind the script a command names: what it starts, and the git history it reads
-- a dev shell that reads its flake as a whole: a bare `./.`, `self.rev`, `readDir ./.`; `[shell] input` closes it, `self + "/x"` and `"${self}/x"` are seen
-- a Rust test that reads files or starts programs of a package it does not depend on
+- a script or program behind the script a command names: what it starts, and the git history it reads; the word `git` in a `Makefile`, `justfile`, `Rakefile`, `package.json` that the command runs is seen
+- a dev shell that reads its flake as a whole: a bare `./.`, `self.rev`, `readDir ./.`; `[shell] input` closes it, and `--force` builds the shell again. A path joined to `self` or `./.` is seen; one joined to a value that is not understood takes every file, so the shell is built again after each edit: `[shell] input` closes that too
+- a Rust test that reads files or starts programs of a package it does not depend on; documents outside of its package are inputs once a source of it, or of a dependency, shows any way out (`..`, an absolute path, `parent`, `git`, ..)
 - a proc macro that reads files outside of the package it is used in, without telling cargo
 - a tool behind a mise, asdf or volta shim, or rebuilt under the same version
-- files ignored by git (`.env`, generated code) and files outside of the repository; a build of a cargo preset that reads one is not stored and names it, a path dependency outside of the repository is compared
+- files ignored by git (`.env`, generated code) and files outside of the repository; a build of a cargo preset that reads one is not stored and names it, a path dependency outside of the repository is compared, with its own path dependencies and workspace
 
 Also:
 

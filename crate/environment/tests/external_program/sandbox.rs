@@ -141,6 +141,7 @@ pub(crate) fn command(argv: &[&str]) -> Check {
 		glob_list: Vec::new(),
 		hint: None,
 		input: None,
+		is_slot_fixed: false,
 		kind: Kind::Command(ToolCommand {
 			argv: argv.iter().map(|argument| (*argument).to_owned()).collect(),
 			..ToolCommand::default()

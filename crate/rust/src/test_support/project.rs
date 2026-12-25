@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -25,6 +26,7 @@ pub(crate) struct Project {
 	pub force: bool,
 	pub memory: MemoryMap,
 	pub profile: Option<&'static str>,
+	pub slot: Cell<u32>,
 }
 
 impl Project {
@@ -53,6 +55,7 @@ impl Project {
 			force: false,
 			memory: MemoryMap::new(),
 			profile: None,
+			slot: Cell::new(3),
 		};
 		for (name, content) in [
 			("Cargo.toml", "[workspace]"),
@@ -143,7 +146,7 @@ impl Project {
 			root: &self.root(),
 			runner: &["/bin/check tool".to_owned(), "target-runner".to_owned()],
 			scratch: &self.path("scratch"),
-			slot: 3,
+			slot: &|| self.slot.get(),
 			target_dir: &self.path("target"),
 			tree: &self.tree(),
 		})

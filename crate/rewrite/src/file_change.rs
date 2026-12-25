@@ -1,13 +1,11 @@
-use std::collections::BTreeSet;
 use std::io;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::slice;
 
 use capture::parallel_map;
+use tree::DraftLedger;
 
-use crate::draft::sweep;
-use crate::plain_file::project_file;
 use crate::ready_change::{ReadyChange, ReplacedFile};
 
 const DRAFT_THREAD_COUNT: usize = 64;
@@ -26,33 +24,35 @@ pub enum Applied {
 	Written,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct ApplyPlace<'place> {
+	pub ledger: &'place DraftLedger,
+	pub root: &'place Path,
+}
+
 impl FileChange {
-	pub fn apply(&self, root: &Path) -> io::Result<Applied> {
-		Self::apply_list(slice::from_ref(self), root)
+	pub fn apply(&self, place: ApplyPlace<'_>) -> io::Result<Applied> {
+		Self::apply_list(slice::from_ref(self), place)
 			.pop()
 			.unwrap_or(Ok(Applied::Moved))
 	}
 
 	#[must_use]
-	pub fn apply_list(change_list: &[Self], root: &Path) -> Vec<io::Result<Applied>> {
-		for folder in folder_set(change_list, root) {
-			sweep(&folder);
+	pub fn apply_list(change_list: &[Self], place: ApplyPlace<'_>) -> Vec<io::Result<Applied>> {
+		if change_list.is_empty() {
+			return Vec::new();
 		}
+		let page = match place.ledger.page() {
+			Ok(page) => page,
+			Err(error) => return unlisted(change_list, &error),
+		};
 		parallel_map(DRAFT_THREAD_COUNT, change_list, |change| {
-			ReadyChange::new(change, root)
+			ReadyChange::new(change, place, &page)
 		})
 		.into_iter()
 		.map(|prepared| prepared.and_then(settled))
 		.collect()
 	}
-}
-
-fn folder_set(change_list: &[FileChange], root: &Path) -> BTreeSet<PathBuf> {
-	change_list
-		.iter()
-		.filter(|change| matches!(project_file(root, &change.path), Ok(Some(_))))
-		.filter_map(|change| root.join(&change.path).parent().map(Path::to_path_buf))
-		.collect()
 }
 
 fn settled(prepared: ControlFlow<Applied, ReadyChange<'_>>) -> io::Result<Applied> {
@@ -62,4 +62,16 @@ fn settled(prepared: ControlFlow<Applied, ReadyChange<'_>>) -> io::Result<Applie
 			.replace()?
 			.map_or(Ok(Applied::Moved), ReplacedFile::settle),
 	}
+}
+
+fn unlisted(change_list: &[FileChange], error: &io::Error) -> Vec<io::Result<Applied>> {
+	change_list
+		.iter()
+		.map(|_| {
+			Err(io::Error::new(
+				error.kind(),
+				format!("cannot list its draft in the cache: {error}"),
+			))
+		})
+		.collect()
 }

@@ -12,7 +12,7 @@ Check runner in Rust on `cli-core`. Usage: `README.md`.
 
 | layer | crate |
 |---|---|
-| leaf | `capture finding hook policy rust setting shell trace tree` |
+| leaf | `capture finding hook policy rust setting shell source trace tree` |
 | store | `verdict` |
 | environment of a check | `environment` |
 | what is opened, what must run | `workspace`, `plan` |

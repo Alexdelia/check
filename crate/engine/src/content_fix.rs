@@ -1,20 +1,20 @@
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use capture::LocalFuture;
+use capture::{LocalFuture, on_thread};
 use pipeline::StopSignal;
 use plan::{PlannedCheck, ReadyCheck};
-use rewrite::{Companion, FormatRequest, PolicyTask, Repair, RepairRequest, repair};
+use rewrite::{Companion, FormatRequest, PolicyTask, Reader, Repair, RepairRequest, repair};
 use setting::{Kind, ToolFormat};
 use verdict::Subject;
 
 use crate::check_job::CheckJob;
 use crate::check_run::CheckRun;
 use crate::companion::companion_list;
-use crate::place_reader::place_reader;
+use crate::place_reader::target_reader;
 use crate::private_folder::CheckFolder;
 use crate::step_lane::StepLane;
 use crate::stopwatch::Stopwatch;
@@ -66,6 +66,38 @@ impl<'run> ContentFix<'run> {
 		})
 	}
 
+	fn original_reader<'call>(
+		&'call self,
+		fix_list: &'call [FormatFix<'run>],
+		policy_list: &'call [PolicyTask],
+	) -> LocalFuture<'call, io::Result<Reader>> {
+		let subject_list = fix_list
+			.iter()
+			.flat_map(|fix| fix.subject_list.iter().filter_map(Subject::path));
+		let companion_list = fix_list
+			.iter()
+			.filter(|fix| !fix.format.stdin)
+			.flat_map(|fix| {
+				fix.companion_list
+					.iter()
+					.map(|companion| companion.path.as_path())
+			});
+		let path_set: BTreeSet<PathBuf> = subject_list
+			.chain(companion_list)
+			.map(Path::to_path_buf)
+			.chain(
+				policy_list
+					.iter()
+					.flat_map(|task| task.path_list.iter().cloned()),
+			)
+			.collect();
+		let workspace = Arc::clone(&self.run.opened.workspace);
+		Box::pin(async move {
+			let path_list: Vec<PathBuf> = path_set.into_iter().collect();
+			on_thread(move || target_reader(&workspace, &path_list)).await?
+		})
+	}
+
 	pub(crate) fn performed(&self) -> LocalFuture<'_, io::Result<Repair>> {
 		Box::pin(async move {
 			let mut fix_list = Vec::new();
@@ -82,7 +114,7 @@ impl<'run> ContentFix<'run> {
 			let step_list: Vec<StepLane<'_>> =
 				fix_list.iter().map(|fix| self.step_lane(fix)).collect();
 			let root = &self.run.opened.workspace.root;
-			let reader = place_reader(root);
+			let reader = self.original_reader(&fix_list, &policy_list).await?;
 			let format_list: Vec<FormatRequest<'_>> = fix_list
 				.iter()
 				.zip(&step_list)

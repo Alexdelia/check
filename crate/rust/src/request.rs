@@ -22,7 +22,7 @@ pub struct TestRequest<'request> {
 	pub root: &'request Path,
 	pub runner: &'request [String],
 	pub scratch: &'request Path,
-	pub slot: u32,
+	pub slot: &'request dyn Fn() -> u32,
 	pub target_dir: &'request Path,
 	pub tree: &'request Tree,
 }
@@ -39,13 +39,16 @@ impl Debug for TestRequest<'_> {
 			.field("root", &self.root)
 			.field("runner", &self.runner)
 			.field("scratch", &self.scratch)
-			.field("slot", &self.slot)
 			.field("target_dir", &self.target_dir)
 			.finish_non_exhaustive()
 	}
 }
 
 impl TestRequest<'_> {
+	pub(crate) fn slot_count(&self) -> u32 {
+		(self.slot)().max(1)
+	}
+
 	pub(crate) fn variable(&self, name: &str) -> Option<&OsString> {
 		self.env_list
 			.iter()

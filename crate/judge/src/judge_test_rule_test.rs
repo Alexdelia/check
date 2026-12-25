@@ -37,7 +37,7 @@ fn judged(setting: &str, tool: &FakeTool<'_>) -> Judgment {
 		rule,
 		runner: &["runner".to_owned()],
 		scratch: folder.path(),
-		slot: 1,
+		slot: &|| 1,
 		step: tool,
 		target_dir: &folder.path().join("target"),
 		tree: &Tree::from_entry_list(Vec::new()),

@@ -26,7 +26,7 @@ fn judged_file_gets_the_new_content_and_nothing_else_appears() {
 
 	assert_eq!(
 		change("sub/a.lua", "a\n", "b\n")
-			.apply(project.root())
+			.apply(project.place())
 			.unwrap(),
 		Applied::Written
 	);
@@ -42,7 +42,7 @@ fn edit_made_after_the_judgment_survives() {
 	for judged in ["a\n", "", "a\nmine"] {
 		assert_eq!(
 			change("a.lua", judged, "b\n")
-				.apply(project.root())
+				.apply(project.place())
 				.unwrap(),
 			Applied::Moved
 		);
@@ -57,7 +57,7 @@ fn partly_staged_file_keeps_its_unstaged_lines() {
 	let project = Project::new(&[("a.lua", "staged\nnot staged\n")]);
 	let of_the_index = change("a.lua", "staged\n", "STAGED\n");
 
-	assert_eq!(of_the_index.apply(project.root()).unwrap(), Applied::Moved);
+	assert_eq!(of_the_index.apply(project.place()).unwrap(), Applied::Moved);
 	assert_eq!(project.read("a.lua"), b"staged\nnot staged\n");
 }
 
@@ -69,7 +69,7 @@ fn symlink_is_never_written_through() {
 
 	for path in ["a.lua", "sub/a.lua"] {
 		assert_eq!(
-			change(path, "a\n", "b\n").apply(project.root()).unwrap(),
+			change(path, "a\n", "b\n").apply(project.place()).unwrap(),
 			Applied::Moved,
 			"{path}"
 		);
@@ -87,7 +87,7 @@ fn file_that_is_gone_is_not_made_again() {
 
 	for path in ["a.lua", "gone/a.lua", "kept/a.lua", "folder.lua", ""] {
 		assert_eq!(
-			change(path, "a\n", "b\n").apply(project.root()).unwrap(),
+			change(path, "a\n", "b\n").apply(project.place()).unwrap(),
 			Applied::Moved,
 			"{path}"
 		);
@@ -105,7 +105,7 @@ fn path_outside_of_the_project_is_refused() {
 	for path in [Path::new("../a.lua"), &outside] {
 		assert_eq!(
 			change(path, "a\n", "b\n")
-				.apply(project.root())
+				.apply(project.place())
 				.unwrap_err()
 				.kind(),
 			ErrorKind::InvalidInput
@@ -124,7 +124,7 @@ fn mode_is_kept() {
 		fs::set_permissions(&place, Permissions::from_mode(expected)).unwrap();
 
 		assert_eq!(
-			change("run", "a\n", "b\n").apply(project.root()).unwrap(),
+			change("run", "a\n", "b\n").apply(project.place()).unwrap(),
 			Applied::Written
 		);
 
@@ -139,7 +139,7 @@ fn read_only_file_is_an_error_and_stays() {
 	let place = project.root().join("a.lua");
 	fs::set_permissions(&place, Permissions::from_mode(0o444)).unwrap();
 
-	let refused = change("a.lua", "a\n", "b\n").apply(project.root());
+	let refused = change("a.lua", "a\n", "b\n").apply(project.place());
 
 	assert_eq!(refused.unwrap_err().kind(), ErrorKind::PermissionDenied);
 	assert_eq!(project.read("a.lua"), b"a\n");
@@ -153,7 +153,7 @@ fn folder_that_takes_no_file_is_an_error_and_the_file_stays() {
 	let folder = project.root().join("sub");
 	fs::set_permissions(&folder, Permissions::from_mode(0o555)).unwrap();
 
-	let refused = change("sub/a.lua", "a\n", "b\n").apply(project.root());
+	let refused = change("sub/a.lua", "a\n", "b\n").apply(project.place());
 	fs::set_permissions(&folder, Permissions::from_mode(0o755)).unwrap();
 
 	assert_eq!(refused.unwrap_err().kind(), ErrorKind::PermissionDenied);
@@ -172,7 +172,9 @@ fn file_with_an_other_hard_link_is_left_alone() {
 	.unwrap();
 
 	assert_eq!(
-		change("a.lua", "a\n", "b\n").apply(project.root()).unwrap(),
+		change("a.lua", "a\n", "b\n")
+			.apply(project.place())
+			.unwrap(),
 		Applied::HardLinked
 	);
 
@@ -197,7 +199,7 @@ fn each_change_of_a_list_has_its_own_end() {
 	let change_list =
 		["../out", "a", "edited", "linked", "sub/b"].map(|path| change(path, "a\n", "b\n"));
 
-	let end_list: Vec<Option<Applied>> = FileChange::apply_list(&change_list, project.root())
+	let end_list: Vec<Option<Applied>> = FileChange::apply_list(&change_list, project.place())
 		.into_iter()
 		.map(Result::ok)
 		.collect();
@@ -232,7 +234,7 @@ fn any_name_is_written() {
 		project.write(path, "a\n");
 
 		assert_eq!(
-			change(path, "a\n", "b\n").apply(project.root()).unwrap(),
+			change(path, "a\n", "b\n").apply(project.place()).unwrap(),
 			Applied::Written
 		);
 
@@ -246,11 +248,11 @@ fn empty_file_can_be_filled_and_a_file_can_become_empty() {
 	let project = Project::new(&[("a", ""), ("b", "\n")]);
 
 	assert_eq!(
-		change("a", "", "a\n").apply(project.root()).unwrap(),
+		change("a", "", "a\n").apply(project.place()).unwrap(),
 		Applied::Written
 	);
 	assert_eq!(
-		change("b", "\n", "").apply(project.root()).unwrap(),
+		change("b", "\n", "").apply(project.place()).unwrap(),
 		Applied::Written
 	);
 

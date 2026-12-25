@@ -8,16 +8,18 @@ use std::sync::Arc;
 use capture::System;
 use capture::test_support::CaptureStep;
 use futures::executor::block_on;
-use rewrite::{Companion, FormatRequest, Reader, Rewrite, judge_format};
+use rewrite::{ApplyPlace, Companion, FormatRequest, Reader, Rewrite, judge_format};
 use setting::{Check, FILE_NAME, Kind, Listing, load_listed};
 use tempfile::TempDir;
 use tokio::sync::Semaphore;
+use tree::DraftLedger;
 use verdict::Subject;
 
 const PERMIT_COUNT: usize = 4;
 
 pub(crate) struct Project {
 	_folder: TempDir,
+	ledger: DraftLedger,
 	root: PathBuf,
 	top: PathBuf,
 }
@@ -114,8 +116,16 @@ impl Project {
 		fs::create_dir_all(top.join("home")).unwrap();
 		Self {
 			_folder: folder,
+			ledger: DraftLedger::new(top.join("draft")),
 			root,
 			top,
+		}
+	}
+
+	pub(crate) fn place(&self) -> ApplyPlace<'_> {
+		ApplyPlace {
+			ledger: &self.ledger,
+			root: &self.root,
 		}
 	}
 

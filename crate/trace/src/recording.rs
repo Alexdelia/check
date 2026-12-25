@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use crate::inode::{Inode, shared_set};
 use crate::interpreter::interpreter;
 use crate::never_input::{is_in_store, is_never_input};
-use crate::recorded_input::RecordedInput;
+use crate::recorded_input::{RecordedInput, RecordedPart};
 use crate::repository::is_exclude_file;
 use crate::state::{Fingerprint, State};
 use crate::survey::{Survey, named_error};
@@ -213,7 +213,11 @@ impl<'place> Recording<'place> {
 		}
 		let own_set = self.own_set();
 		let input_map = self.input_map(&own_set)?;
-		Ok(RecordedInput::of_part(input_map, own_set))
+		Ok(RecordedInput::of_part(RecordedPart {
+			input_map,
+			own_set,
+			root: self.survey.real_root().to_path_buf(),
+		}))
 	}
 
 	fn refuse_hidden_change(&self, path: &Path) -> io::Result<()> {

@@ -17,6 +17,7 @@ fn compiled_list(root: &Path, log: &CargoLog) -> Vec<PathBuf> {
 	let workspace = Workspace {
 		package_list: vec![Package {
 			directory: root.join("one"),
+			has_outside_target: false,
 			id: "one-id".to_owned(),
 			name: "one".to_owned(),
 			..Package::default()

@@ -7,12 +7,15 @@ use std::time::Duration;
 use capture::{Call, Captured, LocalFuture, Step, StepEnd, StepRunner};
 use pipeline::StopSignal;
 use proc::{BoundedRun, End, RunBound, RunHook, RunStop, SpawnErrorKind};
+use rust::BuiltUnitSet;
 use trace::tracer_argument_list;
 use ui::{ChildExit, ChildLine, Label};
 
 use crate::call_program::call_program;
+use crate::check_job::JOB_VARIABLE;
 use crate::check_run::CheckRun;
 use crate::program_path::{ProgramFound, ProgramSearch};
+use crate::slot_holding::SlotHolding;
 use crate::step_record::StepRecord;
 use crate::stopwatch::Stopwatch;
 
@@ -33,10 +36,12 @@ pub(crate) struct StepLane<'run> {
 	pub record_list: RefCell<Vec<StepRecord>>,
 	pub refused: RefCell<Option<Refused>>,
 	pub run: &'run CheckRun<'run>,
+	pub slot: Option<&'run SlotHolding>,
 	pub started: Cell<usize>,
 	pub stop: &'run StopSignal,
 	pub stopwatch: &'run Stopwatch<'run>,
 	pub tracer: Option<Tracer>,
+	pub unit_set: RefCell<Option<BuiltUnitSet>>,
 }
 
 impl<'run> StepLane<'run> {
@@ -65,6 +70,16 @@ impl<'run> StepLane<'run> {
 			|| self.run.session.proceed().is_err()
 	}
 
+	fn keep_unit_set(&self, run: &BoundedRun) {
+		let Some(found) = BuiltUnitSet::of(&run.finished.stdout) else {
+			return;
+		};
+		self.unit_set
+			.borrow_mut()
+			.get_or_insert_default()
+			.add(found);
+	}
+
 	fn label(&self, label: &str) -> Label {
 		let is_own = label
 			.strip_prefix(self.name)
@@ -90,10 +105,12 @@ impl<'run> StepLane<'run> {
 			record_list: RefCell::default(),
 			refused: RefCell::default(),
 			run,
+			slot: None,
 			started: Cell::new(0),
 			stop,
 			stopwatch,
 			tracer: None,
+			unit_set: RefCell::default(),
 		}
 	}
 
@@ -143,7 +160,7 @@ impl<'run> StepLane<'run> {
 			}
 			let running = self.stopwatch.running();
 			self.started.set(self.started.get().saturating_add(1));
-			let call = self.call_of(step.call.clone());
+			let call = self.call_of(self.widened(step.call.clone()));
 			let clock = self.run.session.clock();
 			let begun = clock.elapsed();
 			let line = |line: &ChildLine| {
@@ -169,6 +186,7 @@ impl<'run> StepLane<'run> {
 				return StepEnd::Stopped;
 			};
 			self.record(&step.call, clock.elapsed().saturating_sub(begun), &run);
+			self.keep_unit_set(&run);
 			if self.is_stopped() {
 				return StepEnd::Stopped;
 			}
@@ -177,6 +195,13 @@ impl<'run> StepLane<'run> {
 			}
 			step_end(&run)
 		})
+	}
+
+	fn widened(&self, call: Call) -> Call {
+		match self.slot {
+			Some(holding) => call.env(JOB_VARIABLE, self.run.slot.widened(holding).to_string()),
+			None => call,
+		}
 	}
 }
 

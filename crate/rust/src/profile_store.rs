@@ -25,7 +25,7 @@ pub(crate) fn merged_profile_map<'run>(
 	passed_list: &'run [&'run Choice<'run>],
 ) -> LocalFuture<'run, Halted<ProfileMap>> {
 	Box::pin(async move {
-		let width = usize::try_from(toolbox.request.slot.max(1)).unwrap_or(1);
+		let width = usize::try_from(toolbox.request.slot_count()).unwrap_or(1);
 		stream::iter(passed_list)
 			.map(|choice| merged_binary(toolbox, tool, choice))
 			.buffer_unordered(width)

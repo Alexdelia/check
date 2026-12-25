@@ -194,6 +194,7 @@ impl Sandbox {
 				capture: self.capture,
 				notice: &|text| panic!("{text}"),
 				running: None,
+				shell_built_after: None,
 			},
 			&OpenRequest {
 				target,

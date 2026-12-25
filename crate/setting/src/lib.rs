@@ -30,7 +30,6 @@ mod entry;
 mod file_rule;
 #[cfg(test)]
 mod file_rule_test;
-mod folder_walk;
 mod glob_alternative;
 mod glob_cache;
 mod glob_scan;
@@ -107,6 +106,9 @@ mod setting_error;
 mod setting_error_test;
 mod shebang;
 mod source;
+mod source_sign;
+#[cfg(test)]
+mod source_sign_test;
 mod stage;
 mod subject;
 #[cfg(test)]

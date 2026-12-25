@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use once::{Key, KeyEncoder};
+use tree::DraftLedger;
 
 const KEY_DOMAIN: &str = "lane";
 const KEY_VERSION: u32 = 1;
@@ -13,6 +14,11 @@ pub struct RepositoryFolder {
 }
 
 impl RepositoryFolder {
+	#[must_use]
+	pub fn draft(&self) -> DraftLedger {
+		DraftLedger::new(self.path.join("draft"))
+	}
+
 	#[must_use]
 	pub fn lane(&self, name: &str) -> PathBuf {
 		let stem = if is_plain(name) {

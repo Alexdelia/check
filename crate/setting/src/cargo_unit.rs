@@ -1,8 +1,8 @@
 use std::path::Path;
 
+use source::{Code, Walk};
 use toml::{Table, Value};
 
-use crate::folder_walk::walks_folder;
 use crate::project_view::ProjectView;
 
 const BUILD_SCRIPT: &str = "build.rs";
@@ -50,13 +50,17 @@ fn declares_what_it_reads(project: &ProjectView<'_>, script: &Path) -> bool {
 	let Ok(Some(text)) = project.read(script) else {
 		return false;
 	};
-	let mut declaration_list = text
-		.lines()
-		.filter(|line| line.contains(DECLARATION))
+	let code = Code::of(&text);
+	let access = code.file_access();
+	let mut declaration_list = code
+		.literal_list()
+		.filter(|literal| literal.contains(DECLARATION))
 		.peekable();
 	declaration_list.peek().is_some()
-		&& declaration_list.all(|line| !line.contains(PLACEHOLDER))
-		&& !walks_folder(text.as_bytes())
+		&& declaration_list.all(|literal| !literal.contains(PLACEHOLDER))
+		&& access.walk == Walk::Absent
+		&& !access.is_opaque
+		&& !code.hides_inclusion()
 }
 
 fn finds_script(manifest: &Table) -> bool {

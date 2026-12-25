@@ -248,6 +248,6 @@ fn tool_config_text(request: &TestRequest<'_>) -> io::Result<String> {
 	let store = serde_json::to_string(&request.scratch.join(STORE_FOLDER))?;
 	Ok(format!(
 		"[store]\ndir = {store}\n\n[profile.default]\ntest-threads = {slot}\n\n[profile.default.junit]\npath = \"{REPORT_NAME}\"\n",
-		slot = request.slot.max(1)
+		slot = request.slot_count()
 	))
 }

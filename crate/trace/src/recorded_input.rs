@@ -5,17 +5,26 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::other_root::OtherRoot;
 use crate::recording::Recording;
 use crate::state::Fingerprint;
 use crate::stored_input::StoredInput;
 use crate::survey::Survey;
 use crate::{Access, Place, Trace};
 
+#[derive(Debug)]
+pub(crate) struct RecordedPart {
+	pub input_map: BTreeMap<PathBuf, Fingerprint>,
+	pub own_set: BTreeSet<PathBuf>,
+	pub root: PathBuf,
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(into = "StoredInput", try_from = "StoredInput")]
 pub struct RecordedInput {
 	input_map: BTreeMap<PathBuf, Fingerprint>,
 	own_set: BTreeSet<PathBuf>,
+	root: PathBuf,
 }
 
 impl RecordedInput {
@@ -28,17 +37,28 @@ impl RecordedInput {
 
 	pub fn difference(&self, place: &Place<'_>) -> io::Result<Option<PathBuf>> {
 		let mut survey = Survey::new(place);
+		let real_root = survey.real_root().to_path_buf();
+		let other = OtherRoot::between(&self.root, &real_root, place);
 		for (path, recorded) in &self.input_map {
 			let now = survey.fingerprint(path, recorded.access, &self.own_set)?;
 			if !recorded.holds(&now) {
 				return Ok(Some(path.clone()));
 			}
+			if let Some(own) = other.as_ref().and_then(|known| known.counterpart(path))
+				&& !recorded.holds(&survey.fingerprint(&own, recorded.access, &self.own_set)?)
+			{
+				return Ok(Some(own));
+			}
 		}
 		Ok(None)
 	}
 
-	pub(crate) fn into_part(self) -> (BTreeMap<PathBuf, Fingerprint>, BTreeSet<PathBuf>) {
-		(self.input_map, self.own_set)
+	pub(crate) fn into_part(self) -> RecordedPart {
+		RecordedPart {
+			input_map: self.input_map,
+			own_set: self.own_set,
+			root: self.root,
+		}
 	}
 
 	fn is_new_entry_of_a_listed_folder(&self, path: &Path) -> bool {
@@ -58,11 +78,12 @@ impl RecordedInput {
 		Recording::new(trace, place).recorded()
 	}
 
-	pub(crate) const fn of_part(
-		input_map: BTreeMap<PathBuf, Fingerprint>,
-		own_set: BTreeSet<PathBuf>,
-	) -> Self {
-		Self { input_map, own_set }
+	pub(crate) fn of_part(part: RecordedPart) -> Self {
+		Self {
+			input_map: part.input_map,
+			own_set: part.own_set,
+			root: part.root,
+		}
 	}
 
 	pub fn path_list(&self) -> impl Iterator<Item = (&Path, Access)> {

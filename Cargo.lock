@@ -220,6 +220,7 @@ dependencies = [
  "cli-core-pipeline",
  "cli-core-proc",
  "cli-core-ui",
+ "futures",
  "insta",
  "jiff",
  "serde",
@@ -336,6 +337,7 @@ version = "0.1.0"
 dependencies = [
  "check-capture",
  "check-finding",
+ "check-source",
  "check-tree",
  "cli-core-once",
  "futures",
@@ -351,6 +353,7 @@ version = "0.1.0"
 dependencies = [
  "check-finding",
  "check-policy",
+ "check-source",
  "globset",
  "insta",
  "regex",
@@ -369,6 +372,13 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "check-source"
+version = "0.1.0"
+dependencies = [
+ "proptest",
 ]
 
 [[package]]

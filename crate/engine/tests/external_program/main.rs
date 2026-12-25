@@ -35,6 +35,8 @@ mod refused_start;
 #[cfg(test)]
 mod repair;
 #[cfg(test)]
+mod repair_race;
+#[cfg(test)]
 mod repair_state;
 #[cfg(test)]
 mod scope_hint;
@@ -52,5 +54,7 @@ mod store;
 mod tool_behavior;
 #[cfg(test)]
 mod unstored;
+#[cfg(test)]
+mod widening;
 #[cfg(test)]
 mod word;

@@ -6,6 +6,7 @@ use crate::preset::cargo::{CARGO_CONFIG, HOME_CONFIG, MANIFEST};
 use crate::preset::git_ignore::GIT_HOME_CONFIG;
 use crate::preset::license_file::{deny_reach, license_path_list};
 use crate::preset::outline::{files, per_project};
+use crate::preset::outside_package::outside_list;
 use crate::preset::tool_argv::{ToolArgv, owned};
 use crate::{CacheRule, Kind, Preset, PresetFile, PresetInput, ToolCommand};
 
@@ -113,6 +114,7 @@ fn cargo_deny(input: &PresetInput<'_>, access: &[&str], judged: &[&str]) -> Tool
 		config_name_list: owned(CARGO_CONFIG),
 		config_path_list: license_path_list(input),
 		home_config_list: owned(HOME_CONFIG),
+		outside_list: outside_list(input),
 		parser: Parser::CargoDeny,
 		pass_exit_list: vec![0],
 		program_list: owned(&["cargo", "rustc"]),
@@ -165,6 +167,7 @@ fn outdated(input: &PresetInput<'_>) -> ToolCommand {
 		config_name_list: owned(CARGO_CONFIG),
 		finding_exit_list: vec![OUTDATED_EXIT],
 		home_config_list: owned(HOME_CONFIG),
+		outside_list: outside_list(input),
 		parser: Parser::CargoOutdated,
 		pass_exit_list: vec![0],
 		program_list: owned(&["cargo", "rustc"]),

@@ -5,7 +5,8 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use capture::{Call, Capture as _, Captured, System};
-use rewrite::{Applied, FileChange};
+use rewrite::{Applied, ApplyPlace, FileChange};
+use tree::{DraftLedger, Tree};
 
 use crate::project::Project;
 
@@ -40,12 +41,17 @@ fn apply_in_the_folder_of_the_environment() {
 	let Some(folder) = env::var_os(FOLDER_NAME).map(PathBuf::from) else {
 		return;
 	};
-	assert_eq!(small("first").apply(&folder).unwrap(), Applied::Written);
+	let ledger = DraftLedger::new(folder.with_file_name("draft"));
+	let place = ApplyPlace {
+		ledger: &ledger,
+		root: &folder,
+	};
+	assert_eq!(small("first").apply(place).unwrap(), Applied::Written);
 	let large = FileChange {
 		content: vec![b'x'; 1024 * 1024],
 		..small("second")
 	};
-	let cause = large.apply(&folder).unwrap_err();
+	let cause = large.apply(place).unwrap_err();
 	fs::write(
 		folder.join("told"),
 		format!("{kind:?}", kind = cause.kind()),
@@ -75,7 +81,7 @@ fn full_disk_leaves_the_file_and_no_draft() {
 }
 
 #[test]
-fn killed_process_leaves_whole_files_and_its_draft_goes_with_the_next_write() {
+fn killed_process_leaves_whole_files_and_its_draft_goes_with_the_next_sweep() {
 	let project = Project::new();
 	project.write("first", "judged\n");
 	project.write("second", "judged\n");
@@ -86,13 +92,18 @@ fn killed_process_leaves_whole_files_and_its_draft_goes_with_the_next_write() {
 	assert_eq!(project.read("first"), b"formatted\n");
 	assert_eq!(project.read("second"), b"judged\n");
 	assert_eq!(project.name_list().len(), 3);
-	assert_eq!(
-		small("second").apply(project.root()).unwrap(),
-		Applied::Written
-	);
+	project.write(".check-1-abcdef", "mine\n");
+	project
+		.place()
+		.ledger
+		.sweep(project.root(), &|| Some(Tree::default()));
 	assert_eq!(
 		project.name_list(),
-		[Path::new("first"), Path::new("second")]
+		[".check-1-abcdef", "first", "second"].map(Path::new)
+	);
+	assert_eq!(
+		small("second").apply(project.place()).unwrap(),
+		Applied::Written
 	);
 	assert_eq!(project.read("second"), b"formatted\n");
 }

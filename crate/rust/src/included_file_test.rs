@@ -28,6 +28,10 @@ fn file_that_a_source_includes_is_found() {
 			"include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/data/x\"))",
 			&["a/data/x"],
 		),
+		(
+			"include_str!(concat!(\"../GUI\", \"DE.md\"))",
+			&["a/GUIDE.md"],
+		),
 		("include!(concat!(env!(\"OUT_DIR\"), \"/made.rs\"));", &[]),
 		("include!(", &[]),
 	] {

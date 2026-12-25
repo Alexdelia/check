@@ -21,6 +21,7 @@ pub(crate) fn of_kind(kind: Kind) -> Check {
 		glob_list: Vec::new(),
 		hint: None,
 		input: None,
+		is_slot_fixed: false,
 		kind,
 		lane: None,
 		name: "sample".to_owned(),

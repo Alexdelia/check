@@ -188,7 +188,7 @@ impl Sandbox {
 				root: &root,
 				runner: &[target_runner().to_string_lossy().into_owned()],
 				scratch: scratch.path(),
-				slot: 2,
+				slot: &|| 2,
 				target_dir: &self.path(self.target),
 				tree: &self.tree(),
 			},

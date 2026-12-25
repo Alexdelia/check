@@ -4,17 +4,28 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use tempfile::TempDir;
+use tree::DraftLedger;
 
-use crate::Reader;
+use crate::{ApplyPlace, FileChange, Reader};
 
 #[derive(Debug)]
 pub(crate) struct Project {
 	_folder: TempDir,
+	ledger: DraftLedger,
 	root: PathBuf,
 	scratch: PathBuf,
 }
 
 impl Project {
+	pub(crate) fn change(&self, path: &str, judged: &str, content: &str) -> FileChange {
+		assert!(self.root.join(path).exists());
+		FileChange {
+			content: content.as_bytes().to_vec(),
+			judged: judged.as_bytes().to_vec(),
+			path: path.into(),
+		}
+	}
+
 	pub(crate) fn name_list(&self, folder: &str) -> Vec<PathBuf> {
 		let mut name_list: Vec<PathBuf> = fs::read_dir(self.root.join(folder))
 			.unwrap()
@@ -29,6 +40,7 @@ impl Project {
 		let top = folder.path().canonicalize().unwrap();
 		let project = Self {
 			_folder: folder,
+			ledger: DraftLedger::new(top.join("draft")),
 			root: top.join("project"),
 			scratch: top.join("scratch"),
 		};
@@ -37,6 +49,13 @@ impl Project {
 			project.write(path, content);
 		}
 		project
+	}
+
+	pub(crate) fn place(&self) -> ApplyPlace<'_> {
+		ApplyPlace {
+			ledger: &self.ledger,
+			root: &self.root,
+		}
 	}
 
 	pub(crate) fn read(&self, path: impl AsRef<Path>) -> Vec<u8> {

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use capture::{LocalFuture, on_thread};
-use plan::{RecordEnd, RecordedRun};
+use plan::{RecordEnd, RecordedOutcome, RecordedRun};
 use trace::Trace;
 
 use crate::check_job::CheckJob;
@@ -19,6 +19,7 @@ pub(crate) fn keep_recorded<'call>(
 	job: &'call CheckJob<'call>,
 	place: &'call Workplace,
 	prepared: &'call Prepared,
+	outcome: RecordedOutcome,
 ) -> LocalFuture<'call, io::Result<RecordEnd>> {
 	Box::pin(async move {
 		let Some(tracer) = prepared.tracer.clone() else {
@@ -43,6 +44,7 @@ pub(crate) fn keep_recorded<'call>(
 			};
 			planned.keep_recorded(&RecordedRun {
 				now,
+				outcome,
 				run_folder_list: &run_folder_list,
 				started,
 				store: &store,

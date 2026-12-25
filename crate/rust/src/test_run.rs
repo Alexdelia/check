@@ -54,7 +54,7 @@ impl TestRun<'_> {
 			};
 			build(
 				&self.toolbox,
-				&build_env(self.request.slot, instrumentation),
+				&build_env(self.request.slot_count(), instrumentation),
 			)
 			.await
 		})

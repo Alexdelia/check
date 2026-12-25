@@ -87,6 +87,7 @@ impl HookSandbox {
 	fn with_request<T>(&self, root: &Path, run: impl Fn(&ShellRequest<'_>) -> T) -> T {
 		run(&ShellRequest {
 			attribute: None,
+			built_after: None,
 			directory: &self.folder.path().join("shell"),
 			key: KEY,
 			root,

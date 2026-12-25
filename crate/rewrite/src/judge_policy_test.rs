@@ -169,7 +169,7 @@ fn repairs_of_1_file_are_chained_in_1_change_whatever_the_order() {
 			assert_eq!(change_list.len(), 1, "{content:?}");
 			assert_eq!(change_list[0].judged, content.as_bytes());
 			assert_eq!(
-				change_list[0].apply(project.root()).unwrap(),
+				change_list[0].apply(project.place()).unwrap(),
 				Applied::Written
 			);
 			for result in judged(&project.reader(), &task_list) {

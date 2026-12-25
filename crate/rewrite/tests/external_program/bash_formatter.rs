@@ -60,7 +60,7 @@ fn script_repairs_files_of_any_name_in_both_modes() {
 		assert_eq!(rewrite.judgment.end, JudgeEnd::Judged);
 		assert_eq!(rewrite.change_list.len(), NAME_LIST.len());
 		for change in &rewrite.change_list {
-			assert_eq!(change.apply(project.root()).unwrap(), Applied::Written);
+			assert_eq!(change.apply(project.place()).unwrap(), Applied::Written);
 			assert_eq!(project.read(&change.path), b"a\r\nb\r\n");
 		}
 		assert!(project.judge(&check, &path_list).judgment.passed());

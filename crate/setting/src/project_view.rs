@@ -29,6 +29,13 @@ pub struct ProjectView<'project> {
 }
 
 impl<'project> ProjectView<'project> {
+	pub(crate) fn any_manifest(&self, directory: &Path) -> Option<Table> {
+		self.manifest(directory).or_else(|| {
+			let text = self.read(&directory.join(MANIFEST)).ok().flatten()?;
+			parsed(&text)
+		})
+	}
+
 	pub(crate) const fn is_listed(&self) -> bool {
 		self.listing.is_some()
 	}
@@ -36,6 +43,11 @@ impl<'project> ProjectView<'project> {
 	pub(crate) fn listed_manifest_map(&self) -> Option<&BTreeMap<PathBuf, Table>> {
 		let listing = self.listing?;
 		Some(self.manifest_map.get_or_init(|| manifest_map(&listing)))
+	}
+
+	pub(crate) fn lists_manifest(&self, directory: &Path) -> bool {
+		self.listed_manifest_map()
+			.is_some_and(|manifest_map| manifest_map.contains_key(directory))
 	}
 
 	pub(crate) fn manifest(&self, directory: &Path) -> Option<Table> {

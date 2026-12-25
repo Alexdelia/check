@@ -22,7 +22,7 @@ pub struct TestRuleRequest<'request> {
 	pub rule: &'request TestRule,
 	pub runner: &'request [String],
 	pub scratch: &'request Path,
-	pub slot: u32,
+	pub slot: &'request dyn Fn() -> u32,
 	pub step: &'request dyn StepRunner,
 	pub target_dir: &'request Path,
 	pub tree: &'request Tree,
@@ -35,7 +35,6 @@ impl Debug for TestRuleRequest<'_> {
 			.field("force", &self.force)
 			.field("identity", &self.identity)
 			.field("root", &self.root)
-			.field("slot", &self.slot)
 			.field("target_dir", &self.target_dir)
 			.finish_non_exhaustive()
 	}

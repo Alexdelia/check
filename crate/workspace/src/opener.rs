@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use capture::both;
 use environment::Caller;
 use setting::{FILE_NAME, Project, ShellSetting, lenient_shell};
+use tree::Tree;
 
 use crate::base_project::BaseProject;
 use crate::base_reading::{BaseReading, base_view};
@@ -135,13 +136,20 @@ impl Opener<'_> {
 		if target.tree_id.is_some() || !(has_failed || has_waited) {
 			return None;
 		}
-		TargetTree::read(self.place, &self.request.target)
+		TargetTree::read(self.place, &self.request.target, &self.repository.draft())
 			.ok()
 			.filter(|fresh| fresh.listing != target.listing)
 	}
 
 	pub(crate) fn opening(&self) -> Result<Opening, OpenError> {
-		let mut target = TargetTree::read(self.place, &self.request.target)?;
+		let ledger = self.repository.draft();
+		ledger.sweep(&self.place.root, &|| {
+			self.place
+				.git
+				.as_ref()
+				.map_or_else(|| Some(Tree::default()), |git| git.index_tree(None).ok())
+		});
+		let mut target = TargetTree::read(self.place, &self.request.target, &ledger)?;
 		for _ in 1..ATTEMPT_COUNT {
 			let outcome = self.attempt(&target);
 			let Some(fresh) = self.moved(&target, outcome.is_err()) else {

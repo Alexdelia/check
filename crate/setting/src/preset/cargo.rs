@@ -2,10 +2,11 @@ use std::path::Path;
 
 use finding::Parser;
 
-use crate::preset::cargo_reach::{build_reach, example_reach, outside_list, test_reach};
+use crate::preset::cargo_reach::{build_reach, example_reach, test_reach};
 use crate::preset::clippy::clippy;
 use crate::preset::option_value::{percentage, text};
 use crate::preset::outline::{every_file, per_project};
+use crate::preset::outside_package::outside_list;
 use crate::preset::tool_argv::{ToolArgv, owned};
 use crate::{
 	CoverageRule, FileRule, Kind, Preset, PresetFile, PresetInput, TestRule, ToolCommand,

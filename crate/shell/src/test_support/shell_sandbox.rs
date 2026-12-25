@@ -149,6 +149,7 @@ impl ShellSandbox {
 	pub(crate) fn request<'request>(&'request self, key: &'request str) -> ShellRequest<'request> {
 		ShellRequest {
 			attribute: self.attribute,
+			built_after: None,
 			directory: &self.directory,
 			key,
 			root: &self.root,

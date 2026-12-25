@@ -6,7 +6,7 @@ use capture::{LocalFuture, on_thread};
 use finding::Finding;
 use jiff::Timestamp;
 use once::Key;
-use plan::{PlanState, PlannedCheck, ReadyCheck};
+use plan::{PlanState, PlannedCheck, ReadyCheck, RecordedOutcome};
 use setting::CacheRule;
 use verdict::{FailedUnit, Failure, JudgeEnd, Judgment, Recall, Subject, VerdictStore};
 use workspace::Workspace;
@@ -133,11 +133,13 @@ fn recall_all(
 			Recall::Passed => {}
 		}
 	}
-	if !failure_list.is_empty() {
-		return Ok(Recalled::Failed(failure_list));
-	}
-	Ok(if planned.holds_record(store, workspace)? {
-		Recalled::Passed
+	let (outcome, answer) = if failure_list.is_empty() {
+		(RecordedOutcome::Passed, Recalled::Passed)
+	} else {
+		(RecordedOutcome::Failed, Recalled::Failed(failure_list))
+	};
+	Ok(if planned.holds_record(store, workspace, outcome)? {
+		answer
 	} else {
 		Recalled::Unknown
 	})

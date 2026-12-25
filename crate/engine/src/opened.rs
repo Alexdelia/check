@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::io::{self, ErrorKind};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use app::Exit;
 use clock::Clock;
@@ -73,6 +74,7 @@ impl ProjectSource {
 			capture: self.capture,
 			notice,
 			running: self.running.clone(),
+			shell_built_after: self.shell_built_after(request),
 		};
 		let workspace = match open(&host, &request.open)? {
 			workspace::Opening::Pinned(program) => return Ok(Opening::Pinned(program)),
@@ -118,6 +120,16 @@ impl ProjectSource {
 			)),
 			Opening::Ready(opened) => Ok(*opened),
 		}
+	}
+
+	fn shell_built_after(&self, request: &RunRequest) -> Option<SystemTime> {
+		let is_built_by_parent = self
+			.caller
+			.variable(PINNED_VARIABLE)
+			.is_some_and(|value| !value.is_empty());
+		(request.option.force && !is_built_by_parent)
+			.then(|| SystemTime::try_from(self.clock.now()).ok())
+			.flatten()
 	}
 }
 

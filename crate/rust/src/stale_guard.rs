@@ -132,6 +132,7 @@ impl StaleGuard {
 		}
 		let package_set = UntoldChange {
 			before: &kept.input_map,
+			is_documentation: self.is_documentation,
 			now: input_map,
 			root,
 			target_dir: &self.target_dir,

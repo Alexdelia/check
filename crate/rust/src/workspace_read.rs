@@ -68,7 +68,7 @@ pub(crate) fn read_metadata<'run>(
 		} else {
 			Err(build_failure(
 				toolbox,
-				&build_env(toolbox.request.slot, EnvMap::new()),
+				&build_env(toolbox.request.slot_count(), EnvMap::new()),
 				"cargo metadata",
 				&captured,
 			)

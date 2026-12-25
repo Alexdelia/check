@@ -135,7 +135,7 @@ fn command_judged<'call>(
 		if !matches!(judgment.end, JudgeEnd::Judged) {
 			return judgment.into();
 		}
-		match unkeyed_input_list(job, execution).await {
+		match unkeyed_input_list(job, execution, judgment.failed_list.is_empty()).await {
 			Ok(unkeyed_input_list) => Judged {
 				judgment,
 				unkeyed_input_list,
@@ -246,7 +246,7 @@ fn test_judged<'call>(
 			rule,
 			runner: &job.run.runner,
 			scratch: &execution.prepared.folder.scratch,
-			slot: execution.admission.held(),
+			slot: &|| execution.admission.widened(job.run),
 			step: execution.step,
 			target_dir,
 			tree: &job.run.opened.workspace.listing.tree,

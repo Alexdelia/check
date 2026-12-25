@@ -31,7 +31,7 @@ pub struct Workspace {
 
 impl Workspace {
 	pub fn disk(&self) -> Result<WorktreeListing, GitError> {
-		disk_listing(self.git.as_ref(), &self.root)
+		disk_listing(self.git.as_ref(), &self.root, &self.repository.draft())
 	}
 
 	#[must_use]

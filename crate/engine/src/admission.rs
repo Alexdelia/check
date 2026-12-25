@@ -5,11 +5,13 @@ use std::time::Duration;
 use capture::LocalFuture;
 use lockfile::{HeldLock, Waiter, locked};
 use once::FlightLead;
-use pipeline::{Budget as _, Grant};
 use workspace::RepositoryFolder;
 
 use crate::cargo_folder::{cargo_folder, is_cargo_lane};
 use crate::check_job::CheckJob;
+use crate::check_run::CheckRun;
+use crate::slot_demand::SlotDemand;
+use crate::slot_holding::SlotHolding;
 use crate::workplace::Workplace;
 
 const LANE_LIMIT: Duration = Duration::from_hours(24);
@@ -17,49 +19,28 @@ const NOTICE_AFTER: Duration = Duration::from_secs(10);
 
 #[derive(Debug)]
 pub(crate) struct Admission {
-	pub grant: Option<Grant>,
 	pub lane_list: Vec<HeldLock>,
 	pub lead: Option<FlightLead>,
 	pub place: Workplace,
+	pub slot: Option<SlotHolding>,
 }
 
 impl Admission {
 	pub(crate) fn held(&self) -> u32 {
-		self.grant.as_ref().map_or(1, |grant| grant.held().max(1))
+		self.slot.as_ref().map_or(1, SlotHolding::held)
 	}
 
 	pub(crate) fn release(self) {
-		drop(self.grant);
+		drop(self.slot);
 		drop(self.lane_list);
 		drop(self.lead);
 	}
-}
 
-pub(crate) fn grant<'call>(job: &'call CheckJob<'call>) -> LocalFuture<'call, Option<Grant>> {
-	Box::pin(async move {
-		if job.is_file_unit() {
-			return None;
-		}
-		let wanted = job.planned.check.slot.unwrap_or(1).max(1);
-		let slot_holder =
-			|| (job.run.executing.get() == 0).then(|| "a free processor slot".to_owned());
-		let share = || job.run.job_count.div_ceil(wanted).max(1);
-		let taken: LocalFuture<'_, io::Result<Grant>> = Box::pin(async {
-			let _turn = job.run.queue.acquire().await;
-			if wanted == 1 {
-				job.run.budget.acquire(1).await
-			} else {
-				job.run.budget.acquire_at_least(1, &share).await
-			}
-		});
-		match patient(job, &slot_holder, taken).await {
-			Ok(grant) => Some(grant),
-			Err(error) => {
-				job.run.warn_cache(&error);
-				None
-			}
-		}
-	})
+	pub(crate) fn widened(&self, run: &CheckRun<'_>) -> u32 {
+		self.slot
+			.as_ref()
+			.map_or(1, |holding| run.slot.widened(holding))
+	}
 }
 
 fn lane<'call>(
@@ -138,6 +119,24 @@ where
 			job.waits(&name);
 		}
 		wait.await
+	})
+}
+
+pub(crate) fn slot<'call>(job: &'call CheckJob<'call>) -> LocalFuture<'call, Option<SlotHolding>> {
+	Box::pin(async move {
+		if job.is_file_unit() {
+			return None;
+		}
+		let slot_holder =
+			|| (job.run.executing.get() == 0).then(|| "a free processor slot".to_owned());
+		let taken = job.run.slot.acquire(SlotDemand::of(&job.planned.check));
+		match patient(job, &slot_holder, taken).await {
+			Ok(holding) => Some(holding),
+			Err(error) => {
+				job.run.warn_cache(&error);
+				None
+			}
+		}
 	})
 }
 

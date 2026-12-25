@@ -2,7 +2,7 @@ use std::io;
 use std::sync::Arc;
 
 use capture::{LocalFuture, on_thread};
-use plan::RecordEnd;
+use plan::{RecordEnd, RecordedOutcome};
 use setting::CacheRule;
 use verdict::{Breakage, Failure, JudgeEnd, Judgment, SharedEnd, SharedState};
 use workspace::ShellState;
@@ -140,11 +140,16 @@ fn unstorable<'call>(
 			return Ok(Some(SNAPSHOT_HISTORY_MESSAGE.to_owned()));
 		}
 		let check = &job.planned.check;
-		if !check.recorded || !judged.judgment.passed() || check.cache == CacheRule::Never {
+		if !check.recorded || check.cache == CacheRule::Never {
 			return Ok(None);
 		}
 		let place = &execution.admission.place;
-		let recorded = keep_recorded(job, place, execution.prepared).await?;
+		let outcome = if judged.judgment.passed() {
+			RecordedOutcome::Passed
+		} else {
+			RecordedOutcome::Failed
+		};
+		let recorded = keep_recorded(job, place, execution.prepared, outcome).await?;
 		Ok(match recorded {
 			RecordEnd::Kept => None,
 			RecordEnd::LeftOut(cause) => Some(format!("{cause}: result not stored")),

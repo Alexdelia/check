@@ -12,7 +12,7 @@ const TEST: &str = "#[test]\nfn doubles() {\n\tassert_eq!(sample::double(2), 4);
 const UNUSED: &str = "pub fn double(value: u32) -> u32 {\n\tlet unused = 1;\n\tvalue * 2\n}\n";
 const WRONG: &str = "#[must_use]\npub const fn double(value: u32) -> u32 {\n\tvalue * 3\n}\n";
 
-fn cargo_project(setting: &str) -> Project {
+pub(crate) fn cargo_project(setting: &str) -> Project {
 	let project = Project::new(setting);
 	project.write("Cargo.toml", MANIFEST);
 	project.write("Cargo.lock", LOCK);

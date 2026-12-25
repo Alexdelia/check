@@ -103,7 +103,7 @@ fn policies_and_formatters_of_1_file_give_1_change() {
 	assert_eq!(repair.change_list[0].content, b"  A\nB\n");
 	assert_eq!(repair.unsettled_list, []);
 	assert_eq!(
-		repair.change_list[0].apply(project.root()).unwrap(),
+		repair.change_list[0].apply(project.place()).unwrap(),
 		Applied::Written
 	);
 }
@@ -282,7 +282,7 @@ fn edit_made_during_the_repair_survives_it() {
 
 	assert_eq!(repair.change_list[0].judged, b"a\n");
 	assert_eq!(
-		repair.change_list[0].apply(project.root()).unwrap(),
+		repair.change_list[0].apply(project.place()).unwrap(),
 		Applied::Moved
 	);
 	assert_eq!(project.read("a"), b"mine\n");

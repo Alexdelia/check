@@ -11,6 +11,8 @@ mod disk_file;
 mod entry_text;
 mod found_config;
 mod git_history;
+#[cfg(test)]
+mod git_history_test;
 mod identity;
 mod idle_glob;
 #[cfg(test)]
@@ -48,6 +50,7 @@ mod ready_draft;
 mod reason;
 #[cfg(test)]
 mod recall_test;
+mod recipe_file;
 mod recorded_memory;
 mod recorded_run;
 #[cfg(test)]
@@ -74,5 +77,6 @@ pub use plan_state::{Block, PlanState, SkipReason};
 pub use planned_check::PlannedCheck;
 pub use ready_check::{PlannedUnit, ReadyCheck, StoredFailure};
 pub use reason::Reason;
+pub use recorded_memory::RecordedOutcome;
 pub use recorded_run::{RecordEnd, RecordedRun};
 pub use scope::{Scope, Whole};

@@ -176,7 +176,7 @@ impl TracedRun<'_> {
 				rule,
 				runner: &runner,
 				scratch: self.folder.scratch(),
-				slot: 1,
+				slot: &|| 1,
 				step,
 				target_dir: self.folder.target(),
 				tree: self.tree,

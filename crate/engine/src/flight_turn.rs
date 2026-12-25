@@ -70,7 +70,9 @@ fn led<'call>(
 				return Ok(FlightTurn::Answered(Box::new(end)));
 			}
 			let store = &job.run.opened.store;
-			if let Some(end) = store.end_since(key, since, clock.now())? {
+			if !job.planned.check.recorded
+				&& let Some(end) = store.end_since(key, since, clock.now())?
+			{
 				return Ok(FlightTurn::Answered(Box::new(shared_end(job, end))));
 			}
 		}

@@ -9,7 +9,7 @@ use setting::{CacheRule, Check, Kind};
 use verdict::{CheckMemory, VerdictStore};
 use workspace::{ShellState, Workspace};
 
-use crate::answer::Answer;
+use crate::answer::{Answer, Trust};
 use crate::basis::{Basis, message};
 use crate::binary_file::BinaryFile;
 use crate::check_scope::CheckScope;
@@ -65,12 +65,17 @@ impl<'plan> Planner<'plan> {
 			.map(|known| self.memory(check, identity, known))
 			.transpose()?
 			.flatten();
-		let is_held = recorded.is_some_and(|(known, basis)| {
-			memory.is_some() && known.holds_in(self.workspace, basis.unrecorded())
-		});
-		let is_trusted = recorded.is_none() || is_held;
-		let mut answer = Answer::of(unit_list, memory.as_ref(), self.now, is_trusted)?;
-		if is_held && check.cache == CacheRule::Content && self.survey.view.is_disk {
+		let trust = match recorded {
+			None => Trust::FULL,
+			Some(_) if memory.is_none() => Trust::default(),
+			Some((known, basis)) => known.trust_in(self.workspace, basis.unrecorded()),
+		};
+		let mut answer = Answer::of(unit_list, memory.as_ref(), self.now, trust)?;
+		if recorded.is_some()
+			&& trust.pass
+			&& check.cache == CacheRule::Content
+			&& self.survey.view.is_disk
+		{
 			answer.pass_all();
 		}
 		Ok(answer)

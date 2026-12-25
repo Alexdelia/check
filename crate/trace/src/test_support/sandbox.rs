@@ -139,6 +139,7 @@ impl Sandbox {
 		};
 		let tracked = |path: &Path| self.tracked_map.get(path).map(|id| (*id).to_owned());
 		act(&Place {
+			fixed: &|_| false,
 			ignored: &ignored,
 			root: &self.top.join("root"),
 			tracked: &tracked,

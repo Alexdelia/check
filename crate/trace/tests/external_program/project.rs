@@ -121,6 +121,7 @@ impl Project {
 				.any(|name| path.starts_with(self.path(name)))
 		};
 		act(&Place {
+			fixed: &|_| false,
 			ignored: &ignored,
 			root: &self.root,
 			tracked: &|_| None,

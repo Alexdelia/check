@@ -244,11 +244,11 @@ fn second_formatter_of_a_file_does_not_undo_the_first_one() {
 	let raised = FormatCase::stdin(&["y"]).judge(&project, &upper, &["a"]);
 
 	assert_eq!(
-		sorted.change_list[0].apply(project.root()).unwrap(),
+		sorted.change_list[0].apply(project.place()).unwrap(),
 		Applied::Written
 	);
 	assert_eq!(
-		raised.change_list[0].apply(project.root()).unwrap(),
+		raised.change_list[0].apply(project.place()).unwrap(),
 		Applied::Moved
 	);
 	assert_eq!(project.read("a"), b"a\nb\n");
@@ -273,7 +273,7 @@ proptest! {
 			assert_eq!(first.judgment.end, JudgeEnd::Judged);
 			assert_eq!(first.change_list.len(), first.judgment.failed_list.len());
 			for change in &first.change_list {
-				assert_eq!(change.apply(project.root()).unwrap(), Applied::Written);
+				assert_eq!(change.apply(project.place()).unwrap(), Applied::Written);
 			}
 			let second = case.judge(&project, &step, path_list);
 

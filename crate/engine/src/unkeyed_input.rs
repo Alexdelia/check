@@ -4,7 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use capture::{LocalFuture, on_thread};
-use rust::{BuiltSource, KeyedPlace, included_file_set};
+use rust::{BuiltSource, BuiltUnitSet, KeyedPlace, included_file_set};
 use setting::{Kind, ToolCommand};
 use tree::Tree;
 
@@ -22,6 +22,7 @@ struct Build {
 	root: PathBuf,
 	target_dir: PathBuf,
 	tree: Tree,
+	unit_set: Option<BuiltUnitSet>,
 }
 
 impl Build {
@@ -41,6 +42,7 @@ impl Build {
 			package_list: &self.package_list(),
 			root: &root,
 			target_dir: &self.target_dir,
+			unit_set: self.unit_set.as_ref(),
 		}
 		.read()?;
 		if self.includes {
@@ -59,6 +61,7 @@ impl Build {
 pub(crate) fn unkeyed_input_list<'call>(
 	job: &'call CheckJob<'call>,
 	execution: &'call Execution<'call>,
+	has_passed: bool,
 ) -> LocalFuture<'call, io::Result<Vec<PathBuf>>> {
 	Box::pin(async move {
 		let check = &job.planned.check;
@@ -75,6 +78,12 @@ pub(crate) fn unkeyed_input_list<'call>(
 			root: execution.admission.place.root.clone(),
 			target_dir,
 			tree: job.run.opened.workspace.listing.tree.clone(),
+			unit_set: execution
+				.step
+				.unit_set
+				.borrow()
+				.clone()
+				.filter(|_| has_passed),
 		};
 		on_thread(move || build.unkeyed_input_list()).await?
 	})

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use toml::Value;
@@ -14,6 +14,7 @@ pub(super) struct Request {
 	pub file_map: BTreeMap<PathBuf, String>,
 	pub listed: bool,
 	pub option_map: BTreeMap<String, Value>,
+	pub unlisted_set: BTreeSet<PathBuf>,
 }
 
 impl Request {
@@ -25,7 +26,12 @@ impl Request {
 				.map(|&path| Some(self.file_map.get(path)?.clone().into_bytes()))
 				.collect()
 		};
-		let path_list: Vec<&Path> = self.file_map.keys().map(PathBuf::as_path).collect();
+		let path_list: Vec<&Path> = self
+			.file_map
+			.keys()
+			.filter(|path| !self.unlisted_set.contains(*path))
+			.map(PathBuf::as_path)
+			.collect();
 		let listing = Listing {
 			path_list: &path_list,
 			read_list: &read_list,
@@ -97,6 +103,11 @@ impl Request {
 
 	pub(super) fn show(&self) -> String {
 		self.apply(|input| format!("{input:?}"))
+	}
+
+	pub(super) fn unlisted(mut self, path: &str, text: &str) -> Self {
+		let _: bool = self.unlisted_set.insert(PathBuf::from(path));
+		self.file(path, text)
 	}
 
 	pub(super) fn with_required(self, preset: &Preset) -> Self {

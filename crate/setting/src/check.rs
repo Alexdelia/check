@@ -15,6 +15,7 @@ pub struct Check {
 	pub glob_list: Vec<OwnGlob>,
 	pub hint: Option<String>,
 	pub input: Option<FileRule>,
+	pub is_slot_fixed: bool,
 	pub kind: Kind,
 	pub lane: Option<String>,
 	pub name: String,

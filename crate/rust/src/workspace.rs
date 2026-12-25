@@ -18,6 +18,7 @@ pub(crate) struct Workspace {
 pub(crate) struct Package {
 	pub dependency_list: Vec<PathBuf>,
 	pub directory: PathBuf,
+	pub has_outside_target: bool,
 	pub id: String,
 	pub name: String,
 }
@@ -50,6 +51,8 @@ struct MetadataPackage {
 struct MetadataTarget {
 	kind: Vec<String>,
 	name: String,
+	#[serde(default)]
+	src_path: PathBuf,
 }
 
 impl MetadataPackage {
@@ -131,6 +134,10 @@ fn local_package(
 	directory_map: &BTreeMap<String, PathBuf>,
 ) -> Option<Package> {
 	let directory = directory_map.get(&package.id)?.clone();
+	let has_outside_target = package
+		.targets
+		.iter()
+		.any(|target| target.src_path.is_absolute() && !target.src_path.starts_with(&directory));
 	let dependency_set: BTreeSet<PathBuf> = package
 		.dependencies
 		.into_iter()
@@ -145,6 +152,7 @@ fn local_package(
 	Some(Package {
 		dependency_list: dependency_set.into_iter().collect(),
 		directory,
+		has_outside_target,
 		id: package.id,
 		name: package.name,
 	})

@@ -6,6 +6,7 @@ use std::fs::{self, Permissions};
 use std::iter::once;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use capture::{Call, Capture as _, Captured};
 use environment::Caller;
@@ -36,6 +37,7 @@ pub(crate) struct Sandbox {
 	pub notice_list: RefCell<Vec<String>>,
 	pub root: PathBuf,
 	pub running: Option<PathBuf>,
+	pub shell_built_after: Option<SystemTime>,
 }
 
 impl Sandbox {
@@ -121,6 +123,7 @@ impl Sandbox {
 				capture: self.capture,
 				notice: &|text| self.notice_list.borrow_mut().push(text.to_owned()),
 				running: self.running.clone(),
+				shell_built_after: self.shell_built_after,
 			},
 			request,
 		)
@@ -177,6 +180,7 @@ impl Sandbox {
 			notice_list: RefCell::default(),
 			root,
 			running: None,
+			shell_built_after: None,
 		}
 	}
 

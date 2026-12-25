@@ -14,7 +14,7 @@ use crate::recorded_memory::RecordedMemory;
 use crate::survey::Survey;
 use crate::unit::key_of;
 use crate::unit_key::UnitKey;
-use crate::{PlanState, RecordEnd, RecordedRun};
+use crate::{PlanState, RecordEnd, RecordedOutcome, RecordedRun};
 
 #[derive(Clone, Debug)]
 pub struct PlannedCheck {
@@ -24,15 +24,24 @@ pub struct PlannedCheck {
 }
 
 impl PlannedCheck {
-	pub fn holds_record(&self, store: &VerdictStore, workspace: &Workspace) -> io::Result<bool> {
+	pub fn holds_record(
+		&self,
+		store: &VerdictStore,
+		workspace: &Workspace,
+		outcome: RecordedOutcome,
+	) -> io::Result<bool> {
 		let PlanState::Ready(ready) = &self.state else {
 			return Ok(false);
 		};
 		if !self.check.recorded {
 			return Ok(true);
 		}
-		RecordedMemory::read(store, &ready.identity)
-			.map(|known| known.holds_in(workspace, self.basis.unrecorded()))
+		let trust = RecordedMemory::read(store, &ready.identity)?
+			.trust_in(workspace, self.basis.unrecorded());
+		Ok(match outcome {
+			RecordedOutcome::Failed => trust.failure,
+			RecordedOutcome::Passed => trust.pass,
+		})
 	}
 
 	pub fn keep_recorded(&self, run: &RecordedRun<'_>) -> io::Result<RecordEnd> {

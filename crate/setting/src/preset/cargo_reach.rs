@@ -1,18 +1,19 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use toml::Table;
+
 use crate::cargo_unit::hides_what_a_build_reads;
-use crate::manifest::{self, excludes, holds_workspace, path_list, workspace};
+use crate::manifest::{excludes, holds_workspace, path_list, workspace};
 use crate::preset::cargo::INPUT;
 use crate::project_view::{NameScope, ProjectView};
+use crate::source_sign::SourceSign;
 use crate::{PresetInput, PresetReach};
 
 pub(super) fn build_reach(input: &PresetInput<'_>) -> PresetReach {
-	let directory_list = directory_list(input.project, input.directory);
-	let whole = hides_what_a_build_reads(input.project, |directory| {
-		is_reached(directory_list.as_deref(), directory)
-	});
-	cargo_reach(directory_list, whole)
+	signed_reach(input, |sign_list| {
+		sign_list.iter().any(|sign| sign.hides_inclusion)
+	})
 }
 
 fn cargo_reach(directory_list: Option<Vec<PathBuf>>, whole: bool) -> PresetReach {
@@ -36,7 +37,7 @@ fn directory_list(project: &ProjectView<'_>, directory: &Path) -> Option<Vec<Pat
 	let mut pending = manifest_directory_list(project, &base);
 	let mut seen: BTreeSet<PathBuf> = pending.iter().cloned().collect();
 	while let Some(current) = pending.pop() {
-		let Some(manifest) = project.manifest(&current) else {
+		let Some(manifest) = project.any_manifest(&current) else {
 			continue;
 		};
 		for path in path_list(&manifest, &current) {
@@ -44,6 +45,7 @@ fn directory_list(project: &ProjectView<'_>, directory: &Path) -> Option<Vec<Pat
 				return None;
 			}
 			if !found.iter().any(|known| path.starts_with(known)) {
+				found.extend(unlisted_entry(project, &path));
 				found.push(path.clone());
 				pending.extend(manifest_directory_list(project, &path));
 			}
@@ -56,16 +58,11 @@ fn directory_list(project: &ProjectView<'_>, directory: &Path) -> Option<Vec<Pat
 }
 
 pub(super) fn example_reach(input: &PresetInput<'_>) -> PresetReach {
-	let reach = build_reach(input);
-	if reach.whole
-		|| !input
-			.project
-			.source_scan(NameScope::LeftOut(INPUT.exclude))
-			.walks_in_example
-	{
-		return reach;
-	}
-	cargo_reach(reach.directory_list, true)
+	signed_reach(input, |sign_list| {
+		let holds = |is_wanted: fn(&SourceSign) -> bool| sign_list.iter().any(is_wanted);
+		holds(|sign| sign.hides_inclusion)
+			|| (holds(|sign| sign.holds_example) && holds(|sign| sign.hides_access))
+	})
 }
 
 fn is_reached(directory_list: Option<&[PathBuf]>, directory: &Path) -> bool {
@@ -83,17 +80,17 @@ fn manifest_directory_list(project: &ProjectView<'_>, base: &Path) -> Vec<PathBu
 		.collect()
 }
 
-pub(super) fn outside_list(input: &PresetInput<'_>) -> Vec<PathBuf> {
+pub(super) fn reached_manifest_list<'input>(
+	input: &PresetInput<'input>,
+) -> Vec<(&'input PathBuf, &'input Table)> {
 	let directory_list = directory_list(input.project, input.directory);
-	let found: BTreeSet<PathBuf> = input
+	input
 		.project
 		.listed_manifest_map()
 		.into_iter()
 		.flatten()
 		.filter(|(directory, _)| is_reached(directory_list.as_deref(), directory))
-		.flat_map(|(directory, manifest)| manifest::outside_list(manifest, directory))
-		.collect();
-	found.into_iter().collect()
+		.collect()
 }
 
 fn workspace_root(project: &ProjectView<'_>, directory: &Path) -> PathBuf {
@@ -116,4 +113,38 @@ fn workspace_root(project: &ProjectView<'_>, directory: &Path) -> PathBuf {
 
 pub(super) fn test_reach(input: &PresetInput<'_>) -> PresetReach {
 	cargo_reach(directory_list(input.project, input.directory), true)
+}
+
+fn signed_reach(input: &PresetInput<'_>, hides: impl Fn(&[SourceSign]) -> bool) -> PresetReach {
+	let directory_list = directory_list(input.project, input.directory);
+	let is_reached = |path: &Path| is_reached(directory_list.as_deref(), path);
+	let whole = hides_what_a_build_reads(input.project, is_reached) || {
+		let scan = input.project.source_scan(NameScope::LeftOut(INPUT.exclude));
+		let sign_list: Vec<SourceSign> = scan
+			.sign_list
+			.iter()
+			.filter(|(source, _)| is_reached(source))
+			.map(|(_, sign)| *sign)
+			.collect();
+		hides(&sign_list)
+	};
+	cargo_reach(directory_list, whole)
+}
+
+fn unlisted_entry(project: &ProjectView<'_>, directory: &Path) -> Option<PathBuf> {
+	if !project.is_listed() || project.lists_manifest(directory) {
+		return None;
+	}
+	let holds_nothing = |folder: &Path| {
+		project
+			.path_list()
+			.iter()
+			.all(|path| *path == folder || !path.starts_with(folder))
+	};
+	let mut ancestor_list: Vec<&Path> = directory.ancestors().collect();
+	ancestor_list.reverse();
+	ancestor_list
+		.into_iter()
+		.find(|folder| holds_nothing(folder))
+		.map(Path::to_path_buf)
 }

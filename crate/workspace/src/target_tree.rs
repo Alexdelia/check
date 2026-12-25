@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use capture::both;
 use setting::FILE_NAME;
-use tree::{Git, GitError, ObjectId, ResolvedTree, Tree, WorktreeListing};
+use tree::{DraftLedger, Git, GitError, ObjectId, ResolvedTree, Tree, WorktreeListing};
 
 use crate::disk_listing::disk_listing;
 use crate::open_error::OpenErrorKind;
@@ -41,7 +41,11 @@ impl TargetTree {
 		})
 	}
 
-	pub(crate) fn read(place: &ProjectPlace, target: &Target) -> Result<Self, OpenError> {
+	pub(crate) fn read(
+		place: &ProjectPlace,
+		target: &Target,
+		ledger: &DraftLedger,
+	) -> Result<Self, OpenError> {
 		let git = place.git.as_ref();
 		match target {
 			Target::Commit(revision) => Self::of_commit(needed(git)?, revision),
@@ -52,7 +56,7 @@ impl TargetTree {
 			Target::Message(_) | Target::Worktree => Self::standing(git, || {
 				Ok(Listed {
 					absent_list: Vec::new(),
-					listing: disk_listing(git, &place.root)?,
+					listing: disk_listing(git, &place.root, ledger)?,
 					tree_id: None,
 				})
 			})

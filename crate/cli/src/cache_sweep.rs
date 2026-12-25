@@ -13,6 +13,7 @@ use workspace::CacheFolder;
 use crate::cached_repository::CachedRepository;
 use crate::folder_content::{byte_count, entry_list, newest_change, removed};
 
+const DRAFT_FOLDER: &str = "draft";
 const LANE_FOLDER: &str = "lane";
 const LOCK_EXTENSION: &str = "lock";
 const LOCK_NAME: &str = "lock";
@@ -66,6 +67,7 @@ pub(crate) fn sweep(
 			sweep_note(&repository.folder.join(name), age, &mut swept)?;
 		}
 		sweep_coverage(&repository.folder.join(PROFILE_FOLDER), age, &mut swept);
+		drop_if_empty(&repository.folder.join(DRAFT_FOLDER));
 		repository.remove_if_empty();
 	}
 	Ok(swept)

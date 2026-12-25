@@ -5,6 +5,9 @@ mod binary_list_test;
 mod built_source;
 #[cfg(test)]
 mod built_source_test;
+mod built_unit;
+#[cfg(test)]
+mod built_unit_test;
 mod cargo_clean;
 #[cfg(test)]
 mod cargo_clean_test;
@@ -56,6 +59,9 @@ mod failure_list_test;
 mod file_stamp;
 mod finished_report;
 mod folder_copy;
+mod foreign_variable;
+#[cfg(test)]
+mod foreign_variable_test;
 mod gap_finding;
 #[cfg(test)]
 mod gap_finding_test;
@@ -95,6 +101,9 @@ mod report_text;
 mod request;
 #[cfg(test)]
 mod request_test;
+mod script_run;
+#[cfg(test)]
+mod script_run_test;
 mod seed_report;
 mod seed_target;
 #[cfg(test)]
@@ -152,6 +161,7 @@ mod workspace_read_test;
 mod workspace_test;
 
 pub use built_source::BuiltSource;
+pub use built_unit::BuiltUnitSet;
 pub use cargo_clean::clean_call_list;
 pub use coverage_count::CoverageCount;
 pub use coverage_floor::CoverageFloor;

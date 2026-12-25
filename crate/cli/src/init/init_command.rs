@@ -139,6 +139,7 @@ fn shell_path(
 	let repository = host.cache()?.repository(common_folder);
 	let request = ShellRequest {
 		attribute: None,
+		built_after: None,
 		directory: &repository.shell(),
 		key: SHELL_KEY,
 		root: &root.path,

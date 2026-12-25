@@ -36,10 +36,11 @@ fn stored_text_is_compact_and_keeps_its_order() {
 				r#""read":{{"source/":{{"b":{{"content":"{two}"}}}}}},"#,
 				r#""stat":{{"":{{"empty":"folder","link":{{"content":"{one}"}}}},"#,
 				r#""source/":{{"a":{{"content":"{one}"}}}}}}}},"#,
-				r#""link":{{"":{{"link":"source/a"}}}},"own":{{"source/":["output"]}}}}"#,
+				r#""link":{{"":{{"link":"source/a"}}}},"own":{{"source/":["output"]}},"root":"{root}"}}"#,
 			),
 			listing = hash(b"a\0fb\0f"),
 			one = hash(b"1"),
+			root = sandbox.path("").parent().unwrap().join("root").display(),
 			two = hash(b"2"),
 		)
 	);
@@ -70,6 +71,7 @@ fn any_byte_of_a_path_survives() {
 		..Trace::default()
 	};
 	let place = Place {
+		fixed: &|_| false,
 		ignored: &|_| false,
 		root: Path::new(&top),
 		tracked: &|_| None,
@@ -99,12 +101,12 @@ fn look_outside_the_root_survives() {
 fn damaged_text_is_refused() {
 	for text in [
 		"{}",
-		r#"{"input":{},"link":{},"own":{},"more":1}"#,
-		r#"{"input":{"read":{"":{"\u0000z":"folder"}}},"link":{},"own":{}}"#,
-		r#"{"input":{"read":{"":{"\u0000zz":"folder"}}},"link":{},"own":{}}"#,
-		r#"{"input":{},"link":{"":{"a":"b"}},"own":{}}"#,
-		r#"{"input":{},"link":{"":{"a":"\u0000"}},"own":{}}"#,
-		r#"{"input":{},"link":{},"own":{"":["\u00001"]}}"#,
+		r#"{"input":{},"link":{},"own":{},"root":"","more":1}"#,
+		r#"{"input":{"read":{"":{"\u0000z":"folder"}}},"link":{},"own":{},"root":""}"#,
+		r#"{"input":{"read":{"":{"\u0000zz":"folder"}}},"link":{},"own":{},"root":""}"#,
+		r#"{"input":{},"link":{"":{"a":"b"}},"own":{},"root":""}"#,
+		r#"{"input":{},"link":{"":{"a":"\u0000"}},"own":{},"root":""}"#,
+		r#"{"input":{},"link":{},"own":{"":["\u00001"]},"root":""}"#,
 	] {
 		assert!(
 			serde_json::from_str::<RecordedInput>(text).is_err(),

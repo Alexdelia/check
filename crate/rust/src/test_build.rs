@@ -31,7 +31,7 @@ pub(crate) fn build_env(slot: u32, instrumentation: EnvMap) -> EnvMap {
 	PROFILE_VARIABLE_LIST
 		.into_iter()
 		.map(|name| (OsString::from(name), OsString::from(SMALL_DEBUG)))
-		.chain([(JOB_VARIABLE.into(), slot.max(1).to_string().into())])
+		.chain([(JOB_VARIABLE.into(), slot.to_string().into())])
 		.chain(instrumentation)
 		.collect()
 }

@@ -23,6 +23,7 @@ preset = [
 
 [shell]
 nix = true
+input = ["nix/"]
 
 [check.advisory]
 config = "dx/rust/deny.toml"

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::Access;
-use crate::recorded_input::RecordedInput;
+use crate::recorded_input::{RecordedInput, RecordedPart};
 use crate::state::{Fingerprint, State};
 use crate::stored_path::{StoredPath, folder_and_name, path_of};
 
@@ -13,26 +13,32 @@ const NOT_A_PATH: &str = "a raw byte of a path must be 2 hex digits";
 
 type PathMap<Value> = BTreeMap<String, BTreeMap<String, Value>>;
 
-#[derive(Debug, Default, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct StoredInput {
 	input: BTreeMap<Access, PathMap<State>>,
 	link: PathMap<StoredPath>,
 	own: BTreeMap<String, BTreeSet<String>>,
+	root: StoredPath,
 }
 
 impl From<RecordedInput> for StoredInput {
 	fn from(recorded: RecordedInput) -> Self {
-		let (input_map, own_set) = recorded.into_part();
-		let mut stored = Self::default();
-		for (path, fingerprint) in input_map {
+		let part = recorded.into_part();
+		let mut stored = Self {
+			input: BTreeMap::new(),
+			link: PathMap::new(),
+			own: BTreeMap::new(),
+			root: StoredPath(part.root),
+		};
+		for (path, fingerprint) in part.input_map {
 			if let Some(text) = fingerprint.link {
 				insert(&mut stored.link, &path, StoredPath(text));
 			}
 			let path_map = stored.input.entry(fingerprint.access).or_default();
 			insert(path_map, &path, fingerprint.state);
 		}
-		for path in own_set {
+		for path in part.own_set {
 			let (folder, name) = folder_and_name(&path);
 			let _: bool = stored.own.entry(folder).or_default().insert(name);
 		}
@@ -58,7 +64,11 @@ impl TryFrom<StoredInput> for RecordedInput {
 			.iter()
 			.flat_map(|(folder, name_set)| name_set.iter().map(|name| whole(folder, name)))
 			.collect::<Result<_, _>>()?;
-		Ok(Self::of_part(input_map, own_set))
+		Ok(Self::of_part(RecordedPart {
+			input_map,
+			own_set,
+			root: stored.root.0,
+		}))
 	}
 }
 

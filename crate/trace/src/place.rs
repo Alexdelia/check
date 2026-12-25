@@ -3,6 +3,7 @@ use std::path::Path;
 
 #[derive(Clone, Copy)]
 pub struct Place<'place> {
+	pub fixed: &'place dyn Fn(&Path) -> bool,
 	pub ignored: &'place dyn Fn(&Path) -> bool,
 	pub root: &'place Path,
 	pub tracked: &'place dyn Fn(&Path) -> Option<String>,

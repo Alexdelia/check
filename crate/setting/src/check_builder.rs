@@ -55,6 +55,7 @@ impl CheckBuilder<'_> {
 				.clone()
 				.or_else(|| preset.and_then(|found| found.hint).map(str::to_owned)),
 			input: selection.input,
+			is_slot_fixed: value.slot.is_some(),
 			kind,
 			lane: value
 				.lane

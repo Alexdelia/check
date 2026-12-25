@@ -156,7 +156,7 @@ fn assert_repaired(project: &Project, check: &Check, tool: &Tool, expected: &str
 	);
 	assert_eq!(project.read(&place), tool.bad.as_bytes());
 	assert_eq!(
-		first.change_list[0].apply(project.root()).unwrap(),
+		first.change_list[0].apply(project.place()).unwrap(),
 		Applied::Written
 	);
 	assert_eq!(String::from_utf8_lossy(&project.read(&place)), expected);

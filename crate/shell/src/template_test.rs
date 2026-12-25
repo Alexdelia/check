@@ -18,6 +18,7 @@ fn known(path: &str) -> KnownPath {
 fn in_root(template: &Template, root: &str) -> OsString {
 	let folder = PlaceFolder::of(&ShellRequest {
 		attribute: None,
+		built_after: None,
 		directory: Path::new("/d"),
 		key: "key",
 		root: Path::new(root),

@@ -22,6 +22,7 @@ fn read(root: &Path, directory: &str) -> Vec<PathBuf> {
 		package_list: &[PathBuf::from("sub/one"), PathBuf::from("sub/two")],
 		root,
 		target_dir: &root.join("target"),
+		unit_set: None,
 	}
 	.read()
 	.unwrap()

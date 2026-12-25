@@ -86,6 +86,7 @@ fn shell_built_for_another_opening_is_waited_for() {
 					capture,
 					notice: &|_| {},
 					running: None,
+					shell_built_after: None,
 				};
 				let Opening::Ready(ready) = open(&host, &worktree()).unwrap() else {
 					panic!("pinned");

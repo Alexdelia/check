@@ -31,6 +31,9 @@ mod lookup;
 mod lookup_test;
 mod never_input;
 mod opening;
+mod other_root;
+#[cfg(test)]
+mod other_root_test;
 #[cfg(test)]
 mod own_answer_test;
 #[cfg(test)]

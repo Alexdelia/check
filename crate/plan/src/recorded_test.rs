@@ -3,14 +3,13 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use jiff::Timestamp;
-use once::KeyEncoder;
 use trace::{Access, Trace, Unseen};
 use workspace::Target;
 
 use crate::test_support::bench::Bench;
 use crate::test_support::outcome::{outcome_list, planned, ready};
 use crate::unrecorded_path::UnrecordedPath;
-use crate::{RecordEnd, RecordedRun};
+use crate::{RecordEnd, RecordedOutcome, RecordedRun};
 
 const LATER: Timestamp = Timestamp::constant(4_000_000_000, 0);
 const RECORDED: &str = "[check.a]\ncommand = [\"x\"]\ninput = \"recorded\"\n";
@@ -20,11 +19,21 @@ fn bench() -> Bench {
 }
 
 fn keep(bench: &Bench, trace: &Trace, started: Timestamp) -> RecordEnd {
+	keep_as(bench, trace, started, RecordedOutcome::Passed)
+}
+
+fn keep_as(
+	bench: &Bench,
+	trace: &Trace,
+	started: Timestamp,
+	outcome: RecordedOutcome,
+) -> RecordEnd {
 	let listing = bench.listing();
 	let run_folder = bench.disk.path("../run");
 	planned(&bench.plan(), "a")
 		.keep_recorded(&RecordedRun {
 			now: bench.now,
+			outcome,
 			run_folder_list: &[run_folder],
 			started,
 			store: &bench.store,
@@ -106,12 +115,11 @@ fn scope_follows_the_records() {
 fn record_that_does_not_parse_is_no_record() {
 	let bench = kept(&[("a.txt", Access::Read)]);
 	let identity = ready(&bench.plan(), "a").identity;
-	let mut encoder = KeyEncoder::new("check recorded input", 1);
-	encoder.push_key(&identity);
+	let key = RecordedOutcome::Passed.key(&identity);
 	bench
 		.store
 		.store()
-		.push_record(&encoder.key(), b"{\"input\":3}", 1, bench.now)
+		.push_record(&key, b"{\"input\":3}", 1, bench.now)
 		.unwrap();
 	assert!(bench.outcome()[0].starts_with("a run project"));
 }
@@ -150,15 +158,40 @@ fn records_of_the_worktree_say_nothing_of_the_index() {
 }
 
 #[test]
-fn stored_failure_wins_over_the_records() {
+fn stored_failure_counts_only_while_a_record_holds() {
 	let bench = kept(&[("a.txt", Access::Read)]);
+	bench.disk.write("../outside", "1");
 	bench.disk.write("a.txt", "2");
 	bench.fail("a");
+	assert_eq!(bench.outcome(), ["a run project: recorded input changed"]);
+	let outside = bench.disk.root.parent().unwrap().join("outside");
+	let trace = Trace {
+		access_map: BTreeMap::from([(outside, Access::Read)]),
+		..Trace::default()
+	};
 	assert_eq!(
-		keep(&bench, &trace_of(&bench, &[("b.txt", Access::Read)]), LATER),
+		keep_as(&bench, &trace, LATER, RecordedOutcome::Failed),
 		RecordEnd::Kept
 	);
 	assert_eq!(bench.outcome(), ["a failed project"]);
+	bench.disk.write("../outside", "2");
+	assert_eq!(bench.outcome(), ["a run project: recorded input changed"]);
+	bench.disk.write("../outside", "1");
+	assert_eq!(bench.outcome(), ["a failed project"]);
+}
+
+#[test]
+fn record_of_a_failure_proves_no_pass() {
+	let bench = bench();
+	let trace = trace_of(&bench, &[("a.txt", Access::Read)]);
+	assert_eq!(
+		keep_as(&bench, &trace, LATER, RecordedOutcome::Failed),
+		RecordEnd::Kept
+	);
+	bench.disk.write("b.txt", "2");
+	assert!(bench.outcome()[0].starts_with("a run project"));
+	bench.pass();
+	assert!(bench.outcome()[0].starts_with("a run project"));
 }
 
 #[test]

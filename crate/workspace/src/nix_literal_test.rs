@@ -1,9 +1,10 @@
 use std::path::{Path, PathBuf};
 
+use crate::nix_binding::NixBinding;
 use crate::nix_literal::nix_literal_list;
 
 fn literal_list(text: &str) -> Vec<PathBuf> {
-	nix_literal_list(text.as_bytes())
+	nix_literal_list(text.as_bytes(), &NixBinding::default())
 		.into_iter()
 		.map(|literal| {
 			assert!(!literal.is_from_root, "{text}");

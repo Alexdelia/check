@@ -209,3 +209,34 @@ fn folder_without_git_has_a_shell_too() {
 	fs::remove_file(sandbox.path("bin/nix")).unwrap();
 	assert!(variable(&sandbox.ready(&worktree()), "MARK").is_some());
 }
+
+#[test]
+fn forced_shell_is_built_again_and_then_kept() {
+	let mut sandbox = Sandbox::with_shell("export MARK=\"$(cat word.txt)\"");
+	sandbox.write("word.txt", "one");
+	assert_eq!(
+		variable(&sandbox.ready(&worktree()), "MARK").unwrap(),
+		"one"
+	);
+	sandbox.write("word.txt", "two");
+	assert_eq!(
+		variable(&sandbox.ready(&worktree()), "MARK").unwrap(),
+		"one"
+	);
+
+	sandbox.shell_built_after = fs::metadata(sandbox.root.join("word.txt"))
+		.and_then(|metadata| metadata.modified())
+		.ok();
+	assert_eq!(
+		variable(&sandbox.ready(&worktree()), "MARK").unwrap(),
+		"two"
+	);
+	assert_eq!(sandbox.nix_folder_list().len(), 2);
+
+	sandbox.shell_built_after = None;
+	assert_eq!(
+		variable(&sandbox.ready(&worktree()), "MARK").unwrap(),
+		"two"
+	);
+	assert_eq!(sandbox.nix_folder_list().len(), 2);
+}

@@ -42,7 +42,7 @@ fn preset_gives_its_defaults() {
 	assert_eq!(command.pass_exit_list, [0_i32]);
 	let suite = only_check("preset = [\"suite\"]\n");
 	assert_eq!(suite.lane.as_deref(), Some("cargo"));
-	assert_eq!(suite.slot, Some(4));
+	assert_eq!((suite.slot, suite.is_slot_fixed), (Some(4), false));
 	assert_eq!(suite.stage, Stage::Push);
 	assert!(reads(&suite, "a.rs"));
 	assert!(!reads(&suite, "a.md"));
@@ -64,7 +64,7 @@ fn check_keys_replace_what_the_preset_gives() {
 	assert_eq!(check.hint.as_deref(), Some("h"));
 	assert_eq!(check.lane.as_deref(), Some("l"));
 	assert_eq!(check.pass_env_list, ["LINT_OPTION", "OWN_*"]);
-	assert_eq!(check.slot, Some(2));
+	assert_eq!((check.slot, check.is_slot_fixed), (Some(2), true));
 	assert_eq!(check.stage, Stage::Manual);
 	assert_eq!(check.timeout, Some(Duration::from_secs(9)));
 	assert!(check.file.selects(Path::new("a.zsh")));

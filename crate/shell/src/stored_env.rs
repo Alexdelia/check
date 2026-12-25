@@ -88,6 +88,9 @@ impl StoredEnv {
 
 	pub(crate) fn read(request: &ShellRequest<'_>, now: SystemTime) -> Option<Self> {
 		let path = KeyFile::of(request).environment();
+		if !is_built_after(&path, request.built_after) {
+			return None;
+		}
 		let stored = serde_json::from_slice::<Self>(&fs::read(&path).ok()?)
 			.ok()
 			.filter(|stored| stored.serves(request))?;
@@ -115,6 +118,14 @@ impl StoredEnv {
 			.write_all(&serde_json::to_vec(self)?)?;
 		fs::rename(draft, file.environment())
 	}
+}
+
+fn is_built_after(path: &Path, limit: Option<SystemTime>) -> bool {
+	limit.is_none_or(|wanted| {
+		fs::metadata(path)
+			.and_then(|metadata| metadata.created().or_else(|_| metadata.modified()))
+			.is_ok_and(|built| built >= wanted)
+	})
 }
 
 fn lasting_entry_list(entry_list: &[PathBuf], known_list: &[KnownPath]) -> Vec<Template> {

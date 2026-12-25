@@ -7,7 +7,7 @@ use capture::{LocalFuture, on_thread};
 use pipeline::StopSignal;
 use plan::{PlanState, PlannedCheck, ReadyCheck};
 use proc::Session;
-use rewrite::sweep;
+use rewrite::ApplyPlace;
 use setting::Kind;
 use tree::Tree;
 use workspace::Workspace;
@@ -125,8 +125,15 @@ impl FixPass<'_> {
 					)
 				})
 				.collect();
-			let root = opened.workspace.root.clone();
-			let written = on_thread(move || Written::of(repair.change_list, &root)).await?;
+			let workspace = Arc::clone(&opened.workspace);
+			let written = on_thread(move || {
+				let place = ApplyPlace {
+					ledger: &workspace.repository.draft(),
+					root: &workspace.root,
+				};
+				Written::of(repair.change_list, place)
+			})
+			.await?;
 			warning_list.extend(written.warning_list);
 			Ok(Written {
 				warning_list,
@@ -164,7 +171,6 @@ impl FixPass<'_> {
 				return Ok(repaired);
 			}
 			let before = repaired.opened.workspace.listing.tree.clone();
-			sweep_draft(&repaired.opened);
 			if let Some(warning_list) = self.command_fixed(&repaired.opened).await {
 				repaired.warning_list.extend(warning_list);
 				repaired.opened = self.reopened().await?;
@@ -230,19 +236,6 @@ fn repairable_list(opened: &Opened) -> impl Iterator<Item = (&Arc<PlannedCheck>,
 			PlanState::Blocked(_) | PlanState::Skipped(_) => None,
 		})
 		.filter(|(_, ready)| !(ready.run_list.is_empty() && ready.failed_list.is_empty()))
-}
-
-fn sweep_draft(opened: &Opened) {
-	let workspace = &opened.workspace;
-	let folder_set: BTreeSet<PathBuf> = workspace
-		.listing
-		.tree
-		.iter()
-		.filter_map(|(path, _)| path.parent().map(|folder| workspace.root.join(folder)))
-		.collect();
-	for folder in folder_set {
-		sweep(&folder);
-	}
 }
 
 fn same_on_disk(workspace: &Arc<Workspace>) -> LocalFuture<'_, io::Result<BTreeSet<PathBuf>>> {

@@ -22,7 +22,7 @@ impl KeyedPlace<'_> {
 	fn holds(&self, path: &Path) -> bool {
 		path.strip_prefix(self.root).map_or_else(
 			|_| self.is_in_outside_package(path),
-			|inside| self.lists(inside),
+			|inside| self.lists(inside) || self.is_in_outside_package(path),
 		)
 	}
 
@@ -51,9 +51,9 @@ impl KeyedPlace<'_> {
 			return (self.input)(inside);
 		}
 		inside.ancestors().skip(1).any(|folder| {
-			self.tree
-				.get(folder)
-				.is_some_and(|entry| entry.kind == EntryKind::Submodule)
+			self.tree.get(folder).is_some_and(|entry| {
+				matches!(entry.kind, EntryKind::Submodule | EntryKind::Symlink)
+			}) && (self.input)(folder)
 		})
 	}
 

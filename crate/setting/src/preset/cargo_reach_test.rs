@@ -159,3 +159,23 @@ fn file_above_a_nested_check_is_read_once_a_source_names_it() {
 		}
 	}
 }
+
+#[test]
+fn dependency_in_a_submodule_or_behind_a_link_brings_its_entry() {
+	let submodule = Request::default()
+		.directory("a")
+		.file(
+			"a/Cargo.toml",
+			"[package]\nname = \"a\"\n[dependencies]\nb = { path = \"../part/sub/b\" }\n",
+		)
+		.file("part/other.txt", "")
+		.file("c/Cargo.toml", PACKAGE)
+		.unlisted(
+			"part/sub/b/Cargo.toml",
+			"[package]\nname = \"b\"\n[dependencies]\nc = { path = \"../../../c\" }\n",
+		)
+		.listed();
+	let mut found = submodule.reach("clippy").directory_list.unwrap();
+	found.sort();
+	assert_eq!(found, path_list(&["a", "c", "part/sub", "part/sub/b"]));
+}

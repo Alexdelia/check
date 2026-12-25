@@ -117,6 +117,10 @@ impl<'place> Survey<'place> {
 		self.way_table.through_folder(folder).end
 	}
 
+	pub(crate) fn real_root(&self) -> &Path {
+		&self.real_root
+	}
+
 	fn state(
 		&mut self,
 		stored: &Path,

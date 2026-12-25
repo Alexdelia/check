@@ -6,10 +6,10 @@ use std::path::{Path, PathBuf};
 use regex::bytes::Regex;
 
 use crate::Listing;
-use crate::folder_walk::walks_folder_in_example;
 use crate::manifest::MANIFEST;
 use crate::name_pattern::{matches_built_name, quoted_end};
 use crate::relative_path::resolved;
+use crate::source_sign::SourceSign;
 
 const LENGTH_LIMIT: usize = 256;
 const QUOTE_LIST: &[u8] = b"\"'\n";
@@ -28,7 +28,7 @@ pub(crate) struct NamedPath {
 #[derive(Debug, Default)]
 pub(crate) struct SourceScan {
 	pub named_list: Vec<NamedPath>,
-	pub walks_in_example: bool,
+	pub sign_list: Vec<(PathBuf, SourceSign)>,
 }
 
 #[derive(Debug)]
@@ -145,7 +145,7 @@ fn searched(listing: &Listing<'_>, known: Option<Catalog<'_>>) -> SourceScan {
 		.filter(|path| is_source(path))
 		.collect();
 	let mut named_set = BTreeSet::new();
-	let mut walks_in_example = false;
+	let mut sign_list = Vec::new();
 	for (read, source) in (listing.read_list)(&source_list)
 		.into_iter()
 		.zip(&source_list)
@@ -153,7 +153,10 @@ fn searched(listing: &Listing<'_>, known: Option<Catalog<'_>>) -> SourceScan {
 		let Some(content) = read else {
 			continue;
 		};
-		walks_in_example = walks_in_example || walks_folder_in_example(&content);
+		let sign = SourceSign::of(source, &content);
+		if sign != SourceSign::default() {
+			sign_list.push((source.to_path_buf(), sign));
+		}
 		named_set.extend(
 			catalog
 				.quoted_list(&content)
@@ -162,7 +165,7 @@ fn searched(listing: &Listing<'_>, known: Option<Catalog<'_>>) -> SourceScan {
 	}
 	SourceScan {
 		named_list: named_set.into_iter().collect(),
-		walks_in_example,
+		sign_list,
 	}
 }
 

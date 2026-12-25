@@ -8,7 +8,6 @@ use std::sync::Arc;
 use std::thread::available_parallelism;
 
 use capture::{LocalFuture, on_thread};
-use pipeline::MachineBudget;
 use proc::Session;
 use tokio::sync::{OnceCell, Semaphore};
 use tree::WorktreeListing;
@@ -20,6 +19,7 @@ use crate::opened::Opened;
 use crate::private_folder::{CheckFolder, PrivateFolder};
 use crate::ref_name::RefName;
 use crate::relisting::{Relisting, Turn};
+use crate::slot_budget::SlotBudget;
 use crate::workplace::PlaceChoice;
 use crate::{EngineHost, RunOption};
 
@@ -27,7 +27,6 @@ pub const TARGET_RUNNER: &str = "target-runner";
 const TRACER: &str = "strace";
 
 pub(crate) struct CheckRun<'run> {
-	pub budget: MachineBudget,
 	pub disk: Relisting<WorktreeListing>,
 	pub executing: Cell<usize>,
 	pub folder: OnceCell<Arc<PrivateFolder>>,
@@ -36,17 +35,16 @@ pub(crate) struct CheckRun<'run> {
 	pub host: &'run EngineHost<'run>,
 	pub is_cache_told: Cell<bool>,
 	pub is_failed_fast: Cell<bool>,
-	pub job_count: u32,
 	pub lane_set: RefCell<BTreeSet<PathBuf>>,
 	pub opened: &'run Opened,
 	pub option: RunOption,
 	pub permit: Semaphore,
 	pub permit_count: usize,
 	pub place: PlaceChoice,
-	pub queue: Semaphore,
 	pub ref_name: RefName<'run>,
 	pub runner: Vec<String>,
 	pub session: &'run Session<'run>,
+	pub slot: SlotBudget,
 	pub snapshot_change: Relisting<Vec<PathBuf>>,
 	pub turn: Rc<Turn>,
 	pub warned: RefCell<BTreeSet<String>>,
@@ -94,11 +92,6 @@ impl<'run> CheckRun<'run> {
 			.min(Semaphore::MAX_PERMITS);
 		let turn = Rc::new(Turn::default());
 		Self {
-			budget: MachineBudget::open_with_clock(
-				&opened.workspace.cache.slot(),
-				job_count,
-				session.clock().detached(),
-			),
 			disk: Relisting::new(&turn),
 			executing: Cell::new(0),
 			folder: OnceCell::new(),
@@ -107,19 +100,18 @@ impl<'run> CheckRun<'run> {
 			host,
 			is_cache_told: Cell::new(false),
 			is_failed_fast: Cell::new(false),
-			job_count,
 			lane_set: RefCell::default(),
 			opened,
 			option,
 			permit: Semaphore::new(permit_count),
 			permit_count,
 			place: PlaceChoice::default(),
-			queue: Semaphore::new(1),
 			ref_name,
 			runner: host.running.map_or_default(|program| {
 				vec![program.display().to_string(), TARGET_RUNNER.to_owned()]
 			}),
 			session,
+			slot: SlotBudget::new(&opened.workspace.cache.slot(), job_count, session.clock()),
 			snapshot_change: Relisting::new(&turn),
 			turn,
 			warned: RefCell::default(),

@@ -20,10 +20,14 @@ fn project() -> Project {
 }
 
 fn ready<'change>(change: &'change FileChange, project: &Project) -> ReadyChange<'change> {
-	ReadyChange::new(change, project.root())
-		.unwrap()
-		.continue_value()
-		.unwrap()
+	ReadyChange::new(
+		change,
+		project.place(),
+		&project.place().ledger.page().unwrap(),
+	)
+	.unwrap()
+	.continue_value()
+	.unwrap()
 }
 
 #[test]
@@ -114,7 +118,7 @@ fn change_given_up_half_way_leaves_nothing() {
 	let project = project();
 	let change = change();
 
-	drop(ReadyChange::new(&change, project.root()).unwrap());
+	drop(ready(&change, &project));
 
 	assert_eq!(project.read("a.lua"), b"judged\n");
 	assert_eq!(project.name_list(""), [Path::new("a.lua")]);

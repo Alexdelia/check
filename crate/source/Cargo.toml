@@ -1,0 +1,16 @@
+[package]
+name = "check-source"
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "source"
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

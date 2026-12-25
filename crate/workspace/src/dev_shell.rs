@@ -89,7 +89,7 @@ impl<'open> DevShell<'open> {
 	fn disk_key(&self, setting: &ShellSetting) -> Option<String> {
 		let git = self.place.git.as_ref();
 		let root = &self.place.root;
-		let listing = disk_listing(git, root).ok()?;
+		let listing = disk_listing(git, root, &self.repository.draft()).ok()?;
 		let view = View {
 			git,
 			is_disk: true,
@@ -185,6 +185,7 @@ impl<'open> DevShell<'open> {
 	) -> Output {
 		work(&ShellRequest {
 			attribute: setting.attribute.as_deref(),
+			built_after: self.host.shell_built_after,
 			directory: &self.repository.shell(),
 			key,
 			root,

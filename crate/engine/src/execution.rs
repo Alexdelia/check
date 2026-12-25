@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use capture::LocalFuture;
 use jiff::Timestamp;
+use setting::Kind;
 
 use crate::admission::Admission;
 use crate::check_end::CheckEnd;
@@ -69,7 +70,9 @@ fn performed<'call>(
 ) -> LocalFuture<'call, CheckEnd> {
 	Box::pin(async move {
 		let stopwatch = Stopwatch::new(job.run.session.clock(), job.timeout());
+		let asks_itself = matches!(job.planned.check.kind, Kind::Test(_));
 		let step = StepLane {
+			slot: admission.slot.as_ref().filter(|_| !asks_itself),
 			tracer: prepared.tracer.clone(),
 			..StepLane::new(&job.planned.check.name, job.run, job.stop, &stopwatch)
 		};

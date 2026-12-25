@@ -18,9 +18,13 @@ mod discovery_test;
 mod disk;
 #[cfg(test)]
 mod disk_test;
+mod draft_ledger;
+#[cfg(test)]
+mod draft_ledger_test;
 mod draft_name;
 #[cfg(test)]
 mod draft_name_test;
+mod draft_page;
 mod entry;
 #[cfg(test)]
 mod entry_test;
@@ -116,7 +120,9 @@ mod worktree_untracked_test;
 
 pub use base::{Base, BaseSource};
 pub use content::Content;
-pub use draft_name::{DRAFT_RANDOM_LENGTH, HELD_DRAFT_SUFFIX, draft_owner, draft_prefix};
+pub use draft_ledger::DraftLedger;
+pub use draft_name::{DRAFT_RANDOM_LENGTH, HELD_DRAFT_SUFFIX, draft_prefix, is_draft_name};
+pub use draft_page::DraftPage;
 pub use entry::{Entry, EntryKind};
 pub use git::Git;
 pub use git_error::GitError;

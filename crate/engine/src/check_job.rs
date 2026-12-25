@@ -10,13 +10,14 @@ use plan::{PlannedCheck, ReadyCheck};
 use proc::ReportRowHandle;
 use setting::UnitRule;
 
-use crate::admission::{Admission, grant, lane_list};
+use crate::admission::{Admission, lane_list, slot};
 use crate::cargo_folder::cargo_folder;
 use crate::check_end::{CheckEnd, Verdict, Warning, joined};
 use crate::check_run::CheckRun;
 use crate::execution::executed;
 use crate::flight_turn::{FlightTurn, flight_turn};
 
+pub(crate) const JOB_VARIABLE: &str = "CARGO_BUILD_JOBS";
 const TIMEOUT: Duration = Duration::from_mins(9);
 
 #[derive(Clone, Copy)]
@@ -49,12 +50,12 @@ impl CheckJob<'_> {
 				}
 			};
 			let lane_list = lane_list(self, &place).await;
-			let grant = grant(self).await;
+			let slot = slot(self).await;
 			Admitted::Running(Box::new(Admission {
-				grant,
 				lane_list,
 				lead,
 				place,
+				slot,
 			}))
 		})
 	}
@@ -64,8 +65,8 @@ impl CheckJob<'_> {
 		held: u32,
 		target: Option<&PathBuf>,
 	) -> Vec<(OsString, OsString)> {
-		let job_count = (!self.is_file_unit())
-			.then(|| ("CARGO_BUILD_JOBS".into(), held.max(1).to_string().into()));
+		let job_count =
+			(!self.is_file_unit()).then(|| (JOB_VARIABLE.into(), held.max(1).to_string().into()));
 		let target_dir =
 			target.map(|folder| ("CARGO_TARGET_DIR".into(), folder.clone().into_os_string()));
 		job_count.into_iter().chain(target_dir).collect()

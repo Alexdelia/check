@@ -7,12 +7,21 @@ mod cache_folder;
 mod cache_folder_test;
 mod dev_shell;
 mod disk_listing;
+#[cfg(test)]
+mod disk_listing_test;
 mod file_failure;
 mod followed_link;
 mod free_snapshot;
 mod host;
 mod loaded_project;
 mod named_file;
+mod nix_base;
+#[cfg(test)]
+mod nix_base_test;
+mod nix_binding;
+mod nix_expression;
+#[cfg(test)]
+mod nix_expression_test;
 mod nix_literal;
 #[cfg(test)]
 mod nix_literal_test;

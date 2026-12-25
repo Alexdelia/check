@@ -156,6 +156,7 @@ fn opened(host: &ProcessHost) -> Result<Workspace, Failure> {
 		capture: host.capture,
 		notice: &|_| {},
 		running: None,
+		shell_built_after: None,
 	};
 	match open(&source, &request)? {
 		Opening::Pinned(program) => Err(Failure::usage(format!(
