@@ -143,6 +143,18 @@ A result is reused only when all of this is the same: content of the inputs, con
 - Rust tests: 1 result per test binary, only binaries whose inputs changed run again
 - the same work asked twice at the same time runs once, the second waits for it
 
+## Speed
+
+A Rust workspace of 22 test binaries, 27 checks with clippy and 100% coverage, 8 processors, 1 run each.
+
+| case | `check` | `nix flake check` | `prek`, pre-push |
+|---|---|---|---|
+| cold | 80 s | 150 s | 129 s |
+| nothing changed | 0.05 s | | 60 s |
+| 1 Rust line, small crate | 2.9 s | 113 s | |
+| 1 Rust line, crate most others use | 25 s | 113 s | |
+| 1 line in `README.md` | 9 s | 21 s | |
+
 ## Hooks
 
 - `pre-commit` judges the index, repairs formatting and stages it again (`[hook] fix = false` to refuse)

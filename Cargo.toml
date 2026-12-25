@@ -54,9 +54,6 @@ ui = { package = "cli-core-ui", git = "https://github.com/Alexdelia/cli-core", b
 verdict = { package = "check-verdict", path = "crate/verdict", version = "0.1.0" }
 workspace = { package = "check-workspace", path = "crate/workspace", version = "0.1.0" }
 
-[profile.dev]
-debug = "line-tables-only"
-
 [workspace.lints.cargo]
 unused_dependencies = "deny"
 unused_workspace_dependencies = "deny"
@@ -136,3 +133,6 @@ variant_size_differences = "deny"
 
 [workspace.metadata.crane]
 name = "check"
+
+[profile.dev]
+debug = "line-tables-only"
