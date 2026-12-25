@@ -160,15 +160,13 @@ fn alternate_line(folder: &Path) -> Vec<u8> {
 
 fn config_text(format: ObjectFormat) -> String {
 	let format_text = match format {
-		ObjectFormat::Sha1 => "[core]\n\trepositoryformatversion = 0\n",
+		ObjectFormat::Sha1 => "[core]\n\trepositoryformatversion = 0\n\tbare = false\n",
 		ObjectFormat::Sha256 => {
-			"[core]\n\trepositoryformatversion = 1\n[extensions]\n\tobjectformat = sha256\n"
+			"[core]\n\trepositoryformatversion = 1\n\tbare = false\n[extensions]\n\tobjectformat = sha256\n"
 		}
 	};
-	let own_list = [("core.bare", "false"), ("core.fileMode", "true")];
-	own_list
+	STEADY_CONFIG_LIST
 		.iter()
-		.chain(&STEADY_CONFIG_LIST)
 		.chain(&CONFIG_LIST)
 		.filter_map(|(key, value)| Some((key.split_once('.')?, value)))
 		.fold(format_text.to_owned(), |text, ((section, name), value)| {

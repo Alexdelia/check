@@ -6,15 +6,14 @@ use std::thread;
 use capture::{Call, Captured};
 
 use crate::git_env::Config;
-use crate::record::{entry_of, record_list, split_once};
-use crate::{Entry, EntryKind, Git, GitError};
+use crate::record::record_list;
+use crate::tracked_file::{TrackedFile, tracked_file_list};
+use crate::{Git, GitError};
 
 const ATTEMPT_LIMIT: usize = 10;
 const CHANGED_PREFIX: &[u8] = b"1 ";
 const CHANGED_FIELD_COUNT: usize = 9;
 const HEADER_PREFIX: &[u8] = b"# ";
-const MERGED_STAGE: &[u8] = b"0";
-const SKIP_WORKTREE_TAG: u8 = b'S';
 const STATUS_CONFIG_LIST: [Config; 2] = [("core.fileMode", "true"), ("core.symlinks", "true")];
 const UNCHANGED_IN_WORKTREE: u8 = b'.';
 const UNMERGED_PREFIX: &[u8] = b"u ";
@@ -38,16 +37,9 @@ pub(crate) enum Status<'output> {
 	Untracked(&'output [u8]),
 }
 
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Tracked<'output> {
-	entry: Entry,
-	is_trusted: bool,
-	path: &'output [u8],
-}
-
 impl Listing {
 	pub(crate) fn of(git: &Git<'_>) -> Result<Self, GitError> {
-		let index_call = git.steady_call(&["ls-files", "--stage", "-v", "-z"]);
+		let index_call = git.steady_call(&["ls-files", "--stage", "-v", "-z", "--debug"]);
 		let status_call = git.steady_call_with(
 			&[
 				"status",
@@ -85,25 +77,8 @@ impl Listing {
 			.ok_or_else(|| GitError::output(&self.status_call))
 	}
 
-	pub(crate) fn tracked_list(&self) -> Result<Vec<Tracked<'_>>, GitError> {
-		record_list(&self.index_output)
-			.map(tracked)
-			.collect::<Option<_>>()
-			.ok_or_else(|| GitError::output(&self.index_call))
-	}
-}
-
-impl<'output> Tracked<'output> {
-	pub(crate) const fn entry(&self) -> Entry {
-		self.entry
-	}
-
-	pub(crate) const fn is_trusted(&self) -> bool {
-		self.is_trusted
-	}
-
-	pub(crate) const fn path(&self) -> &'output [u8] {
-		self.path
+	pub(crate) fn tracked_list(&self) -> Result<Vec<TrackedFile<'_>>, GitError> {
+		tracked_file_list(&self.index_output).ok_or_else(|| GitError::output(&self.index_call))
 	}
 }
 
@@ -166,20 +141,4 @@ fn status(record: &[u8]) -> Option<Status<'_>> {
 	} else {
 		None
 	}
-}
-
-fn tracked(record: &[u8]) -> Option<Tracked<'_>> {
-	let (header, path) = split_once(record, b'\t')?;
-	let mut field_list = header.split(|byte| *byte == b' ');
-	let tag = *field_list.next()?.first()?;
-	let entry = entry_of(field_list.next()?, field_list.next()?)?;
-	let stage = field_list.next()?;
-	Some(Tracked {
-		entry,
-		is_trusted: stage == MERGED_STAGE
-			&& entry.kind != EntryKind::Submodule
-			&& tag != SKIP_WORKTREE_TAG
-			&& !tag.is_ascii_lowercase(),
-		path,
-	})
 }

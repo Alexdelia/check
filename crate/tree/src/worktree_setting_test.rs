@@ -145,6 +145,20 @@ fn mode_change_is_seen_even_when_git_was_told_to_ignore_it() {
 }
 
 #[test]
+fn name_that_differs_only_by_case_is_another_file() {
+	let repository = Repository::new();
+	repository.write("readme", "1");
+	repository.commit("one");
+	repository.run(&["config", "core.ignoreCase", "true"]);
+	repository.write("README", "2");
+	assert_eq!(repository.answer(&["status", "--porcelain"]), "");
+	assert_eq!(
+		repository.worktree_tree(),
+		tree_of(&[("README", file("2")), ("readme", file("1"))])
+	);
+}
+
+#[test]
 fn file_that_stands_for_a_symlink_is_a_file() {
 	let repository = Repository::new();
 	symlink("nowhere", repository.path("link")).unwrap();

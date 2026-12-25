@@ -27,7 +27,11 @@ fn answer<'capture>(
 	call: &Call,
 ) -> Result<Option<Git<'capture>>, GitError> {
 	let captured = captured(capture, call)?;
-	if !captured.passed() && captured.error_text().starts_with(NOT_FOUND_MESSAGE) {
+	let is_outside = captured
+		.error_text()
+		.lines()
+		.any(|line| line.starts_with(NOT_FOUND_MESSAGE));
+	if !captured.passed() && is_outside {
 		return Ok(None);
 	}
 	match parsed(capture, &captured) {

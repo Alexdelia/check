@@ -98,11 +98,10 @@ fn folder_outside_of_any_repository_is_none() {
 	let repository = Repository::new();
 	let outside = repository.outside("empty");
 	fs::create_dir_all(&outside).unwrap();
-	assert!(
-		Git::discover(repository.capture(), &outside)
-			.unwrap()
-			.is_none()
-	);
+	let traced = repository.fresh_capture().inheriting("GIT_TRACE", "1");
+	for capture in [repository.capture(), &traced] {
+		assert!(Git::discover(capture, &outside).unwrap().is_none());
+	}
 }
 
 #[test]

@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf, absolute};
 
 use lockfile::LockFile;
 
+use crate::snapshot_filling::Filling;
 use crate::snapshot_store::SnapshotStore;
 use crate::{Git, GitError, ObjectId, Tree, placement};
 
@@ -21,7 +22,9 @@ impl Snapshot {
 		let root = place.join("tree");
 		GitError::at(&root, |path| fs::create_dir_all(path))?;
 		let lock = GitError::at(&place.join("lock"), LockFile::exclusive)?;
-		SnapshotStore::new(git, root.clone(), place.join("index")).hold(tree, &tracked)?;
+		let filling = GitError::at(&place, |path| Filling::start(path, &root))?;
+		SnapshotStore::new(git, root.clone(), filling.index()).hold(tree, &tracked)?;
+		GitError::at(&place, |_| filling.keep())?;
 		Ok(Self {
 			_lock: lock,
 			root,

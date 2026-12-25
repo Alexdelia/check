@@ -3,6 +3,9 @@ mod base;
 mod base_source_test;
 #[cfg(test)]
 mod base_test;
+mod change_time;
+#[cfg(test)]
+mod change_time_test;
 mod content;
 #[cfg(test)]
 mod content_test;
@@ -56,6 +59,9 @@ mod snapshot_attribute_test;
 mod snapshot_commit;
 #[cfg(test)]
 mod snapshot_config_test;
+mod snapshot_filling;
+#[cfg(test)]
+mod snapshot_filling_test;
 mod snapshot_leftover;
 #[cfg(test)]
 mod snapshot_leftover_test;
@@ -84,6 +90,7 @@ mod submodule;
 mod submodule_test;
 #[cfg(test)]
 mod test_support;
+mod tracked_file;
 mod tree;
 #[cfg(test)]
 mod tree_test;

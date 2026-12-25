@@ -29,10 +29,11 @@ const PATH_MEANING_ENV_LIST: [&str; 5] = [
 	"GIT_NOGLOB_PATHSPECS",
 ];
 
-pub(crate) const STEADY_CONFIG_LIST: [Config; 4] = [
+pub(crate) const STEADY_CONFIG_LIST: [Config; 5] = [
 	("core.checkStat", "default"),
 	("core.fsmonitor", "false"),
 	("core.hooksPath", "/dev/null"),
+	("core.ignoreCase", "false"),
 	("core.trustctime", "true"),
 ];
 

@@ -1,25 +1,32 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
+use crate::change_time::ChangeTime;
 use crate::disk::{self, OnDisk};
-use crate::git_listing::{Listing, Status, Tracked};
+use crate::git_listing::{Listing, Status};
 use crate::record::path_of;
 use crate::submodule::submodule_id;
+use crate::tracked_file::TrackedFile;
 use crate::{Entry, EntryKind, Git, GitError, ObjectId, Tree, WorktreeListing, parallel};
 
 fn doubtful_set<'output>(
-	tracked_list: &[Tracked<'output>],
+	root: &Path,
+	tracked_list: &[TrackedFile<'output>],
 	status_list: &[Status<'output>],
 ) -> BTreeSet<&'output [u8]> {
 	let changed = status_list.iter().filter_map(|status| match *status {
 		Status::Doubtful(path) | Status::Untracked(path) => Some(path),
 		Status::Settled => None,
 	});
-	let untrusted = tracked_list
+	let untouched_list = parallel::map(tracked_list, |file| {
+		file.is_trusted() && is_untouched(root, file)
+	});
+	let touched = tracked_list
 		.iter()
-		.filter(|file| !file.is_trusted())
-		.map(Tracked::path);
-	changed.chain(untrusted).collect()
+		.zip(untouched_list)
+		.filter(|judged| !judged.1)
+		.map(|judged| judged.0.path());
+	changed.chain(touched).collect()
 }
 
 fn entry_on_disk(
@@ -46,6 +53,10 @@ fn entry_on_disk(
 	}
 }
 
+fn is_untouched(root: &Path, file: &TrackedFile<'_>) -> bool {
+	ChangeTime::of(&root.join(path_of(file.path()))) == Some(file.change_time())
+}
+
 fn untracked_set(status_list: &[Status<'_>], tree: &Tree) -> BTreeSet<PathBuf> {
 	status_list
 		.iter()
@@ -64,7 +75,7 @@ pub(crate) fn worktree_tree(git: &Git<'_>) -> Result<WorktreeListing, GitError> 
 	let listing = Listing::of(git)?;
 	let tracked_list = listing.tracked_list()?;
 	let status_list = listing.status_list()?;
-	let doubtful_set = doubtful_set(&tracked_list, &status_list);
+	let doubtful_set = doubtful_set(root, &tracked_list, &status_list);
 	let submodule_map: HashMap<&[u8], ObjectId> = tracked_list
 		.iter()
 		.filter(|file| file.entry().kind == EntryKind::Submodule)

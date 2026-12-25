@@ -111,6 +111,20 @@ fn deleted_submodule_is_gone_and_unpopulated_one_is_as_recorded() {
 }
 
 #[test]
+fn submodule_without_its_repository_changes_with_its_files() {
+	let repository = with_module();
+	let recorded = module_id(&repository);
+	fs::remove_dir_all(repository.path("module/.git")).unwrap();
+	let without_repository = module_id(&repository);
+	repository.write("module/file", "2");
+	let modified = module_id(&repository);
+	assert_eq!(repository.answer(&["status", "--porcelain"]), "");
+	assert_ne!(without_repository, recorded);
+	assert_ne!(modified, recorded);
+	assert_ne!(modified, without_repository);
+}
+
+#[test]
 fn submodule_replaced_by_a_file_is_a_file() {
 	let repository = with_module();
 	fs::remove_dir_all(repository.path("module")).unwrap();

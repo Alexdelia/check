@@ -31,8 +31,7 @@ pub(crate) fn removed(path: &Path) -> io::Result<()> {
 }
 
 pub(crate) fn unlocked(folder: &Path) -> io::Result<()> {
-	let mode = fs::symlink_metadata(folder)?.permissions().mode();
-	fs::set_permissions(folder, Permissions::from_mode(mode | OWNER_ACCESS))?;
+	unlocked_alone(folder)?;
 	for entry in fs::read_dir(folder)? {
 		let found = entry?;
 		if found.file_type()?.is_dir() {
@@ -40,4 +39,9 @@ pub(crate) fn unlocked(folder: &Path) -> io::Result<()> {
 		}
 	}
 	Ok(())
+}
+
+pub(crate) fn unlocked_alone(folder: &Path) -> io::Result<()> {
+	let mode = fs::symlink_metadata(folder)?.permissions().mode();
+	fs::set_permissions(folder, Permissions::from_mode(mode | OWNER_ACCESS))
 }

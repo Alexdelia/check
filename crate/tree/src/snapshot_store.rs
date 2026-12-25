@@ -10,10 +10,12 @@ use crate::snapshot_repository::SnapshotRepository;
 use crate::{EntryKind, Git, GitError, ObjectId, Tree};
 
 const ATTRIBUTE_FILE_PATTERN: &str = ":(glob)**/.gitattributes";
-pub(crate) const CONFIG_LIST: [Config; 7] = [
+pub(crate) const CONFIG_LIST: [Config; 9] = [
 	("core.attributesFile", "/dev/null"),
 	("core.autocrlf", "false"),
 	("core.eol", "lf"),
+	("core.fileMode", "true"),
+	("core.ignoreStat", "false"),
 	("core.sparseCheckout", "false"),
 	("core.splitIndex", "false"),
 	("core.symlinks", "true"),

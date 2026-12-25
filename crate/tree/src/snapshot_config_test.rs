@@ -1,4 +1,5 @@
-use std::fs;
+use std::fs::{self, Permissions};
+use std::os::unix::fs::PermissionsExt as _;
 
 use crate::test_support::{Repository, SnapshotDirectory, program_on_path};
 use crate::{Git, Snapshot};
@@ -33,6 +34,31 @@ fn configuration_of_the_worktree_changes_nothing() {
 		})
 		.count();
 	assert_eq!(shared_index, 0);
+}
+
+#[test]
+fn what_a_tool_did_is_undone_even_when_git_was_told_to_overlook_it() {
+	let repository = Repository::new();
+	repository.write("readme", "1");
+	repository.write("run", "1");
+	let commit = repository.commit_id("one");
+	for (key, value) in [
+		("core.fileMode", "false"),
+		("core.ignoreCase", "true"),
+		("core.ignoreStat", "true"),
+	] {
+		repository.run(&["config", key, value]);
+	}
+	let directory = SnapshotDirectory::new(&repository);
+	directory.assert_holds(&repository, &commit);
+	fs::write(directory.file("README"), "1").unwrap();
+	fs::write(directory.file("readme"), "2").unwrap();
+	fs::set_permissions(directory.file("run"), Permissions::from_mode(0o755)).unwrap();
+	assert_eq!(
+		directory.answer(&repository, &["status", "--porcelain"]),
+		"M readme\n M run\n?? README"
+	);
+	directory.assert_holds(&repository, &commit);
 }
 
 #[test]

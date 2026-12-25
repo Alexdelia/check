@@ -1,4 +1,6 @@
 use std::fs::{self, File};
+use std::os::unix::fs::MetadataExt as _;
+use std::path::Path;
 use std::time::{Duration, UNIX_EPOCH};
 
 use capture::Captured;
@@ -8,19 +10,8 @@ use crate::git_listing::index_stamp;
 use crate::test_support::{Repository, file, tree_of};
 use crate::{Git, ObjectFormat, Tree, WorktreeListing};
 
-const INDEX_CALL: [&str; 7] = [
-	"git",
-	"--git-dir=/g",
-	"--work-tree=/nowhere",
-	"ls-files",
-	"--stage",
-	"-v",
-	"-z",
-];
-const STATUS_CALL: [&str; 10] = [
-	"git",
-	"--git-dir=/g",
-	"--work-tree=/nowhere",
+const INDEX_COMMAND: [&str; 5] = ["ls-files", "--stage", "-v", "-z", "--debug"];
+const STATUS_COMMAND: [&str; 7] = [
 	"status",
 	"--porcelain=v2",
 	"-z",
@@ -30,56 +21,98 @@ const STATUS_CALL: [&str; 10] = [
 	"--no-renames",
 ];
 
-fn listing(capture: &ScriptedCapture) -> Result<WorktreeListing, String> {
+fn failed(message: &str) -> Captured {
+	Captured {
+		code: Some(128),
+		stderr: message.into(),
+		..Captured::default()
+	}
+}
+
+fn listed(index: &str, status: &str) -> Result<Tree, String> {
+	listed_in(Path::new("/nowhere"), passed(index), passed(status)).map(|listing| listing.tree)
+}
+
+fn listed_in(root: &Path, index: Captured, status: Captured) -> Result<WorktreeListing, String> {
+	let work_tree = format!("--work-tree={root}", root = root.display());
+	let place_list = ["git", "--git-dir=/g", work_tree.as_str()];
+	let capture = ScriptedCapture::default()
+		.answer(
+			&[place_list.as_slice(), INDEX_COMMAND.as_slice()].concat(),
+			index,
+		)
+		.answer(
+			&[place_list.as_slice(), STATUS_COMMAND.as_slice()].concat(),
+			status,
+		);
 	Git::new(
-		capture,
+		&capture,
 		ObjectFormat::Sha1,
 		"/g".into(),
 		"/g".into(),
-		Some("/nowhere".into()),
+		Some(root.into()),
 	)
 	.worktree_tree()
 	.map_err(|error| error.to_string())
 }
 
-fn listed(index: &str, status: &str) -> Result<Tree, String> {
-	let capture = ScriptedCapture::default()
-		.stdout(&INDEX_CALL, index)
-		.stdout(&STATUS_CALL, status);
-	scripted(&capture)
+fn passed(output: &str) -> Captured {
+	Captured {
+		code: Some(0),
+		stdout: output.into(),
+		..Captured::default()
+	}
 }
 
-fn scripted(capture: &ScriptedCapture) -> Result<Tree, String> {
-	listing(capture).map(|listed| listed.tree)
+fn record(header: &str, change_time: &str) -> String {
+	format!(
+		"{header}\0  ctime: {change_time}\n  mtime: 0:0\n  dev: 0\tino: 0\n  uid: 0\tgid: 0\n  size: 0\tflags: 0\n"
+	)
 }
 
 #[test]
 fn file_that_disappears_after_the_listing_is_deleted() {
+	let repository = Repository::new();
+	repository.write("clean", "not read, its time is the one of the index");
+	let metadata = fs::metadata(repository.path("clean")).unwrap();
+	let change_time = format!("{}:{}", metadata.ctime(), metadata.ctime_nsec());
 	let id = file("1").id;
-	let index = format!("H 100644 {id} 0\tclean\0H 100644 {id} 0\tchanged\0");
+	let index: String = [
+		("clean", change_time.as_str()),
+		("gone", "0:0"),
+		("changed", "0:0"),
+	]
+	.map(|(path, time)| record(&format!("H 100644 {id} 0\t{path}"), time))
+	.concat();
 	let status = format!("1 .M N... 100644 100644 100644 {id} {id} changed\0? untracked\0");
-	assert_eq!(
-		listed(&index, &status).unwrap(),
-		tree_of(&[("clean", file("1"))])
-	);
+	let listing = listed_in(repository.root(), passed(&index), passed(&status)).unwrap();
+	assert_eq!(listing.tree, tree_of(&[("clean", file("1"))]));
 }
 
 #[test]
 fn untracked_file_that_disappears_is_not_listed() {
-	let capture = ScriptedCapture::default()
-		.stdout(&INDEX_CALL, "")
-		.stdout(&STATUS_CALL, "? untracked\0");
-	assert_eq!(listing(&capture).unwrap(), WorktreeListing::default());
+	assert_eq!(
+		listed_in(Path::new("/nowhere"), passed(""), passed("? untracked\0")).unwrap(),
+		WorktreeListing::default()
+	);
 }
 
 #[test]
 fn unexpected_listing_is_an_error() {
 	let id = file("1").id;
+	let good = format!("H 100644 {id} 0\ta");
 	for index in [
 		"garbage\0",
-		"H 100644 short 0\ta\0",
-		&format!("H 040000 {id} 0\ta\0"),
-		&format!("H 100644 {id}\ta\0"),
+		&record("garbage", "0:0"),
+		&record("H 100644 short 0\ta", "0:0"),
+		&record(&format!("H 040000 {id} 0\ta"), "0:0"),
+		&record(&format!("H 100644 {id}\ta"), "0:0"),
+		&record(&format!("H 100644 {id} 0\t./"), "0:0"),
+		&record(&good, "0"),
+		&record(&good, "0:x"),
+		&format!("{good}\0"),
+		&format!("{good}\0  ctime: 0:0\n"),
+		&record(&good, "0:0").replace("ctime", "time"),
 	] {
 		let error = listed(index, "").unwrap_err();
 		assert!(error.starts_with("`git ls-files"), "{error}");
@@ -94,29 +127,14 @@ fn unexpected_listing_is_an_error() {
 
 #[test]
 fn failure_of_either_command_is_an_error() {
-	let index_failed = ScriptedCapture::default()
-		.code(&INDEX_CALL, 128, "fatal: index")
-		.answer(
-			&STATUS_CALL,
-			Captured {
-				code: Some(0_i32),
-				..Captured::default()
-			},
-		);
-	assert!(
-		scripted(&index_failed)
-			.unwrap_err()
-			.ends_with("fatal: index")
-	);
-	let status_failed =
-		ScriptedCapture::default()
-			.stdout(&INDEX_CALL, "")
-			.code(&STATUS_CALL, 128, "fatal: status");
-	assert!(
-		scripted(&status_failed)
-			.unwrap_err()
-			.ends_with("fatal: status")
-	);
+	let nowhere = Path::new("/nowhere");
+	for (index, status) in [
+		(failed("fatal: broken"), passed("")),
+		(passed(""), failed("fatal: broken")),
+	] {
+		let error = listed_in(nowhere, index, status).unwrap_err();
+		assert!(error.ends_with("fatal: broken"), "{error}");
+	}
 }
 
 #[test]
@@ -132,12 +150,7 @@ fn clean_worktree_takes_2_calls() {
 
 #[test]
 fn header_of_status_is_not_a_file() {
-	let id = file("1").id;
-	let index = format!("H 100644 {id} 0\tclean\0");
-	assert_eq!(
-		listed(&index, "# stash 1\0").unwrap(),
-		tree_of(&[("clean", file("1"))])
-	);
+	assert_eq!(listed("", "# stash 1\0").unwrap(), Tree::default());
 }
 
 #[test]

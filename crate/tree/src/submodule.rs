@@ -3,7 +3,7 @@ use std::path::Path;
 
 use capture::Capture;
 
-use crate::{GitError, ObjectId, discovery};
+use crate::{GitError, ObjectId, discovery, plain_tree};
 
 pub(crate) fn submodule_id(
 	capture: &dyn Capture,
@@ -15,7 +15,12 @@ pub(crate) fn submodule_id(
 	let Some(git) = discovery::from_directory(capture, directory)?
 		.filter(|git| git.root() == Some(own_root.as_path()))
 	else {
-		return Ok(recorded);
+		let content = GitError::at(directory, plain_tree)?;
+		return Ok(if content.is_empty() {
+			recorded
+		} else {
+			content.content_id(recorded.format())
+		});
 	};
 	let content = git.worktree_tree()?.tree;
 	match git.head()? {

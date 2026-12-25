@@ -9,6 +9,8 @@ use tempfile::TempDir;
 use super::IsolatedCapture;
 use crate::{Entry, EntryKind, Git, ObjectFormat, ObjectId, Tree};
 
+const WITHOUT_BACKGROUND_WORK: [&str; 2] = ["-c", "maintenance.auto=false"];
+
 #[derive(Debug)]
 pub(crate) struct Repository {
 	capture: IsolatedCapture,
@@ -22,7 +24,9 @@ impl Repository {
 	}
 
 	pub(crate) fn answer_in(&self, directory: &Path, argument_list: &[&str]) -> String {
-		let call = Call::new("git", directory).argument_list(argument_list.iter().copied());
+		let call = Call::new("git", directory)
+			.argument_list(WITHOUT_BACKGROUND_WORK)
+			.argument_list(argument_list.iter().copied());
 		let captured = self.capture.run(&call).unwrap();
 		assert!(
 			captured.passed(),

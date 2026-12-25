@@ -172,7 +172,7 @@ fn configuration_that_filled_the_snapshot_is_the_one_of_its_repository() {
 	let hostile = repository.outside("hostile");
 	fs::write(
 		&hostile,
-		"[core]\n\tautocrlf = true\n\teol = crlf\n\tfileMode = false\n\tfsmonitor = true\n\
+		"[core]\n\tbare = true\n\tautocrlf = true\n\teol = crlf\n\tfileMode = false\n\tfsmonitor = true\n\
 		 \tsymlinks = false\n\tattributesFile = /nowhere\n",
 	)
 	.unwrap();
@@ -183,6 +183,7 @@ fn configuration_that_filled_the_snapshot_is_the_one_of_its_repository() {
 		.unwrap()
 		.unwrap();
 	for (key, value) in [
+		("core.bare", "false"),
 		("core.autocrlf", "false"),
 		("core.eol", "lf"),
 		("core.fileMode", "true"),

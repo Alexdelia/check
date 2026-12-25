@@ -101,6 +101,31 @@ fn file_replaced_by_a_folder_and_folder_replaced_by_a_symlink() {
 }
 
 #[test]
+fn folder_replaced_by_a_symlink_to_itself_is_a_symlink() {
+	let repository = Repository::new();
+	repository.write("folder/a", "1");
+	repository.commit("one");
+	fs::remove_dir_all(repository.path("folder")).unwrap();
+	symlink("folder", repository.path("folder")).unwrap();
+	assert_eq!(
+		repository.worktree_tree(),
+		tree_of(&[("folder", link("folder"))])
+	);
+}
+
+#[test]
+fn folder_without_the_right_to_enter_is_an_error_naming_the_file() {
+	let repository = Repository::new();
+	repository.write("folder/a", "1");
+	repository.commit("one");
+	repository.set_mode("folder", 0o600);
+	let outcome = repository.git().worktree_tree();
+	repository.set_mode("folder", 0o700);
+	let error = outcome.unwrap_err().to_string();
+	assert!(error.starts_with("`folder/a`: "), "{error}");
+}
+
+#[test]
 fn sockets_and_fifos_are_skipped() {
 	let repository = Repository::new();
 	repository.write("replaced", "1");
