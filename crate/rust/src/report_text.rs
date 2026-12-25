@@ -47,7 +47,7 @@ fn count_text(execution: &TestExecution) -> String {
 	format!(
 		"tests: {passed} passed, {failed} failed, {ignored} ignored",
 		failed = execution.log.sum(TestGroup::failed),
-		ignored = execution.log.sum(|group| group.ignored),
+		ignored = execution.log.sum(TestGroup::ignored),
 		passed = execution.log.sum(|group| group.passed)
 	)
 }

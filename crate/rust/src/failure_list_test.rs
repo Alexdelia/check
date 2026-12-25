@@ -56,9 +56,9 @@ fn failures_are_sorted_by_place_and_the_log_holds_the_whole_output() {
 fn unfinished_binary_is_a_finding_and_is_not_recorded() {
 	let project = Project::new();
 	let log = test_log("one", "one", &[("ok", ""), ("ok", "")]);
-	let (cut, _) = log.trim_end().rsplit_once('\n').unwrap();
+	let cut = log.lines().take(2).collect::<Vec<_>>().join("\n");
 	let step = project.tool_step(|label, _| {
-		(label == "test").then(|| ran_with(100, cut, "Starting 2 tests across 3 binaries\n"))
+		(label == "test").then(|| ran_with(100, &cut, "Starting 2 tests across 3 binaries\n"))
 	});
 	assert_eq!(
 		project.report(&step).finding_list,

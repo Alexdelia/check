@@ -1,5 +1,3 @@
-use verdict::JudgeEnd;
-
 use crate::steady_step::SteadyStep;
 use crate::workspace::{Workspace, assert_failed, passed_note};
 
@@ -64,18 +62,14 @@ fn workspace_that_does_not_build_fails() {
 }
 
 #[test]
-fn ignored_test_never_passes_unseen() {
+fn ignored_test_is_told_in_the_note() {
 	let workspace = with_test("#[test]\n#[ignore]\nfn more() {\n\tpanic!();\n}\n");
 	let judgment = workspace.judge().judgment;
-	if judgment.passed() {
-		assert_eq!(
-			passed_note(&judgment),
-			"1 test, 1 ignored, 2 of 2 binaries run"
-		);
-	} else {
-		assert!(matches!(judgment.end, JudgeEnd::Broken(_)));
-		assert_eq!(judgment.passed_list, []);
-	}
+	assert!(judgment.passed());
+	assert_eq!(
+		passed_note(&judgment),
+		"1 test, 1 ignored, 2 of 2 binaries run"
+	);
 }
 
 #[test]

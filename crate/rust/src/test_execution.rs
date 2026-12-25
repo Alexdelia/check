@@ -73,10 +73,10 @@ impl ProgressCounter<'_> {
 			return;
 		}
 		let mut log = self.log.borrow_mut();
-		let before = log.sum(TestGroup::ended);
+		let before = log.sum(TestGroup::ran);
 		log.add_line(line);
-		if log.sum(TestGroup::ended) != before {
-			let done = log.sum(|group| group.failed().saturating_add(group.passed));
+		let done = log.sum(TestGroup::ran);
+		if done != before {
 			(self.progress)(TestProgress {
 				done,
 				failed: log.sum(TestGroup::failed),
@@ -100,7 +100,7 @@ impl TestExecution {
 	fn names_every_test(&self) -> bool {
 		let named = self
 			.log
-			.sum(|group| group.expected().saturating_sub(group.ignored));
+			.sum(|group| group.expected().saturating_sub(group.ignored()));
 		self.passed || self.nextest_text.lines().find_map(started_total) == Some(named)
 	}
 }

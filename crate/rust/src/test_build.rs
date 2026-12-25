@@ -106,6 +106,9 @@ pub(crate) fn build_failure<'run>(
 				),
 				failure_text,
 			),
+			Ok(captured) if captured.code.is_none() => {
+				broken("the build was killed".to_owned(), failure_text)
+			}
 			Ok(captured) => Box::new(TestEnd::Judged(build_report(toolbox, &captured))),
 		}
 	})

@@ -104,10 +104,7 @@ fn progress_counts_the_tests_that_ran() {
 		seen.borrow_mut()
 			.push((progress.done, progress.failed, progress.total));
 	});
-	assert_eq!(
-		seen.into_inner(),
-		[(0, 0, 2), (1, 0, 2), (1, 0, 2), (2, 1, 2)]
-	);
+	assert_eq!(seen.into_inner(), [(0, 0, 2), (1, 0, 2), (2, 1, 2)]);
 	let TestEnd::Judged(report) = end else {
 		panic!("{end:?}");
 	};

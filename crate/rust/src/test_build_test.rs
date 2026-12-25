@@ -37,6 +37,28 @@ fn failed_build(diagnostic: &str, code: i32) -> (TestEnd, Vec<Vec<String>>) {
 }
 
 #[test]
+fn killed_build_is_no_verdict() {
+	let project = Project::new();
+	let step = project.tool_step(|label, call| {
+		(label == "build").then(|| {
+			if call.argv().contains(&"--no-run".as_ref()) {
+				capture::StepEnd::Ran(capture::Captured {
+					code: None,
+					stderr: Vec::new(),
+					stdout: Vec::new(),
+				})
+			} else {
+				ran_with(101, "", "error: could not compile `one`\n")
+			}
+		})
+	});
+	assert_eq!(
+		project.run(&step),
+		broken("the build was killed", "error: could not compile `one`")
+	);
+}
+
+#[test]
 fn compiler_errors_are_findings() {
 	let message = r#"{"reason":"compiler-message","package_id":"one-id","message":{"rendered":"error[E0425]: cannot find value `x`\n","level":"error","message":"cannot find value `x`","code":{"code":"E0425","explanation":null},"children":[],"spans":[{"file_name":"crate/one/src/lib.rs","line_start":2,"line_end":2,"column_start":5,"column_end":6,"is_primary":true,"label":null,"suggested_replacement":null,"expansion":null,"text":[]}]}}"#;
 	let (end, argument_list) = failed_build(message, 101);

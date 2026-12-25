@@ -45,7 +45,7 @@ pub(crate) fn finished_report(part: &ReportPart<'_>) -> TestReport {
 			&& part.coverage.is_none_or(|verdict| verdict.report.passed()),
 		test_failed: count(TestGroup::failed),
 		test_passed: count(|group| group.passed),
-		test_skipped: count(|group| group.ignored),
+		test_skipped: count(TestGroup::ignored),
 		text: report_text(part),
 	}
 }

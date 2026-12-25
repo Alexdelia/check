@@ -48,27 +48,34 @@ pub(crate) fn sample_binary(id: &str) -> TestBinary {
 }
 
 pub(crate) fn test_log(package: &str, binary: &str, event_list: &[(&str, &str)]) -> String {
+	let nextest = json!({"crate": package, "test_binary": binary, "kind": "lib"});
 	let suite = json!({
-		"type": "suite", "event": "started", "test_count": event_list.len(),
-		"nextest": {"crate": package, "test_binary": binary, "kind": "lib"},
+		"type": "suite", "event": "started", "test_count": event_list.len(), "nextest": nextest,
 	});
-	event_list
+	let is_ignored = |event: &str| event == "ignored";
+	let end = json!({
+		"type": "suite", "event": "ok", "nextest": nextest,
+		"ignored": event_list.iter().filter(|(event, _)| is_ignored(event)).count(),
+	});
+	let started = event_list
 		.iter()
 		.enumerate()
+		.filter(|(_, (event, _))| !is_ignored(event))
 		.fold(format!("{suite}\n"), |text, (number, (event, output))| {
 			let test = json!({
 				"type": "test", "event": event, "exec_time": 0.5_f64, "stdout": output,
 				"name": format!("{package}::{binary}$t{number}"),
 			});
 			format!("{text}{test}\n")
-		})
+		});
+	format!("{started}{end}\n")
 }
 
 pub(crate) fn test_end(code: i32, log_list: &[String]) -> StepEnd {
 	let log = log_list.concat();
 	let count = log
 		.lines()
-		.filter(|line| line.contains(r#""type":"test""#) && !line.contains(r#""ignored""#))
+		.filter(|line| line.contains(r#""type":"test""#))
 		.count();
 	ran_with(
 		code,

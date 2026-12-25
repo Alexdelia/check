@@ -14,7 +14,7 @@ pub(crate) struct TestLog {
 pub(crate) struct TestGroup {
 	pub expected_map: BTreeMap<String, u64>,
 	pub failure_list: Vec<FailedTest>,
-	pub ignored: u64,
+	pub ignored_map: BTreeMap<String, u64>,
 	pub passed: u64,
 }
 
@@ -32,6 +32,8 @@ struct Event {
 	action: String,
 	#[serde(default)]
 	exec_time: f64,
+	#[serde(default)]
+	ignored: u64,
 	name: Option<String>,
 	nextest: Option<EventSuite>,
 	reason: Option<String>,
@@ -53,9 +55,7 @@ struct EventSuite {
 
 impl TestGroup {
 	pub(crate) fn ended(&self) -> u64 {
-		self.failed()
-			.saturating_add(self.ignored)
-			.saturating_add(self.passed)
+		self.ran().saturating_add(self.ignored())
 	}
 
 	pub(crate) fn expected(&self) -> u64 {
@@ -66,12 +66,20 @@ impl TestGroup {
 		u64::try_from(self.failure_list.len()).unwrap_or(u64::MAX)
 	}
 
+	pub(crate) fn ignored(&self) -> u64 {
+		self.ignored_map.values().sum()
+	}
+
 	pub(crate) fn is_complete(&self) -> bool {
 		self.ended() == self.expected()
 	}
 
 	pub(crate) fn passed_whole(&self) -> bool {
 		self.is_complete() && self.failure_list.is_empty()
+	}
+
+	pub(crate) fn ran(&self) -> u64 {
+		self.failed().saturating_add(self.passed)
 	}
 }
 
@@ -88,19 +96,20 @@ impl TestLog {
 	}
 
 	fn add_suite(&mut self, event: Event) {
-		if let Some(suite) = event.nextest.filter(|_| event.action == "started") {
-			let group = format!(
-				"{package}::{name}",
-				package = suite.package,
-				name = suite.test_binary
-			);
-			let _: Option<u64> = self
-				.group_map
-				.entry(group)
-				.or_default()
-				.expected_map
-				.insert(suite.kind, event.test_count);
-		}
+		let Some(suite) = event.nextest else {
+			return;
+		};
+		let name = format!(
+			"{package}::{name}",
+			package = suite.package,
+			name = suite.test_binary
+		);
+		let group = self.group_map.entry(name).or_default();
+		let _: Option<u64> = if event.action == "started" {
+			group.expected_map.insert(suite.kind, event.test_count)
+		} else {
+			group.ignored_map.insert(suite.kind, event.ignored)
+		};
 	}
 
 	fn add_test(&mut self, event: Event) {
@@ -111,13 +120,12 @@ impl TestLog {
 		else {
 			return;
 		};
-		if event.action == "started" {
+		if matches!(event.action.as_str(), "ignored" | "started") {
 			return;
 		}
 		let group = self.group_map.entry(group_name.to_owned()).or_default();
 		match event.action.as_str() {
 			"ok" => group.passed = group.passed.saturating_add(1),
-			"ignored" => group.ignored = group.ignored.saturating_add(1),
 			_ => group.failure_list.push(FailedTest {
 				name: without_retry(test).to_owned(),
 				output: event.stdout,
