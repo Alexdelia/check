@@ -1,16 +1,23 @@
+use std::fs;
+use std::path::PathBuf;
+
 use capture::{LocalFuture, StepRunner};
 
 use crate::binary_key::{KeyMaker, setting_key};
+use crate::compiled_source::compiled_source_set;
 use crate::coverage_verdict::{CoverageJudge, CoverageVerdict};
+use crate::disk_input::DiskInput;
 use crate::failure_finding::ProjectFolder;
 use crate::failure_list::failure_list;
 use crate::finished_report::{ReportPart, finished_report};
-use crate::input_digest::InputDigest;
+use crate::ignored_input::ignored_input_list;
+use crate::input_digest::{InputDigest, InputSource};
 use crate::instrumentation::instrumented_env;
 use crate::llvm_tool::LlvmTool;
 use crate::object_hash_map::{ObjectHashMap, object_hash_map};
-use crate::profile_store::{ProfileMap, record_note, stored_profile_map};
 use crate::selection::{Choice, choice_list};
+use crate::storage::{Storage, Stored};
+use crate::target_preparation::{mark_start, prepare_target, settle_target};
 use crate::test_build::{TestBuild, build, build_env};
 use crate::test_end::Halted;
 use crate::test_execution::{TestExecution, execute};
@@ -29,16 +36,13 @@ struct TestRun<'run> {
 struct Prepared<'run> {
 	build: &'run TestBuild,
 	choice_list: Vec<Choice<'run>>,
+	disk: &'run DiskInput,
 	hash_map: &'run ObjectHashMap,
+	ignored_input_list: Vec<PathBuf>,
+	input_list: &'run [PathBuf],
 	metadata: Option<Vec<u8>>,
 	tool: Option<LlvmTool>,
 	workspace: &'run Workspace,
-}
-
-#[derive(Default)]
-struct Stored {
-	note_list: Vec<String>,
-	profile_map: ProfileMap,
 }
 
 impl TestRun<'_> {
@@ -71,6 +75,7 @@ impl TestRun<'_> {
 				floor,
 				folder,
 				hash_map: prepared.hash_map,
+				is_kept: stored.is_kept,
 				memory: self.memory,
 				tool,
 				toolbox: &self.toolbox,
@@ -118,9 +123,14 @@ impl TestRun<'_> {
 				workspace: &prepared.workspace.root,
 			};
 			let execution = self.execute(&prepared, &selected_list).await?;
-			let stored = self
-				.store(&prepared, execution.as_ref(), &selected_list)
-				.await?;
+			let storage = Storage {
+				ignored_input_list: &prepared.ignored_input_list,
+				memory: self.memory,
+				moved_input: prepared.disk.moved(self.request.root, prepared.input_list),
+				tool: prepared.tool.as_ref(),
+				toolbox: &self.toolbox,
+			};
+			let stored = storage.store(execution.as_ref(), &selected_list).await?;
 			let has_passed = execution.as_ref().is_none_or(|done| done.passed);
 			let coverage = if has_passed {
 				self.coverage(&prepared, &stored, folder).await?
@@ -135,6 +145,7 @@ impl TestRun<'_> {
 				failure_list: execution
 					.as_ref()
 					.map_or_else(Vec::new, |done| failure_list(done, &selected_list, folder)),
+				ignored_input_list: &prepared.ignored_input_list,
 				note_list: &stored.note_list,
 			}))
 		})
@@ -142,8 +153,12 @@ impl TestRun<'_> {
 
 	fn report(&self) -> LocalFuture<'_, Halted<TestReport>> {
 		Box::pin(async move {
-			let (workspace, metadata) = read_workspace(&self.toolbox, self.memory).await?;
+			let started = mark_start(self.request)?;
+			let disk = DiskInput::read(self.request, self.memory).await;
+			let (workspace, metadata) = read_workspace(&self.toolbox, self.memory, &disk).await?;
+			prepare_target(&self.toolbox, &workspace, &disk, started).await?;
 			let build = self.build(&workspace).await?;
+			settle_target(self.request)?;
 			let tool = self
 				.request
 				.coverage
@@ -152,10 +167,20 @@ impl TestRun<'_> {
 				})
 				.transpose()?;
 			let hash_map = object_hash_map(&build.binary_list.object_list(), self.memory).await?;
+			let root = fs::canonicalize(self.request.root)
+				.unwrap_or_else(|_| self.request.root.to_path_buf());
+			let compiled_set =
+				compiled_source_set(&build.cargo_log, &workspace, self.request.target_dir);
 			let maker = KeyMaker {
 				binary_list: &build.binary_list,
 				hash_map: &hash_map,
-				input: InputDigest::read(self.request, &workspace),
+				input: InputDigest::read(&InputSource {
+					compiled_set: &compiled_set,
+					disk: &disk,
+					request: self.request,
+					root: &root,
+					workspace: &workspace,
+				}),
 				request: self.request,
 				setting: setting_key(self.request),
 				workspace: &workspace,
@@ -164,45 +189,15 @@ impl TestRun<'_> {
 			self.judge(Prepared {
 				build: &build,
 				choice_list,
+				disk: &disk,
 				hash_map: &hash_map,
+				ignored_input_list: ignored_input_list(&compiled_set, self.request.tree, &root),
+				input_list: &maker.input.path_list,
 				metadata,
 				tool,
 				workspace: &workspace,
 			})
 			.await
-		})
-	}
-
-	fn store<'run>(
-		&'run self,
-		prepared: &'run Prepared<'run>,
-		execution: Option<&'run TestExecution>,
-		selected_list: &'run [&'run Choice<'run>],
-	) -> LocalFuture<'run, Halted<Stored>> {
-		Box::pin(async move {
-			let Some(done) = execution else {
-				return Ok(Stored::default());
-			};
-			let passed_list: Vec<&Choice<'_>> = selected_list
-				.iter()
-				.copied()
-				.filter(|choice| done.has_passed(choice))
-				.collect();
-			if let Some(tool) = prepared.tool.as_ref() {
-				let (profile_map, note_list) =
-					stored_profile_map(&self.toolbox, tool, self.memory, &passed_list).await?;
-				return Ok(Stored {
-					note_list,
-					profile_map,
-				});
-			}
-			Ok(Stored {
-				note_list: passed_list
-					.iter()
-					.filter_map(|choice| record_note(self.memory.record(&choice.key, None)))
-					.collect(),
-				profile_map: ProfileMap::new(),
-			})
 		})
 	}
 }

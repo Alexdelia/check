@@ -1,7 +1,5 @@
-use std::fs::{File, Metadata};
+use std::fs::File;
 use std::io;
-use std::os::unix::ffi::OsStrExt as _;
-use std::os::unix::fs::MetadataExt as _;
 use std::path::Path;
 use std::str;
 
@@ -78,23 +76,6 @@ impl ObjectHash {
 		)
 		.into_bytes()
 	}
-}
-
-pub(crate) fn memo_name(path: &Path, metadata: &Metadata) -> Key {
-	let mut encoder = KeyEncoder::new("check-rust-object-memo", VERSION);
-	encoder.push_byte_list(path.as_os_str().as_bytes());
-	for number in [metadata.dev(), metadata.ino(), metadata.size()] {
-		encoder.push_byte_list(&number.to_le_bytes());
-	}
-	for number in [
-		metadata.mtime(),
-		metadata.mtime_nsec(),
-		metadata.ctime(),
-		metadata.ctime_nsec(),
-	] {
-		encoder.push_byte_list(&number.to_le_bytes());
-	}
-	encoder.key()
 }
 
 fn push_section(encoder: &mut KeyEncoder, file: &File, section: &Section) -> io::Result<()> {

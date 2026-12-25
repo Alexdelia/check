@@ -164,9 +164,15 @@ impl Project {
 fn collect(root: &Path, inside: &Path, entry_list: &mut Vec<(PathBuf, Entry)>) {
 	for entry in fs::read_dir(root.join(inside)).unwrap() {
 		let name = inside.join(entry.unwrap().file_name());
-		if ["scratch", "target", "tool", "toolchain"]
-			.iter()
-			.any(|skipped| name == Path::new(skipped))
+		if [
+			"scratch",
+			"target",
+			"target.input.json",
+			"tool",
+			"toolchain",
+		]
+		.iter()
+		.any(|skipped| name == Path::new(skipped))
 		{
 			continue;
 		}

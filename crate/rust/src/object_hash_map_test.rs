@@ -5,8 +5,9 @@ use std::slice;
 use tempfile::TempDir;
 
 use crate::TestMemory as _;
-use crate::object_hash::{ObjectHash, memo_name};
-use crate::object_hash_map::object_hash_map;
+use crate::file_stamp::FileStamp;
+use crate::object_hash::ObjectHash;
+use crate::object_hash_map::{MEMO_DOMAIN, object_hash_map};
 use crate::test_support::{MemoryMap, broken_message, wait};
 
 #[test]
@@ -26,7 +27,7 @@ fn every_file_is_hashed_and_a_known_file_is_not_read_again() {
 		assert_eq!(first[path], ObjectHash::of_file(path).unwrap());
 	}
 	let metadata = fs::metadata(&path_list[0]).unwrap();
-	let name = memo_name(&path_list[0], &metadata);
+	let name = FileStamp::of(&metadata).memo_name(MEMO_DOMAIN, &path_list[0]);
 	let planted = first[&path_list[1]];
 	memory.set_memo(&name, &planted.to_memo()).unwrap();
 	let second = wait(object_hash_map(&path_list, &memory)).unwrap();

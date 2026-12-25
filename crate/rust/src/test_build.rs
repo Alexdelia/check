@@ -6,6 +6,8 @@ use finding::{Finding, Parser, ToolOutput};
 
 use crate::TestReport;
 use crate::binary_list::BinaryList;
+use crate::cargo_message::{CargoLog, is_message};
+use crate::target_argument::target_argument_list;
 use crate::test_end::{Halted, TestEnd, broken, output_text};
 use crate::toolbox::{EnvMap, ToolCall, Toolbox};
 
@@ -21,6 +23,7 @@ const SMALL_DEBUG: &str = "line-tables-only";
 pub(crate) struct TestBuild {
 	pub binary_list: BinaryList,
 	pub built_set: BTreeSet<String>,
+	pub cargo_log: CargoLog,
 	pub listing: Vec<u8>,
 }
 
@@ -51,16 +54,20 @@ pub(crate) fn build<'run>(
 		if !captured.passed() {
 			return Err(build_failure(toolbox, env, "cargo nextest", &captured).await);
 		}
-		let listing = json_start(&captured.stdout);
-		let binary_list = BinaryList::from_json(listing).ok_or_else(|| {
-			broken(
-				"cannot read the binary list of cargo nextest",
-				output_text(&captured),
-			)
-		})?;
+		let cargo_log = CargoLog::read(&captured.stdout);
+		let listing = listing_line(&captured.stdout);
+		let binary_list = BinaryList::from_json(listing)
+			.ok_or_else(|| {
+				broken(
+					"cannot read the binary list of cargo nextest",
+					output_text(&captured),
+				)
+			})?
+			.with_example_list(&cargo_log.artifact_list);
 		Ok(TestBuild {
 			binary_list,
 			built_set: built_set(&captured),
+			cargo_log,
 			listing: listing.to_vec(),
 		})
 	})
@@ -152,16 +159,15 @@ fn diagnostic_argument_list(toolbox: &Toolbox<'_>) -> Vec<OsString> {
 		.map(OsString::from)
 		.into_iter()
 		.chain(selection)
-		.chain(target_argument_list(toolbox))
+		.chain(target_argument_list(toolbox.request.target_dir))
 		.collect()
 }
 
-fn json_start(stdout: &[u8]) -> &[u8] {
-	let at = stdout
-		.iter()
-		.position(|byte| *byte == b'{')
-		.unwrap_or_default();
-	stdout.get(at..).unwrap_or_default()
+fn listing_line(stdout: &[u8]) -> &[u8] {
+	stdout
+		.split(|byte| *byte == b'\n')
+		.rfind(|line| line.starts_with(b"{") && !is_message(line))
+		.unwrap_or_default()
 }
 
 fn list_argument_list(toolbox: &Toolbox<'_>) -> Vec<OsString> {
@@ -173,6 +179,8 @@ fn list_argument_list(toolbox: &Toolbox<'_>) -> Vec<OsString> {
 		"binaries-only",
 		"--message-format",
 		"json",
+		"--cargo-message-format",
+		"json-render-diagnostics",
 		"--locked",
 		"--user-config-file",
 		"none",
@@ -180,7 +188,7 @@ fn list_argument_list(toolbox: &Toolbox<'_>) -> Vec<OsString> {
 	.map(OsString::from)
 	.into_iter()
 	.chain(request.argument_list.iter().map(OsString::from))
-	.chain(target_argument_list(toolbox))
+	.chain(target_argument_list(toolbox.request.target_dir))
 	.chain(config_argument_list(toolbox))
 	.collect()
 }
@@ -194,8 +202,4 @@ pub(crate) fn config_argument_list(toolbox: &Toolbox<'_>) -> Vec<OsString> {
 		.profile
 		.map(|name| ["--profile".into(), name.into()]);
 	config.into_iter().chain(profile).flatten().collect()
-}
-
-fn target_argument_list(toolbox: &Toolbox<'_>) -> [OsString; 2] {
-	["--target-dir".into(), toolbox.request.target_dir.into()]
 }

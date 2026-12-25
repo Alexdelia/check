@@ -1,5 +1,4 @@
 use std::fs;
-use std::time::SystemTime;
 
 use rust::seed_target;
 
@@ -90,7 +89,7 @@ fn seeded_target_builds_only_the_members_and_never_an_old_one() {
 	sandbox.replace("tool/src/main.rs", "foreign::MADE", "foreign::MADE + 1");
 	sandbox.replace("tool/tests/run.rs", "\"8\\n\"", "\"10\\n\"");
 	for name in ["tool/src/main.rs", "tool/tests/run.rs"] {
-		sandbox.touch(name, SystemTime::UNIX_EPOCH);
+		sandbox.touch_old(name);
 	}
 	fs::remove_dir_all(&target).unwrap();
 	sandbox.target = "next-target";

@@ -10,6 +10,10 @@ store-failure-output = true
 filter = "kind(test)"
 test-group = "external-program"
 
+[[profile.default.overrides]]
+filter = "package(check-rust) & binary(external_program)"
+slow-timeout = { period = "250ms", terminate-after = 120 }
+
 [profile.coverage]
 slow-timeout = { period = "250ms", terminate-after = 120 }
 

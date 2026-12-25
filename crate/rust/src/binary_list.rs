@@ -1,11 +1,16 @@
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
+
+use crate::cargo_message::Artifact;
+use crate::workspace::Package;
 
 const DYNAMIC_LIBRARY_KIND_LIST: [&str; 2] = ["cdylib", "dylib"];
 const ID_SEPARATOR: &str = "::";
 const PROGRAM_USER_KIND_LIST: [&str; 2] = ["bench", "test"];
+const STATIC_LIBRARY_EXTENSION: &str = "rlib";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct BinaryList {
@@ -103,6 +108,7 @@ impl BinaryList {
 				.flat_map(|(package, program_list)| {
 					program_list
 						.into_iter()
+						.filter(|program| !is_static_library(&program.path))
 						.map(move |program| (package.clone(), program))
 				})
 				.map(|(package, program)| Program {
@@ -129,14 +135,33 @@ impl BinaryList {
 			.collect()
 	}
 
-	pub(crate) fn used_program_list(&self, binary: &TestBinary) -> Vec<&Program> {
+	pub(crate) fn used_program_list(
+		&self,
+		binary: &TestBinary,
+		dependency_list: &[&Package],
+	) -> Vec<&Program> {
+		let is_reached = |package: &str| {
+			package == binary.package || dependency_list.iter().any(|found| found.id == package)
+		};
 		self.program_list
 			.iter()
 			.filter(|program| {
 				program.is_dynamic_library
-					|| (binary.runs_program() && program.package == binary.package)
+					|| (binary.runs_program() && is_reached(&program.package))
 			})
 			.collect()
+	}
+
+	pub(crate) fn with_example_list(mut self, artifact_list: &[Artifact]) -> Self {
+		self.program_list
+			.extend(artifact_list.iter().filter_map(|artifact| {
+				Some(Program {
+					is_dynamic_library: false,
+					package: artifact.package.clone(),
+					path: artifact.example.clone()?,
+				})
+			}));
+		self
 	}
 }
 
@@ -164,4 +189,8 @@ impl From<ListedBinary> for TestBinary {
 			path: listed.binary_path,
 		}
 	}
+}
+
+fn is_static_library(path: &Path) -> bool {
+	path.extension() == Some(OsStr::new(STATIC_LIBRARY_EXTENSION))
 }

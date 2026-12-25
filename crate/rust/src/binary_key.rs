@@ -8,7 +8,7 @@ use crate::TestRequest;
 use crate::binary_list::{BinaryList, TestBinary};
 use crate::input_digest::InputDigest;
 use crate::object_hash_map::ObjectHashMap;
-use crate::workspace::Workspace;
+use crate::workspace::{Package, Workspace};
 
 const DOMAIN: &str = "check-rust-binary";
 const PART_COUNT: usize = 3;
@@ -47,13 +47,14 @@ impl KeyMaker<'_> {
 		Some(KeyPart {
 			code: self.hash_map.get(&binary.path)?.code,
 			input: self.input.key(self.workspace, package),
-			program: self.program_key(binary)?,
+			program: self.program_key(binary, package)?,
 		})
 	}
 
-	fn program_key(&self, binary: &TestBinary) -> Option<Key> {
+	fn program_key(&self, binary: &TestBinary, package: &Package) -> Option<Key> {
 		let mut encoder = KeyEncoder::new(DOMAIN, VERSION);
-		for program in self.binary_list.used_program_list(binary) {
+		let dependency_list = self.workspace.dependency_closure(package);
+		for program in self.binary_list.used_program_list(binary, &dependency_list) {
 			let inside = program
 				.path
 				.strip_prefix(self.request.target_dir)

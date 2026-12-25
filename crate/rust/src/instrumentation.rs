@@ -9,7 +9,7 @@ use crate::toolbox::EnvMap;
 use crate::workspace::Workspace;
 
 pub(crate) const WRAPPER_CRATE_VARIABLE: &str = "__CARGO_LLVM_COV_RUSTC_WRAPPER_CRATE_NAMES";
-const FLAG: &str = "-C\x1finstrument-coverage\x1f--cfg=coverage";
+pub(crate) const INSTRUMENTATION_FLAG: &str = "-C\x1finstrument-coverage\x1f--cfg=coverage";
 const MARK_VARIABLE: &str = "CARGO_LLVM_COV";
 const MISSING_WRAPPER: &str = "cannot start cargo-llvm-cov: it is not on PATH; it instruments the workspace crates, add it to the environment of the project";
 const WRAPPER: &str = "cargo-llvm-cov";
@@ -29,7 +29,7 @@ pub(crate) fn instrumented_env(request: &TestRequest<'_>, workspace: &Workspace)
 		(MARK_VARIABLE, "1"),
 		(PROFILE_FILE_VARIABLE, NO_PROFILE),
 		(WRAPPER_CRATE_VARIABLE, &crate_name_list),
-		(WRAPPER_FLAG_VARIABLE, FLAG),
+		(WRAPPER_FLAG_VARIABLE, INSTRUMENTATION_FLAG),
 		(WRAPPER_MARK_VARIABLE, "1"),
 	]
 	.into_iter()

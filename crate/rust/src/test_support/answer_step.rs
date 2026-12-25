@@ -11,6 +11,10 @@ pub(crate) struct AnswerStep<'answer> {
 }
 
 impl<'answer> AnswerStep<'answer> {
+	pub(crate) fn answered(&self, label: &str, call: &Call) -> StepEnd {
+		(self.answer)(label, call)
+	}
+
 	pub(crate) fn argument_list(&self) -> Vec<Vec<String>> {
 		self.call_list
 			.borrow()

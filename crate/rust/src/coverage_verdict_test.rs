@@ -123,6 +123,25 @@ fn judged_coverage_needs_no_process_after_the_build() {
 }
 
 #[test]
+fn coverage_of_a_project_that_moved_is_told_and_forgotten() {
+	let project = Project::new().covered();
+	let answer = step(&project, 0);
+	let moving = project.tool_step(|label, call| {
+		if label == "test" {
+			project.write("crate/one/data.txt", "2");
+		}
+		Some(answer.answered(label, call))
+	});
+	let first = project.report(&moving);
+	assert!(first.coverage.is_some());
+	assert!(first.text.contains("nothing is stored"));
+	project.write("crate/one/data.txt", "1");
+	let second = project.report(&step(&project, 1));
+	assert_eq!(second.binary_run, 3);
+	assert!(second.passed);
+}
+
+#[test]
 fn new_floor_or_new_mapping_is_judged_from_stored_profiles() {
 	let mut project = Project::new().covered();
 	drop(project.report(&step(&project, 0)));

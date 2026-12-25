@@ -10,7 +10,7 @@ use tempfile::TempDir;
 use tree::{Entry, EntryKind, ObjectFormat, ObjectId, Tree};
 
 use crate::folder_memory::FolderMemory;
-use crate::program::{environment, target_runner};
+use crate::program::{environment, run, target_runner};
 use crate::system_step::{SystemStep, wait};
 
 const FILE_LIST: [(&str, &str); 9] = [
@@ -51,7 +51,10 @@ const TOOL_MANIFEST: &str = "[package]\nname = \"tool\"\nversion = \"0.1.0\"\ned
 pub(crate) struct Sandbox {
 	pub coverage: Option<CoverageFloor>,
 	pub folder: TempDir,
+	pub force: bool,
+	pub ignored_list: Vec<&'static str>,
 	pub memory: FolderMemory,
+	pub place: &'static str,
 	pub target: &'static str,
 }
 
@@ -80,29 +83,31 @@ impl Outcome {
 }
 
 impl Sandbox {
+	pub(crate) fn copy_project(&self, place: &str) {
+		let mut entry_list = Vec::new();
+		collect(&self.root(), Path::new(""), &mut entry_list);
+		for (name, _) in entry_list {
+			let copy = self.path(place).join(&name);
+			fs::create_dir_all(copy.parent().unwrap()).unwrap();
+			let _: u64 = fs::copy(self.root().join(&name), copy).unwrap();
+		}
+	}
+
 	pub(crate) fn env_list(&self) -> Vec<(OsString, OsString)> {
 		environment(&self.path("home"))
 	}
 
+	pub(crate) fn lock(&self) {
+		drop(run(
+			"cargo",
+			&["generate-lockfile", "--offline"],
+			&self.root(),
+			&self.env_list(),
+		));
+	}
+
 	pub(crate) fn new() -> Self {
-		let folder = TempDir::new().unwrap();
-		let root = folder.path().canonicalize().unwrap();
-		let sandbox = Self {
-			coverage: Some(CoverageFloor {
-				function: 100.0,
-				line: 100.0,
-				region: 100.0,
-			}),
-			folder,
-			memory: FolderMemory::new(root.join("memory")),
-			target: "target",
-		};
-		fs::create_dir_all(sandbox.path("home")).unwrap();
-		for (name, content) in FILE_LIST {
-			sandbox.write(name, content);
-		}
-		sandbox.write("tool/Cargo.toml", TOOL_MANIFEST);
-		sandbox
+		Self::placed("project")
 	}
 
 	pub(crate) fn passed(&self) -> Outcome {
@@ -120,6 +125,30 @@ impl Sandbox {
 		self.folder.path().canonicalize().unwrap().join(name)
 	}
 
+	pub(crate) fn placed(place: &'static str) -> Self {
+		let folder = TempDir::new().unwrap();
+		let root = folder.path().canonicalize().unwrap();
+		let sandbox = Self {
+			coverage: Some(CoverageFloor {
+				function: 100.0,
+				line: 100.0,
+				region: 100.0,
+			}),
+			folder,
+			force: false,
+			ignored_list: Vec::new(),
+			memory: FolderMemory::new(root.join("memory")),
+			place,
+			target: "target",
+		};
+		fs::create_dir_all(sandbox.path("home")).unwrap();
+		for (name, content) in FILE_LIST {
+			sandbox.write(name, content);
+		}
+		sandbox.write("tool/Cargo.toml", TOOL_MANIFEST);
+		sandbox
+	}
+
 	pub(crate) fn replace(&self, name: &str, old: &str, new: &str) {
 		let path = self.root().join(name);
 		let content = fs::read_to_string(&path).unwrap();
@@ -128,7 +157,7 @@ impl Sandbox {
 	}
 
 	pub(crate) fn root(&self) -> PathBuf {
-		self.path("project")
+		self.path(self.place)
 	}
 
 	pub(crate) fn run(&self) -> Outcome {
@@ -149,7 +178,7 @@ impl Sandbox {
 				config: Some(&root.join("nextest.toml")),
 				coverage: self.coverage,
 				env_list: &self.env_list(),
-				force: false,
+				force: self.force,
 				identity: KeyEncoder::new("external-program", 1).key(),
 				input: &|path| path.extension().is_none_or(|extension| extension != "md"),
 				profile: None,
@@ -166,19 +195,31 @@ impl Sandbox {
 		))
 	}
 
-	pub(crate) fn touch(&self, name: &str, time: SystemTime) {
+	pub(crate) fn touch_old(&self, name: &str) {
 		File::options()
 			.write(true)
 			.open(self.root().join(name))
 			.unwrap()
-			.set_modified(time)
+			.set_modified(SystemTime::UNIX_EPOCH)
 			.unwrap();
 	}
 
 	fn tree(&self) -> Tree {
 		let mut entry_list = Vec::new();
 		collect(&self.root(), Path::new(""), &mut entry_list);
+		entry_list.retain(|(name, _)| {
+			self.ignored_list
+				.iter()
+				.all(|ignored| name != Path::new(ignored))
+		});
 		Tree::from_entry_list(entry_list)
+	}
+
+	pub(crate) fn without_coverage() -> Self {
+		Self {
+			coverage: None,
+			..Self::new()
+		}
 	}
 
 	pub(crate) fn write(&self, name: &str, content: &str) {

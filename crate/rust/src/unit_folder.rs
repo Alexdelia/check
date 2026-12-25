@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use crate::SeedReport;
+use crate::dependency_file::listed_source_list;
 use crate::folder_copy::{copy_folder, entry_list};
 
 pub(crate) const BUILD_FOLDER: &str = "build";
@@ -93,13 +94,7 @@ impl UnitFolder {
 				.extension()
 				.is_some_and(|extension| extension == DEPENDENCY_EXTENSION)
 			{
-				let content = fs::read(&path)?;
-				source_list.extend(
-					String::from_utf8_lossy(&content)
-						.lines()
-						.filter_map(|line| line.strip_suffix(':'))
-						.map(|source| source.replace("\\ ", " ")),
-				);
+				source_list.extend(listed_source_list(&fs::read(&path)?));
 			}
 		}
 		Ok(source_list)
@@ -121,7 +116,7 @@ fn is_generated(source: &Path) -> bool {
 		})
 }
 
-fn is_immutable(source: &Path) -> bool {
+pub(crate) fn is_immutable(source: &Path) -> bool {
 	let text = source.to_string_lossy();
 	source.is_absolute()
 		&& (is_generated(source)

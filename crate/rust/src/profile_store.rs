@@ -8,7 +8,6 @@ use capture::LocalFuture;
 use futures::{StreamExt as _, TryStreamExt as _, stream};
 use once::Key;
 
-use crate::TestMemory;
 use crate::llvm_tool::{LlvmTool, TOOL_HELP};
 use crate::selection::Choice;
 use crate::target_runner::binary_folder;
@@ -20,24 +19,18 @@ const RAW_EXTENSION: &str = "profraw";
 
 pub(crate) type ProfileMap = BTreeMap<Key, PathBuf>;
 
-pub(crate) fn stored_profile_map<'run>(
+pub(crate) fn merged_profile_map<'run>(
 	toolbox: &'run Toolbox<'run>,
 	tool: &'run LlvmTool,
-	memory: &'run dyn TestMemory,
 	passed_list: &'run [&'run Choice<'run>],
-) -> LocalFuture<'run, Halted<(ProfileMap, Vec<String>)>> {
+) -> LocalFuture<'run, Halted<ProfileMap>> {
 	Box::pin(async move {
 		let width = usize::try_from(toolbox.request.slot.max(1)).unwrap_or(1);
-		let merged_list: Vec<(Key, PathBuf)> = stream::iter(passed_list)
+		stream::iter(passed_list)
 			.map(|choice| merged_binary(toolbox, tool, choice))
 			.buffer_unordered(width)
 			.try_collect()
-			.await?;
-		let note_list = merged_list
-			.iter()
-			.filter_map(|merged| record_note(memory.record(&merged.0, Some(&merged.1))))
-			.collect();
-		Ok((merged_list.into_iter().collect(), note_list))
+			.await
 	})
 }
 

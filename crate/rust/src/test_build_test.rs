@@ -65,7 +65,9 @@ fn compiler_errors_are_findings() {
 			"--workspace",
 			"--profile=fast",
 			"--target-dir",
-			"TARGET"
+			"TARGET",
+			"--config",
+			"build.build-dir=\"TARGET\""
 		]
 	);
 }
@@ -135,12 +137,16 @@ fn listing_builds_the_selection_with_the_granted_jobs() {
 			"binaries-only",
 			"--message-format",
 			"json",
+			"--cargo-message-format",
+			"json-render-diagnostics",
 			"--locked",
 			"--user-config-file",
 			"none",
 			"--workspace",
 			"--target-dir",
 			&target,
+			"--config",
+			&format!("build.build-dir=\"{target}\""),
 			"--config-file",
 			"/dx/nextest.toml",
 			"--profile",

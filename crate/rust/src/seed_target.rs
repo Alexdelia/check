@@ -1,7 +1,6 @@
 use std::ffi::OsString;
 use std::fs::{self, DirBuilder};
 use std::io::{self, ErrorKind};
-use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::{Mutex, PoisonError};
@@ -10,6 +9,7 @@ use std::thread;
 use crate::SeedReport;
 use crate::folder_copy::{copy_file, entry_list};
 use crate::unit_folder::{BUILD_FOLDER, UnitFolder};
+use crate::worker_count::worker_count;
 
 const OLD_LAYOUT_LIST: [&str; 2] = [".fingerprint", "deps"];
 const PROCESS_FOLDER: &str = "/proc";
@@ -98,7 +98,7 @@ fn filled(from: &Path, temporary: &Path, package_list: &[PackageFolder]) -> io::
 			let _: u64 = copy_file(&source, &temporary.join(name))?;
 		}
 	}
-	let worker_count = thread::available_parallelism().map_or(1, NonZeroUsize::get);
+	let worker_count = worker_count();
 	let waiting = Mutex::new(package_list.iter());
 	let total = Mutex::new(Ok(SeedReport::default()));
 	thread::scope(|scope| {

@@ -34,6 +34,7 @@ pub(crate) struct CoverageJudge<'run> {
 	pub floor: CoverageFloor,
 	pub folder: ProjectFolder<'run>,
 	pub hash_map: &'run ObjectHashMap,
+	pub is_kept: bool,
 	pub memory: &'run dyn TestMemory,
 	pub tool: &'run LlvmTool,
 	pub toolbox: &'run Toolbox<'run>,
@@ -132,7 +133,9 @@ impl CoverageJudge<'_> {
 				finding_list,
 				report,
 			};
-			if let Ok(memo) = serde_json::to_vec(&verdict) {
+			if self.is_kept
+				&& let Ok(memo) = serde_json::to_vec(&verdict)
+			{
 				let _: Option<()> = self.memory.set_memo(&name, &memo).ok();
 			}
 			Ok(verdict)

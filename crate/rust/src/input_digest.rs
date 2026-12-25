@@ -1,35 +1,59 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
 use once::{Key, KeyEncoder};
-use tree::{Entry, EntryKind};
+use tree::EntryKind;
 
 use crate::TestRequest;
+use crate::disk_input::DiskInput;
 use crate::workspace::{Package, Workspace};
 
 const BUILD_SCRIPT: &str = "build.rs";
 const DOMAIN: &str = "check-rust-input";
 const SOURCE_FOLDER: &str = "src";
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 
-#[derive(Debug)]
-pub(crate) struct InputDigest {
-	digest_map: BTreeMap<PathBuf, FolderDigest>,
-	shared: Key,
-}
-
-#[derive(Debug)]
-struct FolderDigest {
-	data: Key,
-	own: Key,
+pub(crate) struct InputSource<'run> {
+	pub compiled_set: &'run BTreeSet<PathBuf>,
+	pub disk: &'run DiskInput,
+	pub request: &'run TestRequest<'run>,
+	pub root: &'run Path,
+	pub workspace: &'run Workspace,
 }
 
 #[derive(Debug)]
 struct FolderEncoder {
 	data: KeyEncoder,
 	own: KeyEncoder,
+}
+
+#[derive(Debug)]
+pub(crate) struct InputDigest {
+	pub digest_map: BTreeMap<PathBuf, FolderDigest>,
+	pub path_list: Vec<PathBuf>,
+	pub shared: Key,
+}
+
+#[derive(Debug)]
+pub(crate) struct FolderDigest {
+	pub data: Key,
+	pub own: Key,
+}
+
+struct DigestBuilder<'run> {
+	built_set: BTreeSet<PathBuf>,
+	encoder_map: BTreeMap<PathBuf, FolderEncoder>,
+	path_list: Vec<PathBuf>,
+	shared: KeyEncoder,
+	source: &'run InputSource<'run>,
+}
+
+struct InputFile<'run> {
+	disk: &'run DiskInput,
+	kind: EntryKind,
+	path: &'run Path,
 }
 
 impl FolderEncoder {
@@ -44,6 +68,17 @@ impl FolderEncoder {
 		Self {
 			data: KeyEncoder::new(DOMAIN, VERSION),
 			own: KeyEncoder::new(DOMAIN, VERSION),
+		}
+	}
+}
+
+impl InputFile<'_> {
+	fn push(&self, encoder: &mut KeyEncoder) {
+		encoder.push_byte_list(self.path.as_os_str().as_bytes());
+		encoder.push_count(kind_number(self.kind));
+		match self.disk.id(self.path) {
+			Some(id) => encoder.push_byte_list(id.as_bytes()),
+			None => encoder.push_byte_list(&[]),
 		}
 	}
 }
@@ -64,44 +99,97 @@ impl InputDigest {
 		encoder.key()
 	}
 
-	pub(crate) fn read(request: &TestRequest<'_>, workspace: &Workspace) -> Self {
-		let mut shared = KeyEncoder::new(DOMAIN, VERSION);
-		let mut encoder_map: BTreeMap<PathBuf, FolderEncoder> = workspace
+	pub(crate) fn read(source: &InputSource<'_>) -> Self {
+		let mut builder = DigestBuilder::new(source);
+		for (path, entry) in source.request.tree.iter() {
+			if (source.request.input)(path) {
+				builder.add(path, entry.kind);
+			}
+		}
+		Self {
+			digest_map: builder
+				.encoder_map
+				.into_iter()
+				.map(|(folder, encoder)| (folder, encoder.finish()))
+				.collect(),
+			path_list: builder.path_list,
+			shared: builder.shared.key(),
+		}
+	}
+}
+
+impl<'run> DigestBuilder<'run> {
+	fn add(&mut self, path: &Path, kind: EntryKind) {
+		let place = self.source.root.join(path);
+		let owner_list = owner_list(&place, &self.encoder_map);
+		let owner = owner_list.first();
+		if owner.is_some_and(|folder| self.is_code(&place, folder)) {
+			return;
+		}
+		self.path_list.push(path.to_path_buf());
+		let file = InputFile {
+			disk: self.source.disk,
+			kind,
+			path,
+		};
+		if owner.is_none_or(|folder| self.source.is_top(folder)) {
+			file.push(&mut self.shared);
+		}
+		let is_compiled = self.source.compiled_set.contains(&place);
+		for (depth, folder) in owner_list.iter().enumerate() {
+			let is_outer = depth > 0;
+			if is_outer && (is_compiled || self.source.is_top(folder)) {
+				continue;
+			}
+			if let Some(encoder) = self.encoder_map.get_mut(folder) {
+				file.push(&mut encoder.own);
+				if is_outer || !is_rust(path) || is_code_place(&place, folder) {
+					file.push(&mut encoder.data);
+				}
+			}
+		}
+	}
+
+	fn is_code(&self, place: &Path, folder: &Path) -> bool {
+		is_code_place(place, folder)
+			&& (self.source.compiled_set.contains(place) || !self.built_set.contains(folder))
+	}
+
+	fn new(source: &'run InputSource<'run>) -> Self {
+		let encoder_map: BTreeMap<PathBuf, FolderEncoder> = source
+			.workspace
 			.package_list
 			.iter()
 			.map(|package| (package.directory.clone(), FolderEncoder::new()))
 			.collect();
-		for (path, entry) in request.tree.iter() {
-			if !(request.input)(path) {
-				continue;
-			}
-			let absolute = request.root.join(path);
-			let owner = absolute
-				.ancestors()
-				.skip(1)
-				.find(|folder| encoder_map.contains_key(*folder));
-			let is_shared = owner.is_none_or(|folder| folder == request.root);
-			let is_code = owner.is_some_and(|folder| is_compiled(&absolute, folder));
-			if is_shared && !is_code {
-				push(&mut shared, path, entry);
-			}
-			if let Some(encoder) = owner.and_then(|folder| encoder_map.get_mut(folder)) {
-				if !is_code {
-					push(&mut encoder.own, path, entry);
-				}
-				if !is_rust(path) {
-					push(&mut encoder.data, path, entry);
-				}
-			}
-		}
 		Self {
-			digest_map: encoder_map
-				.into_iter()
-				.map(|(folder, encoder)| (folder, encoder.finish()))
+			built_set: source
+				.compiled_set
+				.iter()
+				.filter_map(|path| owner_list(path, &encoder_map).into_iter().next())
 				.collect(),
-			shared: shared.key(),
+			encoder_map,
+			path_list: Vec::new(),
+			shared: KeyEncoder::new(DOMAIN, VERSION),
+			source,
 		}
 	}
+}
+
+impl InputSource<'_> {
+	fn is_top(&self, folder: &Path) -> bool {
+		folder == self.root || folder == self.workspace.root
+	}
+}
+
+fn is_code_place(path: &Path, folder: &Path) -> bool {
+	path.strip_prefix(folder).is_ok_and(|inside| {
+		inside == Path::new(BUILD_SCRIPT) || (inside.starts_with(SOURCE_FOLDER) && is_rust(inside))
+	})
+}
+
+fn is_rust(path: &Path) -> bool {
+	path.extension() == Some(OsStr::new("rs"))
 }
 
 const fn kind_number(kind: EntryKind) -> usize {
@@ -113,18 +201,10 @@ const fn kind_number(kind: EntryKind) -> usize {
 	}
 }
 
-fn is_compiled(path: &Path, folder: &Path) -> bool {
-	path.strip_prefix(folder).is_ok_and(|inside| {
-		inside == Path::new(BUILD_SCRIPT) || (inside.starts_with(SOURCE_FOLDER) && is_rust(inside))
-	})
-}
-
-fn is_rust(path: &Path) -> bool {
-	path.extension() == Some(OsStr::new("rs"))
-}
-
-fn push(encoder: &mut KeyEncoder, path: &Path, entry: &Entry) {
-	encoder.push_byte_list(path.as_os_str().as_bytes());
-	encoder.push_count(kind_number(entry.kind));
-	encoder.push_byte_list(entry.id.as_bytes());
+fn owner_list(path: &Path, encoder_map: &BTreeMap<PathBuf, FolderEncoder>) -> Vec<PathBuf> {
+	path.ancestors()
+		.skip(1)
+		.filter(|folder| encoder_map.contains_key(*folder))
+		.map(Path::to_path_buf)
+		.collect()
 }

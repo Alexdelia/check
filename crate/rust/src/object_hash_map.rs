@@ -1,18 +1,20 @@
 use std::collections::BTreeMap;
 use std::fs;
-use std::future::poll_fn;
 use std::io;
-use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
-use std::task::Poll;
 use std::thread;
 
 use capture::LocalFuture;
 use once::Key;
 
-use crate::object_hash::{ObjectHash, memo_name};
+use crate::file_stamp::FileStamp;
+use crate::give_way::give_way;
+use crate::object_hash::ObjectHash;
 use crate::test_end::{Halted, broken};
+use crate::worker_count::worker_count;
 use crate::{TestEnd, TestMemory};
+
+pub(crate) const MEMO_DOMAIN: &str = "check-rust-object-memo";
 
 pub(crate) type ObjectHashMap = BTreeMap<PathBuf, ObjectHash>;
 
@@ -40,18 +42,6 @@ pub(crate) fn object_hash_map<'run>(
 	})
 }
 
-fn give_way() -> LocalFuture<'static, ()> {
-	let mut has_waited = false;
-	Box::pin(poll_fn(move |context| {
-		if has_waited {
-			return Poll::Ready(());
-		}
-		has_waited = true;
-		context.waker().wake_by_ref();
-		Poll::Pending
-	}))
-}
-
 fn hashed_batch(batch: &[Unknown<'_>]) -> Vec<io::Result<ObjectHash>> {
 	let mut slot_list: Vec<Option<io::Result<ObjectHash>>> = batch.iter().map(|_| None).collect();
 	thread::scope(|scope| {
@@ -70,7 +60,7 @@ fn known_hash_map<'path>(
 	let mut unknown_list = Vec::new();
 	for path in path_list {
 		let metadata = fs::metadata(path).map_err(|error| unreadable(path, &error))?;
-		let memo = memo_name(path, &metadata);
+		let memo = FileStamp::of(&metadata).memo_name(MEMO_DOMAIN, path);
 		let known = memory
 			.memo(&memo)
 			.as_deref()
@@ -93,8 +83,4 @@ fn unreadable(path: &Path, error: &io::Error) -> Box<TestEnd> {
 		),
 		"",
 	)
-}
-
-fn worker_count() -> usize {
-	thread::available_parallelism().map_or(1, NonZeroUsize::get)
 }
