@@ -3,7 +3,7 @@ use std::ffi::OsStr;
 use rewrite::Applied;
 use setting::Check;
 
-use crate::program::program_on_path;
+use crate::program::assert_on_path;
 use crate::project::{Project, failed_list};
 
 const TOOL_LIST: [Tool; 8] = [
@@ -165,9 +165,7 @@ fn assert_repaired(project: &Project, check: &Check, tool: &Tool, expected: &str
 
 fn assert_tool(preset: &str) {
 	let tool = TOOL_LIST.iter().find(|tool| tool.preset == preset).unwrap();
-	if program_on_path(tool.program).is_none() {
-		return;
-	}
+	assert_on_path(tool.program);
 	let project = Project::new();
 	project.write(format!("sub/{name}", name = tool.name), tool.bad);
 	let setting = format!("preset = [\"{preset}\"]\n");
@@ -224,9 +222,7 @@ fn yamlfmt_repairs() {
 
 #[test]
 fn rustfmt_list_finds_the_unformatted_and_the_broken_file_among_many() {
-	if program_on_path("rustfmt").is_none() {
-		return;
-	}
+	assert_on_path("rustfmt");
 	let project = Project::new();
 	let name_list: Vec<String> = (0_u32..70)
 		.map(|number| format!("src/f{number:02}.rs"))

@@ -26,7 +26,10 @@ fn changed(now: &BTreeMap<String, String>, before: &BTreeMap<String, String>) ->
 		.iter()
 		.filter(|&(name, content)| before.get(name) != Some(content));
 	let removed = before.iter().filter(|&(name, _)| !now.contains_key(name));
-	let mut name_list: Vec<String> = present.chain(removed).map(|(name, _)| name.clone()).collect();
+	let mut name_list: Vec<String> = present
+		.chain(removed)
+		.map(|(name, _)| name.clone())
+		.collect();
 	name_list.sort_unstable();
 	name_list
 }

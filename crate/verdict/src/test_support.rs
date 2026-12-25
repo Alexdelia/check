@@ -14,7 +14,7 @@ pub(crate) const NOW: Timestamp = Timestamp::constant(1_700_000_000, 0);
 #[derive(Debug)]
 pub(crate) struct Scratch {
 	_dir: TempDir,
-	pub store: VerdictStore,
+	store: VerdictStore,
 }
 
 impl Scratch {
@@ -34,6 +34,10 @@ impl Scratch {
 			_dir: dir,
 			store: VerdictStore::new(store),
 		}
+	}
+
+	pub(crate) fn store(&self) -> &VerdictStore {
+		&self.store
 	}
 }
 

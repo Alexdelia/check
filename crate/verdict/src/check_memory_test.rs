@@ -84,7 +84,7 @@ fn a_pass_left_by_a_shortened_ledger_never_answers_for_a_failure() {
 	let scratch = Scratch::new();
 	let unit = key("a");
 	let survivor = unit_key::next_pass(&unit);
-	let mut ledger = scratch.store.store().ledger(&key("identity")).unwrap();
+	let mut ledger = scratch.store().store().ledger(&key("identity")).unwrap();
 	ledger.add(&[survivor]).unwrap();
 	let mut memory = scratch.memory();
 	memory.keep_pass(&[unit], NOW).unwrap();
@@ -99,9 +99,7 @@ fn a_pass_left_by_a_shortened_ledger_never_answers_for_a_failure() {
 fn a_revoked_failure_is_unknown() {
 	let scratch = Scratch::new();
 	let mut memory = scratch.memory();
-	memory
-		.keep_failure(&key("a"), &Failure::default())
-		.unwrap();
+	memory.keep_failure(&key("a"), &Failure::default()).unwrap();
 	memory.revoke(&key("a")).unwrap();
 	assert_eq!(memory.recall(&key("a"), NOW).unwrap(), Recall::Unknown);
 }
@@ -111,8 +109,8 @@ fn a_dated_pass_is_good_until_its_limit() {
 	let scratch = Scratch::new();
 	let mut memory = scratch.memory_for(DAY);
 	memory.keep_pass(&[key("a")], NOW).unwrap();
-	let at_limit = NOW + 24.hours();
-	let past_limit = at_limit + 1.second();
+	let at_limit = NOW + 24_i32.hours();
+	let past_limit = at_limit + 1_i32.second();
 	assert_eq!(memory.recall(&key("a"), at_limit).unwrap(), Recall::Passed);
 	assert_eq!(
 		memory.recall(&key("a"), past_limit).unwrap(),
@@ -129,7 +127,7 @@ fn a_dated_pass_is_good_until_its_limit() {
 fn a_pass_dated_in_the_future_is_not_trusted() {
 	let scratch = Scratch::new();
 	let mut memory = scratch.memory_for(DAY);
-	memory.keep_pass(&[key("a")], NOW + 1.hour()).unwrap();
+	memory.keep_pass(&[key("a")], NOW + 1_i32.hour()).unwrap();
 	assert_eq!(memory.recall(&key("a"), NOW).unwrap(), Recall::Expired);
 }
 
