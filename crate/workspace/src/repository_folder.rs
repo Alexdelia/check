@@ -53,7 +53,7 @@ fn hashed(name: &str) -> String {
 fn is_plain(name: &str) -> bool {
 	!name.is_empty()
 		&& name.len() <= PLAIN_NAME_LENGTH
-		&& !name.starts_with(\x27.\x27)
+		&& !name.starts_with('.')
 		&& name
 			.bytes()
 			.all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_'))

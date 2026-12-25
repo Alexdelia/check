@@ -50,7 +50,7 @@ impl Scan<'_> {
 	}
 
 	fn leave(&mut self, length: usize) -> usize {
-		drop(self.region_list.pop());
+		let _: Option<Region> = self.region_list.pop();
 		length
 	}
 

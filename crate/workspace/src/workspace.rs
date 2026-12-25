@@ -1,8 +1,14 @@
+use std::fs;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use setting::Project;
 use tree::{Git, GitError, ObjectId, Snapshot, WorktreeListing};
 
+use crate::disk_listing::disk_listing;
+use crate::file_failure::at;
+use crate::free_snapshot::free_snapshot;
+use crate::project_path::project_path;
 use crate::{BaseTree, CacheFolder, RepositoryFolder, ShellState, Target, View};
 
 #[derive(Debug)]
@@ -25,16 +31,39 @@ pub struct Workspace {
 
 impl Workspace {
 	pub fn disk(&self) -> Result<WorktreeListing, GitError> {
-		unimplemented!()
+		disk_listing(self.git.as_ref(), &self.root)
 	}
 
 	#[must_use]
-	pub fn is_worktree(&self) -> bool {
+	pub const fn is_worktree(&self) -> bool {
 		matches!(self.target, Target::Message(_) | Target::Worktree)
 	}
 
-	pub fn snapshot(&self, _ignored_list: &[PathBuf]) -> Result<Snapshot, GitError> {
-		unimplemented!()
+	fn place_ignored(&self, snapshot: &Snapshot, path: &Path) -> io::Result<()> {
+		let Some(inner) =
+			project_path(Path::new(""), path).filter(|inner| !self.listing.tree.contains(inner))
+		else {
+			return Ok(());
+		};
+		let source = self.root.join(&inner);
+		let permissions = match fs::metadata(&source) {
+			Err(error) if !is_absence(&error) => return Err(error),
+			Ok(metadata) if metadata.is_file() => metadata.permissions(),
+			Err(_) | Ok(_) => return Ok(()),
+		};
+		snapshot.place(&inner, &fs::read(source)?)?;
+		fs::set_permissions(snapshot.root().join(inner), permissions)
+	}
+
+	pub fn snapshot(&self, ignored_list: &[PathBuf]) -> Result<Snapshot, GitError> {
+		let (Some(git), Some(tree_id)) = (&self.git, &self.tree_id) else {
+			return at(&self.root, |_| Err(without_tree()));
+		};
+		let snapshot = free_snapshot(git, tree_id, &self.repository.snapshot())?;
+		for path in ignored_list {
+			at(path, |ignored| self.place_ignored(&snapshot, ignored))?;
+		}
+		Ok(snapshot)
 	}
 
 	#[must_use]
@@ -62,4 +91,15 @@ impl Workspace {
 			worktree: &self.root,
 		}
 	}
+}
+
+fn is_absence(error: &io::Error) -> bool {
+	matches!(error.kind(), ErrorKind::NotADirectory | ErrorKind::NotFound)
+}
+
+fn without_tree() -> io::Error {
+	io::Error::new(
+		ErrorKind::InvalidInput,
+		"a snapshot is made of the index or of a commit, not of the worktree",
+	)
 }

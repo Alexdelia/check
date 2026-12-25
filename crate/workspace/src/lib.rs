@@ -1,12 +1,52 @@
+mod base_project;
+mod base_reading;
+mod base_search;
 mod base_tree;
+mod both;
 mod cache_folder;
+#[cfg(test)]
+mod cache_folder_test;
+mod dev_shell;
+mod disk_listing;
+mod file_failure;
+mod followed_link;
+mod free_snapshot;
 mod host;
+mod loaded_project;
+mod named_file;
+mod nix_literal;
+#[cfg(test)]
+mod nix_literal_test;
 mod open;
 mod open_error;
 mod open_request;
+#[cfg(test)]
+mod open_test;
+mod opener;
+mod pinned_program;
+#[cfg(test)]
+mod pinned_program_test;
+mod project_path;
+#[cfg(test)]
+mod project_path_test;
+mod project_place;
 mod repository_folder;
+#[cfg(test)]
+mod repository_folder_test;
+mod shared_content;
+#[cfg(test)]
+mod shared_content_test;
+mod shell_change;
+mod shell_source;
+#[cfg(test)]
+mod shell_source_test;
 mod shell_state;
+mod target_tree;
+#[cfg(test)]
+mod test_support;
 mod view;
+#[cfg(test)]
+mod view_test;
 mod workspace;
 
 pub use base_tree::{BaseDefinition, BaseTree};

@@ -16,7 +16,7 @@ pub struct View<'view> {
 }
 
 impl View<'_> {
-	fn content(&self) -> Content<'_> {
+	const fn content(&self) -> Content<'_> {
 		Content::new(self.git, Some((self.place, &self.listing.tree)))
 	}
 
@@ -33,10 +33,6 @@ impl View<'_> {
 		Ok(git
 			.call(&["check-ignore", "--quiet", "--", &format!("./{name}")])
 			.is_ok())
-	}
-
-	const fn is_whole_worktree(&self) -> bool {
-		self.is_disk && self.git.is_none()
 	}
 
 	fn located(&self, path: &Path) -> Option<(PathBuf, &Entry)> {
@@ -78,7 +74,7 @@ impl View<'_> {
 	}
 
 	fn shows(&self, path: &Path) -> io::Result<bool> {
-		if self.is_disk && self.place == self.worktree || self.is_whole_worktree() {
+		if self.is_disk && self.place == self.worktree {
 			return Ok(true);
 		}
 		self.is_ignored(path)
