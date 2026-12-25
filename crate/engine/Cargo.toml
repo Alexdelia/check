@@ -1,0 +1,22 @@
+[package]
+name = "check-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[lib]
+name = "engine"
+
+[dependencies]
+app = { workspace = true, features = ["report"] }
+capture.workspace = true
+environment.workspace = true
+hook.workspace = true
+plan.workspace = true
+ui = { workspace = true, features = ["report"] }
+workspace.workspace = true
+
+[lints]
+workspace = true
