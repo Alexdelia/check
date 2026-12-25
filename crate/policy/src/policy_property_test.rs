@@ -9,7 +9,7 @@ use proptest::sample::select;
 use crate::test_support::{policy_list, unmasked};
 
 const CASE_COUNT: u32 = 48;
-const FRAGMENT_LIST: [&str; 58] = [
+const FRAGMENT_LIST: [&str; 60] = [
 	"\n",
 	"\r\n",
 	"\r",
@@ -68,6 +68,8 @@ const FRAGMENT_LIST: [&str; 58] = [
 	"esac",
 	"def ",
 	"\u{e9}",
+	"\u{feff}",
+	"if (",
 ];
 const MASKED_FRAGMENT_LIST: [&str; 10] = [
 	"#~[allow(",

@@ -1,5 +1,5 @@
 use crate::Policy::NoComment;
-use crate::test_support::{assert_accepted, assert_refused};
+use crate::test_support::{assert_accepted, assert_refused, report};
 
 #[test]
 fn toml_refuses_a_comment() {
@@ -33,5 +33,13 @@ fn toml_accepts_a_hash_inside_a_string() {
 			"a = '''\n# b\n\\'''\n",
 			"\"a#b\" = 1\n",
 		],
+	);
+}
+
+#[test]
+fn toml_does_not_let_an_unclosed_literal_hide_the_next_line() {
+	assert_eq!(
+		report(&NoComment, "a.toml", "a = 'open\n# note\nb = 'c'\n"),
+		["2:1: comment"]
 	);
 }

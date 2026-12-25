@@ -12,6 +12,8 @@ fn no_unsafe_refuses_the_keyword_and_the_attribute() {
 			"un~safe impl Send for A {}\n",
 			"#[un~safe(link_section = \"a\")]\n",
 			"#[un~safe(no_mangle, x)]\n",
+			"#[un~safe (link_section = \"a\")]\n",
+			"#[un~safe\n(no_mangle)]\n",
 			"\u{2014}un~safe\n",
 			"un~safe",
 		]

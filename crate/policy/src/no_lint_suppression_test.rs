@@ -91,3 +91,23 @@ fn no_lint_suppression_reads_an_unclosed_attribute() {
 		["1:1: lint suppression"]
 	);
 }
+
+#[test]
+fn no_lint_suppression_reads_an_attribute_spread_with_spaces() {
+	assert_refused(
+		&NoLintSuppression,
+		"a.rs",
+		&[
+			"# ~[allow(dead_code)]\n",
+			"# ! ~[allow(dead_code)]\n",
+			"#\n~[\nallow (dead_code)]\n",
+		]
+		.map(unmasked),
+	);
+}
+
+#[test]
+fn no_lint_suppression_stays_linear_on_an_unclosed_attribute() {
+	let content = unmasked("cfg~_attr(").repeat(200_000);
+	assert_accepted(&NoLintSuppression, "a.rs", &[content]);
+}

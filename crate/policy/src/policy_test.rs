@@ -49,5 +49,16 @@ fn text_only_spares_the_policies_that_judge_a_binary_file() {
 		.filter(|policy| !policy.text_only())
 		.map(Policy::name)
 		.collect();
-	assert_eq!(with_binary, ["large-file", "no-node"]);
+	assert_eq!(
+		with_binary,
+		[
+			"commit-message",
+			"large-file",
+			"no-comment",
+			"no-lint-suppression",
+			"no-node",
+			"no-unsafe",
+			"syntax"
+		]
+	);
 }

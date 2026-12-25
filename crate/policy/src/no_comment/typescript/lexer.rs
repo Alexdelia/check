@@ -1,11 +1,12 @@
 use super::element::opens_element;
-use super::regex_literal::skip_regex_literal;
+use super::regex_literal::after_regex_literal;
 use crate::no_comment::comment::Comment;
 use crate::no_comment::cursor::Cursor;
 use crate::no_comment::quote::{skip_escaped_on_line, skip_raw};
 use crate::no_comment::slash::slash_comment;
 
-const KEYWORD_LIST: [&[u8]; 16] = [
+const CONDITION_LIST: [&[u8]; 4] = [b"for", b"if", b"while", b"with"];
+const KEYWORD_LIST: [&[u8]; 15] = [
 	b"await",
 	b"case",
 	b"default",
@@ -16,18 +17,20 @@ const KEYWORD_LIST: [&[u8]; 16] = [
 	b"in",
 	b"instanceof",
 	b"new",
-	b"of",
 	b"return",
 	b"throw",
 	b"typeof",
 	b"void",
 	b"yield",
 ];
+const MISSED_REGEX_LIMIT: usize = 32;
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Frame {
 	Brace,
+	Condition,
 	Element,
+	Paren,
 	Tag(usize),
 	Template,
 }
@@ -35,6 +38,8 @@ enum Frame {
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Previous {
 	ClosingBrace,
+	Condition,
+	Of,
 	Operand,
 	Operator,
 }
@@ -44,6 +49,8 @@ struct Lexer<'content> {
 	cursor: Cursor<'content>,
 	frame_list: Vec<Frame>,
 	markup: bool,
+	missed_regex_count: usize,
+	missed_regex_end: usize,
 	previous: Previous,
 }
 
@@ -51,6 +58,24 @@ impl<'content> Lexer<'content> {
 	fn close(&mut self, count: usize, previous: Previous) {
 		let _: Option<Frame> = self.frame_list.pop();
 		self.pass(count, previous);
+	}
+
+	fn closing_brace(&mut self) {
+		while matches!(
+			self.frame_list.last(),
+			Some(&(Frame::Condition | Frame::Paren))
+		) {
+			let _: Option<Frame> = self.frame_list.pop();
+		}
+		self.close(1, Previous::ClosingBrace);
+	}
+
+	fn closing_paren(&mut self) {
+		match self.frame_list.last() {
+			Some(&Frame::Condition) => self.close(1, Previous::Operator),
+			Some(&Frame::Paren) => self.close(1, Previous::Operand),
+			_ => self.pass(1, Previous::Operand),
+		}
 	}
 
 	fn code(&mut self, byte: u8) {
@@ -63,14 +88,16 @@ impl<'content> Lexer<'content> {
 			}
 			b'`' => self.open(Frame::Template, 1),
 			b'{' => self.open(Frame::Brace, 1),
-			b'}' => self.close(1, Previous::ClosingBrace),
-			b')' | b']' | b'.' => self.pass(1, Previous::Operand),
+			b'(' => self.opening_paren(),
+			b')' => self.closing_paren(),
+			b'}' => self.closing_brace(),
+			b']' | b'.' => self.pass(1, Previous::Operand),
 			b'+' | b'-' if self.cursor.byte_at(1) == Some(byte) => self.cursor.advance(2),
 			b'!' if self.previous == Previous::Operand && self.cursor.byte_at(1) != Some(b'=') => {
 				self.cursor.advance(1);
 			}
 			b'<' if self.markup
-				&& self.previous == Previous::Operator
+				&& matches!(self.previous, Previous::Of | Previous::Operator)
 				&& opens_element(&self.cursor) =>
 			{
 				self.open(Frame::Tag(0), 1);
@@ -103,9 +130,39 @@ impl<'content> Lexer<'content> {
 		self.pass(count, Previous::Operator);
 	}
 
+	fn opening_paren(&mut self) {
+		let frame = if self.previous == Previous::Condition {
+			Frame::Condition
+		} else {
+			Frame::Paren
+		};
+		self.open(frame, 1);
+	}
+
 	fn pass(&mut self, count: usize, previous: Previous) {
 		self.cursor.advance(count);
 		self.previous = previous;
+	}
+
+	fn regex_literal(&mut self) -> Option<Cursor<'content>> {
+		if self.cursor.position() >= self.missed_regex_end {
+			self.missed_regex_count = 0;
+		}
+		if self.previous == Previous::Operand || self.missed_regex_count == MISSED_REGEX_LIMIT {
+			return None;
+		}
+		match after_regex_literal(&self.cursor) {
+			Ok(after) => {
+				let opens_comment = matches!(after.byte(), Some(b'/' | b'*'));
+				let may_divide = matches!(self.previous, Previous::ClosingBrace | Previous::Of);
+				(!may_divide || !opens_comment).then_some(after)
+			}
+			Err(end) => {
+				self.missed_regex_count = self.missed_regex_count.saturating_add(1);
+				self.missed_regex_end = end;
+				None
+			}
+		}
 	}
 
 	fn replace(&mut self, frame: Frame) {
@@ -119,12 +176,14 @@ impl<'content> Lexer<'content> {
 			cursor: Cursor::new(content),
 			frame_list: Vec::new(),
 			markup,
+			missed_regex_count: 0,
+			missed_regex_end: 0,
 			previous: Previous::Operator,
 		};
 		lexer.cursor.skip_script_shebang();
 		while let Some(byte) = lexer.cursor.byte() {
 			match lexer.frame_list.last().copied() {
-				None | Some(Frame::Brace) => lexer.code(byte),
+				None | Some(Frame::Brace | Frame::Condition | Frame::Paren) => lexer.code(byte),
 				Some(Frame::Element) => lexer.element(byte),
 				Some(Frame::Tag(type_depth)) => lexer.tag(byte, type_depth),
 				Some(Frame::Template) => lexer.template(byte),
@@ -136,7 +195,8 @@ impl<'content> Lexer<'content> {
 	fn slash(&mut self) {
 		if let Some(comment) = slash_comment(&mut self.cursor) {
 			self.comment_list.push(comment);
-		} else if self.previous != Previous::Operand && skip_regex_literal(&mut self.cursor) {
+		} else if let Some(after) = self.regex_literal() {
+			self.cursor = after;
 			self.previous = Previous::Operand;
 		} else {
 			self.pass(1, Previous::Operator);
@@ -169,13 +229,19 @@ impl<'content> Lexer<'content> {
 	}
 
 	fn word(&mut self) {
-		let is_member = self.cursor.before().last() == Some(&b'.');
+		let is_member = matches!(self.cursor.before().last(), Some(b'.' | b'#'));
 		let start = self.cursor;
 		self.cursor.skip_while(
 			|byte| matches!(byte, b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'_' | b'$' | 0x80..),
 		);
-		let is_keyword = KEYWORD_LIST.contains(&start.until(self.cursor));
-		self.previous = if is_keyword && !is_member {
+		let word = start.until(self.cursor);
+		self.previous = if is_member {
+			Previous::Operand
+		} else if word == b"of" {
+			Previous::Of
+		} else if CONDITION_LIST.contains(&word) {
+			Previous::Condition
+		} else if KEYWORD_LIST.contains(&word) {
 			Previous::Operator
 		} else {
 			Previous::Operand

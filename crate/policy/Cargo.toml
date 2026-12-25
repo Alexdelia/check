@@ -11,7 +11,7 @@ name = "policy"
 
 [dependencies]
 finding.workspace = true
-regex.workspace = true
+regex = { workspace = true, features = ["perf", "unicode-case"] }
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true

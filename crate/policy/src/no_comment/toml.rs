@@ -1,6 +1,6 @@
 use super::comment::Comment;
 use super::cursor::Cursor;
-use super::quote::{is_tripled, skip_escaped_on_line, skip_raw, skip_tripled};
+use super::quote::{is_tripled, skip_escaped_on_line, skip_raw_on_line, skip_tripled};
 
 const EXTRA_CLOSING_QUOTE_COUNT: usize = 2;
 
@@ -12,7 +12,7 @@ pub(super) fn comment_list(content: &[u8]) -> Vec<Comment> {
 			b'#' => comment_list.push(cursor.line_comment()),
 			b'"' | b'\'' if is_tripled(&cursor, byte) => skip_multi_line(&mut cursor, byte),
 			b'"' => skip_escaped_on_line(&mut cursor, byte),
-			b'\'' => skip_raw(&mut cursor, byte),
+			b'\'' => skip_raw_on_line(&mut cursor, byte),
 			_ => cursor.advance(1),
 		}
 	}

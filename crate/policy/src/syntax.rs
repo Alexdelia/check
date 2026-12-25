@@ -8,6 +8,8 @@ use crate::line::line_list;
 use crate::locator::{Location, Locator, column_after};
 use crate::violation::Violation;
 
+const DEVELOPMENT_CONTAINER_NAME_LIST: [&[u8]; 2] = [b".devcontainer.json", b"devcontainer.json"];
+
 pub(crate) fn judge(path: &Path, content: &[u8]) -> Vec<Violation> {
 	let parse: fn(&str) -> Option<Violation> = if has_suffix(path, ".toml") {
 		toml_error
@@ -32,7 +34,9 @@ fn allows_comment(path: &Path) -> bool {
 		.parent()
 		.and_then(Path::file_name)
 		.is_some_and(|directory| directory == ".vscode");
-	in_editor_directory || name == b"devcontainer.json" || name.starts_with(b"tsconfig")
+	in_editor_directory
+		|| DEVELOPMENT_CONTAINER_NAME_LIST.contains(&name)
+		|| name.starts_with(b"tsconfig")
 }
 
 fn toml_error(text: &str) -> Option<Violation> {

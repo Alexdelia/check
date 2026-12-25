@@ -100,3 +100,25 @@ fn yaml_does_not_open_a_block_scalar_in_a_flow_collection() {
 		["2:3: comment"]
 	);
 }
+
+#[test]
+fn yaml_reads_a_quote_inside_a_plain_scalar_of_several_lines_as_text() {
+	assert_eq!(
+		report(&NoComment, "a.yaml", "a: it is\n  'twas # note\nb: 'c'\n"),
+		["2:9: comment"]
+	);
+	assert_eq!(
+		report(&NoComment, "a.yaml", "- a\n\n  \"b # note\n- \"c\"\n"),
+		["3:6: comment"]
+	);
+	assert_accepted(
+		&NoComment,
+		"a.yaml",
+		&[
+			"a: b\nc: 'd # e'\n",
+			"- a\n- 'b # c'\n",
+			"a:\n  'b # c'\n",
+			"a: &b\n  'c # d'\n",
+		],
+	);
+}

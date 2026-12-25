@@ -24,7 +24,7 @@ fn message(content: &[u8], offset: usize) -> Option<&'static str> {
 	let (before, rest) = content.split_at_checked(offset)?;
 	let after = rest.strip_prefix(KEYWORD)?;
 	if before.ends_with(ATTRIBUTE_OPENING) {
-		return (after.starts_with(b"(") && !after.starts_with(EXEMPT_ARGUMENT))
+		return (after.trim_ascii_start().starts_with(b"(") && !after.starts_with(EXEMPT_ARGUMENT))
 			.then_some("unsafe attribute");
 	}
 	(!ends_with_word(before) && !begins_with_word(after)).then_some("unsafe code")

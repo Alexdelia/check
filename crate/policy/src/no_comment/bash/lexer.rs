@@ -1,8 +1,7 @@
-use std::mem;
-
 use super::expansion::dollar;
 use super::frame::{Command, Frame};
 use super::heredoc::Heredoc;
+use super::heredoc_body::{heredoc_body, skip_heredoc_list};
 use super::nested::{arithmetic, parameter, pattern, quoted};
 use crate::no_comment::comment::{Comment, CommentKind};
 use crate::no_comment::cursor::{Cursor, is_blank, is_word_byte};
@@ -25,11 +24,14 @@ pub(super) struct Lexer<'content> {
 	pub comment_list: Vec<Comment>,
 	pub cursor: Cursor<'content>,
 	pub frame_list: Vec<Frame>,
+	pub heredoc_depth: usize,
 	pub heredoc_list: Vec<Heredoc>,
+	pub misread_arithmetic_count: usize,
+	pub missed_heredoc_count: usize,
 	pub place: Place,
 }
 
-impl Lexer<'_> {
+impl<'content> Lexer<'content> {
 	fn backtick(&mut self) {
 		if self.is_in_backtick() {
 			self.close(1, Place::Word);
@@ -70,15 +72,7 @@ impl Lexer<'_> {
 			b';' | b'&' | b'|' => self.operator(),
 			b'<' | b'>' => self.redirection(),
 			b'=' if self.place != Place::Word && self.cursor.starts_with(REGEX_OPERATOR) => {
-				self.cursor.advance(REGEX_OPERATOR.len());
-				self.cursor.skip_while(is_blank);
-				self.open(
-					Frame::Pattern {
-						depth: 0,
-						group: false,
-					},
-					0,
-				);
+				self.regex_operator();
 			}
 			b'{' | b'!' if self.place != Place::Word => {
 				self.cursor.advance(1);
@@ -156,14 +150,24 @@ impl Lexer<'_> {
 		matches!(self.frame_list.last(), Some(&Frame::Backtick(_)))
 	}
 
+	pub(super) const fn new(cursor: Cursor<'content>) -> Self {
+		Self {
+			command: Command { case_depth: 0 },
+			comment_list: Vec::new(),
+			cursor,
+			frame_list: Vec::new(),
+			heredoc_depth: 0,
+			heredoc_list: Vec::new(),
+			misread_arithmetic_count: 0,
+			missed_heredoc_count: 0,
+			place: Place::Command,
+		}
+	}
+
 	fn newline(&mut self) {
 		self.cursor.advance(1);
 		self.place = Place::Command;
-		for heredoc in mem::take(&mut self.heredoc_list) {
-			if let Some(len) = heredoc.len(self.cursor.rest()) {
-				self.cursor.advance(len);
-			}
-		}
+		skip_heredoc_list(self);
 	}
 
 	fn open(&mut self, frame: Frame, count: usize) {
@@ -172,13 +176,12 @@ impl Lexer<'_> {
 	}
 
 	fn opening_paren(&mut self) {
-		let is_group = self
-			.cursor
-			.before()
-			.last()
-			.is_some_and(|previous| matches!(previous, b'?' | b'*' | b'+' | b'@'));
-		if self.place != Place::Word && self.cursor.byte_at(1) == Some(b'(') {
-			self.open(Frame::Arithmetic { depth: 0 }, 2);
+		let previous = self.cursor.before().last();
+		let is_group = matches!(previous, Some(b'?' | b'*' | b'+' | b'@'));
+		let is_process = matches!(previous, Some(b'<' | b'>'));
+		if self.place != Place::Word && !is_process && self.cursor.byte_at(1) == Some(b'(') {
+			let opening = self.cursor.position();
+			self.open(Frame::Arithmetic { depth: 0, opening }, 2);
 		} else if self.place == Place::Word && is_group {
 			self.open(
 				Frame::Pattern {
@@ -198,6 +201,25 @@ impl Lexer<'_> {
 		self.place = Place::Command;
 	}
 
+	pub(super) fn read(&mut self) {
+		while let Some(byte) = self.cursor.byte() {
+			match self.frame_list.last().copied() {
+				None | Some(Frame::Backtick(_) | Frame::Paren(_) | Frame::Substitution(_)) => {
+					self.code(byte);
+				}
+				Some(Frame::Arithmetic { depth, opening }) => {
+					arithmetic(self, byte, depth, opening);
+				}
+				Some(Frame::HeredocBody) => heredoc_body(self, byte),
+				Some(Frame::Parameter { literal_quote }) => {
+					parameter(self, byte, literal_quote);
+				}
+				Some(Frame::Pattern { depth, group }) => pattern(self, byte, depth, group),
+				Some(Frame::Quoted) => quoted(self, byte),
+			}
+		}
+	}
+
 	fn redirection(&mut self) {
 		if self.cursor.starts_with(b"<<<") {
 			self.cursor.advance(3);
@@ -207,6 +229,22 @@ impl Lexer<'_> {
 			self.cursor.advance(1);
 		}
 		self.place = Place::Argument;
+	}
+
+	fn regex_operator(&mut self) {
+		self.cursor.advance(REGEX_OPERATOR.len());
+		self.cursor.skip_while(is_blank);
+		if self.cursor.byte() == Some(b'#') {
+			self.place = Place::Argument;
+			return;
+		}
+		self.open(
+			Frame::Pattern {
+				depth: 0,
+				group: false,
+			},
+			0,
+		);
 	}
 
 	pub(super) fn replace(&mut self, frame: Frame, count: usize) {
@@ -239,24 +277,7 @@ impl Lexer<'_> {
 }
 
 pub(in crate::no_comment) fn comment_list(content: &[u8]) -> Vec<Comment> {
-	let mut lexer = Lexer {
-		command: Command::default(),
-		comment_list: Vec::new(),
-		cursor: Cursor::new(content),
-		frame_list: Vec::new(),
-		heredoc_list: Vec::new(),
-		place: Place::Command,
-	};
-	while let Some(byte) = lexer.cursor.byte() {
-		match lexer.frame_list.last().copied() {
-			None | Some(Frame::Backtick(_) | Frame::Paren(_) | Frame::Substitution(_)) => {
-				lexer.code(byte);
-			}
-			Some(Frame::Arithmetic { depth }) => arithmetic(&mut lexer, byte, depth),
-			Some(Frame::Parameter { literal_quote }) => parameter(&mut lexer, byte, literal_quote),
-			Some(Frame::Pattern { depth, group }) => pattern(&mut lexer, byte, depth, group),
-			Some(Frame::Quoted) => quoted(&mut lexer, byte),
-		}
-	}
+	let mut lexer = Lexer::new(Cursor::new(content));
+	lexer.read();
 	lexer.comment_list
 }

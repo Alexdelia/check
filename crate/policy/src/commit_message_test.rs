@@ -29,6 +29,7 @@ fn commit_message_accepts_a_subject_with_trailers() {
 			"\n\nfeat: x\n\n\n",
 			"feat: x\n\nAssisted-by: y\n",
 			"feat: x\n\nAssisted-by: y\n  continued\nCo-authored-by: Ren\u{e9} <a@b>\n",
+			"feat: x\n\nAssisted-by: y\n\tcontinued\n",
 			"feat: x\n\nAssisted-by: y\n\nSigned-off-by: z\n",
 		],
 	);

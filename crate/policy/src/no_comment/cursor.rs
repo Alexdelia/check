@@ -1,12 +1,15 @@
 use super::comment::{Comment, CommentKind};
 use crate::byte_search::byte_position;
 
+const BYTE_ORDER_MARK: &[u8] = b"\xef\xbb\xbf";
 const SHEBANG: &[u8] = b"#!";
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Cursor<'content> {
 	content: &'content [u8],
 	position: usize,
+	unclosed_double_end: usize,
+	unclosed_single_end: usize,
 }
 
 impl<'content> Cursor<'content> {
@@ -28,6 +31,27 @@ impl<'content> Cursor<'content> {
 			.copied()
 	}
 
+	pub(super) const fn go_back(&mut self, position: usize) {
+		self.position = position;
+	}
+
+	pub(super) const fn is_unclosed(&self, quote: u8) -> bool {
+		let end = if quote == b'"' {
+			self.unclosed_double_end
+		} else {
+			self.unclosed_single_end
+		};
+		self.position < end
+	}
+
+	pub(super) fn limited(self, len: usize) -> Self {
+		let end = self.position.saturating_add(len);
+		Self {
+			content: self.content.get(..end).unwrap_or(self.content),
+			..self
+		}
+	}
+
 	pub(super) fn line_comment(&mut self) -> Comment {
 		let start = self.position;
 		self.skip_line();
@@ -38,10 +62,25 @@ impl<'content> Cursor<'content> {
 		}
 	}
 
-	pub(super) const fn new(content: &'content [u8]) -> Self {
+	pub(super) const fn mark_unclosed(&mut self, quote: u8, end: usize) {
+		if quote == b'"' {
+			self.unclosed_double_end = end;
+		} else {
+			self.unclosed_single_end = end;
+		}
+	}
+
+	pub(super) fn new(content: &'content [u8]) -> Self {
+		let position = if content.starts_with(BYTE_ORDER_MARK) {
+			BYTE_ORDER_MARK.len()
+		} else {
+			0
+		};
 		Self {
 			content,
-			position: 0,
+			position,
+			unclosed_double_end: 0,
+			unclosed_single_end: 0,
 		}
 	}
 

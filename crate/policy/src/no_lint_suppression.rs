@@ -30,10 +30,12 @@ pub(crate) fn judge(path: &Path, content: &[u8]) -> Vec<Violation> {
 fn suppression_list(content: &[u8]) -> Vec<Suppression> {
 	let mut suppression_list = Vec::new();
 	let mut conditional = None;
+	let mut passed = 0_usize;
 	let mut reported_until = 0_usize;
 	for parenthesis in byte_position_list(content, b'(') {
 		let (before, rest) = content.split_at_checked(parenthesis).unwrap_or_default();
-		conditional = conditional.filter(|start| is_same_attribute(before, *start));
+		conditional = conditional.filter(|_| is_same_attribute(before, passed));
+		passed = parenthesis;
 		if let Some(head) = before.strip_suffix(CONDITIONAL_ATTRIBUTE) {
 			conditional = conditional.or(Some(head.len()));
 		}
@@ -90,10 +92,11 @@ fn level_start(before: &[u8], conditional: Option<usize>) -> Option<usize> {
 }
 
 fn attribute_start(head: &[u8]) -> Option<usize> {
-	let opening = head.trim_ascii_end().strip_suffix(b"[")?;
+	let opening = head.trim_ascii_end().strip_suffix(b"[")?.trim_ascii_end();
 	opening
 		.strip_suffix(b"!")
 		.unwrap_or(opening)
+		.trim_ascii_end()
 		.strip_suffix(b"#")
 		.map(<[u8]>::len)
 }

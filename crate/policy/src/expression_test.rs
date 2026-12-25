@@ -15,7 +15,7 @@ fn pattern_error_is_the_reason_on_one_line() {
 
 #[test]
 fn pattern_error_names_a_pattern_too_large_to_compile() {
-	let reason = pattern_error("a{1000}{1000}{100}").unwrap();
+	let reason = pattern_error("a{1000}{1000}").unwrap();
 	assert!(reason.starts_with("invalid regex: "), "{reason}");
 	assert!(!reason.contains('\n'), "{reason}");
 }

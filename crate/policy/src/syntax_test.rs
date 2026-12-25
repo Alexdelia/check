@@ -68,6 +68,7 @@ fn syntax_skips_a_file_that_allows_comments_or_is_neither() {
 		"web/tsconfig.build.json",
 		".vscode/settings.json",
 		"web/.vscode/launch.json",
+		".devcontainer.json",
 		".devcontainer/devcontainer.json",
 		"a.yaml",
 		"a.txt",
@@ -76,5 +77,12 @@ fn syntax_skips_a_file_that_allows_comments_or_is_neither() {
 	}
 	for path in ["my-tsconfig.json", ".vscode/sub/a.json", "vscode/a.json"] {
 		assert_eq!(report(&Syntax, path, "{ // note\n}").len(), 1, "{path}");
+	}
+}
+
+#[test]
+fn syntax_refuses_a_document_holding_a_nul() {
+	for path in ["a.toml", "a.json"] {
+		assert_eq!(report(&Syntax, path, b"\0").len(), 1, "{path}");
 	}
 }

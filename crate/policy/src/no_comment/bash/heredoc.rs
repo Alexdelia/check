@@ -2,8 +2,10 @@ use crate::line::line_list;
 use crate::no_comment::cursor::{Cursor, is_blank};
 
 pub(super) struct Heredoc {
-	delimiter: Vec<u8>,
-	strips_tab: bool,
+	pub delimiter: Vec<u8>,
+	pub expands: bool,
+	pub start: usize,
+	pub strips_tab: bool,
 }
 
 impl Heredoc {
@@ -39,8 +41,13 @@ impl Heredoc {
 			cursor.advance(1);
 		}
 		cursor.skip_while(is_blank);
+		let start = *cursor;
+		let delimiter = read_delimiter(cursor);
+		let written = start.until(*cursor);
 		Some(Self {
-			delimiter: read_delimiter(cursor),
+			expands: written == delimiter,
+			delimiter,
+			start: start.position(),
 			strips_tab,
 		})
 	}

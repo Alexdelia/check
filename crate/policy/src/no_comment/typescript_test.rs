@@ -158,6 +158,7 @@ fn markup_accepts_a_comment_opening_in_element_text() {
 			"const a = <a><b>/* c */</b> // d</a>;\n",
 			"const a = c && <a b=\"x\n// y\">z</a>;\n",
 			"const f = () => { return <a>//</a>; };\n",
+			"for (const x of <a>//</a>) {}\n",
 		],
 	);
 }
@@ -180,4 +181,46 @@ fn markup_never_reads_a_type_parameter_as_an_element() {
 		report(&NoComment, "a.tsx", "type F = <T>(x: T) => T;\n// note\n"),
 		["2:1: comment"]
 	);
+}
+
+#[test]
+fn typescript_reads_a_slash_after_a_condition_as_a_regex_literal() {
+	assert_refused(
+		&NoComment,
+		"a.ts",
+		&[
+			"if (a) /\"/.test(b); // it is \"c\"\n",
+			"while ((a)) /'/.exec(b); // it is 'c'\n",
+		],
+	);
+	assert_refused(
+		&NoComment,
+		"a.ts",
+		&[
+			"const x = f(a) / 2; // note / b\n",
+			"const x = a.if(b) / 2; // note / b\n",
+		],
+	);
+}
+
+#[test]
+fn typescript_never_reads_the_opening_of_a_comment_as_the_end_of_a_regex_literal() {
+	assert_refused(
+		&NoComment,
+		"a.ts",
+		&[
+			"const x = {}\n/ 2; // note\n",
+			"const x = {} / 2; // note\n",
+			"const x = {} / 2; /* note */\n",
+			"const x = of / 2; // note\n",
+			"const x = this.#in / 2; // note / b\n",
+			"f(({}) / 2; // note / b\n",
+		],
+	);
+	assert_accepted(&NoComment, "a.ts", &["for (const x of /[ //]/g) {}\n"]);
+}
+
+#[test]
+fn typescript_leaves_an_unclosed_parenthesis_at_the_end_of_its_block() {
+	assert_refused(&NoComment, "a.ts", &["const s = `${f(a}`; // it is `b`\n"]);
 }

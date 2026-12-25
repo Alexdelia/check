@@ -1,3 +1,5 @@
+use std::mem;
+
 use super::block_scalar::BlockScalar;
 use crate::no_comment::comment::Comment;
 use crate::no_comment::cursor::{Cursor, is_blank};
@@ -9,6 +11,7 @@ struct Lexer<'content> {
 	comment_list: Vec<Comment>,
 	cursor: Cursor<'content>,
 	flow_depth: usize,
+	is_plain_open: bool,
 	line_start: usize,
 	parent: Option<usize>,
 }
@@ -49,6 +52,15 @@ impl Lexer<'_> {
 		self.cursor.position().saturating_sub(self.line_start)
 	}
 
+	fn continues_plain(&mut self, byte: u8) -> bool {
+		if byte == b'\n' || is_blank(byte) {
+			return false;
+		}
+		let was_open = mem::take(&mut self.is_plain_open);
+		let is_deeper = self.parent.is_some_and(|parent| self.column() > parent);
+		was_open && is_deeper && self.flow_depth == 0 && byte != b'#'
+	}
+
 	fn ends_key(&self, cursor: &Cursor<'_>) -> bool {
 		cursor.byte() == Some(b':')
 			&& cursor.byte_at(1).is_none_or(|next| {
@@ -82,6 +94,7 @@ impl Lexer<'_> {
 			let starts_comment = byte == b'#' && is_blank(previous);
 			let ends_flow_item = in_flow && matches!(byte, b',' | b'[' | b']' | b'{' | b'}');
 			if byte == b'\n' || starts_comment || ends_flow_item {
+				self.is_plain_open = byte == b'\n';
 				return;
 			}
 			previous = byte;
@@ -121,12 +134,14 @@ impl Lexer<'_> {
 
 	fn token(&mut self, byte: u8) {
 		let in_block = self.flow_depth == 0;
+		let continues_plain = self.continues_plain(byte);
 		match byte {
 			b'\n' => {
 				self.cursor.advance(1);
 				self.line_start = self.cursor.position();
 			}
 			_ if is_blank(byte) => self.cursor.advance(1),
+			_ if continues_plain => self.plain(),
 			b'#' => self.comment_list.push(self.cursor.line_comment()),
 			b'"' | b'\'' => self.quoted(byte),
 			b'-' if self.column() == 0 && self.cursor.starts_with(DOCUMENT_START) => {
@@ -153,11 +168,13 @@ impl Lexer<'_> {
 }
 
 pub(in crate::no_comment) fn comment_list(content: &[u8]) -> Vec<Comment> {
+	let cursor = Cursor::new(content);
 	let mut lexer = Lexer {
 		comment_list: Vec::new(),
-		cursor: Cursor::new(content),
+		cursor,
 		flow_depth: 0,
-		line_start: 0,
+		is_plain_open: false,
+		line_start: cursor.position(),
 		parent: None,
 	};
 	while let Some(byte) = lexer.cursor.byte() {

@@ -101,6 +101,27 @@ fn bash_accepts_a_hash_inside_a_here_document() {
 }
 
 #[test]
+fn bash_finds_a_comment_in_a_command_inside_a_here_document() {
+	assert_eq!(
+		report(
+			&NoComment,
+			"a.bash",
+			"cat <<A <<B\n\" # it's $(echo a # note\n)\nA\n`echo b # note`\nB\n# note\n"
+		),
+		["2:19: comment", "5:9: comment", "7:1: comment"]
+	);
+	assert_accepted(
+		&NoComment,
+		"a.bash",
+		&[
+			"cat <<'EOF'\n$(echo a # b\n)\nEOF\n",
+			"cat <<\\EOF\n$(echo a # b\n)\nEOF\n",
+			"cat <<EOF\n\\$(echo a # b\n)\nEOF\n",
+		],
+	);
+}
+
+#[test]
 fn bash_finds_a_comment_after_a_here_document() {
 	assert_eq!(
 		report(
@@ -141,6 +162,27 @@ fn bash_reads_a_case_pattern_inside_a_substitution() {
 }
 
 #[test]
+fn bash_reads_a_double_parenthesis_that_holds_commands() {
+	assert_eq!(
+		report(
+			&NoComment,
+			"a.bash",
+			"((echo a # note\n); echo b)# note\necho $((echo a # note\n); echo b)#c\n"
+		),
+		["1:10: comment", "2:11: comment", "3:16: comment"]
+	);
+	assert_refused(
+		&NoComment,
+		"a.bash",
+		&[
+			"diff <((echo a # note\n)) b\n",
+			"$(( $(echo 1 # note\n) ); echo a)\n",
+		],
+	);
+	assert_accepted(&NoComment, "a.bash", &["echo $(( (1 + 2) * 16#ff ))\n"]);
+}
+
+#[test]
 fn bash_leaves_a_misread_arithmetic_or_pattern() {
 	assert_refused(
 		&NoComment,
@@ -152,5 +194,22 @@ fn bash_leaves_a_misread_arithmetic_or_pattern() {
 			"[[ $a =~ b) ]] # note\n",
 			"echo )\n# note\n",
 		],
+	);
+}
+
+#[test]
+fn bash_finds_a_comment_where_a_regex_should_begin() {
+	assert_refused(&NoComment, "a.bash", &["echo =~ # note\n"]);
+}
+
+#[test]
+fn bash_queues_a_here_document_once_when_it_reads_a_command_again() {
+	assert_eq!(
+		report(
+			&NoComment,
+			"a.bash",
+			"echo $(( $(cat <<A) ); echo b)\ntext\nA\n# note\ncat <<A\ntext\nA\n"
+		),
+		["4:1: comment"]
 	);
 }

@@ -74,3 +74,11 @@ fn pattern_that_is_invalid_is_one_finding() {
 		["1: invalid regex: unclosed group"]
 	);
 }
+
+#[test]
+fn pattern_ignores_case_on_demand() {
+	assert_eq!(
+		report(&prohibited("(?i)h\u{e9}"), "a", "H\u{c9}\n"),
+		["1:1: prohibited pattern `(?i)h\u{e9}`"]
+	);
+}

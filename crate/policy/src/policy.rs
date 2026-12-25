@@ -80,18 +80,18 @@ impl Policy {
 	const fn trait_set(&self) -> TraitSet {
 		match *self {
 			Self::AsciiOnly => TraitSet::text("ascii-only", 1),
-			Self::CommitMessage(_) => TraitSet::text("commit-message", 1),
+			Self::CommitMessage(_) => TraitSet::text("commit-message", 1).with_binary(),
 			Self::FileSize { limit: _limit } => TraitSet::text("file-size", 1),
 			Self::FinalNewline => TraitSet::text("final-newline", 1).repairing(),
 			Self::LargeFile { limit: _limit } => TraitSet::text("large-file", 1).with_binary(),
 			Self::MergeConflict => TraitSet::text("merge-conflict", 1),
-			Self::NoComment => TraitSet::text("no-comment", 1),
-			Self::NoLintSuppression => TraitSet::text("no-lint-suppression", 1),
+			Self::NoComment => TraitSet::text("no-comment", 1).with_binary(),
+			Self::NoLintSuppression => TraitSet::text("no-lint-suppression", 1).with_binary(),
 			Self::NoNode => TraitSet::text("no-node", 1).with_binary(),
-			Self::NoUnsafe => TraitSet::text("no-unsafe", 1),
+			Self::NoUnsafe => TraitSet::text("no-unsafe", 1).with_binary(),
 			Self::Pattern(_) => TraitSet::text("pattern", 1),
 			Self::PrivateKey => TraitSet::text("private-key", 1),
-			Self::Syntax => TraitSet::text("syntax", 1),
+			Self::Syntax => TraitSet::text("syntax", 1).with_binary(),
 			Self::TrailingSpace => TraitSet::text("trailing-space", 1).repairing(),
 		}
 	}

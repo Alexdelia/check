@@ -5,8 +5,10 @@ use crate::no_comment::quote::skip_escaped;
 pub(super) fn dollar(cursor: &mut Cursor<'_>, in_quote: bool) -> Option<Frame> {
 	match cursor.byte_at(1) {
 		Some(b'(') if cursor.byte_at(2) == Some(b'(') => {
-			cursor.advance(3);
-			Some(Frame::Arithmetic { depth: 0 })
+			cursor.advance(1);
+			let opening = cursor.position();
+			cursor.advance(2);
+			Some(Frame::Arithmetic { depth: 0, opening })
 		}
 		Some(b'(') => {
 			cursor.advance(2);

@@ -99,7 +99,8 @@ fn body_violation<'content>(
 	row_list
 		.find(|row| {
 			in_trailer = !row.text.is_empty()
-				&& (is_trailer(row.text) || (in_trailer && row.text.starts_with(b" ")));
+				&& (is_trailer(row.text)
+					|| (in_trailer && row.text.first().is_some_and(u8::is_ascii_whitespace)));
 			!row.text.is_empty() && !in_trailer
 		})
 		.map(|row| {

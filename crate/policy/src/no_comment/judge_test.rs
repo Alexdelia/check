@@ -43,3 +43,47 @@ fn judge_accepts_an_empty_file() {
 		assert_accepted(&NoComment, path, &[""]);
 	}
 }
+
+#[test]
+fn judge_reads_past_a_byte_order_mark() {
+	for (path, content) in [
+		("a.rs", "\u{feff}// note\n"),
+		("a.ts", "\u{feff}// note\n"),
+		("a.nix", "\u{feff}# note\n"),
+		("a.sh", "\u{feff}# note\n"),
+		("a.toml", "\u{feff}# note\n"),
+		("a.yaml", "\u{feff}# note\n"),
+		("a.py", "\u{feff}# note\n"),
+	] {
+		assert_eq!(
+			report(&NoComment, path, content),
+			["1:2: comment"],
+			"{path}"
+		);
+	}
+	assert_eq!(
+		report(&NoComment, "a.py", "\u{feff}\"doc\"\n"),
+		["1:2: docstring"]
+	);
+	assert_accepted(&NoComment, "a.yaml", &["\u{feff}a: |\n  # text\n"]);
+}
+
+#[test]
+fn judge_stays_linear_on_a_literal_that_never_closes() {
+	for (path, opening) in [
+		("a.rs", "\\\""),
+		("a.ts", "\\\""),
+		("a.ts", "\\'"),
+		("a.ts", "=/["),
+		("a.toml", "\\\""),
+		("a.bash", "<<E\n"),
+		("a.bash", "$'\\'"),
+		("a.bash", "$(( ) "),
+	] {
+		let content = format!("{hostile}\n// a\n", hostile = opening.repeat(10_000));
+		assert!(
+			report(&NoComment, path, content).len() <= 1,
+			"{path} {opening}"
+		);
+	}
+}

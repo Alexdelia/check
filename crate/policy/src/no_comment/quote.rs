@@ -1,29 +1,14 @@
 use super::cursor::Cursor;
 
-pub(super) fn skip_escaped(cursor: &mut Cursor<'_>, quote: u8) {
+fn skip_closed(cursor: &mut Cursor<'_>, quote: u8, on_line: bool) {
 	let mut closing = *cursor;
 	closing.advance(1);
-	while let Some(byte) = closing.byte() {
-		if byte == b'\\' {
-			closing.skip_escape();
-		} else {
-			closing.advance(1);
-			if byte == quote {
-				*cursor = closing;
-				return;
-			}
-		}
-	}
-	cursor.advance(1);
-}
-
-pub(super) fn skip_escaped_on_line(cursor: &mut Cursor<'_>, quote: u8) {
-	let mut closing = *cursor;
-	closing.advance(1);
-	while let Some(byte) = closing.byte() {
+	while !cursor.is_unclosed(quote)
+		&& let Some(byte) = closing.byte()
+	{
 		match byte {
 			b'\\' => closing.skip_escape(),
-			b'\n' => break,
+			b'\n' if on_line => break,
 			_ => {
 				closing.advance(1);
 				if byte == quote {
@@ -33,12 +18,33 @@ pub(super) fn skip_escaped_on_line(cursor: &mut Cursor<'_>, quote: u8) {
 			}
 		}
 	}
+	if !cursor.is_unclosed(quote) {
+		cursor.mark_unclosed(quote, closing.position());
+	}
 	cursor.advance(1);
+}
+
+pub(super) fn skip_escaped(cursor: &mut Cursor<'_>, quote: u8) {
+	skip_closed(cursor, quote, false);
+}
+
+pub(super) fn skip_escaped_on_line(cursor: &mut Cursor<'_>, quote: u8) {
+	skip_closed(cursor, quote, true);
 }
 
 pub(super) fn skip_raw(cursor: &mut Cursor<'_>, quote: u8) {
 	cursor.advance(1);
 	let _: bool = cursor.skip_past(&[quote]);
+}
+
+pub(super) fn skip_raw_on_line(cursor: &mut Cursor<'_>, quote: u8) {
+	let mut closing = *cursor;
+	closing.advance(1);
+	closing.skip_while(|byte| byte != quote && byte != b'\n');
+	if closing.byte() == Some(quote) {
+		*cursor = closing;
+	}
+	cursor.advance(1);
 }
 
 pub(super) fn is_tripled(cursor: &Cursor<'_>, quote: u8) -> bool {
