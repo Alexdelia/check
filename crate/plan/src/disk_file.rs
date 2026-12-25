@@ -9,6 +9,7 @@ use once::ContentHash;
 
 const EXECUTE_BIT_SET: u32 = 0o111;
 const REFUSED: &str = "refused";
+const TOO_MANY_LINKS: i32 = 40;
 
 #[derive(Debug, Default)]
 pub(crate) struct DiskFile {
@@ -53,16 +54,27 @@ fn content_text(path: &Path) -> io::Result<Option<String>> {
 }
 
 fn read(path: &Path) -> io::Result<Option<String>> {
-	content_text(path).or_else(|error| match error.kind() {
-		ErrorKind::FilesystemLoop
-		| ErrorKind::InvalidFilename
-		| ErrorKind::InvalidInput
-		| ErrorKind::NotADirectory
-		| ErrorKind::NotFound => Ok(None),
-		ErrorKind::PermissionDenied => Ok(Some(REFUSED.to_owned())),
-		kind => Err(io::Error::new(
-			kind,
-			format!("{path}: {error}", path = path.display()),
-		)),
+	content_text(path).or_else(|error| {
+		if is_absent(&error) {
+			Ok(None)
+		} else if error.kind() == ErrorKind::PermissionDenied {
+			Ok(Some(REFUSED.to_owned()))
+		} else {
+			Err(io::Error::new(
+				error.kind(),
+				format!("{path}: {error}", path = path.display()),
+			))
+		}
 	})
+}
+
+fn is_absent(error: &io::Error) -> bool {
+	error.raw_os_error() == Some(TOO_MANY_LINKS)
+		|| matches!(
+			error.kind(),
+			ErrorKind::InvalidFilename
+				| ErrorKind::InvalidInput
+				| ErrorKind::NotADirectory
+				| ErrorKind::NotFound
+		)
 }

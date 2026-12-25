@@ -9,19 +9,22 @@ use workspace::View;
 
 use crate::config_name_index::ConfigNameIndex;
 use crate::disk_file::DiskFile;
+use crate::linked_value::{LinkText, LinkedValue, link_text};
 
 const FIRST_LINE_LIMIT: usize = 4096;
 
 #[derive(Debug)]
 pub(crate) struct Survey<'view> {
 	pub disk_file: DiskFile,
-	exclude: &'view PartialExclude,
+	pub exclude: &'view PartialExclude,
 	pub file_list: Vec<SurveyedFile<'view>>,
-	first_line_map: OnceLock<HashMap<usize, Option<Vec<u8>>>>,
+	pub first_line_map: OnceLock<HashMap<usize, Option<Vec<u8>>>>,
 	pub folder_list: Vec<Folder<'view>>,
-	folder_map: HashMap<&'view Path, usize>,
-	kept_list: OnceLock<Vec<bool>>,
-	name_index: OnceLock<ConfigNameIndex>,
+	pub folder_map: HashMap<&'view Path, usize>,
+	pub kept_list: OnceLock<Vec<bool>>,
+	pub link_text: OnceLock<LinkText>,
+	pub linked_value: OnceLock<io::Result<LinkedValue>>,
+	pub name_index: OnceLock<ConfigNameIndex>,
 	pub view: View<'view>,
 }
 
@@ -50,10 +53,7 @@ impl<'view> Survey<'view> {
 		position
 	}
 
-	pub(crate) fn content_list(
-		&self,
-		file_list: &[(&Path, &Entry)],
-	) -> Vec<io::Result<Vec<u8>>> {
+	pub(crate) fn content_list(&self, file_list: &[(&Path, &Entry)]) -> Vec<io::Result<Vec<u8>>> {
 		let view = self.view;
 		Content::new(view.git, Some((view.place, &view.listing.tree))).read_list(file_list)
 	}
@@ -102,6 +102,25 @@ impl<'view> Survey<'view> {
 			.is_some_and(|kept| *kept)
 	}
 
+	fn is_worktree(&self) -> bool {
+		self.view.is_disk && self.view.place == self.view.worktree
+	}
+
+	pub(crate) fn link_content(&self, link: &Path) -> io::Result<&[u8]> {
+		match self.link_text.get_or_init(|| link_text(self)).get(link) {
+			Some(Ok(content)) => Ok(content),
+			Some(Err(error)) => Err(again(error)),
+			None => Ok(&[]),
+		}
+	}
+
+	pub(crate) fn linked_value(&self) -> io::Result<&LinkedValue> {
+		self.linked_value
+			.get_or_init(|| LinkedValue::of(self))
+			.as_ref()
+			.map_err(again)
+	}
+
 	pub(crate) fn name_index(&self) -> &ConfigNameIndex {
 		self.name_index.get_or_init(|| ConfigNameIndex::of(self))
 	}
@@ -115,6 +134,8 @@ impl<'view> Survey<'view> {
 			folder_list: Vec::new(),
 			folder_map: HashMap::new(),
 			kept_list: OnceLock::new(),
+			link_text: OnceLock::new(),
+			linked_value: OnceLock::new(),
 			name_index: OnceLock::new(),
 			view,
 		};
@@ -139,10 +160,10 @@ impl<'view> Survey<'view> {
 	fn selects(&self, rule: &FileRule, position: usize, file: &SurveyedFile<'_>) -> bool {
 		rule.selects_kept(file.path)
 			|| (rule.needs_shebang(file.path, file.entry.kind == EntryKind::Executable)
-				&& self
-					.first_line_map()
-					.get(&position)
-					.is_none_or(|line| line.as_deref().is_none_or(|text| rule.shebang_selects(text))))
+				&& self.first_line_map().get(&position).is_none_or(|line| {
+					line.as_deref()
+						.is_none_or(|text| rule.shebang_selects(text))
+				}))
 	}
 
 	pub(crate) fn unit_file_list(&self, rule: &FileRule) -> Vec<usize> {
@@ -157,6 +178,17 @@ impl<'view> Survey<'view> {
 			.map(|(position, _)| position)
 			.collect()
 	}
+
+	pub(crate) fn worktree_value(&self, path: &Path) -> io::Result<Option<String>> {
+		let found = self.disk_file.value(&self.view.worktree.join(path))?;
+		let is_shown = found.is_some()
+			&& (self.is_worktree() || self.view.read(path).is_ok_and(|content| content.is_some()));
+		Ok(found.filter(|_| is_shown))
+	}
+}
+
+fn again(error: &io::Error) -> io::Error {
+	io::Error::new(error.kind(), error.to_string())
 }
 
 fn first_line(mut content: Vec<u8>) -> Vec<u8> {

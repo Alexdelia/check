@@ -3,14 +3,18 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use environment::CheckEnvironment;
-use once::Key;
+use once::{Key, KeyEncoder};
 use verdict::{Failure, RunRecord, Subject};
 
 use crate::Reason;
+use crate::part_draft::FORMAT_VERSION;
+
+const FLIGHT_DOMAIN: &str = "check flight";
 
 #[derive(Clone, Debug)]
 pub struct ReadyCheck {
 	pub age_limit: Option<Duration>,
+	pub binary_list: Vec<Key>,
 	pub environment: CheckEnvironment,
 	pub failed_list: Vec<StoredFailure>,
 	pub identity: Key,
@@ -38,11 +42,18 @@ pub struct StoredFailure {
 impl ReadyCheck {
 	#[must_use]
 	pub fn flight(&self) -> Key {
-		unimplemented!()
+		let mut key_list: Vec<Key> = self.run_list.iter().map(|unit| unit.key).collect();
+		key_list.sort_unstable();
+		let mut encoder = KeyEncoder::new(FLIGHT_DOMAIN, FORMAT_VERSION);
+		encoder.push_key(&self.identity);
+		for key in &key_list {
+			encoder.push_key(key);
+		}
+		encoder.key()
 	}
 
 	#[must_use]
-	pub fn unit_count(&self) -> usize {
+	pub const fn unit_count(&self) -> usize {
 		self.failed_list
 			.len()
 			.saturating_add(self.passed_count)

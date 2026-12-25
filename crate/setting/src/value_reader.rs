@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::decided_variable::verify_variable;
 use crate::entry::Entry;
 use crate::pattern::is_negated;
 use crate::repo_path::repo_path;
@@ -51,6 +52,7 @@ pub(crate) fn env_map(
 					key = entry.key.escape_debug()
 				)));
 			}
+			verify_variable(entry)?;
 			Ok((entry.key.to_owned(), entry.string()?))
 		})
 		.collect()

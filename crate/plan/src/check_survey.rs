@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use setting::{Check, FileRule, UnitRule};
 use tree::EntryKind;
 
+use crate::linked_value::LinkedValue;
 use crate::literal_input::literal_map;
 use crate::survey::{Survey, SurveyedFile};
 use crate::tool::Tool;
@@ -12,6 +13,7 @@ use crate::tool::Tool;
 #[derive(Debug)]
 pub(crate) struct CheckSurvey<'plan> {
 	pub check: &'plan Check,
+	pub link: &'plan LinkedValue,
 	pub literal_map: BTreeMap<PathBuf, String>,
 	pub position_list: Vec<usize>,
 	pub survey: &'plan Survey<'plan>,
@@ -38,29 +40,37 @@ impl<'plan> CheckSurvey<'plan> {
 	}
 
 	pub(crate) fn holds_nothing(&self) -> bool {
-		let is_without_folder =
-			self.is_directory_unit() && self.unit_folder_list.is_empty();
-		is_without_folder || (self.position_list.is_empty() && self.literal_map.is_empty())
+		if self.is_directory_unit() {
+			self.unit_folder_list.is_empty()
+		} else {
+			self.position_list.is_empty() && (self.is_file_unit() || self.literal_map.is_empty())
+		}
 	}
 
 	pub(crate) const fn is_directory_unit(&self) -> bool {
-		matches!(self.check.unit, UnitRule::Directory { .. })
+		!matches!(self.check.unit, UnitRule::File | UnitRule::Project)
 	}
 
 	pub(crate) fn is_file_unit(&self) -> bool {
 		self.check.unit == UnitRule::File
 	}
 
+	pub(crate) fn is_judged_by_folder(&self, path: &Path) -> bool {
+		self.is_directory_unit() && self.reads(path)
+	}
+
 	pub(crate) fn new(check: &'plan Check, survey: &'plan Survey<'plan>) -> io::Result<Self> {
-		let position_list = match (&check.unit, check.input.as_ref()) {
-			(UnitRule::File, _) => survey.unit_file_list(&check.file),
-			(UnitRule::Directory { .. } | UnitRule::Project, Some(rule)) => survey.input_list(rule),
-			(UnitRule::Directory { .. } | UnitRule::Project, None) => {
-				(0..survey.file_list.len()).collect()
-			}
+		let position_list = if check.unit == UnitRule::File {
+			survey.unit_file_list(&check.file)
+		} else {
+			check.input.as_ref().map_or_else(
+				|| (0..survey.file_list.len()).collect(),
+				|rule| survey.input_list(rule),
+			)
 		};
 		Ok(Self {
 			check,
+			link: survey.linked_value()?,
 			literal_map: check
 				.input
 				.as_ref()
@@ -72,15 +82,30 @@ impl<'plan> CheckSurvey<'plan> {
 		})
 	}
 
+	pub(crate) fn reader_list<'path>(&'path self, path: &'path Path) -> Vec<&'path Path> {
+		self.reads(path)
+			.then_some(path)
+			.into_iter()
+			.chain(
+				self.position_list
+					.iter()
+					.filter(|position| self.link.follows(**position, path))
+					.filter_map(|position| self.file(*position))
+					.map(|link| link.path),
+			)
+			.collect()
+	}
+
 	pub(crate) fn reads(&self, path: &Path) -> bool {
-		match self.survey.position(path) {
-			Some(position) => self.position_list.binary_search(&position).is_ok(),
-			None => self
-				.check
-				.input
-				.as_ref()
-				.is_none_or(|rule| might_select(rule, path)),
-		}
+		self.survey.position(path).map_or_else(
+			|| {
+				self.check
+					.input
+					.as_ref()
+					.is_none_or(|rule| might_select(rule, path))
+			},
+			|position| self.position_list.binary_search(&position).is_ok(),
+		)
 	}
 
 	pub(crate) fn tracks_nothing_unseen(&self) -> bool {
@@ -89,7 +114,7 @@ impl<'plan> CheckSurvey<'plan> {
 		!self.is_file_unit() && (is_own || uses_nix)
 	}
 
-	fn unit_folder_of(&self, path: &Path) -> Option<&Path> {
+	fn unit_folder_of<'path>(&self, path: &'path Path) -> Option<&'path Path> {
 		path.ancestors()
 			.skip(1)
 			.find(|folder| self.unit_folder_list.binary_search(folder).is_ok())

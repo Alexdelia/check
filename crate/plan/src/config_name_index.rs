@@ -25,6 +25,24 @@ impl ConfigNameIndex {
 		}
 	}
 
+	fn add_disk(&mut self, survey: &Survey<'_>) {
+		let name_table = parallel::map(&survey.folder_list, |folder| {
+			name_list(&survey.view.place.join(folder.path))
+		});
+		for (folder, found) in name_table.into_iter().enumerate() {
+			match found {
+				Ok(name_list) => {
+					for name in name_list {
+						self.add(&name, folder);
+					}
+				}
+				Err(_) => {
+					let _: bool = self.unlisted_set.insert(folder);
+				}
+			}
+		}
+	}
+
 	pub(crate) fn folder_list(&self, config_name: &Path) -> Vec<usize> {
 		let holding = config_name
 			.components()
@@ -56,24 +74,6 @@ impl ConfigNameIndex {
 			index.add_disk(survey);
 		}
 		index
-	}
-
-	fn add_disk(&mut self, survey: &Survey<'_>) {
-		let name_table = parallel::map(&survey.folder_list, |folder| {
-			name_list(&survey.view.place.join(folder.path))
-		});
-		for (folder, found) in name_table.into_iter().enumerate() {
-			match found {
-				Ok(name_list) => {
-					for name in name_list {
-						self.add(&name, folder);
-					}
-				}
-				Err(_) => {
-					let _: bool = self.unlisted_set.insert(folder);
-				}
-			}
-		}
 	}
 }
 

@@ -7,27 +7,7 @@ use setting::ROOT_PLACEHOLDER;
 use crate::repo_path::inside;
 
 const FOLDER_SEPARATOR: u8 = b'/';
-const VALUE_END_LIST: [u8; 4] = [b' ', b',', b':', b';'];
-
-pub(crate) fn named_by_argument(
-	argument: &str,
-	folder_list: &[PathBuf],
-	root: &Path,
-) -> Vec<PathBuf> {
-	let value = argument.split_once('=').map(|(_, value)| value);
-	let relative_list = [Some(argument), value]
-		.into_iter()
-		.flatten()
-		.flat_map(|text| {
-			folder_list
-				.iter()
-				.filter_map(move |folder| inside(folder, Path::new(text)))
-		});
-	relative_list
-		.chain(named_under_root(argument.as_bytes(), root))
-		.filter(|path| !path.as_os_str().is_empty())
-		.collect()
-}
+const VALUE_END_LIST: [u8; 4] = *b" ,:;";
 
 pub(crate) fn named_under_root(value: &[u8], root: &Path) -> Vec<PathBuf> {
 	[ROOT_PLACEHOLDER.as_bytes(), root.as_os_str().as_bytes()]
@@ -39,21 +19,21 @@ pub(crate) fn named_under_root(value: &[u8], root: &Path) -> Vec<PathBuf> {
 		.collect()
 }
 
-pub(crate) fn program_file(program: &str, folder_list: &[PathBuf], root: &Path) -> Vec<PathBuf> {
-	if !program.contains('/') {
-		return Vec::new();
-	}
-	let path = Path::new(program);
-	let rooted = path
+pub(crate) fn under_root<'program>(program: &'program Path, root: &Path) -> Option<&'program Path> {
+	program
 		.strip_prefix(ROOT_PLACEHOLDER)
-		.or_else(|_| path.strip_prefix(root));
-	match rooted {
-		Ok(relative) => inside(Path::new(""), relative).into_iter().collect(),
-		Err(_) => folder_list
-			.iter()
-			.filter_map(|folder| inside(folder, path))
-			.collect(),
-	}
+		.or_else(|_| program.strip_prefix(root))
+		.ok()
+}
+
+pub(crate) fn value_list(argument: &str) -> impl Iterator<Item = &str> {
+	[
+		Some(argument),
+		argument.split_once('=').map(|(_, value)| value),
+	]
+	.into_iter()
+	.flatten()
+	.filter(|text| !text.is_empty())
 }
 
 fn before_end(tail: &[u8]) -> &[u8] {

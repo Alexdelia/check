@@ -12,7 +12,7 @@ fn folder_of_a_run_is_filled_in_the_environment_only() {
 	assert_eq!(
 		failure("[check.x]\ncommand = [\"x\", \"--out={tmp}/a\"]\n"),
 		"check.toml:2:17: '{tmp}' is only filled in the values of 'env'\n  help: give the folder \
-		through a variable: env = { TMPDIR = \"{tmp}\" }"
+		through a variable: env = { NAME = \"{tmp}\" }"
 	);
 	for setting in [
 		"[check.x]\ncommand = [\"x\"]\nfix = [\"x\", \"{tmp}\"]\n",

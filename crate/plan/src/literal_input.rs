@@ -31,7 +31,7 @@ pub(crate) fn ignored_value(path: &Path, survey: &Survey<'_>) -> io::Result<Opti
 	if survey.view.listing.tree.contains(path) {
 		return Ok(None);
 	}
-	survey.disk_file.value(&survey.view.worktree.join(path))
+	survey.worktree_value(path)
 }
 
 pub(crate) fn literal_path(pattern: &str) -> Option<PathBuf> {

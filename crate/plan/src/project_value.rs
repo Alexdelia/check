@@ -3,13 +3,16 @@ use std::io;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
+use once::KeyEncoder;
 use tree::{Entry, EntryKind};
 
 use crate::entry_text::entry_text;
+use crate::part_draft::FORMAT_VERSION;
 use crate::repo_path::inside;
 use crate::survey::Survey;
 
 const ABSENT: &str = "absent";
+const FOLDER_DOMAIN: &str = "check linked folder";
 const LINK_LIMIT: usize = 16;
 const LINK_SEPARATOR: &str = " -> ";
 
@@ -23,6 +26,7 @@ pub(crate) enum Reach {
 #[derive(Debug, Default)]
 pub(crate) struct ProjectValue {
 	pub disk_path: Option<PathBuf>,
+	pub folder: Option<PathBuf>,
 	pub path_list: Vec<PathBuf>,
 	pub text: String,
 }
@@ -60,19 +64,35 @@ impl ProjectValue {
 		self.path_list.push(link.to_path_buf());
 		self.text.push_str(&entry_text(entry));
 		self.text.push_str(LINK_SEPARATOR);
-		let content = survey
-			.content_list(&[(link, entry)])
-			.pop()
-			.unwrap_or_else(|| Ok(Vec::new()))?;
-		let target = Path::new(OsStr::from_bytes(&content)).join(rest);
+		let start = Path::new(OsStr::from_bytes(survey.link_content(link)?));
+		let target = if rest.as_os_str().is_empty() {
+			start.to_path_buf()
+		} else {
+			start.join(rest)
+		};
 		let folder = link.parent().unwrap_or(link);
-		match inside(folder, &target) {
-			Some(next) => Ok(Step::Inside(next)),
-			None => survey
-				.disk_file
-				.value(&survey.view.place.join(folder).join(target))
-				.map(Step::End),
+		inside(folder, &target).map_or_else(
+			|| {
+				survey
+					.disk_file
+					.value(&survey.view.place.join(folder).join(&target))
+					.map(Step::End)
+			},
+			|next| Ok(Step::Inside(next)),
+		)
+	}
+
+	fn linked_folder(&mut self, survey: &Survey<'_>, folder: &Path) -> String {
+		let mut encoder = KeyEncoder::new(FOLDER_DOMAIN, FORMAT_VERSION);
+		for file in &survey.file_list {
+			if file.path.starts_with(folder) {
+				encoder.push_byte_list(file.path.as_os_str().as_bytes());
+				encoder.push_text(&entry_text(file.entry));
+				self.path_list.push(file.path.to_path_buf());
+			}
 		}
+		self.folder = Some(folder.to_path_buf());
+		format!("folder {key}", key = encoder.key())
 	}
 
 	fn on_disk(
@@ -82,13 +102,12 @@ impl ProjectValue {
 		reach: Reach,
 	) -> io::Result<Option<String>> {
 		let is_linked = !self.path_list.is_empty();
-		let root = match reach {
-			Reach::Worktree => survey.view.worktree,
-			Reach::Place => survey.view.place,
-			Reach::Listing if is_linked && survey.view.is_disk => survey.view.place,
-			Reach::Listing => return Ok(None),
+		let found = match reach {
+			Reach::Listing if is_linked => survey.worktree_value(path)?,
+			Reach::Listing => None,
+			Reach::Place => survey.disk_file.value(&survey.view.place.join(path))?,
+			Reach::Worktree => survey.worktree_value(path)?,
 		};
-		let found = survey.disk_file.value(&root.join(path))?;
 		if found.is_some() {
 			self.disk_path = Some(path.to_path_buf());
 		}
@@ -112,6 +131,9 @@ impl ProjectValue {
 		if let Some((folder, entry)) = link {
 			let rest = path.strip_prefix(folder).unwrap_or(path);
 			return self.follow(survey, (folder, entry), rest);
+		}
+		if !self.path_list.is_empty() && survey.folder(path).is_some() {
+			return Ok(Step::End(Some(self.linked_folder(survey, path))));
 		}
 		self.on_disk(survey, path, reach).map(Step::End)
 	}

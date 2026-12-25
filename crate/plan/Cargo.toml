@@ -12,12 +12,11 @@ name = "plan"
 [dependencies]
 capture.workspace = true
 environment.workspace = true
-finding.workspace = true
 jiff.workspace = true
 once.workspace = true
 policy.workspace = true
+serde_json.workspace = true
 setting.workspace = true
-shell.workspace = true
 trace.workspace = true
 tree.workspace = true
 verdict.workspace = true
@@ -26,6 +25,7 @@ workspace.workspace = true
 [dev-dependencies]
 capture = { workspace = true, features = ["test-util"] }
 clock.workspace = true
+shell.workspace = true
 tempfile.workspace = true
 
 [lints]

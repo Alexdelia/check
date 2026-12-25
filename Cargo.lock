@@ -126,7 +126,6 @@ version = "0.1.0"
 dependencies = [
  "check-capture",
  "check-environment",
- "check-finding",
  "check-policy",
  "check-setting",
  "check-shell",
@@ -137,6 +136,7 @@ dependencies = [
  "cli-core-clock",
  "cli-core-once",
  "jiff",
+ "serde_json",
  "tempfile",
 ]
 

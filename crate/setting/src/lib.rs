@@ -14,6 +14,9 @@ mod check_value;
 mod closest;
 #[cfg(test)]
 mod closest_test;
+mod decided_variable;
+#[cfg(test)]
+mod decided_variable_test;
 mod definition;
 #[cfg(test)]
 mod definition_test;

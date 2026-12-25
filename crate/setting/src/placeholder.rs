@@ -41,7 +41,7 @@ impl PlaceholderRule {
 						"'{TEMPORARY_PLACEHOLDER}' is only filled in the values of 'env'"
 					))
 					.with_help(format!(
-						"give the folder through a variable: env = {{ TMPDIR = \"{TEMPORARY_PLACEHOLDER}\" }}"
+						"give the folder through a variable: env = {{ NAME = \"{TEMPORARY_PLACEHOLDER}\" }}"
 					)));
 			}
 			if let Some(known) = misspelled(&placeholder) {

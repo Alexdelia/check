@@ -1,0 +1,159 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::{self, ErrorKind};
+use std::path::{Path, PathBuf};
+
+use once::{Key, KeyEncoder};
+use setting::{Check, FileRule, Kind};
+
+use crate::check_survey::{CheckSurvey, might_select};
+use crate::entry_text::entry_text;
+use crate::found_config::{FoundConfig, add_given_config};
+use crate::named_part::NamedPart;
+use crate::part_draft::{FORMAT_VERSION, PartDraft, part_name};
+use crate::path_text::path_text;
+
+const DEFINITION: &str = "definition";
+const INPUT: &str = "input";
+const LISTING: &str = "listing";
+const LISTING_DOMAIN: &str = "check listing";
+const VERSION: &str = "version";
+
+#[derive(Debug)]
+pub(crate) struct Identity<'plan> {
+	pub draft: PartDraft,
+	pub found: FoundConfig<'plan>,
+	pub key: Key,
+	pub listing: Option<FileRule>,
+	pub named: NamedPart<'plan>,
+	pub survey: &'plan CheckSurvey<'plan>,
+}
+
+impl<'plan> Identity<'plan> {
+	pub(crate) const fn check(&self) -> &'plan Check {
+		self.survey.check
+	}
+
+	pub(crate) fn enters(&self, path: &Path) -> bool {
+		self.draft.path_set.contains(path)
+			|| self
+				.draft
+				.folder_set
+				.iter()
+				.any(|folder| path.starts_with(folder))
+			|| self.found.enters(path)
+			|| self.named.enters(path)
+			|| self.is_unit_input(path)
+	}
+
+	fn is_unit_input(&self, path: &Path) -> bool {
+		self.survey.is_file_unit()
+			&& self
+				.survey
+				.check
+				.input
+				.as_ref()
+				.is_some_and(|rule| might_select(rule, path))
+	}
+
+	pub(crate) fn lists(&self, path: &Path) -> bool {
+		self.listing
+			.as_ref()
+			.is_some_and(|rule| rule.selects_kept(path))
+	}
+
+	pub(crate) fn of(
+		survey: &'plan CheckSurvey<'plan>,
+		environment_map: &BTreeMap<String, String>,
+		variable_set: &BTreeSet<PathBuf>,
+	) -> io::Result<Self> {
+		let mut draft = PartDraft::default();
+		draft.part_map.extend(environment_map.clone());
+		draft.add_hash(DEFINITION, &definition(survey));
+		draft.add(VERSION, version(survey.check));
+		let found = FoundConfig::new(survey);
+		found.add_to(&mut draft)?;
+		let given_set = add_given_config(&mut draft, survey)?;
+		let named = NamedPart::of(&mut draft, survey, variable_set, given_set)?;
+		if survey.is_file_unit() {
+			add_input(&mut draft, survey);
+		}
+		let listing = listing_rule(survey)?;
+		if let Some(rule) = &listing {
+			draft.add(LISTING, listing_text(survey, rule));
+		}
+		Ok(Self {
+			found,
+			key: draft.key(),
+			listing,
+			named,
+			survey,
+			draft,
+		})
+	}
+}
+
+fn add_input(draft: &mut PartDraft, survey: &CheckSurvey<'_>) {
+	let Some(rule) = &survey.check.input else {
+		return;
+	};
+	for position in survey.survey.input_list(rule) {
+		if let Some(file) = survey.file(position) {
+			let text = survey
+				.link
+				.text(position)
+				.map_or_else(|| entry_text(file.entry), ToOwned::to_owned);
+			draft.add(part_name(INPUT, file.path), text);
+			let _: bool = draft.path_set.insert(file.path.to_path_buf());
+			draft.folder_set.extend(survey.link.folder(position));
+			draft
+				.path_set
+				.extend(survey.link.path_list(position).iter().cloned());
+		}
+	}
+	for (path, text) in &survey.literal_map {
+		draft.add(part_name(INPUT, path), text.as_str());
+	}
+}
+
+fn definition(survey: &CheckSurvey<'_>) -> String {
+	let check = survey.check;
+	if survey.is_file_unit() {
+		format!(
+			"{text}{definition}",
+			definition = check.file_definition(),
+			text = check.file.text
+		)
+	} else {
+		check.definition()
+	}
+}
+
+fn listing_rule(survey: &CheckSurvey<'_>) -> io::Result<Option<FileRule>> {
+	survey
+		.tool
+		.as_ref()
+		.map(|tool| tool.listing)
+		.filter(|pattern_list| !pattern_list.is_empty())
+		.map(|pattern_list| {
+			FileRule::new(pattern_list, &[])
+				.map_err(|cause| io::Error::new(ErrorKind::InvalidInput, cause))
+		})
+		.transpose()
+}
+
+fn listing_text(survey: &CheckSurvey<'_>, rule: &FileRule) -> String {
+	let mut encoder = KeyEncoder::new(LISTING_DOMAIN, FORMAT_VERSION);
+	for file in &survey.survey.file_list {
+		if rule.selects_kept(file.path) {
+			encoder.push_text(&path_text(file.path));
+		}
+	}
+	encoder.key().to_string()
+}
+
+fn version(check: &Check) -> String {
+	match &check.kind {
+		Kind::Policy(policy) => format!("policy {version}", version = policy.version()),
+		Kind::Command(_) | Kind::Format(_) | Kind::Test(_) => env!("CARGO_PKG_VERSION").to_owned(),
+	}
+}
