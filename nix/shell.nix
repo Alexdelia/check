@@ -16,4 +16,10 @@ pkgs.mkShell {
     (programOnly pkgs.util-linux)
   ]
   ++ lib.unique presetProgramList;
+
+  shellHook = ''
+    if command -v check >/dev/null; then
+      check hook install || true
+    fi
+  '';
 }

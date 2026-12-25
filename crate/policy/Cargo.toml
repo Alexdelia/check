@@ -2,9 +2,9 @@
 name = "check-policy"
 version.workspace = true
 edition.workspace = true
+repository.workspace = true
 license.workspace = true
 publish.workspace = true
-repository.workspace = true
 
 [lib]
 name = "policy"

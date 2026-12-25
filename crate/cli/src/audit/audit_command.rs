@@ -1,0 +1,226 @@
+use std::collections::BTreeSet;
+use std::env::split_paths;
+use std::ffi::OsString;
+use std::fs::canonicalize;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use app::Exit;
+use cli_core::once::Store;
+use clock::{Clock as _, SystemClock};
+use plan::{Block, PlanOption, PlanRequest, PlanState, PlannedCheck, ReadyCheck, plan};
+use setting::{Kind, Stage};
+use tokio::runtime::Runtime;
+use verdict::{Subject, VerdictStore};
+use workspace::{BaseRule, Host, OpenRequest, Opening, Target, Workspace, open};
+
+use super::audit_folder::AuditFolder;
+use super::audit_notice::{nothing_to_trace, told, verify_end};
+use super::declared_input::DeclaredInput;
+use super::traced_run::TracedRun;
+use crate::failure::Failure;
+use crate::process_host::ProcessHost;
+use crate::project_root::{ProjectRoot, SettingSource};
+use crate::screen::Screen;
+use crate::unknown_name::unknown_name;
+
+const CARGO_LANE: &str = "cargo";
+const TRACER: &str = "strace";
+
+pub(crate) fn audit_command(
+	name: &str,
+	host: &ProcessHost,
+	clock: SystemClock,
+	runtime: fn() -> io::Result<Runtime>,
+	screen: &mut Screen<'_>,
+) -> Result<Exit, Failure> {
+	verify_name(name, host)?;
+	let tracer = tracer(host)?;
+	let workspace = opened(host)?;
+	let planned = planned(name, host, clock, &workspace)?;
+	let ready = match &planned.state {
+		PlanState::Blocked(block) => return Err(blocked(name, block)),
+		PlanState::Ready(ready) => ready,
+		PlanState::Skipped(_) => return nothing_to_trace("no file matches", screen),
+	};
+	if matches!(planned.check.kind, Kind::Policy(_)) {
+		return nothing_to_trace("the check runs no program", screen);
+	}
+	let parent = workspace.repository.temporary();
+	let folder = AuditFolder::create(&parent, &ready.environment.link_list)
+		.map_err(|error| Failure::at(&parent, &error))?;
+	let root = canonicalize(&workspace.root).unwrap_or_else(|_| workspace.root.clone());
+	let run = TracedRun {
+		check: &planned.check,
+		env_list: environment(&planned, ready, &folder, &root),
+		folder: &folder,
+		host,
+		now: clock.now(),
+		ready,
+		root: &root,
+		tree: &workspace.listing.tree,
+	};
+	let step = run.step(&tracer);
+	let judgment = runtime()
+		.and_then(|started| started.block_on(run.judged(&step)))
+		.map_err(|error| Failure::new(Exit::OsError, format!("cannot run {name}: {error}")))?;
+	if let Some(error) = step.error.take() {
+		return Err(Failure::new(
+			Exit::OsError,
+			format!("the trace of {name} is not usable: {error}"),
+		));
+	}
+	if let Some(ended) = &judgment {
+		verify_end(name, ended, screen)?;
+	}
+	let result = declared(&planned, ready).compared(&step.read_list.take());
+	told(name, &result, screen)
+}
+
+fn blocked(name: &str, block: &Block) -> Failure {
+	match block {
+		Block::MissingFile(path) => {
+			Failure::new(Exit::Config, format!("{name}: {path} does not exist"))
+		}
+		Block::MissingProgram(program_list) => Failure::new(
+			Exit::Unavailable,
+			format!(
+				"{name}: not on the PATH: {list}",
+				list = program_list.join(", ")
+			),
+		),
+		Block::Shell => Failure::new(Exit::Code(1), "the dev shell does not build")
+			.with_command(&["check", name]),
+	}
+}
+
+fn declared(planned: &PlannedCheck, ready: &ReadyCheck) -> DeclaredInput {
+	let subject_set: BTreeSet<PathBuf> = ready
+		.run_list
+		.iter()
+		.filter_map(|unit| match &unit.subject {
+			Subject::File(path) => Some(path.clone()),
+			Subject::Directory(_) | Subject::Project => None,
+		})
+		.collect();
+	let is_part = |path: &Path| {
+		let name = path.to_string_lossy();
+		ready
+			.record
+			.part_map
+			.keys()
+			.any(|part| part.split_once(' ').is_some_and(|(_, given)| given == name))
+	};
+	let shared_set = ready
+		.input_set
+		.iter()
+		.filter(|path| !subject_set.contains(*path) || is_part(path))
+		.cloned()
+		.collect();
+	let is_format = matches!(planned.check.kind, Kind::Format(_));
+	DeclaredInput {
+		own_set: if is_format {
+			BTreeSet::new()
+		} else {
+			subject_set
+		},
+		shared_set,
+	}
+}
+
+fn environment(
+	planned: &PlannedCheck,
+	ready: &ReadyCheck,
+	folder: &AuditFolder,
+	root: &Path,
+) -> Vec<(OsString, OsString)> {
+	let target = (planned.check.lane.as_deref() == Some(CARGO_LANE))
+		.then(|| ("CARGO_TARGET_DIR".into(), folder.target().into()));
+	ready
+		.environment
+		.variable_list(&folder.place(root))
+		.into_iter()
+		.chain(target)
+		.collect()
+}
+
+fn opened(host: &ProcessHost) -> Result<Workspace, Failure> {
+	let request = OpenRequest {
+		base: BaseRule::Configured,
+		target: Target::Worktree,
+	};
+	let source = Host {
+		cache: host.cache()?,
+		caller: &host.caller,
+		capture: host.capture,
+		notice: &|_| {},
+		running: None,
+	};
+	match open(&source, &request)? {
+		Opening::Pinned(program) => Err(Failure::usage(format!(
+			"this project pins {program}, run the audit with it",
+			program = program.display()
+		))),
+		Opening::Ready(workspace) => Ok(*workspace),
+	}
+}
+
+fn planned(
+	name: &str,
+	host: &ProcessHost,
+	clock: SystemClock,
+	workspace: &Workspace,
+) -> Result<PlannedCheck, Failure> {
+	let store = VerdictStore::new(Store::open_with_clock(
+		&workspace.cache.verdict(),
+		Arc::new(clock),
+	));
+	let found = plan(&PlanRequest {
+		caller: &host.caller,
+		capture: host.capture,
+		now: clock.now(),
+		option: &PlanOption {
+			force: true,
+			full: true,
+			name_list: vec![name.to_owned()],
+			offline: false,
+			path_list: Vec::new(),
+			skip_list: Vec::new(),
+			stage: Stage::Manual,
+		},
+		store: &store,
+		workspace,
+	})
+	.map_err(|error| Failure::new(Exit::OsError, error.to_string()))?;
+	found
+		.check_list
+		.into_iter()
+		.find(|planned| planned.check.name == name)
+		.ok_or_else(|| Failure::usage(format!("no check is named '{name}'")))
+}
+
+fn tracer(host: &ProcessHost) -> Result<PathBuf, Failure> {
+	host.caller
+		.variable("PATH")
+		.into_iter()
+		.flat_map(split_paths)
+		.map(|folder| folder.join(TRACER))
+		.find(|program| program.is_file())
+		.ok_or_else(|| {
+			Failure::new(
+				Exit::Unavailable,
+				format!("{TRACER} is not on the PATH, an audit needs it"),
+			)
+		})
+}
+
+fn verify_name(name: &str, host: &ProcessHost) -> Result<(), Failure> {
+	let project = ProjectRoot::find(host)?.setting(&SettingSource::Worktree)?;
+	let check_list: Vec<String> = project
+		.check_list
+		.into_iter()
+		.map(|check| check.name)
+		.collect();
+	unknown_name(&[name.to_owned()], &check_list, &host.caller.directory).map_or(Ok(()), Err)
+}

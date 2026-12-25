@@ -1,4 +1,6 @@
 use std::collections::BTreeSet;
+use std::ffi::OsStr;
+use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 use setting::Kind;
@@ -8,6 +10,9 @@ use crate::named_file::under_root;
 use crate::repo_path::inside;
 
 const FEW: usize = 4;
+const DESCRIPTOR_FOLDER: &str = "fd";
+const PROCESS_FOLDER: &str = "/proc";
+const STREAM_LIST: [&str; 4] = ["/dev/fd", "/dev/stderr", "/dev/stdin", "/dev/stdout"];
 
 #[derive(Debug)]
 pub(crate) struct RunFolder<'plan> {
@@ -83,7 +88,11 @@ impl<'plan> RunFolder<'plan> {
 			};
 		}
 		if path.is_absolute() {
-			return vec![path.to_path_buf()];
+			return if is_stream(path) {
+				Vec::new()
+			} else {
+				vec![path.to_path_buf()]
+			};
 		}
 		if !matches!(path.components().next(), Some(Component::ParentDir)) {
 			return Vec::new();
@@ -94,4 +103,15 @@ impl<'plan> RunFolder<'plan> {
 			.map(|folder| root.join(folder).join(path))
 			.collect()
 	}
+}
+
+fn is_descriptor(path: &Path) -> bool {
+	path.strip_prefix(PROCESS_FOLDER)
+		.is_ok_and(|inner| inner.iter().nth(1) == Some(OsStr::new(DESCRIPTOR_FOLDER)))
+}
+
+fn is_stream(path: &Path) -> bool {
+	STREAM_LIST.iter().any(|stream| path.starts_with(stream))
+		|| is_descriptor(path)
+		|| fs::metadata(path).is_ok_and(|found| !found.is_file() && !found.is_dir())
 }

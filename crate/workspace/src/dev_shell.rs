@@ -160,11 +160,15 @@ impl<'open> DevShell<'open> {
 		setting: &ShellSetting,
 	) -> Result<ShellState, OpenError> {
 		let caller = self.host.caller;
-		match caller.variable(SHELL_VARIABLE).and_then(OsStr::to_str) {
-			Some("inherit") => Ok(ShellState::Ready(inherited_env(&caller.variable_map))),
-			Some("off") => Ok(ShellState::None),
-			_ if setting.nix => self.nix_state(view, tree_id, setting),
-			_ => Ok(ShellState::None),
+		let asked = caller
+			.variable(SHELL_VARIABLE)
+			.unwrap_or_default()
+			.to_string_lossy();
+		match &*asked {
+			"" if setting.nix => self.nix_state(view, tree_id, setting),
+			"" | "off" => Ok(ShellState::None),
+			"inherit" => Ok(ShellState::Ready(inherited_env(&caller.variable_map))),
+			other => Err(unknown_rule(other)),
 		}
 	}
 
@@ -187,6 +191,14 @@ impl<'open> DevShell<'open> {
 			temporary: &self.repository.temporary(),
 		})
 	}
+}
+
+fn unknown_rule(value: &str) -> OpenError {
+	OpenError::new(
+		OpenErrorKind::Setting,
+		format!("unknown value '{value}' of the variable {SHELL_VARIABLE}"),
+	)
+	.with_help("inherit, off, or leave it out")
 }
 
 fn unreadable(error: &io::Error) -> OpenError {

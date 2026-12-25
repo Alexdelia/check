@@ -1,0 +1,12 @@
+---
+source: crate/engine/tests/external_program/shared_work.rs
+expression: "project.shown(&[\"run\"])"
+---
+KO a TIME
+error: near.txt:1:1: new
+error: 1 in files not touched
+log: TOP/tmp/check-1000/log/RUN/a.log
+warning: findings not shown: 1
+help: check report --all RUN
+KO 0|1/1 TIME a
+exit Some(1)

@@ -1,0 +1,6 @@
+---
+source: crate/engine/tests/external_program/kind.rs
+expression: "Project::new(TWO_FILE).shown(&[\"run\", \"--commit\", \"nowhere\"])"
+---
+error: unknown revision 'nowhere'
+exit Some(64)

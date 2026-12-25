@@ -14,6 +14,14 @@ test-group = "external-program"
 filter = "package(check-rust) & binary(external_program)"
 slow-timeout = { period = "250ms", terminate-after = 120 }
 
+[[profile.default.overrides]]
+filter = "package(check-engine) & test(flood_is_cut)"
+slow-timeout = { period = "250ms", terminate-after = 480 }
+
+[[profile.default.overrides]]
+filter = "(package(check-cli) | package(check-engine)) & binary(external_program)"
+slow-timeout = { period = "250ms", terminate-after = 120 }
+
 [profile.coverage]
 slow-timeout = { period = "250ms", terminate-after = 120 }
 

@@ -1,0 +1,117 @@
+use std::ffi::OsString;
+use std::time::Duration;
+
+use clap::builder::PossibleValuesParser;
+use clap::builder::TypedValueParser as _;
+use clap::{Args, Parser, Subcommand};
+use hook::HookEvent;
+
+use crate::check_candidate::check_candidate;
+use crate::duration_argument::duration_argument;
+use crate::run_argument::RunArgument;
+
+const AFTER_HELP: &str = "\
+`OK 3|0/3 CACHE 11 SKIP 1`: passed|failed/run, CACHE proven before, SKIP not concerned
+exit: 0 passed, 1 a check failed, 64 usage, 69 only programs are missing, 78 bad or missing check.toml, 130 interrupted
+more of a failure: check report --all
+why a check runs: check --plan";
+
+#[derive(Debug, Parser)]
+#[command(args_conflicts_with_subcommands = true, after_help = AFTER_HELP)]
+pub(crate) struct Cli {
+	#[command(subcommand)]
+	pub command: Option<Command>,
+	#[command(flatten)]
+	pub run: RunArgument,
+}
+
+#[derive(Debug, Subcommand)]
+pub(crate) enum Command {
+	#[command(about = "trace a check once, list the files it reads and does not declare")]
+	Audit(AuditArgument),
+	#[command(about = "stored results, snapshots and dev shells: size and cleanup")]
+	Cache {
+		#[command(subcommand)]
+		command: Option<CacheCommand>,
+	},
+	#[command(flatten)]
+	Core(cli_core::Command),
+	#[command(subcommand, about = "git hooks that run check")]
+	Hook(HookCommand),
+	#[command(about = "write a check.toml for this repository, never over an existing one")]
+	Init(InitArgument),
+	#[command(about = "checks of check.toml: name, stage, unit, preset or command")]
+	List(ListArgument),
+}
+
+#[derive(Args, Clone, Debug)]
+pub(crate) struct AuditArgument {
+	#[arg(value_name = "NAME", add = check_candidate(), help = "check to trace")]
+	pub name: String,
+}
+
+#[derive(Clone, Copy, Debug, Subcommand)]
+pub(crate) enum CacheCommand {
+	#[command(about = "remove what no running check holds")]
+	Clean {
+		#[arg(
+			long,
+			value_name = "DURATION",
+			value_parser = duration_argument,
+			help = "only what was not used for this long, such as 7d"
+		)]
+		older_than: Option<Duration>,
+	},
+	#[command(about = "size and age per repository, the default")]
+	Status,
+}
+
+#[derive(Clone, Debug, Subcommand)]
+pub(crate) enum HookCommand {
+	#[command(about = "write the git hooks, a hook already there runs first")]
+	Install,
+	#[command(about = "run the checks of a git hook, called by the hook itself")]
+	Run {
+		#[arg(
+			value_name = "EVENT",
+			value_parser = PossibleValuesParser::new(HookEvent::list().map(HookEvent::name))
+				.try_map(|name| HookEvent::from_name(&name).ok_or("unknown event")),
+			help = "git hook"
+		)]
+		event: HookEvent,
+		#[arg(
+			last = true,
+			value_name = "ARGS",
+			help = "arguments git gave to the hook"
+		)]
+		argument_list: Vec<OsString>,
+	},
+	#[command(about = "say which git hooks run check")]
+	Status,
+	#[command(about = "remove the git hooks, restore the ones that were there")]
+	Uninstall,
+}
+
+#[derive(Args, Clone, Copy, Debug)]
+pub(crate) struct InitArgument {
+	#[arg(long, help = "print the file, write nothing")]
+	pub print: bool,
+}
+
+#[derive(Args, Clone, Copy, Debug)]
+pub(crate) struct ListArgument {
+	#[arg(long, help = "print 1 JSON document on stdout, nothing else")]
+	pub json: bool,
+	#[arg(long, help = "every preset with its program, used here or not")]
+	pub preset: bool,
+}
+
+impl Cli {
+	pub(crate) const fn wants_json(&self) -> bool {
+		match &self.command {
+			None => self.run.output.json,
+			Some(Command::List(argument)) => argument.json,
+			Some(_) => false,
+		}
+	}
+}

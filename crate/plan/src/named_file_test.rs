@@ -1,4 +1,5 @@
-use std::fs;
+use std::fs::{self, File};
+use std::os::fd::AsRawFd as _;
 use std::path::Path;
 
 use crate::named_file::{named_under_root, value_list};
@@ -50,6 +51,51 @@ fn file_beside_the_project_counts() {
 	] {
 		assert_counts(command, &["../beside"], "../beside");
 	}
+}
+
+#[test]
+fn stream_of_the_process_is_not_a_file_of_the_check() {
+	let folder = tempfile::tempdir().unwrap();
+	let path = folder.path().join("output");
+	let output = File::create(&path).unwrap();
+	let bench = Bench::new(
+		&format!(
+			"[check.a]\ncommand = [\"x\", \"--output=/dev/fd/{number}\"]\nfile = [\"*.txt\"]\ninput = []\n",
+			number = output.as_raw_fd()
+		),
+		&[("a.txt", "")],
+	);
+	bench.pass();
+	fs::write(path, "a line of the report").unwrap();
+	assert_eq!(bench.outcome(), ["a passed 1"]);
+}
+
+#[test]
+fn file_in_shared_memory_counts() {
+	let folder = tempfile::tempdir_in("/dev/shm").unwrap();
+	let path = folder.path().join("list");
+	fs::write(&path, "1").unwrap();
+	let bench = Bench::new(
+		&format!(
+			"[check.a]\ncommand = [\"x\", \"{path}\"]\nfile = [\"*.txt\"]\ninput = []\n",
+			path = path.display()
+		),
+		&[("a.txt", "")],
+	);
+	bench.pass();
+	assert_eq!(bench.outcome(), ["a passed 1"]);
+	fs::write(path, "2").unwrap();
+	assert!(bench.outcome()[0].starts_with("a run a.txt"));
+}
+
+#[test]
+fn device_is_not_a_file_of_the_check() {
+	let bench = Bench::new(
+		"[check.a]\ncommand = [\"x\", \"/dev/null\", \"/dev/tty\", \"/proc/self/fd/1\"]\nfile = [\"*.txt\"]\ninput = []\n",
+		&[("a.txt", "")],
+	);
+	bench.pass();
+	assert_eq!(bench.outcome(), ["a passed 1"]);
 }
 
 #[test]

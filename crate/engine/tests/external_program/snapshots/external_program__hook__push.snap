@@ -1,0 +1,10 @@
+---
+source: crate/engine/tests/external_program/hook.rs
+expression: project.masked(&captured)
+---
+KO word TIME
+error: a.txt: 1:bad
+log: TOP/tmp/check-1000/log/RUN/word.log
+KO 1|1/2 TIME word
+OK 0|0/0 CACHE 2 TIME
+exit Some(1)

@@ -1,0 +1,7 @@
+---
+source: crate/engine/tests/external_program/refusal.rs
+expression: "project.shown(&[\"run\"])"
+---
+error: unknown value 'nonsense' of the variable CHECK_SHELL
+help: inherit, off, or leave it out
+exit Some(78)

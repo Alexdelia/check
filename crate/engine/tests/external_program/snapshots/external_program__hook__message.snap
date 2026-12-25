@@ -1,0 +1,9 @@
+---
+source: crate/engine/tests/external_program/hook.rs
+expression: "project.shown(&[\"hook\", \"commit-msg\", path])"
+---
+KO commit-message TIME
+error: TOP/message:1: subject does not match `^feat` [commit-message]
+log: TOP/tmp/check-1000/log/RUN/commit-message.log
+KO 0|1/1 TIME commit-message
+exit Some(1)

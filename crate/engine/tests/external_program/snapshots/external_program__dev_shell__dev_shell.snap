@@ -1,0 +1,16 @@
+---
+source: crate/engine/tests/external_program/dev_shell.rs
+expression: "project.shown(&[\"run\", \"full\"])"
+---
+building the dev shell
+KO shell TIME
+error: flake.nix:3:7: undefined variable 'shelcheck'
+error: undefined variable 'shelcheck'
+at TOP/work/flake.nix:3:7:
+KO final-newline TIME
+error: a.txt:1: missing final newline [final-newline]
+log: TOP/tmp/check-1000/log/RUN/final-newline.log
+warning: not run: a (after shell)
+warning: check --fix repairs final-newline
+KO 0|2/2 SKIP 1 TIME shell final-newline
+exit Some(1)

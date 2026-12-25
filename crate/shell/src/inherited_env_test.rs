@@ -42,3 +42,16 @@ fn search_path_is_split_and_noise_is_left_out() {
 fn process_without_any_variable_has_an_empty_environment() {
 	assert_eq!(inherited_env(&BTreeMap::new()), ShellEnv::default());
 }
+
+#[test]
+fn a_variable_of_check_itself_is_no_part_of_the_environment() {
+	let variable_map = environment(&[
+		("CHECKER", "x"),
+		("CHECK_PINNED", "1"),
+		("CHECK_SKIP", "typos"),
+	]);
+	assert_eq!(
+		inherited_env(&variable_map).variable_map,
+		environment(&[("CHECKER", "x")])
+	);
+}

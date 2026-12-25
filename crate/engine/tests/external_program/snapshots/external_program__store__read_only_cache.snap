@@ -1,0 +1,7 @@
+---
+source: crate/engine/tests/external_program/store.rs
+expression: shown
+---
+warning: cannot write in the cache folder, nothing is stored or shared with another run: Permission denied (os error 13)
+OK 3|0/3 TIME
+exit Some(0)

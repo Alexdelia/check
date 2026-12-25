@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use workspace::{ShellState, Workspace};
+use workspace::{OpenErrorKind, ShellState, Workspace};
 
 use crate::sandbox::{PLAIN, SHELL, Sandbox, staged, targeted, variable, worktree};
 
@@ -165,6 +165,18 @@ fn variable_of_the_caller_decides_before_the_setting() {
 	sandbox.write("check.toml", PLAIN);
 	assert!(variable(&sandbox.ready(&worktree()), "MARK").is_some());
 	assert_eq!(sandbox.nix_folder_list(), [""; 0].map(PathBuf::from));
+}
+
+#[test]
+fn unknown_value_of_the_variable_is_a_setting_error() {
+	let mut sandbox = Sandbox::with_shell("exit 1");
+	sandbox.set("CHECK_SHELL", "nonsense");
+
+	let error = sandbox.error(&worktree());
+
+	assert_eq!(error.kind, OpenErrorKind::Setting);
+	assert!(error.message.contains("'nonsense'"));
+	assert_eq!(error.help.as_deref(), Some("inherit, off, or leave it out"));
 }
 
 #[test]

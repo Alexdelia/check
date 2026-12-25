@@ -1,0 +1,6 @@
+---
+source: crate/engine/tests/external_program/repair.rs
+expression: "project.shown(&[\"run\", \"fix\"])"
+---
+OK 0|0/0 CACHE 3 TIME
+exit Some(0)

@@ -2,9 +2,9 @@
 name = "check-capture"
 version.workspace = true
 edition.workspace = true
+repository.workspace = true
 license.workspace = true
 publish.workspace = true
-repository.workspace = true
 
 [package.metadata.clippy-subset]
 own = ["std::process::Command"]

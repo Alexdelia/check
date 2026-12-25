@@ -1,0 +1,11 @@
+---
+source: crate/engine/tests/external_program/cargo_project.rs
+expression: "project.shown(&[\"run\", \"full\"])"
+---
+KO clippy TIME
+error: src/lib.rs:2:6: unused variable: `unused` [unused_variables]
+  if this is intentional, prefix it with an underscore: replace 2:6-2:12 with `_unused`
+log: TOP/tmp/check-1000/log/RUN/clippy.log
+warning: check --fix repairs clippy
+KO 0|1/1 TIME clippy
+exit Some(1)

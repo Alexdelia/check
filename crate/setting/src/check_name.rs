@@ -1,5 +1,5 @@
 const LENGTH_LIMIT: usize = 64;
-const RESERVED_LIST: [&str; 19] = [
+const RESERVED_LIST: [&str; 20] = [
 	"audit",
 	"cache",
 	"completion",
@@ -19,6 +19,7 @@ const RESERVED_LIST: [&str; 19] = [
 	"run",
 	"shell",
 	"status",
+	"target-runner",
 ];
 
 pub(crate) fn name_error(name: &str) -> Option<String> {

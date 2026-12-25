@@ -1,0 +1,8 @@
+---
+source: crate/engine/tests/external_program/outcome.rs
+expression: "project.shown(&[\"run\", \"full\", \"offline\"])"
+---
+warning: not run: a (offline)
+warning: nothing was judged
+OK 0|0/0 SKIP 1 TIME
+exit Some(0)

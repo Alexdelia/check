@@ -1,7 +1,8 @@
 const SUGGESTION_LIMIT: usize = 3;
 const PREFIX_LENGTH: usize = 3;
 
-pub(crate) fn closest<'name>(wanted: &str, name_list: &[&'name str]) -> Vec<&'name str> {
+#[must_use]
+pub fn closest<'name>(wanted: &str, name_list: &[&'name str]) -> Vec<&'name str> {
 	let tolerance = wanted.chars().count().div_ceil(3);
 	let mut ranked: Vec<(usize, &str)> = name_list
 		.iter()

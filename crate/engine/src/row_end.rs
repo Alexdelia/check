@@ -1,0 +1,181 @@
+use finding::{Finding, Parser};
+use plan::{PlanState, PlannedCheck, Scope, SkipReason};
+use proc::ReportRowHandle;
+use setting::Kind;
+use ui::{Fragment, Notice, ReportDetailBlock, ReportOutcome, prose};
+use verdict::Breakage;
+
+use crate::check_end::{CheckEnd, Origin, Verdict, Warning};
+use crate::cut_line::cut_line;
+use crate::finding_notice::finding_head;
+use crate::finding_view::FindingView;
+use crate::message::message;
+
+const TAIL_LINE_COUNT: usize = 20;
+
+pub(crate) struct RowTeller<'run> {
+	pub scope: &'run Scope,
+	pub view: FindingView,
+}
+
+impl RowTeller<'_> {
+	pub(crate) fn is_touched(&self, finding: &Finding) -> bool {
+		is_touched(self.scope, finding)
+	}
+
+	pub(crate) fn tell(&self, row: ReportRowHandle<'_>, planned: &PlannedCheck, end: &CheckEnd) {
+		let name = &planned.check.name;
+		if end.is_failure() {
+			self.tell_failure(&row, planned, end);
+		}
+		for warning in &end.warning_list {
+			row.warn(warning_notice(name, end, warning));
+		}
+		if let Some(note) = &end.note {
+			row.info(vec![message(note)]);
+		}
+		if let Some(reason) = reason_text(planned, end) {
+			row.info(vec![message(&reason)]);
+		}
+		if end.shows_stored || (end.origin == Origin::Stored && end.is_failure()) {
+			row.warn(prose!(
+				"stored result, {} runs it again",
+				message(&format!("check --force {name}"))
+			));
+		}
+		if let Some(path) = end.log.as_ref().filter(|_| end.is_failure()) {
+			row.log_pointer(path);
+		}
+		row.finished(outcome(end), end.duration);
+	}
+
+	fn tell_failure(&self, row: &ReportRowHandle<'_>, planned: &PlannedCheck, end: &CheckEnd) {
+		let hint = planned.check.hint.as_deref();
+		if let Some(finding) = unread_finding(planned, end) {
+			tell_tail(row, finding_head(finding), &end.text, hint);
+		} else {
+			self.view.tell(
+				row,
+				&planned.check.name,
+				&end.finding_list,
+				hint,
+				&|finding| self.is_touched(finding),
+			);
+		}
+		if let Verdict::Broken(breakage) = &end.verdict {
+			tell_broken(row, breakage, &end.text);
+		}
+		for variable in &end.withheld_list {
+			row.warn(Notice {
+				help: Some(prose!(
+					"{}",
+					message(&format!("pass_env = [\"{variable}\"]"))
+				)),
+				prose: prose!("{} is set in your shell but not passed", message(variable)),
+			});
+		}
+	}
+}
+
+fn is_tool_line(line: &str) -> bool {
+	!line.trim().is_empty() && !line.starts_with("$ ") && !line.starts_with("exit code ")
+}
+
+pub(crate) fn is_touched(scope: &Scope, finding: &Finding) -> bool {
+	scope.whole.is_some()
+		|| finding
+			.path
+			.as_ref()
+			.is_none_or(|path| scope.touched_set.contains(path))
+}
+
+const fn outcome(end: &CheckEnd) -> ReportOutcome {
+	match (&end.verdict, end.origin) {
+		(Verdict::Broken(_) | Verdict::Failed, _) => ReportOutcome::Failed,
+		(Verdict::NotRun(_) | Verdict::Skipped(_), _) => ReportOutcome::Skipped,
+		(Verdict::Passed, Origin::Run) => ReportOutcome::Passed,
+		(Verdict::Passed, Origin::Shared | Origin::Stored) => ReportOutcome::Cached,
+	}
+}
+
+fn reason_text(planned: &PlannedCheck, end: &CheckEnd) -> Option<String> {
+	match &end.verdict {
+		Verdict::NotRun(reason) => Some(reason.clone()),
+		Verdict::Skipped(reason) => Some(skip_text(*reason).to_owned()),
+		Verdict::Broken(_) | Verdict::Failed | Verdict::Passed => match &planned.state {
+			PlanState::Ready(ready) => ready.reason.as_ref().map(ToString::to_string),
+			PlanState::Blocked(_) | PlanState::Skipped(_) => None,
+		},
+	}
+}
+
+pub(crate) const fn skip_text(reason: SkipReason) -> &'static str {
+	match reason {
+		SkipReason::NoFile => "no file",
+		SkipReason::Offline => "offline",
+		SkipReason::Skipped => "skipped",
+		SkipReason::Untouched => "untouched",
+	}
+}
+
+fn tell_broken(row: &ReportRowHandle<'_>, breakage: &Breakage, text: &str) {
+	let head = message(&cut_line(&breakage.message));
+	if let Some(help) = &breakage.help {
+		row.error(Notice {
+			help: Some(prose!("{}", message(help))),
+			prose: prose!("{}", head),
+		});
+	} else {
+		tell_tail(row, head, text, None);
+	}
+}
+
+pub(crate) fn tell_tail(row: &ReportRowHandle<'_>, head: Fragment, text: &str, hint: Option<&str>) {
+	let line_list: Vec<&str> = text
+		.lines()
+		.filter(|line| !line.trim().is_empty())
+		.collect();
+	let first = line_list.len().saturating_sub(TAIL_LINE_COUNT);
+	let tail = line_list.get(first..).unwrap_or_default();
+	if tail.is_empty() {
+		row.error(Notice {
+			help: hint.map(|known| prose!("{}", message(known))),
+			prose: prose!("{}", head),
+		});
+		return;
+	}
+	row.detail(ReportDetailBlock::new(
+		head,
+		None,
+		tail.iter()
+			.map(|line| cut_line(line))
+			.chain(hint.map(|known| format!("help: {known}")))
+			.map(|line| vec![message(&line)])
+			.collect(),
+	));
+}
+
+fn unread_finding<'end>(planned: &PlannedCheck, end: &'end CheckEnd) -> Option<&'end Finding> {
+	let is_raw =
+		matches!(&planned.check.kind, Kind::Command(command) if command.parser == Parser::Raw);
+	let line_count = end.text.lines().filter(|line| is_tool_line(line)).count();
+	match end.finding_list.as_slice() {
+		[finding] if is_raw && line_count > 1 && end.verdict == Verdict::Failed => Some(finding),
+		_ => None,
+	}
+}
+
+fn warning_notice(name: &str, end: &CheckEnd, warning: &Warning) -> Notice {
+	let text = if end.is_failure() {
+		warning.message.clone()
+	} else {
+		format!("{name}: {message}", message = warning.message)
+	};
+	Notice {
+		help: warning
+			.help
+			.as_ref()
+			.map(|help| prose!("{}", message(help))),
+		prose: prose!("{}", message(&text)),
+	}
+}

@@ -1,0 +1,9 @@
+---
+source: crate/engine/tests/external_program/repair.rs
+expression: "project.shown(&[\"run\", \"fix\"])"
+---
+warning: fixed a.md
+warning: fixed a.tidy
+warning: fixed a.txt
+OK 3|0/3 TIME
+exit Some(0)

@@ -1,0 +1,65 @@
+[package]
+name = "check-cli"
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.clippy-subset]
+own = ["std::io::stdin"]
+
+[lib]
+name = "cli"
+
+[[bin]]
+name = "check"
+path = "src/main.rs"
+
+[dependencies]
+app = { workspace = true, features = ["report"] }
+capture.workspace = true
+clap.workspace = true
+clap_complete.workspace = true
+cli_core = { workspace = true, features = ["lockfile", "once", "report"] }
+clock.workspace = true
+engine.workspace = true
+environment.workspace = true
+hook.workspace = true
+jiff.workspace = true
+judge.workspace = true
+notification.workspace = true
+plan.workspace = true
+rewrite.workspace = true
+rust.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+setting.workspace = true
+shell.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt", "sync"] }
+toml.workspace = true
+trace.workspace = true
+tree.workspace = true
+ui = { workspace = true, features = [
+	"age",
+	"config",
+	"env",
+	"git",
+	"report",
+	"secret",
+	"size",
+	"value",
+] }
+verdict.workspace = true
+workspace.workspace = true
+
+[dev-dependencies]
+app = { workspace = true, features = ["test-util"] }
+assert_cmd.workspace = true
+insta.workspace = true
+tempfile.workspace = true
+ui = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

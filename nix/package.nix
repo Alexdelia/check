@@ -5,7 +5,7 @@ let
     src = craneLib.cleanCargoSource ../.;
     strictDeps = true;
     doCheck = false;
-    cargoExtraArgs = "--locked --package check";
+    cargoExtraArgs = "--locked --package check-cli";
   };
   programPath = lib.makeBinPath [
     pkgs.bash

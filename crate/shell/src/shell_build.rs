@@ -43,7 +43,7 @@ impl ShellBuild<'_> {
 			return Err(ShellError::new(&format!("`{missing}` is not on the PATH")));
 		}
 		self.capture
-			.run(&develop_call(self.request, work, handed))
+			.run_long(&develop_call(self.request, work, handed))
 			.map(|captured| work.captured(captured))
 			.map_err(|error| ShellError::new(&format!("cannot run `nix`: {error}")))
 	}

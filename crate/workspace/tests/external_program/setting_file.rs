@@ -1,5 +1,5 @@
-use std::fs;
-use std::os::unix::fs::symlink;
+use std::fs::{self, Permissions};
+use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::Path;
 
 use workspace::OpenErrorKind;
@@ -41,6 +41,21 @@ fn setting_that_is_not_text_is_a_setting_error() {
 	fs::write(sandbox.root.join("check.toml"), b"\xff\xfe").unwrap();
 
 	assert_eq!(sandbox.error(&worktree()).kind, OpenErrorKind::Setting);
+}
+
+#[test]
+fn setting_that_cannot_be_read_is_a_setting_error() {
+	let sandbox = Sandbox::new();
+	sandbox.write("check.toml", PLAIN);
+	sandbox.commit("first");
+	let path = sandbox.root.join("check.toml");
+	fs::set_permissions(&path, Permissions::from_mode(0o000)).unwrap();
+
+	let error = sandbox.error(&worktree());
+
+	assert_eq!(error.kind, OpenErrorKind::Setting);
+	assert_eq!(error.path.as_deref(), Some(Path::new("check.toml")));
+	assert!(error.message.starts_with("cannot read: "));
 }
 
 #[test]

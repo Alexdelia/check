@@ -1,0 +1,10 @@
+---
+source: crate/engine/tests/external_program/outcome.rs
+expression: "project.shown(&[\"run\", \"full\"])"
+---
+KO first TIME
+error: it is bad
+log: TOP/tmp/check-1000/log/RUN/first.log
+warning: not run: second (after first), third (after second)
+KO 1|1/2 SKIP 2 TIME first
+exit Some(1)

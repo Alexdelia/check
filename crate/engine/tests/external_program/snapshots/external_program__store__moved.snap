@@ -1,0 +1,7 @@
+---
+source: crate/engine/tests/external_program/store.rs
+expression: "project.shown(&[\"run\", \"full\"])"
+---
+warning: a: a.txt changed during the run: result not stored
+OK 1|0/1 TIME
+exit Some(0)

@@ -1,0 +1,9 @@
+---
+source: crate/engine/tests/external_program/pair.rs
+expression: shown
+---
+warning: a: waiting for check (pid PID), log TOP/tmp/check-1000/log/RUN
+KO a TIME
+error: timed out after TIME while waiting for check (pid PID), log TOP/tmp/check-1000/log/RUN
+KO 0|1/1 TIME a
+exit Some(1)

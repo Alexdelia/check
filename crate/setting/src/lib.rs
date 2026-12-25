@@ -110,6 +110,7 @@ mod unit_rule;
 mod value_reader;
 
 pub use check::{CacheRule, Check, OwnGlob, UnitRule};
+pub use closest::closest;
 pub use file_rule::FileRule;
 pub use initial_file::{InitialFile, LeftOut, initial_file};
 pub use kind::{ArgvGroup, CoverageRule, FileArgument, Kind, TestRule, ToolCommand, ToolFormat};
