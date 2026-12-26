@@ -151,7 +151,7 @@ dependencies = [
 
 [[package]]
 name = "check-capture"
-version = "1.0.1"
+version = "0.1.0"
 dependencies = [
  "check-capture",
  "futures",
@@ -160,7 +160,7 @@ dependencies = [
 
 [[package]]
 name = "check-cli"
-version = "1.0.1"
+version = "0.1.0"
 dependencies = [
  "assert_cmd",
  "check-capture",
@@ -195,7 +195,7 @@ dependencies = [
 
 [[package]]
 name = "check-engine"
-version = "1.0.1"
+version = "0.1.0"
 dependencies = [
  "check-capture",
  "check-environment",
@@ -231,7 +231,7 @@ dependencies = [
 
 [[package]]
 name = "check-environment"
-version = "1.0.1"
+version = "0.1.0"
 dependencies = [
  "check-capture",
  "check-policy",
@@ -244,7 +244,7 @@ dependencies = [
 
 [[package]]
 name = "check-finding"
-version = "1.0.1"
+version = "0.1.0"
 dependencies = [
  "proptest",
  "regex",
@@ -254,7 +254,7 @@ dependencies = [
 
 [[package]]
 name = "check-hook"
-version = "1.0.1"
+version = "0.1.0"
 dependencies = [
  "check-capture",
  "serde",
@@ -264,7 +264,7 @@ dependencies = [
 
 [[package]]
 name = "check-judge"
-version = "1.0.1"
+version = "0.1.0"
 dependencies = [
  "check-capture",
  "check-finding",
@@ -283,7 +283,7 @@ dependencies = [
 
 [[package]]
 name = "check-plan"
-version = "1.0.1"
+version = "0.1.0"
 dependencies = [
  "check-capture",
  "check-environment",
@@ -303,7 +303,7 @@ dependencies = [
 
 [[package]]
 name = "check-policy"
-version = "1.0.1"
+version = "0.1.0"
 dependencies = [
  "check-finding",
  "proptest",
@@ -315,7 +315,7 @@ dependencies = [
 
 [[package]]
 name = "check-rewrite"
-version = "1.0.1"
+version = "0.1.0"
 dependencies = [
  "check-capture",
  "check-finding",
@@ -333,7 +333,7 @@ dependencies = [
 
 [[package]]
 name = "check-rust"
-version = "1.0.1"
+version = "0.1.0"
 dependencies = [
  "check-capture",
  "check-finding",
@@ -349,7 +349,7 @@ dependencies = [
 
 [[package]]
 name = "check-setting"
-version = "1.0.1"
+version = "0.1.0"
 dependencies = [
  "check-finding",
  "check-policy",
@@ -364,7 +364,7 @@ dependencies = [
 
 [[package]]
 name = "check-shell"
-version = "1.0.1"
+version = "0.1.0"
 dependencies = [
  "check-capture",
  "cli-core-clock",
@@ -376,14 +376,14 @@ dependencies = [
 
 [[package]]
 name = "check-source"
-version = "1.0.1"
+version = "0.1.0"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "check-trace"
-version = "1.0.1"
+version = "0.1.0"
 dependencies = [
  "check-capture",
  "cli-core-once",
@@ -395,7 +395,7 @@ dependencies = [
 
 [[package]]
 name = "check-tree"
-version = "1.0.1"
+version = "0.1.0"
 dependencies = [
  "check-capture",
  "cli-core-lockfile",
@@ -408,7 +408,7 @@ dependencies = [
 
 [[package]]
 name = "check-verdict"
-version = "1.0.1"
+version = "0.1.0"
 dependencies = [
  "check-finding",
  "cli-core-clock",
@@ -421,7 +421,7 @@ dependencies = [
 
 [[package]]
 name = "check-workspace"
-version = "1.0.1"
+version = "0.1.0"
 dependencies = [
  "check-capture",
  "check-environment",
