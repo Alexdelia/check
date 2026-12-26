@@ -2,6 +2,8 @@
 
 One runner for every check of a repository. It replaces prek (or pre-commit) and `nix flake check`.
 
+Status: `0.x`, not ready for production yet; `check.toml` can still change before `1.0`.
+
 - runs only what the branch touched, and reuses every stored result whose inputs did not change
 - results are keyed by content: the same work counts in every worktree, hook and command of the machine
 - made for agents: 1 line when green, exact locations when red, whole logs on disk, `--json` for the rest
