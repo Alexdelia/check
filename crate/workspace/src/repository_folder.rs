@@ -11,6 +11,7 @@ const PLAIN_NAME_LENGTH: usize = 100;
 pub struct RepositoryFolder {
 	pub id: Key,
 	pub path: PathBuf,
+	pub snapshot: PathBuf,
 }
 
 impl RepositoryFolder {
@@ -51,7 +52,7 @@ impl RepositoryFolder {
 
 	#[must_use]
 	pub fn snapshot(&self) -> PathBuf {
-		self.path.join("snapshot")
+		self.snapshot.clone()
 	}
 
 	#[must_use]

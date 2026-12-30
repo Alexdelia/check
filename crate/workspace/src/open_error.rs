@@ -4,7 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use setting::SettingError;
-use tree::GitError;
+use tree::{GitError, GitErrorKind};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OpenError {
@@ -19,6 +19,7 @@ pub struct OpenError {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum OpenErrorKind {
 	Missing,
+	Program,
 	Setting,
 	System,
 	Usage,
@@ -77,14 +78,17 @@ impl Error for OpenError {}
 
 impl From<GitError> for OpenError {
 	fn from(error: GitError) -> Self {
-		let message = error.to_string();
+		let known = Self {
+			help: error.help(),
+			..Self::new(kind(error.kind()), error.to_string())
+		};
 		if let GitError::Unmerged { path } = error {
 			Self {
 				path: Some(path),
-				..Self::usage(&message).with_help("resolve the conflict, then git add")
+				..known
 			}
 		} else {
-			Self::new(OpenErrorKind::System, message)
+			known
 		}
 	}
 }
@@ -99,5 +103,13 @@ impl From<SettingError> for OpenError {
 			message: error.message,
 			path: Some(error.path),
 		}
+	}
+}
+
+const fn kind(git_kind: GitErrorKind) -> OpenErrorKind {
+	match git_kind {
+		GitErrorKind::Program => OpenErrorKind::Program,
+		GitErrorKind::Repository => OpenErrorKind::System,
+		GitErrorKind::Usage => OpenErrorKind::Usage,
 	}
 }

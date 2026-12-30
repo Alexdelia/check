@@ -1,5 +1,6 @@
 mod audit;
 mod cache_command;
+mod cache_place;
 mod cache_sweep;
 #[cfg(test)]
 mod cache_sweep_test;
@@ -27,6 +28,7 @@ mod json_refusal;
 #[cfg(test)]
 mod json_refusal_test;
 mod list_command;
+mod machine;
 mod main_entry;
 #[cfg(test)]
 mod main_entry_test;
@@ -41,7 +43,12 @@ mod refused_option_test;
 mod report_command;
 mod run_argument;
 mod run_command;
+#[cfg(test)]
+mod run_command_test;
 mod screen;
+mod snapshot_place;
+#[cfg(test)]
+mod snapshot_place_test;
 mod standard_input;
 mod table;
 #[cfg(test)]

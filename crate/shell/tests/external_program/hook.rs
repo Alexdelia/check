@@ -79,18 +79,22 @@ fn folder_made_by_the_hook_moves_to_the_temporary_folder_of_the_reader() {
 
 #[test]
 fn git_hook_written_by_the_shell_never_lands_in_the_repository() {
-	let sandbox = HookSandbox::new();
-	let root = sandbox.add_root("repo");
-	sandbox.git(&root, &["init", "--quiet"]);
-	write_hook(&root, GIT_HOOK_INSTALL);
-	let env = sandbox.build(&root).unwrap();
-	assert!(!root.join(".git/hooks/pre-commit").exists());
-	assert_eq!(value(&env, "HOOK"), root.join(".git/hooks"));
-	assert!(!format!("{env:?}").contains("key.tmp"));
-	assert!(
-		!env.variable_map
-			.contains_key(OsStr::new("GIT_CONFIG_COUNT"))
-	);
+	for (name, known) in [("new", ""), ("before 2.31", "unset GIT_CONFIG_COUNT\n")] {
+		let sandbox = HookSandbox::new();
+		let root = sandbox.add_root("repo");
+		sandbox.git(&root, &["init", "--quiet"]);
+		write_hook(&root, &format!("{known}{GIT_HOOK_INSTALL}"));
+		let env = sandbox.build(&root).unwrap();
+		assert!(!root.join(".git/hooks/pre-commit").exists(), "{name}");
+		assert_eq!(value(&env, "HOOK"), root.join(".git/hooks"), "{name}");
+		assert!(!format!("{env:?}").contains("key.tmp"), "{name}");
+		for variable in ["GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS"] {
+			assert!(
+				!env.variable_map.contains_key(OsStr::new(variable)),
+				"{name}: {variable}"
+			);
+		}
+	}
 }
 
 #[test]

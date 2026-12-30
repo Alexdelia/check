@@ -11,7 +11,6 @@ use crate::check_run::CheckRun;
 use crate::message::message;
 use crate::row_end::{tell_tail, without_line};
 use crate::run_error::RunError;
-use crate::source_excerpt::source_excerpt;
 
 const NAME: &str = "shell";
 
@@ -41,8 +40,8 @@ pub(crate) fn tell_shell(run: &CheckRun<'_>) -> Option<PathBuf> {
 	let row = run.session.report_row(run.ref_name.label(NAME)).ok()?;
 	let known = RunError::from(error);
 	let head = message(&known.text());
-	let excerpt = source_excerpt(&error.output);
-	if excerpt.is_empty() {
+	let line_list = [error.excerpt(), error.detail_list()].concat();
+	if line_list.is_empty() {
 		let rest = without_line(&error.output, |line| {
 			line.trim_end_matches('.')
 				.eq_ignore_ascii_case(&error.message)
@@ -52,10 +51,7 @@ pub(crate) fn tell_shell(run: &CheckRun<'_>) -> Option<PathBuf> {
 		row.detail(ReportDetailBlock::new(
 			head,
 			None,
-			excerpt
-				.into_iter()
-				.map(|line| vec![message(line)])
-				.collect(),
+			line_list.iter().map(|line| vec![message(line)]).collect(),
 		));
 	}
 	let path = log(run, error);

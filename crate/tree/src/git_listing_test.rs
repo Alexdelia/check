@@ -6,8 +6,8 @@ use std::time::{Duration, UNIX_EPOCH};
 use capture::Captured;
 use capture::test_support::ScriptedCapture;
 
-use crate::git_listing::index_stamp;
-use crate::test_support::{Repository, file, tree_of};
+use crate::git_listing::{STATUS_CONFIG_LIST, index_stamp};
+use crate::test_support::{Repository, file, steady_answer, tree_of};
 use crate::{Git, ObjectFormat, Tree, WorktreeListing};
 
 const INDEX_COMMAND: [&str; 5] = ["ls-files", "--stage", "-v", "-z", "--debug"];
@@ -35,16 +35,21 @@ fn listed(index: &str, status: &str) -> Result<Tree, String> {
 
 fn listed_in(root: &Path, index: Captured, status: Captured) -> Result<WorktreeListing, String> {
 	let work_tree = format!("--work-tree={root}", root = root.display());
-	let place_list = ["git", "--git-dir=/g", work_tree.as_str()];
-	let capture = ScriptedCapture::default()
-		.answer(
-			&[place_list.as_slice(), INDEX_COMMAND.as_slice()].concat(),
-			index,
-		)
-		.answer(
-			&[place_list.as_slice(), STATUS_COMMAND.as_slice()].concat(),
-			status,
-		);
+	let place_list = ["--git-dir=/g", work_tree.as_str()];
+	let listed_index = steady_answer(
+		ScriptedCapture::default(),
+		&place_list,
+		&[],
+		&INDEX_COMMAND,
+		index,
+	);
+	let capture = steady_answer(
+		listed_index,
+		&place_list,
+		&STATUS_CONFIG_LIST,
+		&STATUS_COMMAND,
+		status,
+	);
 	Git::new(
 		&capture,
 		ObjectFormat::Sha1,

@@ -1,4 +1,5 @@
 use std::ffi::OsStr;
+use std::fs;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
@@ -11,13 +12,12 @@ use crate::{Git, GitError, ObjectFormat};
 
 const BARE_PATH_COUNT: usize = 2;
 const NOT_FOUND_MESSAGE: &str = "fatal: not a git repository (or any ";
-const QUESTION_LIST: [&str; 7] = [
+const QUESTION_LIST: [&str; 6] = [
 	"rev-parse",
-	"--path-format=absolute",
 	"--show-object-format",
 	"--is-inside-work-tree",
-	"--git-dir",
 	"--git-common-dir",
+	"--absolute-git-dir",
 	"--show-toplevel",
 ];
 const WORKTREE_PATH_COUNT: usize = 3;
@@ -34,11 +34,12 @@ fn answer<'capture>(
 	if !captured.passed() && is_outside {
 		return Ok(None);
 	}
-	match parsed(capture, &captured) {
-		Some(git) if captured.passed() || is_bare_answer(&captured) => Ok(Some(git)),
-		None if captured.passed() || is_bare_answer(&captured) => Err(GitError::output(call)),
-		_ => Err(GitError::failed(call, &captured)),
+	if !captured.passed() && !is_bare_answer(&captured) {
+		return Err(GitError::failed(call, &captured));
 	}
+	parsed(capture, call.directory(), &captured)
+		.map(Some)
+		.ok_or_else(|| GitError::output(call))
 }
 
 pub(crate) fn from_directory<'capture>(
@@ -63,7 +64,11 @@ fn is_bare_answer(captured: &Captured) -> bool {
 		.is_some_and(|inside_worktree| inside_worktree == b"false")
 }
 
-fn parsed<'capture>(capture: &'capture dyn Capture, captured: &Captured) -> Option<Git<'capture>> {
+fn parsed<'capture>(
+	capture: &'capture dyn Capture,
+	start: &Path,
+	captured: &Captured,
+) -> Option<Git<'capture>> {
 	let output = captured.stdout.strip_suffix(b"\n")?;
 	let (format_name, answer_list) = split_once(output, b'\n')?;
 	let (_, path_text) = split_once(answer_list, b'\n')?;
@@ -80,11 +85,12 @@ fn parsed<'capture>(capture: &'capture dyn Capture, captured: &Captured) -> Opti
 		b"sha256" => ObjectFormat::Sha256,
 		_ => return None,
 	};
+	let common_dir = start.join(path_list.next()?);
 	Some(Git::new(
 		capture,
 		format,
 		path_list.next()?,
-		path_list.next()?,
+		fs::canonicalize(&common_dir).unwrap_or(common_dir),
 		path_list.next(),
 	))
 }

@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use capture::{Captured, StepEnd};
@@ -28,6 +29,7 @@ fn repaired(
 		block_on(repair(&RepairRequest {
 			clock: &clock,
 			format_list,
+			held_map: &BTreeMap::new(),
 			policy_list,
 			reader: &reader,
 			thread_count: 2,

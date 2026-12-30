@@ -14,6 +14,7 @@ use ui::{ChildExit, ChildLine, Label};
 use crate::call_program::call_program;
 use crate::check_job::JOB_VARIABLE;
 use crate::check_run::CheckRun;
+use crate::interpreter::LostInterpreter;
 use crate::program_path::{ProgramFound, ProgramSearch};
 use crate::slot_holding::SlotHolding;
 use crate::step_record::StepRecord;
@@ -29,6 +30,7 @@ pub(crate) struct Tracer {
 pub(crate) enum Refused {
 	BySystem,
 	NotExecutable(PathBuf),
+	WithoutInterpreter(LostInterpreter),
 }
 
 pub(crate) struct StepLane<'run> {
@@ -146,6 +148,14 @@ impl<'run> StepLane<'run> {
 				Some("it is not executable".to_owned())
 			}
 			ProgramFound::Ready => None,
+			ProgramFound::WithoutInterpreter(interpreter) => {
+				let cause = interpreter.cause();
+				drop(
+					self.refused
+						.replace(Some(Refused::WithoutInterpreter(interpreter))),
+				);
+				Some(cause)
+			}
 		}
 	}
 

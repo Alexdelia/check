@@ -187,12 +187,30 @@ fn configuration_that_filled_the_snapshot_is_the_one_of_its_repository() {
 		("core.autocrlf", "false"),
 		("core.eol", "lf"),
 		("core.fileMode", "true"),
-		("core.fsmonitor", "false"),
+		("core.fsmonitor", ""),
 		("core.symlinks", "true"),
 		("core.attributesFile", "/dev/null"),
 	] {
 		assert_eq!(git.call(&["config", "--get", key]).unwrap().text(), value);
 	}
+}
+
+#[test]
+fn reference_format_of_the_user_is_not_the_one_of_the_snapshot() {
+	let repository = Repository::new();
+	repository.write("file", "1");
+	let commit = repository.commit_id("one");
+	let config = repository.outside("config");
+	fs::write(&config, "[init]\n\tdefaultRefFormat = reftable\n").unwrap();
+	let capture = repository
+		.fresh_capture()
+		.inheriting("GIT_CONFIG_GLOBAL", config)
+		.inheriting("GIT_DEFAULT_REF_FORMAT", "reftable");
+	let git = Git::discover(&capture, repository.root()).unwrap().unwrap();
+	let directory = SnapshotDirectory::new(&repository);
+	drop(Snapshot::open(&git, &commit, directory.path()).unwrap());
+	assert!(!directory.file(".git/reftable").exists());
+	assert_own_repository(&repository, &directory, &commit);
 }
 
 #[test]

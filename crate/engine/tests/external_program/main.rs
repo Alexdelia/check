@@ -19,9 +19,13 @@ mod index_change;
 #[cfg(test)]
 mod interrupt;
 #[cfg(test)]
+mod kept_byte;
+#[cfg(test)]
 mod kind;
 #[cfg(test)]
 mod line_end;
+#[cfg(test)]
+mod other_encoding;
 #[cfg(test)]
 mod outcome;
 #[cfg(test)]

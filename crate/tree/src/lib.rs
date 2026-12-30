@@ -1,3 +1,6 @@
+mod attribute;
+#[cfg(test)]
+mod attribute_test;
 mod base;
 #[cfg(test)]
 mod base_source_test;
@@ -36,6 +39,7 @@ mod git_env;
 #[cfg(test)]
 mod git_env_test;
 mod git_error;
+mod git_error_kind;
 #[cfg(test)]
 mod git_error_test;
 mod git_listing;
@@ -43,6 +47,9 @@ mod git_listing;
 mod git_listing_test;
 #[cfg(test)]
 mod git_test;
+mod git_version;
+#[cfg(test)]
+mod git_version_test;
 mod last_change;
 #[cfg(test)]
 mod last_change_test;
@@ -102,6 +109,9 @@ mod stage;
 mod stage_hook_test;
 #[cfg(test)]
 mod stage_test;
+mod stored_form;
+#[cfg(test)]
+mod stored_form_test;
 mod stored_tree;
 #[cfg(test)]
 mod stored_tree_test;
@@ -119,6 +129,9 @@ mod tree_test;
 mod unmoved_file;
 #[cfg(test)]
 mod unmoved_file_test;
+mod version_store;
+#[cfg(test)]
+mod version_store_test;
 mod worktree;
 mod worktree_listing;
 #[cfg(test)]
@@ -132,6 +145,7 @@ mod worktree_test;
 #[cfg(test)]
 mod worktree_untracked_test;
 
+pub use attribute::ByteRule;
 pub use base::{Base, BaseSource};
 pub use content::Content;
 pub use draft_ledger::DraftLedger;
@@ -140,10 +154,13 @@ pub use draft_page::DraftPage;
 pub use entry::{Entry, EntryKind};
 pub use git::Git;
 pub use git_error::GitError;
+pub use git_error_kind::GitErrorKind;
+pub use git_version::{GitVersion, OLDEST_GIT};
 pub use object_id::{ObjectFormat, ObjectId};
 pub use plain_tree::plain_tree;
 pub use resolved_tree::ResolvedTree;
 pub use snapshot::Snapshot;
 pub use stage::StagedFile;
 pub use tree::Tree;
+pub use version_store::{is_in_version_store, is_version_store};
 pub use worktree_listing::WorktreeListing;

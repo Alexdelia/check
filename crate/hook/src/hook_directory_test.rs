@@ -2,6 +2,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::ErrorKind;
 use std::os::unix::ffi::OsStrExt as _;
+use std::os::unix::fs::symlink;
 use std::path::Path;
 
 use capture::Captured;
@@ -236,12 +237,23 @@ fn git_that_cannot_start_is_an_error() {
 }
 
 #[test]
-fn git_too_old_for_absolute_paths_is_an_error() {
-	let capture = unset_setting().stdout(&HOOK_DIRECTORY, "--path-format=absolute\n.git/hooks\n");
-	let found = error(&capture);
-	assert!(
-		found.message.starts_with("/work it: git answered"),
-		"{found}"
+fn relative_answer_starts_where_git_was_asked() {
+	let place = TempDir::new().unwrap();
+	let root = place.path().canonicalize().unwrap();
+	fs::create_dir_all(root.join("real/a/b")).unwrap();
+	fs::create_dir_all(root.join("real/.git")).unwrap();
+	symlink(root.join("real/a/b"), root.join("link")).unwrap();
+	let capture = unset_setting().stdout(&HOOK_DIRECTORY, "../../.git/hooks\n");
+	for start in ["real/a/b", "link"] {
+		let directory = HookDirectory::find(&capture, &root.join(start)).unwrap();
+		assert_eq!(directory.path(), root.join("real/.git/hooks"), "{start}");
+	}
+}
+
+#[test]
+fn empty_answer_is_an_error() {
+	assert_eq!(
+		error(&unset_setting().stdout(&HOOK_DIRECTORY, "\n")).message,
+		"/work it: git rev-parse --git-path hooks printed no path"
 	);
-	assert_eq!(found.help.unwrap(), "git 2.31 or later is needed");
 }

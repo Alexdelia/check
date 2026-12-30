@@ -5,6 +5,7 @@ use capture::both;
 use tree::{DraftLedger, Git, GitError, ObjectId, ResolvedTree, Tree, WorktreeListing};
 
 use crate::disk_listing::disk_listing;
+use crate::repository_error::without_repository;
 use crate::{OpenError, ProjectPlace, Target};
 
 #[derive(Debug)]
@@ -92,7 +93,7 @@ pub(crate) fn known_commit(git: &Git<'static>, revision: &str) -> Result<ObjectI
 pub(crate) fn needed<'place>(
 	git: Option<&'place Git<'static>>,
 ) -> Result<&'place Git<'static>, OpenError> {
-	git.ok_or_else(|| OpenError::usage("no git repository here"))
+	git.ok_or_else(without_repository)
 }
 
 fn staged(git: &Git<'static>, index_file: Option<&Path>) -> Result<Listed, GitError> {

@@ -89,10 +89,8 @@ fn setting_of_the_command_line_has_no_command() {
 
 #[test]
 fn repair_from_a_running_hook_names_its_git_directory() {
-	let capture = setting_answer("local\0file:.git/config\0hooks\0", OWN).stdout(
-		&["git", "rev-parse", "--path-format=absolute", "--git-dir"],
-		"/do t/.git\n",
-	);
+	let capture = setting_answer("local\0file:.git/config\0hooks\0", OWN)
+		.stdout(&["git", "rev-parse", "--git-dir"], "/do t/.git\n");
 	assert_eq!(
 		HookDirectory::find_running(&capture, Path::new("/work"))
 			.unwrap_err()

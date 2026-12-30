@@ -4,6 +4,8 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
+use crate::interpreter::LostInterpreter;
+
 const EXECUTE_BIT_SET: u32 = 0o111;
 
 #[derive(Clone, Copy, Debug)]
@@ -18,6 +20,7 @@ pub(crate) enum ProgramFound {
 	Absent,
 	NotExecutable(PathBuf),
 	Ready,
+	WithoutInterpreter(LostInterpreter),
 }
 
 impl ProgramSearch<'_> {
@@ -37,7 +40,10 @@ impl ProgramSearch<'_> {
 		let mut refused = None;
 		for path in self.candidate_list() {
 			match is_executable(&path) {
-				Some(true) => return ProgramFound::Ready,
+				Some(true) => {
+					return LostInterpreter::of(&path, self.search_path)
+						.map_or(ProgramFound::Ready, ProgramFound::WithoutInterpreter);
+				}
 				Some(false) => refused = refused.or(Some(path)),
 				None => {}
 			}

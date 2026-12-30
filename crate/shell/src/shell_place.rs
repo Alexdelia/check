@@ -20,7 +20,7 @@ pub struct ShellPlace {
 pub(crate) fn innermost_place(error_text: &str, root: &Path) -> Option<ShellPlace> {
 	let root_list = path_spelling_list(root);
 	error_text.lines().rev().find_map(|line| {
-		let (source, line_number, column) = position(line.trim().strip_prefix(PLACE_KEYWORD)?)?;
+		let (source, line_number, column) = named_position(line)?;
 		(line_number > 0).then_some(ShellPlace {
 			column,
 			line: line_number,
@@ -56,6 +56,10 @@ fn in_store_copy(source: &str, root_list: &[PathBuf]) -> Option<PathBuf> {
 	fs::read(source)
 		.map_or(true, |copy| copy == own)
 		.then_some(path)
+}
+
+pub(crate) fn named_position(line: &str) -> Option<(&str, u32, Option<u32>)> {
+	position(line.trim().strip_prefix(PLACE_KEYWORD)?)
 }
 
 fn position(text: &str) -> Option<(&str, u32, Option<u32>)> {

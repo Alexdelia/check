@@ -1,23 +1,25 @@
 use std::ffi::OsStr;
 use std::fs::{OpenOptions, create_dir_all};
 use std::io::{self, ErrorKind, Write as _};
+use std::iter::once;
 use std::path::{Path, PathBuf};
 
 use app::Exit;
 use setting::{initial_file, preset};
-use shell::{ShellRequest, build_env};
+use shell::{ShellError, ShellRequest, build_env, has_nix};
 use tree::plain_tree;
 use ui::prose;
 use ui::resource::{diagnostic, hinted_command, path};
 use workspace::{FoundSetting, ProjectPlace, SettingFile};
 
 use super::draft::{Draft, MissingCheck};
-use super::hook_translation::translate_file;
+use super::hook_translation::{SOURCE_NAME, translate_file};
 use super::init_notice::{named_next, told};
 use super::repository_view::RepositoryView;
 use super::source_hook::SourceFile;
 use crate::command::InitArgument;
 use crate::failure::{Failure, Place};
+use crate::machine::verify_git;
 use crate::process_host::ProcessHost;
 use crate::screen::Screen;
 
@@ -26,13 +28,15 @@ const FLAKE_NAME: &str = "flake.nix";
 const NOTICE: &str = "building the dev shell, its PATH decides which presets fit";
 const SHELL_KEY: &str = "init";
 const SHELL_VARIABLE: &str = "CHECK_SHELL";
-const SOURCE_NAME: &str = ".pre-commit-config.yaml";
+const UNREAD_EXIT: Exit = Exit::Code(1);
+const WITHOUT_NIX: &str = "nix is not on the PATH, the programs of this terminal are used; where nix is, write `nix = true` under `[shell]`";
 
 pub(crate) fn init_command(
 	argument: &InitArgument,
 	host: &ProcessHost,
 	screen: &mut Screen<'_>,
 ) -> Result<Exit, Failure> {
+	verify_git(host)?;
 	let (place, setting) = written_place(argument, host)?;
 	let file = place.root.join(&setting.path);
 	if !argument.print && file.symlink_metadata().is_ok() {
@@ -44,10 +48,15 @@ pub(crate) fn init_command(
 		root: place.root.clone(),
 		search_path: host.caller.search_path(),
 	};
-	if proposed(&view).uses_nix {
+	let is_without_nix = proposed(&view).uses_nix && !inherits(host) && !is_nix_here(host);
+	if proposed(&view).uses_nix && !is_without_nix {
 		view.search_path = shell_path(argument, host, &place, screen)?;
 	}
-	let (draft, left_out_list) = drafted(&view);
+	let (mut draft, unfit_list) = drafted(&view);
+	if is_without_nix {
+		draft.uses_nix = false;
+		draft.note(FLAKE_NAME, WITHOUT_NIX);
+	}
 	let text = draft.text();
 	drop(view.loaded(&text)?);
 	if argument.print {
@@ -56,23 +65,27 @@ pub(crate) fn init_command(
 		written(&file, &setting, &text)?;
 		screen.info(&[diagnostic(None, None, "wrote"), path::file(&setting.path)])?;
 	}
-	told(&draft, &left_out_list, &setting, screen)?;
+	told(&draft, &unfit_list, &setting, screen)?;
 	if !argument.print && !draft.check_list.is_empty() {
 		named_next(argument, &setting, screen)?;
 	}
-	Ok(Exit::Ok)
+	Ok(if draft.is_unread {
+		UNREAD_EXIT
+	} else {
+		Exit::Ok
+	})
 }
 
 pub(crate) fn drafted(view: &RepositoryView) -> (Draft, Vec<MissingCheck>) {
 	let mut draft = proposed(view);
-	let left_out_list = left_out_list(view, &draft);
-	for missing in &left_out_list {
-		draft.remove(&missing.check.name);
+	let unfit_list = unfit_list(view, &draft);
+	for missing in &unfit_list {
+		draft.remove(&missing.name);
 	}
-	if let Some(source) = view.text(Path::new(SOURCE_NAME)) {
-		match SourceFile::read(&source) {
-			Ok(found) => translate_file(&found, view, &mut draft),
-			Err(cause) => draft.note(SOURCE_NAME, format!("not translated, {cause}")),
+	if let Some(source) = source_file(view) {
+		translate_file(&source, view, &mut draft);
+		if !source.holds_nothing() {
+			draft.suggest_untranslated();
 		}
 	}
 	if view
@@ -84,7 +97,14 @@ pub(crate) fn drafted(view: &RepositoryView) -> (Draft, Vec<MissingCheck>) {
 			"its `checks` are not translated, keep what only nix can judge with the preset nix-build and its key `attribute`",
 		);
 	}
-	(draft, left_out_list)
+	let is_open = |unfit: &MissingCheck| {
+		draft
+			.check_list
+			.iter()
+			.all(|check| check.name != unfit.name)
+	};
+	let open_list = unfit_list.into_iter().filter(is_open).collect();
+	(draft, open_list)
 }
 
 fn already_there(setting: &SettingFile) -> Failure {
@@ -95,6 +115,14 @@ fn already_there(setting: &SettingFile) -> Failure {
 	.with_command(&["check", "init", "--print"])
 }
 
+fn explained(error: &ShellError) -> String {
+	let detail_list = error.detail_list();
+	once(error.message.as_str())
+		.chain(detail_list.iter().map(|line| line.trim()))
+		.collect::<Vec<_>>()
+		.join(" ")
+}
+
 fn holds_flake_check(flake: &str) -> bool {
 	flake
 		.lines()
@@ -102,19 +130,13 @@ fn holds_flake_check(flake: &str) -> bool {
 		.any(|line| FLAKE_CHECK_LIST.iter().any(|start| line.starts_with(start)))
 }
 
-fn left_out_list(view: &RepositoryView, draft: &Draft) -> Vec<MissingCheck> {
-	draft
-		.check_list
-		.iter()
-		.map(|check| MissingCheck {
-			check: check.clone(),
-			program_list: view.missing_program_list(
-				preset(&check.name).and_then(|found| found.program),
-				&check.text(),
-			),
-		})
-		.filter(|missing| !missing.program_list.is_empty())
-		.collect()
+fn inherits(host: &ProcessHost) -> bool {
+	let chosen = host.caller.variable(SHELL_VARIABLE).and_then(OsStr::to_str);
+	matches!(chosen, Some("inherit" | "off"))
+}
+
+fn is_nix_here(host: &ProcessHost) -> bool {
+	has_nix(&|name| host.caller.variable(name).map(OsStr::to_owned))
 }
 
 fn listed(place: &ProjectPlace) -> Result<Vec<PathBuf>, Failure> {
@@ -138,8 +160,7 @@ fn shell_path(
 	screen: &mut Screen<'_>,
 ) -> Result<Vec<PathBuf>, Failure> {
 	let caller = &host.caller;
-	let chosen = caller.variable(SHELL_VARIABLE).and_then(OsStr::to_str);
-	if matches!(chosen, Some("inherit" | "off")) {
+	if inherits(host) {
 		return Ok(caller.search_path());
 	}
 	if !argument.print {
@@ -162,7 +183,7 @@ fn shell_path(
 	)
 	.map(|env| env.path_list)
 	.map_err(|error| Failure {
-		place: error.place.map(|found| Place {
+		place: error.place.clone().map(|found| Place {
 			column: found.column,
 			line: Some(found.line),
 			path: found.path,
@@ -171,7 +192,7 @@ fn shell_path(
 			Exit::Code(1),
 			format!(
 				"the dev shell does not build: {message}",
-				message = error.message
+				message = explained(&error)
 			),
 		)
 		.with_help(prose!(
@@ -179,6 +200,29 @@ fn shell_path(
 			hinted_command(&["env", "CHECK_SHELL=inherit", "check", "init"])
 		))
 	})
+}
+
+fn source_file(view: &RepositoryView) -> Option<SourceFile> {
+	let path = Path::new(SOURCE_NAME);
+	view.holds(path).then(|| {
+		view.text(path)
+			.map_or_else(SourceFile::unreadable, |text| SourceFile::read(&text))
+	})
+}
+
+fn unfit_list(view: &RepositoryView, draft: &Draft) -> Vec<MissingCheck> {
+	draft
+		.check_list
+		.iter()
+		.map(|check| MissingCheck {
+			name: check.name.clone(),
+			program_list: view.missing_program_list(
+				preset(&check.name).and_then(|found| found.program),
+				&check.text(),
+			),
+		})
+		.filter(|missing| !missing.program_list.is_empty())
+		.collect()
 }
 
 fn written(file: &Path, setting: &SettingFile, text: &str) -> Result<(), Failure> {

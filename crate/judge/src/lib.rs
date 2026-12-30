@@ -37,6 +37,9 @@ mod judge_text_test;
 mod manifest_argument;
 #[cfg(test)]
 mod manifest_argument_test;
+mod mirror;
+#[cfg(test)]
+mod mirror_test;
 mod missing_program;
 mod own_input;
 #[cfg(test)]

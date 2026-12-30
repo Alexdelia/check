@@ -14,6 +14,7 @@ use crate::binary_file::BinaryFile;
 use crate::check_scope::CheckScope;
 use crate::check_survey::CheckSurvey;
 use crate::choice::{chosen_list, early_skip};
+use crate::held_file::HeldFile;
 use crate::identity::Identity;
 use crate::idle_glob::idle_glob_list;
 use crate::message_unit::message_unit;
@@ -36,6 +37,7 @@ pub(crate) struct Planner<'plan> {
 	pub binary: BinaryFile,
 	pub change: Option<JudgedChange>,
 	pub environment: &'plan EnvironmentLookup<'plan>,
+	pub held: HeldFile,
 	pub now: Timestamp,
 	pub option: &'plan PlanOption,
 	pub scope: Scope,
@@ -124,6 +126,7 @@ impl<'plan> Planner<'plan> {
 			binary: BinaryFile::default(),
 			change: judged_change(workspace, &scope),
 			environment,
+			held: HeldFile::default(),
 			now,
 			option,
 			scope,
@@ -226,12 +229,7 @@ impl<'plan> Planner<'plan> {
 			workspace: self.workspace,
 		};
 		let is_whole = basis.message().is_none() && scope.is_whole();
-		let unit_list = match basis.message() {
-			Some(path) => vec![message_unit(path, &UnitKey::new(&identity.key))?],
-			None => unit_list(&scope, is_whole, || {
-				self.touches(&scope, recorded.as_ref(), basis)
-			}),
-		};
+		let unit_list = self.touched_list(&scope, is_whole, recorded.as_ref(), basis)?;
 		if unit_list.is_empty() {
 			return Ok(PlanState::Skipped(SkipReason::Untouched));
 		}
@@ -246,10 +244,14 @@ impl<'plan> Planner<'plan> {
 		let mut answer = self
 			.answer(check, unit_list, &identity, known, store)
 			.map_err(|error| UnreadStore::error(self.store, error))?;
-		answer.leave_binary_out(survey, &self.binary);
+		let held_map = answer.leave_binary_out(survey, &self.binary, &self.held)?;
+		if answer.is_empty() {
+			return Ok(PlanState::Skipped(SkipReason::NoFile));
+		}
 		ReadyDraft {
 			answer,
 			environment,
+			held_map,
 			identity: &identity,
 			is_forced: self.option.force,
 			outside: known_outside.with(&outside, whole_change, is_disk),
@@ -259,6 +261,22 @@ impl<'plan> Planner<'plan> {
 		}
 		.ready()
 		.map(|ready| PlanState::Ready(Box::new(ready)))
+	}
+
+	fn touched_list<'unit>(
+		&self,
+		scope: &CheckScope<'unit>,
+		is_whole: bool,
+		recorded: Option<&RecordedMemory>,
+		basis: &'unit Basis,
+	) -> io::Result<Vec<Unit<'unit>>> {
+		if let Some(path) = basis.message() {
+			let unit_key = UnitKey::new(&scope.identity.key);
+			return message_unit(path, &unit_key).map(|unit| vec![unit]);
+		}
+		Ok(unit_list(scope, is_whole, || {
+			self.touches(scope, recorded, basis)
+		}))
 	}
 
 	fn touches(

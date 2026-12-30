@@ -15,12 +15,15 @@ use crate::check_run::CheckRun;
 use crate::checkout_line_end::CheckoutLineEnd;
 use crate::command_fix::CommandFix;
 use crate::content_fix::{ContentFix, unpassed_list};
+use crate::open_file::OpenFileShare;
 use crate::opened::{Opened, ProjectSource};
 use crate::place_reader::ContentMap;
 use crate::ref_name::RefName;
 use crate::run_error::RunError;
 use crate::written::Written;
 use crate::{EngineHost, RunRequest};
+
+const DRAFT_THREAD_COUNT: u32 = 64;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum RepairRule {
@@ -226,6 +229,8 @@ impl FixPass<'_> {
 		Box::pin(async move {
 			let workspace = Arc::clone(&opened.workspace);
 			let rule = self.rule.clone();
+			let share = OpenFileShare::of(self.host.open_file_limit, DRAFT_THREAD_COUNT);
+			let thread_count = usize::try_from(share.job_count).unwrap_or(1);
 			on_thread(move || {
 				let settled_list = match &workspace.git {
 					Some(git) => CheckoutLineEnd {
@@ -240,6 +245,7 @@ impl FixPass<'_> {
 				let place = ApplyPlace {
 					ledger: &workspace.repository.draft(),
 					root: &workspace.root,
+					thread_count,
 				};
 				Ok(Written::of(settled_list, place))
 			})

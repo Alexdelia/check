@@ -98,7 +98,7 @@ fn ruff(input: &PresetInput<'_>) -> ToolCommand {
 			.file_last()
 	};
 	ToolCommand {
-		argv: argv(&["--output-format", "json"]),
+		argv: argv(&["--no-fix", "--no-fix-only", "--output-format", "json"]),
 		config_name_list: owned(RUFF_CONFIG),
 		config_path_list: RUFF_EXTEND.path_list(input),
 		finding_exit_list: vec![1],

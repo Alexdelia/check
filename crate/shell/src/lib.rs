@@ -42,6 +42,9 @@ mod known_path_test;
 mod literal;
 #[cfg(test)]
 mod literal_test;
+mod nix_trace;
+#[cfg(test)]
+mod nix_trace_test;
 mod older_key;
 #[cfg(test)]
 mod older_key_test;

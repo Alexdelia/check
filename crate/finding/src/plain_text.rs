@@ -1,6 +1,7 @@
 use std::iter::Peekable;
 use std::str::Chars;
 
+use crate::binary_output::binary_note;
 use crate::byte_text;
 
 const BELL: char = '\u{7}';
@@ -72,7 +73,7 @@ pub(crate) fn plain(text: &str) -> String {
 }
 
 pub(crate) fn plain_byte_list(byte_list: &[u8]) -> String {
-	plain(&byte_text::decode(byte_list))
+	binary_note(byte_list).unwrap_or_else(|| plain(&byte_text::decode(byte_list)))
 }
 
 #[must_use]

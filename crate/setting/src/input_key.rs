@@ -10,6 +10,10 @@ use crate::project_view::ProjectView;
 use crate::value_reader::{only_negated, only_negated_error};
 use crate::{SettingError, UnitRule};
 
+const EVERY_FILE: &str = "not sure: input = ['**'], every file counts";
+const WITHOUT_FILE: &str =
+	"not sure: leave 'file' out, then it judges the project and every file counts";
+
 pub(crate) fn verify_input(
 	table: &CheckTable<'_>,
 	value: &CheckValue,
@@ -73,8 +77,13 @@ fn missing(
 			name = table.name
 		))
 		.with_help(format!(
-			"input = [] when it reads none, or its configuration: input = {list}",
-			list = toml::Value::from(found)
+			"input = [] when it reads none, or its configuration: input = {list}; {whole}",
+			list = toml::Value::from(found),
+			whole = if key == "command" {
+				WITHOUT_FILE
+			} else {
+				EVERY_FILE
+			}
 		))
 }
 

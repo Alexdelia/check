@@ -16,6 +16,7 @@ mod found_config;
 mod git_history;
 #[cfg(test)]
 mod git_history_test;
+mod held_file;
 mod identity;
 mod idle_glob;
 #[cfg(test)]

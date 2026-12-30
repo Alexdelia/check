@@ -14,6 +14,7 @@ fn hook_outside_a_repository_says_so() {
 		stdin: Vec::new(),
 	});
 
-	assert_eq!(shown.exit, Exit::Unavailable, "{shown:?}");
+	assert_eq!(shown.exit, Exit::Usage, "{shown:?}");
+	assert_eq!(shown.err, "error: no git repository here\n");
 	assert_eq!(shown.out, "");
 }

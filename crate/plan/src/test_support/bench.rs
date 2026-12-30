@@ -235,6 +235,7 @@ impl Bench {
 			repository: RepositoryFolder {
 				id: KeyEncoder::new("repository", 1).key(),
 				path: top.join("cache/repository"),
+				snapshot: top.join("cache/snapshot"),
 			},
 			root: self.disk.root.clone(),
 			setting: SettingFile::default(),

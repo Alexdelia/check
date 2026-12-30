@@ -60,6 +60,9 @@ mod syntax;
 mod syntax_test;
 #[cfg(test)]
 mod test_support;
+mod text_content;
+#[cfg(test)]
+mod text_content_test;
 mod trailing_space;
 #[cfg(test)]
 mod trailing_space_test;
@@ -72,3 +75,4 @@ mod word_test;
 pub use binary::is_binary;
 pub use expression::pattern_error;
 pub use policy::{CommitMessage, Policy, ProhibitedPattern};
+pub use text_content::is_plain_text;

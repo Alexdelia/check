@@ -14,6 +14,7 @@ file-size
 	detect: file-size.bash file-size.sh
 final-newline
 	file: **
+	exclude: *.ambr *.diff *.golden *.patch *.snap *.snapshot
 	content: text
 large-file
 	file: **
@@ -51,7 +52,7 @@ syntax
 	detect: *.json *.toml
 trailing-space
 	file: **
-	exclude: *.diff *.patch
+	exclude: *.ambr *.csv *.diff *.golden *.patch *.snap *.snapshot *.tsv
 	content: text
 typos
 	file: **
@@ -332,7 +333,8 @@ actionlint
 	file: /.github/actionlint.yaml /.github/actionlint.yml /.github/workflows/*.yaml /.github/workflows/*.yml action.yaml action.yml
 	content: any
 	detect: /.github/workflows/*.yaml /.github/workflows/*.yml
-	program: pyflakes shellcheck
+	program: shellcheck
+	optional program: pyflakes
 	finding exit: 1
 	listing: **
 	parser: Gcc

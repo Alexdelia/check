@@ -47,7 +47,11 @@ struct RawRun {
 
 impl UserSetting {
 	pub(crate) fn of(env: &Environment) -> Result<Self, ConfigError> {
-		load::<Self>(env.app, &ConfigEnv::from(env), &()).map(|loaded| loaded.config)
+		match load::<Self>(env.app, &ConfigEnv::from(env), &()) {
+			Ok(loaded) => Ok(loaded.config),
+			Err(ConfigError::NoLocation) => Ok(Self::default()),
+			Err(error) => Err(error),
+		}
 	}
 }
 

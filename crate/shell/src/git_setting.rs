@@ -1,9 +1,11 @@
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
+use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
 
 const COUNT: &str = "GIT_CONFIG_COUNT";
 const HOOK_FOLDER_KEY: &str = "core.hooksPath";
 const KEY_PREFIX: &str = "GIT_CONFIG_KEY_";
+const PARAMETER: &str = "GIT_CONFIG_PARAMETERS";
 const VALUE_PREFIX: &str = "GIT_CONFIG_VALUE_";
 
 pub(crate) fn git_setting_list(
@@ -28,16 +30,36 @@ pub(crate) fn git_setting_list(
 				(OsString::from(format!("{VALUE_PREFIX}{index}")), value),
 			]
 		})
-		.chain([(COUNT.into(), count.into())])
+		.chain([
+			(COUNT.into(), count.into()),
+			(PARAMETER.into(), hook_folder_parameter(hook_folder)),
+		])
 		.collect()
 }
 
 pub(crate) fn is_git_setting(name: &str) -> bool {
-	name == COUNT || name.starts_with(KEY_PREFIX) || name.starts_with(VALUE_PREFIX)
+	name == COUNT
+		|| name == PARAMETER
+		|| name.starts_with(KEY_PREFIX)
+		|| name.starts_with(VALUE_PREFIX)
 }
 
 fn entry_count(caller: &dyn Fn(&str) -> Option<OsString>) -> usize {
 	caller(COUNT)
 		.and_then(|count| count.to_str()?.trim().parse().ok())
 		.unwrap_or_default()
+}
+
+fn hook_folder_parameter(hook_folder: &Path) -> OsString {
+	let quoted = hook_folder
+		.as_os_str()
+		.as_bytes()
+		.split(|byte| *byte == b'\'')
+		.map(OsStr::from_bytes)
+		.collect::<Vec<_>>()
+		.join(OsStr::new(r"'\''"));
+	let mut parameter = OsString::from(format!("'{HOOK_FOLDER_KEY}="));
+	parameter.push(quoted);
+	parameter.push("'");
+	parameter
 }

@@ -8,6 +8,7 @@ use ui::{Fragment, Label};
 use crate::command::ListArgument;
 use crate::failure::Failure;
 use crate::failure_document::VERSION;
+use crate::machine::verify_git;
 use crate::process_host::ProcessHost;
 use crate::screen::Screen;
 use crate::table::Cell;
@@ -40,6 +41,7 @@ pub(crate) fn list_command(
 	host: &ProcessHost,
 	screen: &mut Screen<'_>,
 ) -> Result<Exit, Failure> {
+	verify_git(host)?;
 	if argument.preset {
 		listed_preset(argument.json, screen)?;
 	} else {

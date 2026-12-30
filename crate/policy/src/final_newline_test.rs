@@ -3,6 +3,16 @@ use std::path::Path;
 use crate::Policy::FinalNewline;
 use crate::test_support::{assert_accepted, report};
 
+fn assert_left_alone(name: &str, content: &[u8]) {
+	let path = Path::new(name);
+	assert_eq!(FinalNewline.judge(path, content), [], "{name} {content:?}");
+	assert_eq!(
+		FinalNewline.repair(path, content),
+		None,
+		"{name} {content:?}"
+	);
+}
+
 fn repaired(content: &[u8]) -> Option<Vec<u8>> {
 	FinalNewline.repair(Path::new("a.txt"), content)
 }
@@ -30,9 +40,11 @@ fn final_newline_adds_the_missing_one() {
 	assert_eq!(repaired(b"a\nb").unwrap(), b"a\nb\n");
 	assert_eq!(repaired(b"a").unwrap(), b"a\n");
 	assert_eq!(repaired(b"a\r\nb").unwrap(), b"a\r\nb\r\n");
-	assert_eq!(repaired(b"\xff").unwrap(), b"\xff\n");
-	assert_eq!(repaired(b"a\r").unwrap(), b"a\r\n");
 	assert_eq!(repaired(b"a\n\r").unwrap(), b"a\n");
+	assert_eq!(
+		repaired(b"\xef\xbb\xbfcaf\xc3\xa9").unwrap(),
+		b"\xef\xbb\xbfcaf\xc3\xa9\n"
+	);
 }
 
 #[test]
@@ -48,4 +60,32 @@ fn final_newline_removes_every_extra_one() {
 	assert_eq!(repaired(b"a\nb\n\n\n").unwrap(), b"a\nb\n");
 	assert_eq!(repaired(b"a\r\n\r\n").unwrap(), b"a\r\n");
 	assert_eq!(repaired(b"\n\n").unwrap(), b"\n");
+}
+
+#[test]
+fn final_newline_leaves_alone_what_is_not_text() {
+	let late_nul = [vec![b'a'; 9000], b"\0b".to_vec()].concat();
+	for content in [
+		late_nul.as_slice(),
+		b"\xff",
+		b"caf\xe9",
+		b"\xff\xfea\0",
+		b"\n\x05hello",
+		b"%PDF-1.4\n%%EOF",
+	] {
+		assert_left_alone("a", content);
+	}
+	assert_left_alone("a.sig", b"words");
+}
+
+#[test]
+fn final_newline_leaves_alone_a_file_whose_only_line_end_is_a_carriage_return() {
+	for content in [b"a\r".as_slice(), b"a\rb", b"\r"] {
+		assert_left_alone("a.txt", content);
+	}
+}
+
+#[test]
+fn final_newline_sees_no_line_in_a_lone_byte_order_mark() {
+	assert_left_alone("a.txt", b"\xef\xbb\xbf");
 }

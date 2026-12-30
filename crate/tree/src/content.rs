@@ -87,7 +87,7 @@ impl<'content> Content<'content> {
 	}
 }
 
-fn next_blob(output: &mut &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn next_blob(output: &mut &[u8]) -> Option<Vec<u8>> {
 	let (header, rest) = split_once(output, b'\n')?;
 	*output = rest;
 	let mut field_list = header.split(|byte| *byte == b' ').skip(1);

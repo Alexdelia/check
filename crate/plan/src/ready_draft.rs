@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use environment::CheckEnvironment;
 use once::Key;
+use tree::ByteRule;
 use verdict::{RunRecord, Subject, VerdictStore};
 
 use crate::age_limit::age_limit;
@@ -22,6 +23,7 @@ use crate::{PlannedUnit, ReadyCheck};
 pub(crate) struct ReadyDraft<'plan> {
 	pub answer: Answer<'plan>,
 	pub environment: CheckEnvironment,
+	pub held_map: BTreeMap<PathBuf, ByteRule>,
 	pub identity: &'plan Identity<'plan>,
 	pub is_forced: bool,
 	pub outside: OutsideMemory,
@@ -161,6 +163,7 @@ impl ReadyDraft<'_> {
 				.collect(),
 			environment: self.environment,
 			failed_list: self.answer.failed_list,
+			held_map: self.held_map,
 			identity: self.identity.key,
 			ignored_list: ignored_set.into_iter().cloned().collect(),
 			input_set,

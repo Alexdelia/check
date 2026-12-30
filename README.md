@@ -38,7 +38,7 @@ Home manager, for git hooks and editors that run outside of a dev shell:
 }
 ```
 
-Linux only (`x86_64`, `aarch64`).
+Linux only (`x86_64`, `aarch64`). It needs git 2.30 or newer, and the programs its checks name.
 
 ## Start
 
@@ -49,6 +49,18 @@ check hook install  # pre-commit, pre-push, commit-msg
 ```
 
 After that, `check` is enough.
+
+`check init` writes every hook that `.pre-commit-config.yaml` chose:
+
+- its program is missing: the check is written all the same, and fails with the way to get the program
+- it cannot be translated (docker, `fail`, a pattern over several lines, a script that reads `PRE_COMMIT_*`, a hook of another repository whose command is not known here): 1 warning, and its name in a comment of `check.toml`
+- a part of the YAML that is not understood: the same, the other hooks are written, exit `1`
+- its command writes files (`dart format`, `uv run black`, `sed -i`, `bash -c 'black .'`, codespell with `write-changes` in its configuration, ..): a `format` when it is given files, otherwise the same command that only judges; without one, 1 warning. A script that writes is not recognized
+- its `additional_dependencies` (plugins of flake8, types for mypy, ..): not installed, named in 1 warning and in a comment of `check.toml`; without them the tool judges less
+- its file type, `types: [shell]`: the names pre-commit knows for it; scripts without extension are named in 1 warning
+- its own command: `input = ["**"]`, every file counts; name the files it reads to run it less often
+- other presets that fit the repository are told, not written
+- without nix on the machine: no `[shell]`, the programs of the terminal, and 1 warning
 
 | want | command |
 |---|---|
@@ -67,7 +79,7 @@ After that, `check` is enough.
 | files a check reads without saying so | `check audit <name>` |
 | size and cleanup of what is stored | `check cache`, `check cache clean --older-than 7d` |
 
-Exit: `0` passed, `1` a check failed, `64` usage, `69` only programs are missing or unknown run in `check report`, `71` git or the system failed, `73` file already there, `78` bad or missing `check.toml`, `129` `130` `143` stopped by a signal.
+Exit: `0` passed, `1` a check failed or `check init` did not understand a hook, `64` usage, `69` only programs are missing (git too, or it is too old) or unknown run in `check report`, `71` git or the system failed, `73` file already there or no temporary folder to use, `74` cannot write, `78` bad or missing `check.toml`, `129` `130` `143` stopped by a signal. The same problem ends every command with the same code.
 
 ## check.toml
 
@@ -172,6 +184,30 @@ A result is reused only when all of this is the same: content of the inputs, con
 - a failure is stored only when it names a place in an input
 - Rust tests: 1 result per test binary, only binaries whose inputs changed run again
 - the same work asked twice at the same time runs once, the second waits for it
+- results lie in `~/.cache/check` (`XDG_CACHE_HOME`, `CHECK_CACHE_DIR`); without a home that can be written, in the `.git` folder, and the copies of a commit that is judged in the temporary folder (`TMPDIR`, or `/tmp` and `/var/tmp` when that lies in a repository); without both, nothing is stored and 1 warning says so
+
+## Repair
+
+A check without `--fix` changes no file: a preset switches off what a configuration file asks for (`fix = true` of ruff), and a tool that rewrites `Cargo.lock` works on its own copy.
+
+`--fix` and the commit hook write plain text only:
+
+- not judged by `final-newline` and `trailing-space`, never written: a file git holds for `binary`, or for `-text` with a filter (git-lfs), and one whose name or first bytes say PDF, image, archive, ..
+- judged, never written: a file with only `-text`, correct it by hand or `exclude` it
+- never written: a file with control characters or that is not UTF-8 (UTF-16, Latin-1)
+- never written: a file with the git attribute `working-tree-encoding`; `final-newline` and `trailing-space` do not judge it, the other built-in checks judge the text git stores
+- a `format` or `fix` command is given only the files that may be written; one that chooses its files itself (clippy, a check by folder) is not held back
+- kept: a byte order mark, CR LF line ends, the 2 spaces that break a line in Markdown
+- never written: the folders of version control systems (`.git`, `.jj`, `.hg`, `.svn`, ..), at any depth; files that git tracks there are judged
+- `final-newline` and `trailing-space` leave out patches and snapshots (`*.patch`, `*.diff`, `*.snap`, `*.golden`, ..), `trailing-space` also `*.csv` and `*.tsv`
+
+## When something is missing
+
+- a program: the check fails with the command that installs it (`uv tool install ruff`), or the package to add to the dev shell
+- the interpreter in the first line of a script, also behind `env`: named, with the line to write or the program to install
+- a temporary folder that can be written: 1 error, set `TMPDIR`
+- few open files allowed (`ulimit -n`): fewer checks at the same time, the same verdicts
+- output that is not text: `<binary, 3000 bytes>`
 
 ## Speed
 

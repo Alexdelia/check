@@ -1,4 +1,4 @@
-use crate::project::Project;
+use crate::project::{Project, program_on_path};
 
 #[test]
 fn a_second_run_comes_from_the_store() {
@@ -91,4 +91,40 @@ fn a_report_shows_the_last_run_again() {
 	assert_eq!(project.check(&[]).code, Some(1_i32));
 	let report = project.check(&["report"]);
 	assert!(report.output.contains("1:forbidden"), "{report:?}");
+}
+
+#[test]
+fn a_script_whose_interpreter_is_lost_names_it() {
+	let project = Project::new(&[(
+		"check.toml",
+		"[check.lost]\ncommand = [\"./dx/lost\"]\ninput = [\"dx/**\"]\n",
+	)]);
+	project.write_script("dx/lost", "");
+	let searched = format!(
+		"#!{env} no-python3\n",
+		env = program_on_path("env").display()
+	);
+	for (line, text_list) in [
+		(
+			"#!/lost/python3\n",
+			[
+				"its interpreter /lost/python3 is not there",
+				"#!/usr/bin/env NAME",
+			],
+		),
+		(
+			&searched,
+			[
+				"its interpreter no-python3 is not on the PATH",
+				"install no-python3",
+			],
+		),
+	] {
+		project.write("dx/lost", line);
+		let run = project.check(&["--full"]);
+		assert_eq!(run.code, Some(69_i32), "{run:?}");
+		for text in text_list {
+			assert!(run.output.contains(text), "{text}: {run:?}");
+		}
+	}
 }

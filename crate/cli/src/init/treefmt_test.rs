@@ -72,15 +72,15 @@ fn what_cannot_be_read_leaves_the_hook_out() {
 		let found = translated_entry("treefmt", &broken(config), PROGRAM);
 		assert!(
 			found
-				.note_list
+				.left_out_list
 				.iter()
-				.any(|note| note.starts_with("hook: left out, ") && note.contains(cause)),
+				.any(|line| line.starts_with("hook: ") && line.contains(cause)),
 			"{config}: {found:?}"
 		);
 	}
 	let missing = translated_entry("treefmt", &[("a.md", "x\n")], PROGRAM);
 	assert_eq!(
-		missing.note_list,
-		["hook: left out, its list of formatters is not found"]
+		missing.left_out_list,
+		["hook: its list of formatters is not found"]
 	);
 }
