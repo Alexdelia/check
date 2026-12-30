@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use environment::CheckEnvironment;
 use once::Key;
+use tree::ByteRule;
 use verdict::{RunRecord, Subject, VerdictStore};
 
 use crate::age_limit::age_limit;
@@ -11,6 +12,7 @@ use crate::answer::Answer;
 use crate::check_survey::CheckSurvey;
 use crate::entry_text::entry_text;
 use crate::identity::{HISTORY, Identity};
+use crate::outside_memory::OutsideMemory;
 use crate::path_text::path_text;
 use crate::unit::{Unit, UnitPlace};
 use crate::unread_store::UnreadStore;
@@ -21,8 +23,10 @@ use crate::{PlannedUnit, ReadyCheck};
 pub(crate) struct ReadyDraft<'plan> {
 	pub answer: Answer<'plan>,
 	pub environment: CheckEnvironment,
+	pub held_map: BTreeMap<PathBuf, ByteRule>,
 	pub identity: &'plan Identity<'plan>,
 	pub is_forced: bool,
+	pub outside: OutsideMemory,
 	pub store: Option<&'plan VerdictStore>,
 	pub survey: &'plan CheckSurvey<'plan>,
 	pub work: Key,
@@ -163,9 +167,11 @@ impl ReadyDraft<'_> {
 				.collect(),
 			environment: self.environment,
 			failed_list: self.answer.failed_list,
+			held_map: self.held_map,
 			identity: self.identity.key,
 			ignored_list: ignored_set.iter().cloned().collect(),
 			input_set,
+			outside: self.outside,
 			passed_list: self.answer.passed_list,
 			reads_history: self.identity.draft.part_map.contains_key(HISTORY),
 			reason,

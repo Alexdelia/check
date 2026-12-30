@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 use std::io;
+use std::ops::Range;
+use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -11,7 +13,9 @@ use crate::config_name_index::ConfigNameIndex;
 use crate::disk_file::DiskFile;
 use crate::linked_value::{LinkText, LinkedValue, link_text};
 
+const AFTER_FOLDER_SEPARATOR: u8 = b'0';
 const FIRST_LINE_LIMIT: usize = 4096;
+const FOLDER_SEPARATOR: u8 = b'/';
 
 #[derive(Debug)]
 pub(crate) struct Survey<'view> {
@@ -95,12 +99,24 @@ impl<'view> Survey<'view> {
 	}
 
 	pub(crate) fn input_list(&self, rule: &FileRule) -> Vec<usize> {
-		self.file_list
-			.iter()
-			.enumerate()
+		self.inside(rule)
 			.filter(|&(position, file)| self.selects(rule, position, file))
 			.map(|(position, _)| position)
 			.collect()
+	}
+
+	pub(crate) fn inside(
+		&self,
+		rule: &FileRule,
+	) -> impl Iterator<Item = (usize, &SurveyedFile<'view>)> {
+		let range = rule
+			.folder()
+			.map_or(0..self.file_list.len(), |folder| self.range(folder));
+		self.file_list
+			.iter()
+			.enumerate()
+			.skip(range.start)
+			.take(range.len())
 	}
 
 	fn is_kept(&self, position: usize) -> bool {
@@ -171,6 +187,15 @@ impl<'view> Survey<'view> {
 			.ok()
 	}
 
+	fn range(&self, folder: &Path) -> Range<usize> {
+		let place_of = |end: u8| {
+			let limit = [folder.as_os_str().as_bytes(), &[end]].concat();
+			self.file_list
+				.partition_point(|file| file.path.as_os_str().as_bytes() < limit.as_slice())
+		};
+		place_of(FOLDER_SEPARATOR)..place_of(AFTER_FOLDER_SEPARATOR)
+	}
+
 	fn selects(&self, rule: &FileRule, position: usize, file: &SurveyedFile<'_>) -> bool {
 		rule.selects_kept(file.path)
 			|| (rule.needs_shebang(file.path, file.entry.kind == EntryKind::Executable)
@@ -181,9 +206,7 @@ impl<'view> Survey<'view> {
 	}
 
 	pub(crate) fn unit_file_list(&self, rule: &FileRule) -> Vec<usize> {
-		self.file_list
-			.iter()
-			.enumerate()
+		self.inside(rule)
 			.filter(|&(position, file)| {
 				file.entry.kind.is_regular()
 					&& self.is_kept(position)

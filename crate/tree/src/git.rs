@@ -1,18 +1,20 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::fmt;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use capture::{Call, Capture, Captured};
 
-use crate::git_env::{Config, STEADY_CONFIG_LIST, scrubbed, with_config};
+use crate::git_env::{Config, STEADY_CONFIG_LIST, config_argument_list, scrubbed};
 use crate::{
-	Base, BaseSource, GitError, ObjectFormat, ObjectId, ResolvedTree, StagedFile, Tree,
+	Base, BaseSource, ByteRule, GitError, ObjectFormat, ObjectId, ResolvedTree, StagedFile, Tree,
 	WorktreeListing,
 };
 use crate::{
-	base, checkout_form, default_branch, discovery, reference, resolved_tree, revision, stage,
-	stored_tree, unmoved_file, worktree,
+	attribute, base, checkout_form, default_branch, discovery, last_change, reference,
+	resolved_tree, revision, shown_file, stage, stored_form, stored_tree, submodule_file,
+	unmoved_file, worktree,
 };
 
 const NO_ANSWER_CODE: i32 = 1;
@@ -56,6 +58,14 @@ impl<'capture> Git<'capture> {
 		revision::branch(self)
 	}
 
+	pub fn byte_rule_map(
+		&self,
+		tree: Option<&Tree>,
+		path_list: &[&Path],
+	) -> Result<BTreeMap<PathBuf, ByteRule>, GitError> {
+		attribute::byte_rule_map(self, tree, path_list)
+	}
+
 	pub fn call(&self, argument_list: &[&str]) -> Result<Captured, GitError> {
 		self.passed(&self.plain_call(argument_list))
 	}
@@ -90,6 +100,19 @@ impl<'capture> Git<'capture> {
 		&self.common_dir
 	}
 
+	fn configured_call(&self, config_list: &[Config], argument_list: &[&str]) -> Call {
+		let place_list = [
+			Some(place("--git-dir=", &self.directory)),
+			self.root().map(|root| place("--work-tree=", root)),
+		];
+		scrubbed(
+			Call::new("git", self.directory())
+				.argument_list(place_list.into_iter().flatten())
+				.argument_list(config_argument_list(config_list))
+				.argument_list(argument_list.iter().copied()),
+		)
+	}
+
 	pub(crate) fn directory(&self) -> &Path {
 		self.root().unwrap_or(&self.directory)
 	}
@@ -111,6 +134,10 @@ impl<'capture> Git<'capture> {
 		&self.directory
 	}
 
+	pub fn has_shown_file(&self, path: &Path) -> Result<bool, GitError> {
+		shown_file::has_shown_file(self, path)
+	}
+
 	pub fn head(&self) -> Result<Option<ObjectId>, GitError> {
 		revision::commit(self, "HEAD")
 	}
@@ -129,6 +156,10 @@ impl<'capture> Git<'capture> {
 		branch: &str,
 	) -> Result<bool, GitError> {
 		default_branch::is_default_branch(self, configured, branch)
+	}
+
+	pub fn last_change(&self, revision: &str, path: &Path) -> Result<Option<ObjectId>, GitError> {
+		last_change::last_change(self, revision, path)
 	}
 
 	pub(crate) const fn new(
@@ -157,15 +188,7 @@ impl<'capture> Git<'capture> {
 	}
 
 	pub(crate) fn plain_call(&self, argument_list: &[&str]) -> Call {
-		let place_list = [
-			Some(place("--git-dir=", &self.directory)),
-			self.root().map(|root| place("--work-tree=", root)),
-		];
-		scrubbed(
-			Call::new("git", self.directory())
-				.argument_list(place_list.into_iter().flatten())
-				.argument_list(argument_list.iter().copied()),
-		)
+		self.configured_call(&[], argument_list)
 	}
 
 	pub fn resolved_tree(&self, commit: &ObjectId) -> Result<ResolvedTree, GitError> {
@@ -198,10 +221,18 @@ impl<'capture> Git<'capture> {
 	}
 
 	pub(crate) fn steady_call_with(&self, argument_list: &[&str], extra_list: &[Config]) -> Call {
-		with_config(
-			self.plain_call(argument_list),
+		self.configured_call(
 			&[STEADY_CONFIG_LIST.as_slice(), extra_list].concat(),
+			argument_list,
 		)
+	}
+
+	pub fn stored_form(&self, file_list: &[StagedFile]) -> Result<Vec<Vec<u8>>, GitError> {
+		stored_form::stored_form(self, file_list)
+	}
+
+	pub fn submodule_file(&self, tree: &Tree, path: &Path) -> io::Result<Option<Vec<u8>>> {
+		submodule_file::submodule_file(self, tree, path)
 	}
 
 	pub fn tree_id(&self, commit: &ObjectId) -> Result<ObjectId, GitError> {

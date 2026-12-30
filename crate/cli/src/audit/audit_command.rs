@@ -5,6 +5,7 @@ use std::ffi::OsString;
 use std::fs::canonicalize;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::slice;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -15,32 +16,34 @@ use plan::{Block, PlanOption, PlanRequest, PlanState, PlannedCheck, ReadyCheck, 
 use setting::{Kind, Stage};
 use tokio::runtime::Runtime;
 use verdict::{Subject, VerdictStore};
-use workspace::{BaseRule, Host, OpenRequest, Opening, Target, Workspace, open};
+use workspace::{Host, OpenRequest, Opening, Workspace, open};
 
 use super::audit_folder::AuditFolder;
 use super::audit_notice::{nothing_to_trace, told, verify_end};
 use super::declared_input::DeclaredInput;
 use super::traced_run::TracedRun;
+use crate::command::AuditArgument;
 use crate::failure::Failure;
 use crate::process_host::ProcessHost;
-use crate::project_root::{ProjectRoot, SettingSource};
 use crate::screen::Screen;
-use crate::unknown_name::unknown_name;
+use crate::unknown_name::{KnownName, unknown_name};
 
 const CARGO_LANE: &str = "cargo";
 const PAUSE: Duration = Duration::from_millis(100);
 const TRACER: &str = "strace";
 
 pub(crate) fn audit_command(
-	name: &str,
+	argument: &AuditArgument,
 	host: &ProcessHost,
 	clock: SystemClock,
 	runtime: fn() -> io::Result<Runtime>,
 	screen: &mut Screen<'_>,
 ) -> Result<Exit, Failure> {
-	verify_name(name, host)?;
+	let name = argument.name.as_str();
+	let request = host.worktree_request(argument.config.path.as_deref());
+	verify_name(argument, host, &request)?;
 	let tracer = tracer(host)?;
-	let workspace = opened(host, clock, runtime, screen)?;
+	let workspace = opened(host, &request, clock, runtime, screen)?;
 	let planned = planned(name, host, clock, &workspace)?;
 	let ready = match &planned.state {
 		PlanState::Blocked(block) => return Err(blocked(name, block)),
@@ -150,15 +153,12 @@ fn environment(
 
 fn opened(
 	host: &ProcessHost,
+	request: &OpenRequest,
 	clock: SystemClock,
 	runtime: fn() -> io::Result<Runtime>,
 	screen: &mut Screen<'_>,
 ) -> Result<Workspace, Failure> {
 	let told = RefCell::new(screen);
-	let request = OpenRequest {
-		base: BaseRule::Configured,
-		target: Target::Worktree,
-	};
 	let source = Host {
 		cache: host.cache()?,
 		caller: &host.caller,
@@ -173,10 +173,10 @@ fn opened(
 		running: None,
 		shell_built_after: None,
 	};
-	match open(&source, &request)? {
-		Opening::Pinned(program) => Err(Failure::usage(format!(
+	match open(&source, request)? {
+		Opening::Pinned(pinned) => Err(Failure::usage(format!(
 			"this project pins {program}, run the audit with it",
-			program = program.display()
+			program = pinned.program.display()
 		))),
 		Opening::Ready(workspace) => Ok(*workspace),
 	}
@@ -231,12 +231,12 @@ fn tracer(host: &ProcessHost) -> Result<PathBuf, Failure> {
 		})
 }
 
-fn verify_name(name: &str, host: &ProcessHost) -> Result<(), Failure> {
-	let project = ProjectRoot::find(host)?.setting(&SettingSource::Worktree)?;
-	let check_list: Vec<String> = project
-		.check_list
-		.into_iter()
-		.map(|check| check.name)
-		.collect();
-	unknown_name(&[name.to_owned()], &check_list, &host.caller.directory).map_or(Ok(()), Err)
+fn verify_name(
+	argument: &AuditArgument,
+	host: &ProcessHost,
+	request: &OpenRequest,
+) -> Result<(), Failure> {
+	let found = host.found_setting(request)?;
+	let known = KnownName::new(host, argument.config.path.as_deref(), found);
+	unknown_name(slice::from_ref(&argument.name), &known).map_or(Ok(()), Err)
 }

@@ -29,6 +29,26 @@ fn every_missing_program_is_told() {
 }
 
 #[test]
+fn optional_program_counts_when_it_is_there_and_is_never_missing() {
+	let sandbox = Sandbox::new();
+	drop(sandbox.program("bin/tool", "tool"));
+	let mut check = preset_command(&["tool"]);
+	if let setting::Kind::Command(tool) = &mut check.kind {
+		tool.optional_program_list.push("extra".to_owned());
+	}
+	let alone = sandbox.environment(&check);
+	assert_eq!(alone.missing_list, Vec::<String>::new());
+	assert!(!alone.part_map.contains_key("program extra"));
+	drop(sandbox.program("bin/extra", "extra"));
+	assert!(
+		sandbox
+			.environment(&check)
+			.part_map
+			.contains_key("program extra")
+	);
+}
+
+#[test]
 fn first_entry_that_holds_a_real_program_wins() {
 	let mut sandbox = Sandbox::new();
 	drop(sandbox.write("a-file", ""));

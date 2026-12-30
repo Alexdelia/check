@@ -62,6 +62,9 @@ Options:
       --commit <REV>
           judge a commit instead of the worktree
 
+      --config <PATH>
+          settings to use instead of the check.toml of the root; also CHECK_CONFIG=path
+
       --fail-fast
           stop at the first failed check
 

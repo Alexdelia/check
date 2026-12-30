@@ -32,6 +32,7 @@ pub struct Check {
 
 #[derive(Clone, Debug)]
 pub struct OwnGlob {
+	pub key: &'static str,
 	pub line: u32,
 	pub pattern: String,
 	pub rule: FileRule,

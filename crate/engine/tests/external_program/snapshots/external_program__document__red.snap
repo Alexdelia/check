@@ -35,6 +35,7 @@ expression: "serde_json::to_string_pretty(&document).unwrap()"
       }
     }
   ],
+  "config": "check.toml",
   "duration_ms": "MASKED",
   "error": null,
   "fixed": [],

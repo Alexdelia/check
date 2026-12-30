@@ -6,6 +6,7 @@ use capture::{LocalFuture, on_thread};
 use jiff::Timestamp;
 use plan::{PlanState, PlannedCheck, RenewalRequest};
 use tree::WorktreeListing;
+use verdict::VerdictStore;
 
 use crate::attempt::{Again, Attempt, AttemptEnd};
 use crate::check_end::CheckEnd;
@@ -31,36 +32,49 @@ impl<'run> Renewal<'run> {
 			let store = opened.store.clone();
 			let trusted_set = opened.is_forced.then(|| self.attempt.settled_set.clone());
 			let now = self.run.session.clock().now();
-			let renewed = on_thread(move || {
+			let next = on_thread(move || {
 				let before = workspace.view();
 				let view = if workspace.is_worktree() {
 					workspace.view_of(listing.get(), &workspace.root)
 				} else {
 					before
 				};
-				original.renewed(&RenewalRequest {
+				let next = original.renewed(&RenewalRequest {
 					before: &workspace.listing.tree,
 					now,
 					store: Some(&store),
 					subject_set: &original.subject_set(&before)?,
 					trusted_set: trusted_set.as_ref(),
 					view: &view,
-				})
+				})?;
+				let remembered = begun(&next, &store, now);
+				Ok((next, remembered))
 			})
 			.await
 			.flatten();
-			match renewed {
-				Ok(next) => AttemptEnd::Again(Box::new(Again {
-					attempt: Attempt {
-						has_failed: self.attempt.has_failed || has_stored_failure(&next),
-						..self.attempt
-					},
-					duration: Duration::ZERO,
-					planned: Arc::new(next),
-				})),
-				Err(error) => unreadable(&error),
+			let (planned, remembered) = match next {
+				Ok(found) => found,
+				Err(error) => return unreadable(&error),
+			};
+			if let Err(error) = remembered {
+				self.run.warn_cache(&error);
 			}
+			AttemptEnd::Again(Box::new(Again {
+				attempt: Attempt {
+					has_failed: self.attempt.has_failed || has_stored_failure(&planned),
+					..self.attempt
+				},
+				duration: Duration::ZERO,
+				planned: Arc::new(planned),
+			}))
 		})
+	}
+}
+
+fn begun(planned: &PlannedCheck, store: &VerdictStore, now: Timestamp) -> io::Result<()> {
+	match &planned.state {
+		PlanState::Ready(ready) => ready.outside.begin(store, now),
+		PlanState::Blocked(_) | PlanState::Skipped(_) => Ok(()),
 	}
 }
 

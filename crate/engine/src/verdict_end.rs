@@ -30,8 +30,12 @@ fn explained(shell: &ShellState, execution: &Execution<'_>, breakage: &Breakage)
 					"chmod +x {path}",
 					path = path.strip_prefix(root).unwrap_or(path).display()
 				)),
+				Refused::WithoutInterpreter(lost) => Some(lost.help(shell)),
 			},
-			missing_program: None,
+			missing_program: match refused {
+				Refused::BySystem | Refused::NotExecutable(_) => None,
+				Refused::WithoutInterpreter(lost) => Some(lost.name().to_owned()),
+			},
 			..breakage.clone()
 		};
 	}

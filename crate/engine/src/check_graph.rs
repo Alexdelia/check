@@ -1,14 +1,12 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
-use std::io;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
 use capture::LocalFuture;
 use pipeline::{
-	Budget, Estimate, FailPolicy, Grant, Graph, Job, StopSignal, TaskId, TaskSpec, WorkEnd,
-	run_graph,
+	Estimate, FailPolicy, Graph, Job, StopSignal, TaskId, TaskSpec, WorkEnd, run_graph,
 };
 use plan::{PlanState, PlannedCheck, ReadyCheck};
 use proc::ReportRowHandle;
@@ -18,6 +16,7 @@ use crate::attempt_series::AttemptSeries;
 use crate::check_end::CheckEnd;
 use crate::check_log::written;
 use crate::check_run::CheckRun;
+use crate::open_file::OpenFileBudget;
 use crate::policy_job::PolicyJob;
 use crate::row_end::RowTeller;
 use crate::settled::settled_end;
@@ -28,14 +27,6 @@ pub(crate) struct CheckGraph<'run> {
 	run: &'run CheckRun<'run>,
 	task_map: BTreeMap<TaskId, Vec<Arc<PlannedCheck>>>,
 	teller: &'run RowTeller<'run>,
-}
-
-struct FreeBudget;
-
-impl Budget for FreeBudget {
-	fn acquire(&self, _weight: u32) -> LocalFuture<'_, io::Result<Grant>> {
-		Box::pin(async { Ok(Grant::holding_slots((), 0)) })
-	}
 }
 
 impl<'run> CheckGraph<'run> {
@@ -94,7 +85,8 @@ impl<'run> CheckGraph<'run> {
 					FailPolicy::KeepGoing
 				};
 				let clock = self.run.session.clock();
-				drop(run_graph(&graph, &self, &FreeBudget, clock, policy).await);
+				let budget = OpenFileBudget::new(self.run.check_count);
+				drop(run_graph(&graph, &self, &budget, clock, policy).await);
 			}
 			self.settle_rest();
 			self.end_map.take()

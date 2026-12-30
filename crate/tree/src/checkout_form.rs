@@ -1,4 +1,3 @@
-use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
 
 use tempfile::TempDir;
@@ -36,10 +35,7 @@ pub(crate) fn clean_id_list(
 		return Ok(Vec::new());
 	}
 	let private = PrivateTree::new(git, file_list)?;
-	let input = file_list
-		.iter()
-		.flat_map(|file| quoted(&file.path))
-		.collect();
+	let input = private.quoted_input();
 	let argument_list = ["hash-object", "--stdin-paths"];
 	let output = private.answer(&argument_list, None, input)?.stdout;
 	let id_list: Option<Vec<ObjectId>> = output
@@ -50,18 +46,4 @@ pub(crate) fn clean_id_list(
 	id_list
 		.filter(|found| found.len() == file_list.len())
 		.ok_or_else(|| GitError::output(&git.steady_call(&argument_list)))
-}
-
-fn quoted(path: &Path) -> Vec<u8> {
-	let mut line = vec![b'"'];
-	for byte in path.as_os_str().as_bytes() {
-		match byte {
-			b'\n' => line.extend_from_slice(b"\\n"),
-			b'\r' => line.extend_from_slice(b"\\r"),
-			b'"' | b'\\' => line.extend_from_slice(&[b'\\', *byte]),
-			_ => line.push(*byte),
-		}
-	}
-	line.extend_from_slice(b"\"\n");
-	line
 }

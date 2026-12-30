@@ -25,7 +25,7 @@ fn pinning() -> Sandbox {
 
 fn pinned_program(sandbox: &Sandbox) -> Option<PathBuf> {
 	match sandbox.open(&worktree()).unwrap() {
-		Opening::Pinned(path) => Some(path),
+		Opening::Pinned(pinned) => Some(pinned.program),
 		Opening::Ready(_) => None,
 	}
 }

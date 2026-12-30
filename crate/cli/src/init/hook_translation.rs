@@ -1,27 +1,30 @@
-use std::collections::BTreeSet;
-
 use setting::{Preset, Stage, preset};
 use toml::Table;
 
 use super::command_line::{CommandLine, program_name};
-use super::draft::{Draft, DraftCheck, check_name};
-use super::file_pattern::glob_list;
-use super::file_tag::tag_glob_list;
-use super::known_hook::known_entry;
+use super::draft::Draft;
+use super::hook_file::HookFile;
+use super::known_hook::KnownHook;
 use super::repository_view::RepositoryView;
 use super::source_hook::{SourceFile, SourceHook};
+use super::text_pattern::text_pattern_check;
 use super::tool_translation::{note_wrapper, put_preset, put_valid, translate_tool};
 use super::tool_use::ToolUse;
 use super::treefmt::formatter_use_list;
 
 const DEFAULT_LARGE_KILOBYTE: i64 = 500;
+const FOREIGN_LANGUAGE_LIST: [&str; 3] = ["docker", "docker_image", "fail"];
 const LARGE_FILE: &str = "large-file";
 const LARGE_FLAG: &str = "--maxkb=";
 const MESSAGE_CAUSE: &str =
 	"the preset commit-message judges the message, its key `pattern` holds the shape it must have";
 const PATTERN_LANGUAGE: &str = "pygrep";
+const REMOTE_CAUSE: &str = "what its `entry` is stands only in its repository: write a check with `command`, or with the preset pattern";
 const RUNNABLE_LANGUAGE_LIST: [&str; 4] = ["script", "system", "unsupported", "unsupported_script"];
+pub(super) const SOURCE_NAME: &str = ".pre-commit-config.yaml";
 const TREEFMT: &str = "treefmt";
+const UNKNOWN_CAUSE: &str =
+	"no preset does its work and its command is not in this file: write a check with `command`";
 
 pub(crate) fn translate_file(source: &SourceFile, view: &RepositoryView, draft: &mut Draft) {
 	if let Some(pattern) = &source.file {
@@ -30,12 +33,33 @@ pub(crate) fn translate_file(source: &SourceFile, view: &RepositoryView, draft: 
 			format!("the pattern {pattern} for every hook is not kept"),
 		);
 	}
+	for lost in &source.lost_list {
+		draft.is_unread = true;
+		draft.leave_out(
+			lost.id.as_deref().unwrap_or(SOURCE_NAME),
+			format!("not translated, {cause}", cause = lost.cause),
+		);
+	}
 	for hook in &source.hook_list {
+		let lost_count = draft.left_out_list.len();
 		if let Err(cause) = translate_hook(hook, source, view, draft) {
-			draft.note(&hook.id, format!("left out, {cause}"));
+			draft.leave_out(&hook.id, cause);
+		}
+		if draft.left_out_list.len() == lost_count && !hook.dependency_list.is_empty() {
+			draft.need(&hook.id, &hook.dependency_list);
 		}
 	}
 	drop_repeated_test(draft);
+}
+
+fn argument_list(hook: &SourceHook) -> Vec<String> {
+	hook.argument_list.clone().unwrap_or_else(|| {
+		KnownHook::find(&hook.id)
+			.map_or(&[][..], |known| known.argument_list)
+			.iter()
+			.map(|&word| word.to_owned())
+			.collect()
+	})
 }
 
 fn drop_repeated_test(draft: &mut Draft) {
@@ -50,42 +74,25 @@ fn drop_repeated_test(draft: &mut Draft) {
 	}
 }
 
-fn exclude_list(hook: &SourceHook, source: &SourceFile) -> Result<Vec<String>, String> {
-	let mut found: Vec<String> = Vec::new();
-	for pattern in [&source.exclude, &hook.exclude].into_iter().flatten() {
-		found.extend(glob_list(pattern).ok_or_else(|| unread(pattern))?);
+fn entry(hook: &SourceHook) -> Result<&str, &'static str> {
+	let language = hook.language.as_deref();
+	let given = hook.entry.as_deref();
+	let known = KnownHook::find(&hook.id);
+	let is_known_language = hook.is_local || language.is_some() || known.is_some();
+	if !is_known_language && given.is_some() {
+		return Err(REMOTE_CAUSE);
 	}
-	found.extend(tagged(&[], &hook.excluded_type_list)?);
-	let mut seen_set = BTreeSet::new();
-	found.retain(|glob| seen_set.insert(glob.clone()));
-	Ok(found)
-}
-
-fn file_list(hook: &SourceHook) -> Result<Vec<String>, String> {
-	let tagged = tagged(&hook.type_list, &hook.type_or_list)?;
-	let Some(pattern) = &hook.file else {
-		return Ok(tagged);
-	};
-	let named = glob_list(pattern).ok_or_else(|| unread(pattern))?;
-	let is_inside = |glob: &String| {
-		tagged
-			.iter()
-			.any(|tag| glob.ends_with(tag.trim_start_matches('*')))
-	};
-	if tagged.is_empty() || named.iter().all(is_inside) {
-		return Ok(named);
+	if language.is_none_or(|name| RUNNABLE_LANGUAGE_LIST.contains(&name))
+		&& let Some(entry) = given
+	{
+		return Ok(entry);
 	}
-	named
-		.iter()
-		.map(|glob| glob.strip_suffix("/**"))
-		.collect::<Option<Vec<_>>>()
-		.map(|folder_list| {
-			folder_list
-				.iter()
-				.flat_map(|folder| tagged.iter().map(move |tag| format!("{folder}/**/{tag}")))
-				.collect()
+	known
+		.map(|found| found.entry)
+		.or_else(|| {
+			given.filter(|_| language.is_none_or(|name| !FOREIGN_LANGUAGE_LIST.contains(&name)))
 		})
-		.ok_or_else(|| format!("its pattern {pattern} and its file type do not fit in 1 list"))
+		.ok_or(UNKNOWN_CAUSE)
 }
 
 fn is_treefmt_first(tool: &ToolUse) -> bool {
@@ -101,22 +108,22 @@ fn preset_hook(
 	view: &RepositoryView,
 	draft: &mut Draft,
 ) -> Result<(), String> {
+	let argument_list = argument_list(hook);
 	let mut table = Table::new();
 	let is_large_file = found.name == LARGE_FILE;
 	if is_large_file {
-		let kilobyte = hook
-			.argument_list
+		let kilobyte = argument_list
 			.iter()
 			.find_map(|word| word.strip_prefix(LARGE_FLAG)?.parse().ok())
 			.unwrap_or(DEFAULT_LARGE_KILOBYTE);
 		drop(table.insert("limit".to_owned(), kilobyte.saturating_mul(1024).into()));
 	}
-	if !is_large_file && !hook.argument_list.is_empty() {
+	if !is_large_file && !argument_list.is_empty() {
 		draft.note(
 			&hook.id,
 			format!(
 				"its arguments {given} are not kept",
-				given = hook.argument_list.join(" ")
+				given = argument_list.join(" ")
 			),
 		);
 	}
@@ -144,32 +151,18 @@ fn stage(hook: &SourceHook) -> Result<Option<Stage>, String> {
 	))
 }
 
-fn tagged(every_list: &[String], either_list: &[String]) -> Result<Vec<String>, String> {
-	tag_glob_list(every_list, either_list)
-		.map_err(|tag| format!("its file type {name} has no pattern", name = tag.0))
-}
-
-fn text_pattern_check(hook: &SourceHook, tool: &ToolUse) -> DraftCheck {
-	let mut check = DraftCheck::of(&check_name(&hook.id))
-		.with("preset", "pattern")
-		.with("pattern", hook.entry.clone().unwrap_or_default());
-	if !tool.file_list.is_empty() {
-		check.set("file", tool.file_list.clone());
-	}
-	if !tool.exclude_list.is_empty() {
-		check.set("exclude", tool.exclude_list.clone());
-	}
-	check
-}
-
 fn translate_hook(
 	hook: &SourceHook,
 	source: &SourceFile,
 	view: &RepositoryView,
 	draft: &mut Draft,
 ) -> Result<(), String> {
+	let file = HookFile::of(hook, source, view)?;
 	let mut tool = ToolUse {
-		exclude_list: exclude_list(hook, source)?,
+		exclude_list: file.exclude_list,
+		file_list: file.file_list,
+		is_by_type: file.is_by_type,
+		script_list: file.script_list,
 		stage: stage(hook)?,
 		subject: hook.id.clone(),
 		takes_file: hook.pass_filenames.unwrap_or(true),
@@ -177,22 +170,14 @@ fn translate_hook(
 	};
 	let language = hook.language.as_deref();
 	if language == Some(PATTERN_LANGUAGE) {
-		tool.file_list = file_list(hook)?;
-		let check = text_pattern_check(hook, &tool);
+		let check = text_pattern_check(hook, &tool)?;
 		return put_valid(&tool, preset("pattern"), check, view, draft);
 	}
-	let is_runnable = language.is_some_and(|name| RUNNABLE_LANGUAGE_LIST.contains(&name));
-	let entry = match hook.entry.as_deref().filter(|_| is_runnable) {
-		Some(entry) => entry,
-		None => {
-			known_entry(&hook.id).ok_or("no preset does its work, write a check with `command`")?
-		}
-	};
-	tool.file_list = file_list(hook)?;
+	let entry = entry(hook)?;
 	if let Some(policy) = preset(entry).filter(|found| found.program.is_none()) {
 		return preset_hook(hook, policy, &tool, view, draft);
 	}
-	let line = CommandLine::read(entry, &hook.argument_list)
+	let line = CommandLine::read(entry, &argument_list(hook))
 		.filter(|line| !line.word_list.is_empty())
 		.ok_or("its command line is not understood")?;
 	tool.env_list = line.env_list;
@@ -208,8 +193,4 @@ fn translate_hook(
 		None => translate_tool(&tool, view, draft),
 	}
 	Ok(())
-}
-
-fn unread(pattern: &str) -> String {
-	format!("its pattern {pattern} is not understood, write the globs by hand")
 }

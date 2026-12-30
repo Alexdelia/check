@@ -35,6 +35,9 @@ mod program_identity_test;
 mod program_need;
 #[cfg(test)]
 mod program_need_test;
+mod program_origin;
+#[cfg(test)]
+mod program_origin_test;
 mod program_search;
 #[cfg(test)]
 mod program_search_test;
@@ -67,4 +70,5 @@ pub use check_environment::CheckEnvironment;
 pub use environment_source::EnvironmentSource;
 pub use place::Place;
 pub use program_need::needed_program_list;
+pub use program_origin::program_origin;
 pub use recipe::Recipe;

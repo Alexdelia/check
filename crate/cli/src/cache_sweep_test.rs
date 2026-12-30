@@ -7,7 +7,7 @@ use jiff::Timestamp;
 use tempfile::TempDir;
 use workspace::CacheFolder;
 
-use crate::cache_sweep::{Swept, sweep};
+use crate::cache_sweep::{Swept, sweep, sweep_apart};
 
 const DAY: Duration = Duration::from_hours(24);
 const FAR: i64 = 4_000_000_000;
@@ -112,4 +112,30 @@ fn a_dev_shell_being_built_stays() {
 #[test]
 fn a_cache_that_was_never_used_is_empty() {
 	assert_eq!(Cache::new(&[]).swept(NOTHING), Swept::default());
+}
+
+#[test]
+fn copies_kept_apart_follow_the_same_age_and_lock() {
+	let root = tempfile::tempdir().expect("no temporary folder");
+	let apart = root.path().join("apart");
+	for name in ["one/0/tree/a", "two/0/tree/a", "two/0/lock"] {
+		let path = apart.join(name);
+		fs::create_dir_all(path.parent().expect("no parent")).expect("no folder");
+		fs::write(path, "12345").expect("no file");
+	}
+	let swept = |now: i64, unused_for: Duration| {
+		let mut swept = Swept::default();
+		let at = Timestamp::from_second(now).expect("no such time");
+		sweep_apart(&apart, at, unused_for, &mut swept).expect("not swept");
+		swept
+	};
+	assert_eq!(swept(FAR, DAY * 36_500), Swept::default());
+	let lock = LockFile::exclusive(&apart.join("two/0/lock")).expect("no lock");
+	let held = swept(FAR, DAY);
+	assert_eq!(held.held_list, [apart.join("two/0")]);
+	assert!(held.byte_count >= 5, "{held:?}");
+	assert!(!apart.join("one").exists());
+	drop(lock);
+	assert_eq!(swept(FAR, NOTHING).held_list, Vec::<PathBuf>::new());
+	assert!(!apart.exists());
 }

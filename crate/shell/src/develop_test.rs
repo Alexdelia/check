@@ -34,6 +34,7 @@ fn nix_runs_in_the_root_with_a_built_environment() {
 	let sandbox = ShellSandbox::new();
 	fs::create_dir_all(sandbox.root().join(".git")).unwrap();
 	let hook = sandbox.work().join("hook");
+	let parameter = format!("'core.hooksPath={hook}'", hook = hook.display());
 	let found = call(&sandbox);
 	assert_eq!(found.directory(), sandbox.root());
 	assert!(!found.inherits_env());
@@ -44,6 +45,7 @@ fn nix_runs_in_the_root_with_a_built_environment() {
 			("TMPDIR", sandbox.work().as_os_str()),
 			("GIT_CONFIG_COUNT", OsStr::new("1")),
 			("GIT_CONFIG_KEY_0", OsStr::new("core.hooksPath")),
+			("GIT_CONFIG_PARAMETERS", OsStr::new(&parameter)),
 			("GIT_CONFIG_VALUE_0", hook.as_os_str()),
 			("GIT_TERMINAL_PROMPT", OsStr::new("00")),
 			("HOME", OsStr::new("/home/me")),
@@ -56,7 +58,7 @@ fn root_without_git_gets_a_private_repository() {
 	let sandbox = ShellSandbox::new();
 	let repository = sandbox.work().join("git");
 	assert_eq!(
-		call(&sandbox).env_list()[4..],
+		call(&sandbox).env_list()[5..],
 		env_list(&[
 			("GIT_DIR", repository.as_os_str()),
 			("GIT_TERMINAL_PROMPT", OsStr::new("00")),

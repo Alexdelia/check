@@ -38,9 +38,22 @@ pub(super) const PRESET_LIST: &[Preset] = &[
 		option: &["limit"],
 		..per_file("file-size", "number of lines of a file", file_size)
 	},
-	per_file("final-newline", "a text file ends with 1 newline", |_| {
-		Ok(Kind::Policy(Policy::FinalNewline))
-	}),
+	Preset {
+		file: PresetFile {
+			exclude: &[
+				"*.ambr",
+				"*.diff",
+				"*.golden",
+				"*.patch",
+				"*.snap",
+				"*.snapshot",
+			],
+			..every_file(true)
+		},
+		..per_file("final-newline", "a text file ends with 1 newline", |_| {
+			Ok(Kind::Policy(Policy::FinalNewline))
+		})
+	},
 	Preset {
 		file: every_file(false),
 		option: &["limit"],
@@ -101,7 +114,16 @@ pub(super) const PRESET_LIST: &[Preset] = &[
 	},
 	Preset {
 		file: PresetFile {
-			exclude: &["*.diff", "*.patch"],
+			exclude: &[
+				"*.ambr",
+				"*.csv",
+				"*.diff",
+				"*.golden",
+				"*.patch",
+				"*.snap",
+				"*.snapshot",
+				"*.tsv",
+			],
 			..every_file(true)
 		},
 		..per_file("trailing-space", "no space at the end of a line", |_| {

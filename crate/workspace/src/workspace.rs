@@ -8,8 +8,9 @@ use tree::{Git, GitError, ObjectId, Snapshot, WorktreeListing};
 use crate::disk_listing::disk_listing;
 use crate::file_failure::at;
 use crate::free_snapshot::free_snapshot;
+use crate::own_link::led_link_map;
 use crate::project_path::project_path;
-use crate::{BaseTree, CacheFolder, RepositoryFolder, ShellState, Target, View};
+use crate::{BaseTree, CacheFolder, RepositoryFolder, SettingFile, ShellState, Target, View};
 
 #[derive(Debug)]
 pub struct Workspace {
@@ -22,6 +23,7 @@ pub struct Workspace {
 	pub project: Project,
 	pub repository: RepositoryFolder,
 	pub root: PathBuf,
+	pub setting: SettingFile,
 	pub shell: ShellState,
 	pub shell_changed: bool,
 	pub target: Target,
@@ -32,6 +34,11 @@ pub struct Workspace {
 impl Workspace {
 	pub fn disk(&self) -> Result<WorktreeListing, GitError> {
 		disk_listing(self.git.as_ref(), &self.root, &self.repository.draft())
+	}
+
+	fn is_in_the_tree(&self, path: &Path) -> bool {
+		let tree = &self.listing.tree;
+		tree.contains(path) || tree.submodule_around(path).is_some()
 	}
 
 	#[must_use]
@@ -47,7 +54,7 @@ impl Workspace {
 
 	fn place_ignored(&self, snapshot: &Snapshot, path: &Path) -> io::Result<()> {
 		let Some(inner) =
-			project_path(Path::new(""), path).filter(|inner| !self.listing.tree.contains(inner))
+			project_path(Path::new(""), path).filter(|inner| !self.is_in_the_tree(inner))
 		else {
 			return Ok(());
 		};
@@ -73,11 +80,13 @@ impl Workspace {
 		let (Some(git), Some(tree_id)) = (&self.git, &self.tree_id) else {
 			return at(&self.root, |_| Err(without_tree()));
 		};
-		let found = free_snapshot(git, tree_id, &self.repository.snapshot())?;
-		if let Some(snapshot) = &found {
-			self.place_each(snapshot, ignored_list)?;
-		}
-		Ok(found)
+		let Some(found) = free_snapshot(git, tree_id, &self.repository.snapshot())? else {
+			return Ok(None);
+		};
+		let link_map = at(&self.root, |_| led_link_map(&self.view()))?;
+		let snapshot = found.led(link_map)?;
+		self.place_each(&snapshot, ignored_list)?;
+		Ok(Some(snapshot))
 	}
 
 	#[must_use]
@@ -99,7 +108,7 @@ impl Workspace {
 	) -> View<'view> {
 		View {
 			git: self.git.as_ref(),
-			is_disk: true,
+			is_disk: place == self.root,
 			listing,
 			place,
 			worktree: &self.root,

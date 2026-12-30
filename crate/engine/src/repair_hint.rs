@@ -1,8 +1,10 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use finding::Finding;
 use plan::{PlanState, PlannedCheck, ReadyCheck};
+use rewrite::Unsettled;
 use setting::Kind;
 use ui::{Notice, prose};
 
@@ -10,6 +12,7 @@ use crate::check_end::{CheckEnd, Verdict};
 use crate::check_run::CheckRun;
 use crate::finding_view::UNFORMATTED;
 use crate::message::message;
+use crate::repair_refusal::refusal_list;
 use crate::run_hint::{RunHint, hinted};
 
 pub(crate) struct RepairHint<'run> {
@@ -20,8 +23,10 @@ pub(crate) struct RepairHint<'run> {
 
 struct Repairable<'run> {
 	finding_list: &'run [Finding],
+	is_open: bool,
 	name: &'run str,
 	ready: &'run ReadyCheck,
+	unwritten_list: Vec<Unsettled>,
 }
 
 impl RepairHint<'_> {
@@ -49,6 +54,47 @@ impl RepairHint<'_> {
 		}
 	}
 
+	fn repairable<'hint>(
+		&self,
+		planned: &'hint PlannedCheck,
+		ready: &'hint ReadyCheck,
+		end: &'hint CheckEnd,
+	) -> Repairable<'hint> {
+		let name = &planned.check.name;
+		let reported_list: Vec<Option<&PathBuf>> = repairable_finding_list(planned, end)
+			.map(|finding| finding.path.as_ref())
+			.collect();
+		let path_set: BTreeSet<PathBuf> =
+			reported_list.iter().copied().flatten().cloned().collect();
+		let path_list: Vec<PathBuf> = path_set.into_iter().collect();
+		let workspace = &self.run.opened.workspace;
+		let unwritten_list: Vec<Unsettled> = refusal_list(workspace, &ready.held_map, &path_list)
+			.unwrap_or_default()
+			.into_iter()
+			.zip(&path_list)
+			.filter_map(|(refusal, path)| {
+				Some(Unsettled {
+					cause: refusal?,
+					name_list: vec![name.clone()],
+					path: path.clone(),
+				})
+			})
+			.collect();
+		Repairable {
+			finding_list: &end.finding_list,
+			is_open: path_list.is_empty()
+				|| reported_list.contains(&None)
+				|| unwritten_list.len() < path_list.len(),
+			name,
+			ready,
+			unwritten_list: if matches!(planned.check.kind, Kind::Command(_)) {
+				unwritten_list
+			} else {
+				Vec::new()
+			},
+		}
+	}
+
 	fn repairable_list(&self) -> Vec<Repairable<'_>> {
 		self.run
 			.opened
@@ -57,11 +103,9 @@ impl RepairHint<'_> {
 			.filter_map(|planned| {
 				let end = self.end_map.get(&planned.check.name)?;
 				match &planned.state {
-					PlanState::Ready(ready) if can_repair(planned, end) => Some(Repairable {
-						finding_list: &end.finding_list,
-						name: &planned.check.name,
-						ready,
-					}),
+					PlanState::Ready(ready) if can_repair(planned, end) => {
+						Some(self.repairable(planned, ready, end))
+					}
 					PlanState::Blocked(_) | PlanState::Ready(_) | PlanState::Skipped(_) => None,
 				}
 			})
@@ -73,6 +117,7 @@ impl RepairHint<'_> {
 		if self.hint.request.fix {
 			for repairable in &repairable_list {
 				self.keep_tried(repairable);
+				self.tell_unwritten(repairable);
 			}
 			let name_list = joined_name(repairable_list.iter());
 			if !name_list.is_empty() {
@@ -86,7 +131,7 @@ impl RepairHint<'_> {
 		let name_list = joined_name(
 			repairable_list
 				.iter()
-				.filter(|repairable| self.is_untried(repairable)),
+				.filter(|repairable| repairable.is_open && self.is_untried(repairable)),
 		);
 		let Some(command) = self.hint.fix().filter(|_| !name_list.is_empty()) else {
 			return;
@@ -97,23 +142,45 @@ impl RepairHint<'_> {
 			message(&name_list)
 		)));
 	}
+
+	fn tell_unwritten(&self, repairable: &Repairable<'_>) {
+		for unwritten in &repairable.unwritten_list {
+			let text = format!(
+				"{path}: {message}",
+				message = unwritten.message(),
+				path = unwritten.path.display()
+			);
+			self.run
+				.warn_run(&Notice::from(prose!("{}", message(&text))));
+		}
+	}
 }
 
-pub(crate) fn can_repair(planned: &PlannedCheck, end: &CheckEnd) -> bool {
-	matches!(end.verdict, Verdict::Failed)
-		&& match &planned.check.kind {
-			Kind::Command(command) => {
-				command.fix.is_some()
-					&& (!command.parser.tells_repair()
-						|| end.finding_list.iter().any(|finding| finding.is_repairable))
-			}
-			Kind::Format(_) => end
-				.finding_list
-				.iter()
-				.any(|finding| finding.message == UNFORMATTED),
-			Kind::Policy(policy) => policy.repairs(),
-			Kind::Test(_) => false,
+fn can_repair(planned: &PlannedCheck, end: &CheckEnd) -> bool {
+	let is_repairing = match &planned.check.kind {
+		Kind::Command(command) => {
+			command.fix.is_some()
+				&& (!command.parser.tells_repair()
+					|| repairable_finding_list(planned, end).next().is_some())
 		}
+		Kind::Format(_) => repairable_finding_list(planned, end).next().is_some(),
+		Kind::Policy(policy) => policy.repairs(),
+		Kind::Test(_) => false,
+	};
+	is_repairing && matches!(end.verdict, Verdict::Failed)
+}
+
+fn repairable_finding_list<'run>(
+	planned: &'run PlannedCheck,
+	end: &'run CheckEnd,
+) -> impl Iterator<Item = &'run Finding> {
+	end.finding_list
+		.iter()
+		.filter(|finding| match &planned.check.kind {
+			Kind::Command(command) => finding.is_repairable || !command.parser.tells_repair(),
+			Kind::Format(_) => finding.message == UNFORMATTED,
+			Kind::Policy(_) | Kind::Test(_) => true,
+		})
 }
 
 fn joined_name<'run, L>(repairable_list: L) -> String

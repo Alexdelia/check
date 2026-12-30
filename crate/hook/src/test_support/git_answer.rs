@@ -1,18 +1,7 @@
 use capture::test_support::ScriptedCapture;
 
-pub(crate) const COMMON_DIRECTORY: [&str; 4] = [
-	"git",
-	"rev-parse",
-	"--path-format=absolute",
-	"--git-common-dir",
-];
-pub(crate) const HOOK_DIRECTORY: [&str; 5] = [
-	"git",
-	"rev-parse",
-	"--path-format=absolute",
-	"--git-path",
-	"hooks",
-];
+pub(crate) const COMMON_DIRECTORY: [&str; 3] = ["git", "rev-parse", "--git-common-dir"];
+pub(crate) const HOOK_DIRECTORY: [&str; 4] = ["git", "rev-parse", "--git-path", "hooks"];
 pub(crate) const HOOKS_PATH_SETTING: [&str; 8] = [
 	"git",
 	"config",
@@ -24,12 +13,7 @@ pub(crate) const HOOKS_PATH_SETTING: [&str; 8] = [
 	"core.hooksPath",
 ];
 const WORKTREE_LIST: [&str; 4] = ["git", "worktree", "list", "--porcelain"];
-const WORKTREE_ROOT: [&str; 4] = [
-	"git",
-	"rev-parse",
-	"--path-format=absolute",
-	"--show-toplevel",
-];
+const WORKTREE_ROOT: [&str; 3] = ["git", "rev-parse", "--show-toplevel"];
 
 const fn own_setting(scope: &'static str) -> [&'static str; 8] {
 	[

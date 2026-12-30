@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use capture::{Call, Capture as _};
 
-use crate::git_env::{LOCAL_ENV_LIST, NO_REPLACEMENT, STEADY_CONFIG_LIST, scrubbed, with_config};
+use crate::git_env::{LOCAL_ENV_LIST, NO_REPLACEMENT, STEADY_CONFIG_LIST, scrubbed};
 use crate::test_support::Repository;
 
 #[test]
@@ -38,14 +38,14 @@ fn scrubbed_call_removes_every_name_and_stays_quiet() {
 #[test]
 fn steady_configuration_wins_over_the_one_of_the_repository() {
 	let repository = Repository::new();
+	let git = repository.git();
 	for key in ["core.checkStat", "core.fsmonitor", "core.trustctime"] {
 		repository.run(&["config", key, "minimal"]);
 	}
 	for (key, value) in STEADY_CONFIG_LIST {
-		let call = Call::new("git", repository.root()).argument_list(["config", "--get", key]);
-		let answer = repository
-			.capture()
-			.run(&with_config(call, &STEADY_CONFIG_LIST));
-		assert_eq!(answer.unwrap().text(), value);
+		let call = git.steady_call(&["config", "--get", key]);
+		let answer = repository.capture().run(&call).unwrap();
+		assert!(answer.passed(), "{key}");
+		assert_eq!(answer.text(), value);
 	}
 }

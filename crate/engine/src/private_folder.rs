@@ -1,20 +1,19 @@
 use std::ffi::OsStr;
-use std::fs::{self, DirBuilder, Metadata};
-use std::io::{self, ErrorKind};
-use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, symlink};
+use std::fs::{self, Metadata};
+use std::io;
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use environment::Place;
 use lockfile::LockFile;
-use tempfile::{Builder, tempfile};
+use tempfile::Builder;
 
 use crate::folder_removal::remove_folder;
+use crate::private_parent::private_parent;
 
 const CREATION_LOCK_NAME: &str = "creation.lock";
 const LOCK_NAME: &str = "lock";
-const PRIVATE_MODE: u32 = 0o700;
-const SHARED_MODE_BIT_LIST: u32 = 0o077;
 const UNLOCKED_LIMIT: Duration = Duration::from_hours(24);
 
 #[derive(Debug)]
@@ -72,12 +71,7 @@ impl CheckFolder {
 
 impl PrivateFolder {
 	pub(crate) fn create(parent: &Path) -> io::Result<Self> {
-		DirBuilder::new()
-			.recursive(true)
-			.mode(PRIVATE_MODE)
-			.create(parent)?;
-		let own = tempfile()?.metadata()?;
-		ensure_private(parent, &own)?;
+		let own = private_parent(parent)?;
 		let _creation = LockFile::exclusive(&parent.join(CREATION_LOCK_NAME))?;
 		sweep(parent, &own);
 		let directory = Builder::new().prefix("").tempdir_in(parent)?;
@@ -97,23 +91,6 @@ impl Drop for PrivateFolder {
 	fn drop(&mut self) {
 		let _: Option<()> = removed(&self.directory).ok();
 	}
-}
-
-fn ensure_private(parent: &Path, own: &Metadata) -> io::Result<()> {
-	let metadata = fs::symlink_metadata(parent)?;
-	let is_private = metadata.is_dir()
-		&& metadata.uid() == own.uid()
-		&& metadata.mode() & SHARED_MODE_BIT_LIST == 0;
-	if is_private {
-		return Ok(());
-	}
-	Err(io::Error::new(
-		ErrorKind::PermissionDenied,
-		format!(
-			"{parent} is not a folder that only this user can open, remove it or set TMPDIR",
-			parent = parent.display()
-		),
-	))
 }
 
 fn is_abandoned(folder: &Path, own: &Metadata) -> io::Result<bool> {

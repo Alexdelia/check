@@ -5,9 +5,10 @@ use crate::project::{Project, ended};
 
 const INTERRUPTED: &str =
 	"mkfifo \"$1\"; check --full --json & read -r line <\"$1\"; kill -INT $!; wait $!";
-const KEY_LIST: [&str; 11] = [
+const KEY_LIST: [&str; 12] = [
 	"base",
 	"check",
+	"config",
 	"duration_ms",
 	"error",
 	"fixed",
@@ -120,16 +121,15 @@ fn the_document_of_a_past_run_is_printed_again() {
 }
 
 #[test]
-fn no_cache_folder_is_a_document() {
+fn a_refused_cache_folder_is_a_document() {
 	let project = Project::sample();
 	let ended = ended(
 		project
 			.command(&project.root())
 			.arg("--json")
-			.env_remove("HOME")
-			.env_remove("CHECK_CACHE_DIR"),
+			.env("CHECK_CACHE_DIR", "relative"),
 	);
-	assert_ne!(ended.code, Some(0_i32));
+	assert_eq!(ended.code, Some(64_i32), "{ended:?}");
 	assert_eq!(key_list(&ended.document()), KEY_LIST);
 }
 

@@ -65,6 +65,17 @@ impl Project {
 		self.git(&["commit", "--quiet", "--no-verify", "--message", "change"]);
 	}
 
+	pub(crate) fn fake_program(&self, name: &str, text: &str) -> PathBuf {
+		let folder = self.outside("fake");
+		fs::create_dir_all(&folder).expect("no folder");
+		let program = folder.join(name);
+		let script = format!("#!{bash}\n{text}", bash = program_on_path("bash").display());
+		fs::write(&program, script).expect("not written");
+		fs::set_permissions(program, fs::Permissions::from_mode(EXECUTABLE))
+			.expect("not executable");
+		folder
+	}
+
 	pub(crate) fn git(&self, argument_list: &[&str]) {
 		let ended = self.git_end(argument_list);
 		assert_eq!(ended.code, Some(0_i32), "git {argument_list:?}: {ended:?}");

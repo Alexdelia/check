@@ -133,14 +133,15 @@ impl SelectionSource<'_> {
 		let reach = self.reach;
 		let include = [include_list(preset.file, reach), taken.clone()].concat();
 		let exclude = if reach.whole || (reach.named && !self.project.is_listed()) {
-			Vec::new()
+			&[]
 		} else {
-			owned(preset.file.exclude)
+			preset.file.exclude
 		};
 		let base = FileRule {
+			setting_file_set: self.project.left_out_setting_set(exclude),
 			shebang_list: owned(preset.file.shebang),
 			text: preset.file.text,
-			..self.input_rule(&include, &exclude)?
+			..self.input_rule(&include, &owned(exclude))?
 		};
 		let addition = [
 			added,

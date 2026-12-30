@@ -8,8 +8,6 @@ use tree::DraftLedger;
 
 use crate::ready_change::{ReadyChange, ReplacedFile};
 
-const DRAFT_THREAD_COUNT: usize = 64;
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FileChange {
 	pub content: Vec<u8>,
@@ -28,6 +26,7 @@ pub enum Applied {
 pub struct ApplyPlace<'place> {
 	pub ledger: &'place DraftLedger,
 	pub root: &'place Path,
+	pub thread_count: usize,
 }
 
 impl FileChange {
@@ -46,7 +45,7 @@ impl FileChange {
 			Ok(page) => page,
 			Err(error) => return unlisted(change_list, &error),
 		};
-		parallel_map(DRAFT_THREAD_COUNT, change_list, |change| {
+		parallel_map(place.thread_count, change_list, |change| {
 			ReadyChange::new(change, place, &page)
 		})
 		.into_iter()

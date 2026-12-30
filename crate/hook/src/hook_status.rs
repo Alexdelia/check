@@ -26,12 +26,16 @@ pub struct HookStatus {
 	pub warning: Option<String>,
 }
 
-pub(crate) fn status_list(directory: &Path, program: &Path) -> Result<Vec<HookStatus>, HookError> {
+pub(crate) fn status_list(
+	directory: &Path,
+	program: &Path,
+	setting: Option<&Path>,
+) -> Result<Vec<HookStatus>, HookError> {
 	HookEvent::list()
 		.into_iter()
 		.map(|event| {
 			let path = event.hook_path(directory);
-			let script = hook_script(event, program)?;
+			let script = hook_script(event, program, setting)?;
 			Ok(HookStatus {
 				event,
 				state: state(HookFile::read(&path)?.as_ref(), &script),

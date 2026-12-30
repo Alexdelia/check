@@ -14,6 +14,7 @@ fn session_and_builder_names_are_noise() {
 		"_",
 		"GIT_CONFIG_COUNT",
 		"GIT_CONFIG_KEY_0",
+		"GIT_CONFIG_PARAMETERS",
 		"GIT_CONFIG_VALUE_12",
 		"NIX_BUILD_TOP",
 		"NIX_ENFORCE_PURITY",

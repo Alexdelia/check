@@ -20,6 +20,7 @@ const INDEX_FILE_NAME: &str = "index";
 const LOOSE_PREFIX_SIZE: usize = 2;
 const OBJECT_FOLDER: &str = "objects";
 const REFERENCE_FOLDER: &str = "refs";
+const REFERENCE_FORMAT: &str = "GIT_DEFAULT_REF_FORMAT";
 const REFERENCE_KIND_LIST: [&str; 2] = ["heads", "tags"];
 
 #[derive(Debug)]
@@ -99,14 +100,15 @@ impl<'capture> SnapshotRepository<'capture> {
 			ObjectFormat::Sha1 => "sha1",
 			ObjectFormat::Sha256 => "sha256",
 		};
-		let call = scrubbed(Call::new("git", &self.root).argument_list([
-			"init",
-			"--quiet",
-			"--template=",
-			"--ref-format=files",
-			&format!("--object-format={format_name}"),
-		]));
-		drop(self.git.passed(&call)?);
+		let call = Call::new("git", &self.root)
+			.argument_list([
+				"init",
+				"--quiet",
+				"--template=",
+				&format!("--object-format={format_name}"),
+			])
+			.env(REFERENCE_FORMAT, "files");
+		drop(self.git.passed(&scrubbed(call))?);
 		self.write(CONFIG_FILE, self.config.as_bytes())?;
 		self.write(ALTERNATE_FILE, &self.alternate)?;
 		let commit = if self.keeps_commit {

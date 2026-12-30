@@ -13,8 +13,8 @@ where
 
 fn ready(place: &PlainFolder, target: Target) -> Workspace {
 	let request = OpenRequest {
-		base: BaseRule::Configured,
 		target,
+		..OpenRequest::default()
 	};
 	match place.open(&request).unwrap() {
 		Opening::Pinned(program) => panic!("{program:?}"),
@@ -62,6 +62,7 @@ fn target_of_git_is_refused_without_git() {
 				.open(&OpenRequest {
 					base,
 					target: target.clone(),
+					..OpenRequest::default()
 				})
 				.unwrap_err();
 			assert_eq!(error.kind, OpenErrorKind::Usage);
@@ -77,7 +78,7 @@ fn base_needs_git() {
 	let error = place
 		.open(&OpenRequest {
 			base: BaseRule::Revision("main".to_owned()),
-			target: Target::Worktree,
+			..OpenRequest::default()
 		})
 		.unwrap_err();
 

@@ -2,8 +2,8 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::Severity;
 use crate::machine_failure::is_machine_failure;
+use crate::{Severity, stored_path};
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
 pub struct Finding {
@@ -20,7 +20,7 @@ pub struct Finding {
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub line: Option<u32>,
 	pub message: String,
-	#[serde(default, skip_serializing_if = "Option::is_none")]
+	#[serde(default, skip_serializing_if = "Option::is_none", with = "stored_path")]
 	pub path: Option<PathBuf>,
 	pub severity: Severity,
 }

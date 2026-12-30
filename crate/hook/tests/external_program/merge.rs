@@ -11,7 +11,7 @@ const REFUSAL: &str = "exit 1\n";
 
 fn install(sandbox: &GitSandbox) -> HookChange {
 	let directory = sandbox.find(&sandbox.worktree());
-	let change_list = directory.install(Path::new(GONE)).unwrap();
+	let change_list = directory.install(Path::new(GONE), None).unwrap();
 	write_legacy_runner(
 		&sandbox.path("bin/check"),
 		HookEvent::PreMergeCommit,

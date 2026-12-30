@@ -9,6 +9,8 @@ fn call() -> Call {
 	Call::new("git", "/work").argument_list([
 		"--git-dir=/work/.git",
 		"--work-tree=/work",
+		"-c",
+		"core.hooksPath=/dev/null",
 		"status",
 		"-z",
 	])
@@ -43,6 +45,40 @@ fn failure_shows_the_first_reason_git_gives() {
 		failure(Some(1_i32), "warning: only this"),
 		"`git status -z` failed: warning: only this"
 	);
+}
+
+#[test]
+fn repository_of_another_user_is_told_with_the_advice_of_git() {
+	for reason in [
+		"fatal: detected dubious ownership in repository at '/a b'\nTo add an exception for this directory, call:\n\n\tgit config --global --add safe.directory '/a b'\n",
+		"fatal: unsafe repository ('/a b' is owned by someone else)\nTo add an exception for this directory, call:\n\n\tgit config --global --add safe.directory '/a b'\n",
+	] {
+		let error = GitError::failed(
+			&call(),
+			&Captured {
+				code: Some(128_i32),
+				stderr: reason.as_bytes().to_vec(),
+				stdout: Vec::new(),
+			},
+		);
+		assert_eq!(
+			error.to_string(),
+			"git refuses this repository: it belongs to another user"
+		);
+		assert_eq!(
+			error.help().as_deref(),
+			Some("git config --global --add safe.directory '/a b'")
+		);
+	}
+}
+
+#[test]
+fn program_that_is_not_there_is_not_a_missing_folder() {
+	let gone = || io::Error::from(ErrorKind::NotFound);
+	let error = GitError::spawn(&Call::new("git", "/"), gone());
+	assert_eq!(error.to_string(), "git is not on the PATH");
+	let lost = GitError::spawn(&Call::new("git", "/nowhere/at/all"), gone());
+	assert_eq!(lost.to_string(), "cannot run `git`: entity not found");
 }
 
 #[test]

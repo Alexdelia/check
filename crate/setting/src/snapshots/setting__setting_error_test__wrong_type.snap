@@ -94,7 +94,8 @@ parser = {}
 [check.x]
 command = ["x"]
 parser = { pattern = "(?<message>a)", other = 1 }
-=> check.toml:3:39: unknown key 'other', the key of a parser is 'pattern'
+=> check.toml:3:39: unknown key 'other', check <version> does not know it
+  help: keys: pattern
 
 [check.x]
 command = ["x"]
@@ -115,5 +116,5 @@ command = ["x"]
 [check.x]
 command = ["x"]
 option = { a = 1 }
-=> check.toml:3:1: unknown key 'option'
+=> check.toml:3:1: unknown key 'option', check <version> does not know it
   help: keys: after, batch, cache, command, description, directory, enable, env, exclude, file, finding_exit, fix, hint, input, lane, marker, network, parser, pass_env, pass_exit, program, slot, stage, timeout, variant, warning_fails

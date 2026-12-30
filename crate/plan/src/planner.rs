@@ -3,9 +3,8 @@ use std::io;
 
 use environment::CheckEnvironment;
 use jiff::Timestamp;
-use once::{Key, KeyEncoder};
 use setting::{CacheRule, Check, Kind};
-use verdict::{CheckMemory, VerdictStore};
+use verdict::{CheckMemory, JudgedChange, VerdictStore};
 use workspace::{ShellState, Workspace};
 
 use crate::age_limit::age_limit;
@@ -15,28 +14,31 @@ use crate::binary_file::BinaryFile;
 use crate::check_scope::CheckScope;
 use crate::check_survey::CheckSurvey;
 use crate::choice::{chosen_list, early_skip};
+use crate::held_file::HeldFile;
 use crate::identity::Identity;
 use crate::idle_glob::idle_glob_list;
 use crate::message_unit::message_unit;
-use crate::own_change::own_change_key;
+use crate::missing_program::missing_program_list;
+use crate::outside_memory::{OutsideMemory, judged_change};
+use crate::own_change::own_change_set;
 use crate::parallel;
-use crate::part_draft::FORMAT_VERSION;
 use crate::ready_draft::ReadyDraft;
 use crate::recorded_memory::RecordedMemory;
 use crate::survey::Survey;
 use crate::unit::{Unit, unit_list};
 use crate::unit_key::UnitKey;
 use crate::unread_store::UnreadStore;
+use crate::work::Work;
 use crate::{Block, Plan, PlanOption, PlanState, PlannedCheck, Scope, SkipReason};
-
-const WORK_DOMAIN: &str = "check work";
 
 pub(crate) type EnvironmentLookup<'plan> =
 	dyn Fn(&Check) -> io::Result<CheckEnvironment> + Sync + 'plan;
 
 pub(crate) struct Planner<'plan> {
 	pub binary: BinaryFile,
+	pub change: Option<JudgedChange>,
 	pub environment: &'plan EnvironmentLookup<'plan>,
+	pub held: HeldFile,
 	pub now: Timestamp,
 	pub option: &'plan PlanOption,
 	pub scope: Scope,
@@ -120,12 +122,15 @@ impl<'plan> Planner<'plan> {
 		now: Timestamp,
 		environment: &'plan EnvironmentLookup<'plan>,
 	) -> io::Result<Self> {
+		let scope = Scope::of(workspace, option)?;
 		Ok(Self {
 			binary: BinaryFile::default(),
+			change: judged_change(workspace, &scope),
 			environment,
+			held: HeldFile::default(),
 			now,
 			option,
-			scope: Scope::of(workspace, option)?,
+			scope,
 			store,
 			survey: Survey::new(workspace.view(), &workspace.project.exclude),
 			workspace,
@@ -196,18 +201,10 @@ impl<'plan> Planner<'plan> {
 		} else {
 			(self.environment)(check)?
 		};
-		let work = self.work(check);
-		let own_change_set = store
-			.map(|known| {
-				known
-					.path_set(&own_change_key(&work, check), self.now)
-					.map_err(|error| UnreadStore::error(known, error))
-			})
-			.transpose()?
-			.flatten()
-			.unwrap_or_default();
+		let work = Work::of(self.workspace, &check.name);
+		let own_change_set = own_change_set(store, &work.anywhere, check, self.now)?;
 		let basis = Basis::new(self.workspace, &environment, own_change_set);
-		let state = self.surveyed_state(&survey, environment, &basis, store)?;
+		let state = self.surveyed_state(&survey, environment, &basis, store, work)?;
 		Ok((state, basis, warning_list))
 	}
 
@@ -217,84 +214,83 @@ impl<'plan> Planner<'plan> {
 		environment: CheckEnvironment,
 		basis: &Basis,
 		store: Option<&VerdictStore>,
+		work: Work,
 	) -> io::Result<PlanState> {
 		let check = survey.check;
 		let identity = Identity::of(survey, &environment.part_map, basis)?;
-		let recorded = check
-			.recorded
-			.then(|| {
-				store.map_or_else(
-					|| Ok(RecordedMemory::default()),
-					|known| {
-						RecordedMemory::read(known, &identity.key)
-							.map_err(|error| UnreadStore::error(known, error))
-					},
-				)
-			})
-			.transpose()?;
-		let unit_list = match basis.message() {
-			Some(path) => vec![message_unit(path, &UnitKey::new(&identity.key))?],
-			None => self.unit_list(survey, &identity, recorded.as_ref()),
+		let recorded = RecordedMemory::of(check, &identity.key, store)?;
+		let outside = survey.outside().with(&identity.draft.outside);
+		let is_disk = self.survey.view.is_disk;
+		let known_outside = OutsideMemory::read(store, work.in_place)?;
+		let scope = CheckScope {
+			has_lost_outside: known_outside.is_gone(&outside, self.change.as_ref(), is_disk),
+			identity: &identity,
+			is_narrowed: self.option.is_narrowed(),
+			outside: &outside,
+			scope: &self.scope,
+			survey,
+			workspace: self.workspace,
 		};
+		let is_whole = basis.message().is_none() && scope.is_whole();
+		let unit_list = self.touched_list(&scope, is_whole, recorded.as_ref(), basis)?;
 		if unit_list.is_empty() {
 			return Ok(PlanState::Skipped(SkipReason::Untouched));
 		}
 		if let Some(block) = self.block(&environment, &identity) {
 			return Ok(PlanState::Blocked(block));
 		}
+		let whole_change = self
+			.change
+			.as_ref()
+			.filter(|_| is_whole && !scope.is_narrowed);
 		let known = recorded.as_ref().map(|memory| (memory, basis));
 		let mut answer = self
 			.answer(check, unit_list, &identity, known, store)
 			.map_err(|error| UnreadStore::error(self.store, error))?;
-		answer.leave_binary_out(survey, &self.binary);
+		let held_map = answer.leave_binary_out(survey, &self.binary, &self.held)?;
+		if answer.is_empty() {
+			return Ok(PlanState::Skipped(SkipReason::NoFile));
+		}
 		ReadyDraft {
 			answer,
 			environment,
+			held_map,
 			identity: &identity,
 			is_forced: self.option.force,
+			outside: known_outside.with(&outside, whole_change, is_disk),
 			store,
 			survey,
-			work: self.work(check),
+			work: work.anywhere,
 		}
 		.ready()
 		.map(|ready| PlanState::Ready(Box::new(ready)))
 	}
 
-	fn unit_list<'unit>(
+	fn touched_list<'unit>(
 		&self,
-		survey: &CheckSurvey<'unit>,
-		identity: &Identity<'_>,
+		scope: &CheckScope<'unit>,
+		is_whole: bool,
 		recorded: Option<&RecordedMemory>,
-	) -> Vec<Unit<'unit>> {
-		let scope = CheckScope {
-			identity,
-			is_narrowed: self.option.is_narrowed(),
-			scope: &self.scope,
-			survey,
-			workspace: self.workspace,
-		};
-		let unit_key = UnitKey::new(&identity.key);
-		unit_list(survey, &scope, &unit_key, || {
-			recorded.map_or_else(
-				|| scope.touches_project(),
-				|memory| memory.touches(&self.scope.touched_set),
-			)
-		})
+		basis: &'unit Basis,
+	) -> io::Result<Vec<Unit<'unit>>> {
+		if let Some(path) = basis.message() {
+			let unit_key = UnitKey::new(&scope.identity.key);
+			return message_unit(path, &unit_key).map(|unit| vec![unit]);
+		}
+		Ok(unit_list(scope, is_whole, || {
+			self.touches(scope, recorded, basis)
+		}))
 	}
 
-	fn work(&self, check: &Check) -> Key {
-		let mut encoder = KeyEncoder::new(WORK_DOMAIN, FORMAT_VERSION);
-		encoder.push_key(&self.workspace.repository.id);
-		encoder.push_text(&check.name);
-		encoder.key()
+	fn touches(
+		&self,
+		scope: &CheckScope<'_>,
+		recorded: Option<&RecordedMemory>,
+		basis: &Basis,
+	) -> bool {
+		recorded.map_or_else(
+			|| scope.touches_project(),
+			|memory| memory.touches(self.workspace, basis.unrecorded(), &self.scope.touched_set),
+		)
 	}
-}
-
-fn missing_program_list(environment: &CheckEnvironment) -> Vec<String> {
-	environment
-		.missing_list
-		.iter()
-		.filter(|name| !name.contains(setting::FILE_PLACEHOLDER))
-		.cloned()
-		.collect()
 }

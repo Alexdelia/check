@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde::Deserialize as _;
@@ -9,6 +9,7 @@ use crate::SettingError;
 use crate::duration_text::duration;
 use crate::pattern::Pattern;
 use crate::place::Place;
+use crate::project_view::ProjectView;
 use crate::repo_path::{repo_or_absolute_path, repo_path};
 use crate::source::Source;
 
@@ -23,6 +24,18 @@ pub(crate) struct Entry<'text> {
 }
 
 impl<'text> Entry<'text> {
+	pub(crate) fn absent_file(&self, path: &Path, view: &ProjectView<'_>) -> SettingError {
+		match view.absent_file(path) {
+			None => self
+				.error(format!(
+					"file '{path}' does not exist",
+					path = path.display()
+				))
+				.with_help("a path is relative to the repo root, or absolute"),
+			Some(absent) => self.error(absent.message).with_help(absent.help),
+		}
+	}
+
 	pub(crate) fn boolean(&self) -> Result<bool, SettingError> {
 		self.value
 			.get_ref()
@@ -129,8 +142,21 @@ impl<'text> Entry<'text> {
 		}
 	}
 
-	pub(crate) fn outside_path(&self) -> Result<PathBuf, SettingError> {
-		repo_or_absolute_path(&self.string()?).map_err(|cause| self.error(cause))
+	pub(crate) fn outside_path(&self, view: &ProjectView<'_>) -> Result<PathBuf, SettingError> {
+		let path = repo_or_absolute_path(&self.string()?).map_err(|cause| self.error(cause))?;
+		let own = path.is_absolute().then(|| view.own_path(&path)).flatten();
+		match own {
+			Some(relative) => Err(self
+				.error(format!(
+					"path '{path}' lies in this repository",
+					path = path.display()
+				))
+				.with_help(format!(
+					"write '{relative}', relative to the root",
+					relative = relative.display()
+				))),
+			None => Ok(path),
+		}
 	}
 
 	pub(crate) fn path(&self) -> Result<PathBuf, SettingError> {

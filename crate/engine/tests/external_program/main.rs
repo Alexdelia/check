@@ -29,6 +29,10 @@ mod index_change;
 #[cfg(test)]
 mod interrupt;
 #[cfg(test)]
+mod judged_copy;
+#[cfg(test)]
+mod kept_byte;
+#[cfg(test)]
 mod kind;
 #[cfg(test)]
 mod line_end;
@@ -37,7 +41,11 @@ mod moved_input;
 #[cfg(test)]
 mod moved_unit;
 #[cfg(test)]
+mod other_encoding;
+#[cfg(test)]
 mod outcome;
+#[cfg(test)]
+mod outside_file;
 #[cfg(test)]
 mod own_copy;
 #[cfg(test)]
@@ -62,6 +70,8 @@ mod repair_race;
 mod repair_state;
 #[cfg(test)]
 mod scope_hint;
+#[cfg(test)]
+mod setting_file;
 #[cfg(test)]
 mod shared_work;
 #[cfg(test)]

@@ -8,6 +8,7 @@ use crate::check_table::CheckTable;
 use crate::entry::Entry;
 use crate::input_value::InputValue;
 use crate::parser_reader::parser;
+use crate::project_view::ProjectView;
 use crate::value_reader::{
 	cache, command, env_map, exit_list, extra_glob_list, glob_list, marker, name_list,
 	pass_env_list, slot, stage, variant_list,
@@ -49,14 +50,17 @@ pub(crate) struct CheckValue {
 }
 
 impl CheckValue {
-	pub(crate) fn read(table: &CheckTable<'_>) -> Result<Self, SettingError> {
+	pub(crate) fn read(
+		table: &CheckTable<'_>,
+		view: &ProjectView<'_>,
+	) -> Result<Self, SettingError> {
 		Ok(Self {
 			after: table.read("after", name_list)?,
 			argument: table.read("argument", Entry::string_list)?,
 			batch: table.read("batch", Entry::boolean)?,
 			cache: table.read("cache", cache)?,
 			command: table.read("command", command)?,
-			config: table.read("config", Entry::outside_path)?,
+			config: table.read("config", |entry| entry.outside_path(view))?,
 			description: table.read("description", Entry::text)?,
 			directory: table.read("directory", Entry::path)?,
 			enable: table.read("enable", Entry::boolean)?,

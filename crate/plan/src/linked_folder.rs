@@ -1,5 +1,4 @@
 use std::collections::BTreeSet;
-use std::ffi::OsStr;
 use std::fs::{self, Metadata};
 use std::io::{self, ErrorKind};
 use std::os::unix::ffi::OsStrExt as _;
@@ -7,6 +6,7 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::Path;
 
 use once::KeyEncoder;
+use workspace::is_in_store;
 
 use crate::disk_file::{REFUSED, content_text, is_absent};
 use crate::part_draft::FORMAT_VERSION;
@@ -19,7 +19,6 @@ const MADE_LIST: [&str; 2] = [".git", "target"];
 const OTHER: &str = "other";
 const OVER_LIMIT: &str = "folder over the limit";
 const SIZE_LIMIT: u64 = 32 * 1024 * 1024;
-const STORE_FOLDER: &str = "/nix/store";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct LinkedFolder {
@@ -109,7 +108,7 @@ impl LinkedFolder {
 			return Ok(None);
 		}
 		let real = fs::canonicalize(folder)?;
-		if real.starts_with(STORE_FOLDER) && real != OsStr::new(STORE_FOLDER) {
+		if is_in_store(&real) {
 			return Ok(Some(Self {
 				is_over_limit: false,
 				text: format!("folder {place}", place = real.display()),

@@ -1,41 +1,23 @@
-const ITEM_START: &str = "- ";
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct BlockHeader<'line> {
+pub(super) struct BlockHeader {
 	pub ends_line: bool,
 	pub folds: bool,
-	pub parent_indent: usize,
-	pub start: &'line str,
 }
 
-impl<'line> BlockHeader<'line> {
-	pub(super) fn holds(&self, line: &str) -> bool {
-		line.trim().is_empty() || indent_of(line) > self.parent_indent
-	}
-
-	pub(super) fn of(text: &'line str, indent: usize) -> Option<Self> {
-		let (start, mark) = text.rsplit_once(' ')?;
-		let (folds, ends_line) = match mark {
-			"|" => (false, true),
+impl BlockHeader {
+	pub(super) fn of(text: &str) -> Option<Self> {
+		let mark = text.split_once(" #").map_or(text, |(mark, _)| mark);
+		let (folds, ends_line) = match mark.trim_end() {
+			"|" | "|+" => (false, true),
 			"|-" => (false, false),
-			">" => (true, true),
+			">" | ">+" => (true, true),
 			">-" => (true, false),
 			_ => return None,
 		};
-		let key = start.trim_start_matches(ITEM_START);
-		if key != "-" && !key.ends_with(':') {
-			return None;
-		}
-		let before_key = start.chars().count().saturating_sub(key.chars().count());
-		Some(Self {
-			ends_line,
-			folds,
-			parent_indent: indent.saturating_add(before_key),
-			start,
-		})
+		Some(Self { ends_line, folds })
 	}
 
-	fn separator(&self, before: &str, line: &str) -> &'static str {
+	fn separator(self, before: &str, line: &str) -> &'static str {
 		let is_deeper = before.starts_with(' ') || line.starts_with(' ');
 		if !self.folds || line.is_empty() || (is_deeper && !before.is_empty()) {
 			"\n"
@@ -46,7 +28,7 @@ impl<'line> BlockHeader<'line> {
 		}
 	}
 
-	pub(super) fn text(&self, body: &[&str]) -> String {
+	pub(super) fn text(self, body: &[&str]) -> String {
 		let is_filled = |line: &&&str| !line.trim().is_empty();
 		let indent = body
 			.iter()

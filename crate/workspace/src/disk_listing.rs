@@ -14,16 +14,11 @@ pub(crate) fn disk_listing(
 	root: &Path,
 	ledger: &DraftLedger,
 ) -> Result<WorktreeListing, GitError> {
-	if let Some(repository) = git {
-		let listing = repository.worktree_tree()?;
-		let own_list = own_file_list(listing.untracked_set.iter().map(PathBuf::as_path));
-		return Ok(without_own_file(listing, &own_list, root, ledger));
-	}
-	let tree = at(root, plain_tree)?;
-	let own_list = own_file_list(tree.iter().map(|(path, _)| path));
-	let listing = WorktreeListing {
-		tree,
-		untracked_set: BTreeSet::new(),
+	let listing = plain_listing(git, root)?;
+	let own_list = if git.is_some() {
+		own_file_list(listing.untracked_set.iter().map(PathBuf::as_path))
+	} else {
+		own_file_list(listing.tree.iter().map(|(path, _)| path))
 	};
 	Ok(without_own_file(listing, &own_list, root, ledger))
 }
@@ -42,6 +37,19 @@ fn own_file_list<'path>(path_list: impl Iterator<Item = &'path Path>) -> Vec<Pat
 		})
 		.map(Path::to_path_buf)
 		.collect()
+}
+
+pub(crate) fn plain_listing(
+	git: Option<&Git<'static>>,
+	root: &Path,
+) -> Result<WorktreeListing, GitError> {
+	if let Some(repository) = git {
+		return repository.worktree_tree();
+	}
+	Ok(WorktreeListing {
+		tree: at(root, plain_tree)?,
+		untracked_set: BTreeSet::new(),
+	})
 }
 
 fn without_own_file(

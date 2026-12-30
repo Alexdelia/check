@@ -1,6 +1,6 @@
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::{Entry, EntryKind, ObjectId};
 
@@ -13,6 +13,10 @@ pub(crate) fn entry_of(mode: &[u8], id: &[u8]) -> Option<Entry> {
 
 pub(crate) fn path_of(byte_list: &[u8]) -> PathBuf {
 	PathBuf::from(OsStr::from_bytes(byte_list))
+}
+
+pub(crate) fn path_record(path: &Path) -> impl Iterator<Item = u8> + '_ {
+	path.as_os_str().as_bytes().iter().copied().chain([0])
 }
 
 pub(crate) fn record_list(output: &[u8]) -> impl Iterator<Item = &[u8]> {

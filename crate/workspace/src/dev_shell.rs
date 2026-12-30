@@ -10,9 +10,8 @@ use tree::{GitError, ObjectId, Snapshot};
 use crate::disk_listing::disk_listing;
 use crate::free_snapshot::awaited_snapshot;
 use crate::open_error::OpenErrorKind;
-use crate::project_place::ProjectPlace;
 use crate::shell_source::shell_key;
-use crate::{Host, OpenError, RepositoryFolder, ShellState, View};
+use crate::{Host, OpenError, ProjectPlace, RepositoryFolder, ShellState, View};
 
 const NOTICE: &str = "building the dev shell";
 const SNAPSHOT_NOTICE: &str = "waiting for a free copy of the files, other runs use them all";
@@ -91,14 +90,7 @@ impl<'open> DevShell<'open> {
 		let git = self.place.git.as_ref();
 		let root = &self.place.root;
 		let listing = disk_listing(git, root, &self.repository.draft()).ok()?;
-		let view = View {
-			git,
-			is_disk: true,
-			listing: &listing,
-			place: root,
-			worktree: root,
-		};
-		shell_key(&view, setting).ok()
+		shell_key(&View::of(self.place, &listing, true), setting).ok()
 	}
 
 	pub(crate) const fn new(

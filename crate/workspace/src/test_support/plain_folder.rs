@@ -9,7 +9,10 @@ use environment::Caller;
 use tempfile::TempDir;
 
 use crate::disk_listing::disk_listing;
-use crate::{CacheFolder, Host, OpenError, OpenRequest, Opening, View, open};
+use crate::{
+	CacheFolder, FoundSetting, Host, OpenError, OpenRequest, Opening, ProjectPlace, SettingRequest,
+	View, open,
+};
 use tree::{DraftLedger, WorktreeListing};
 
 struct NoGit;
@@ -19,12 +22,30 @@ pub(crate) struct PlainFolder {
 }
 
 impl PlainFolder {
+	pub(crate) fn file(&self, request: &OpenRequest) -> Result<PathBuf, OpenError> {
+		let directory = self.root();
+		let place = ProjectPlace::find(&NoGit, &directory, &request.setting)?;
+		FoundSetting::file(&place, &directory, request).map(|file| file.path)
+	}
+
+	pub(crate) fn found(&self, request: &OpenRequest) -> Result<FoundSetting, OpenError> {
+		let directory = self.root();
+		let place = ProjectPlace::find(&NoGit, &directory, &request.setting)?;
+		FoundSetting::read(&place, &directory, request)
+	}
+
 	pub(crate) fn link(&self, name: &str, target: &str) {
 		symlink(target, self.path(name)).unwrap();
 	}
 
 	pub(crate) fn listing(&self) -> WorktreeListing {
 		disk_listing(None, &self.root(), &DraftLedger::new(self.path("draft"))).unwrap()
+	}
+
+	pub(crate) fn named_file(&self, setting: &SettingRequest) -> Result<PathBuf, OpenError> {
+		let directory = self.root();
+		let place = ProjectPlace::around(&NoGit, &directory, setting)?;
+		FoundSetting::named_file(&place, &directory, setting).map(|file| file.path)
 	}
 
 	pub(crate) fn new(file_list: &[(&str, &str)]) -> Self {

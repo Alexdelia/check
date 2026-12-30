@@ -1,3 +1,6 @@
+use std::env::{join_paths, split_paths, var_os};
+use std::fs;
+use std::iter::once;
 use std::os::unix::fs::symlink;
 
 use assert_cmd::Command;
@@ -62,7 +65,13 @@ fn printing_writes_nothing_and_warns_apart() {
 			.contains("[check.search]\ncommand = [\"grep\", \"-i\", \"needle\"]"),
 		"{printed:?}"
 	);
-	assert!(printed.error.contains("gone: left out"), "{printed:?}");
+	assert!(printed.output.contains("no-such-program"), "{printed:?}");
+	assert!(
+		printed
+			.error
+			.contains("not on the PATH: gone (no-such-program)"),
+		"{printed:?}"
+	);
 	assert!(!project.root().join("check.toml").exists());
 }
 
@@ -76,7 +85,8 @@ fn what_is_written_is_accepted_by_a_run() {
 	assert_eq!(project.check(&["init"]).code, Some(0_i32));
 	assert_eq!(project.check(&["list"]).code, Some(0_i32));
 	let run = project.check(&["--full"]);
-	assert_eq!(run.code, Some(0_i32), "{run:?}");
+	assert_eq!(run.code, Some(69_i32), "{run:?}");
+	assert!(run.output.contains("no-such-program not found"), "{run:?}");
 }
 
 #[test]
@@ -88,7 +98,7 @@ fn a_folder_without_git_is_read_from_the_disk() {
 }
 
 #[test]
-fn a_preset_that_lacks_a_second_program_is_left_out_and_named() {
+fn a_suggestion_that_lacks_a_second_program_is_not_written_and_named() {
 	let project = Project::new(&[
 		(".github/workflows/a.yml", "on: push\n"),
 		("a.py", "a = 1\n"),
@@ -107,11 +117,7 @@ fn a_preset_that_lacks_a_second_program_is_left_out_and_named() {
 	assert_eq!(init.code, Some(0_i32), "{init:?}");
 	assert!(!init.output.contains("\"ty\""), "{init:?}");
 	assert!(!init.output.contains("actionlint"), "{init:?}");
-	for name in [
-		"actionlint (pyflakes, shellcheck)",
-		"nix-flake (nix)",
-		"ty (python3)",
-	] {
+	for name in ["actionlint (shellcheck)", "nix-flake (nix)", "ty (python3)"] {
 		assert!(init.error.contains(name), "{name}: {init:?}");
 	}
 }
@@ -127,19 +133,53 @@ fn a_folder_with_nothing_to_judge_is_told() {
 #[test]
 fn a_dev_shell_that_does_not_build_writes_nothing_and_names_a_way_out() {
 	let project = Project::new(&[("flake.nix", "{ outputs = _: { devShells = { }; }; }\n")]);
-	let init = project.check(&["init"]);
+	let folder = project.fake_program(
+		"nix",
+		"printf 'error:\\n  at /nowhere:1:1\\n  error: Refusing it.\\n    allow it so\\n' >&2\nexit 1\n",
+	);
+	let known = var_os("PATH").expect("PATH is unset");
+	let path = join_paths(once(folder).chain(split_paths(&known))).expect("not a PATH");
+	let init = ended(
+		project
+			.command(&project.root())
+			.arg("init")
+			.env("PATH", &path),
+	);
 	assert_eq!(init.code, Some(1_i32), "{init:?}");
 	assert!(!project.root().join("check.toml").exists());
-	assert!(
-		init.error.contains("env 'CHECK_SHELL=inherit' check init"),
-		"{init:?}"
-	);
+	for text in [
+		"the dev shell does not build: refusing it allow it so",
+		"env 'CHECK_SHELL=inherit' check init",
+	] {
+		assert!(init.error.contains(text), "{text}: {init:?}");
+	}
 	let by_hand = ended(
 		project
 			.sandboxed(Command::new("bash"), &project.root())
 			.args(["-c", "env 'CHECK_SHELL=inherit' check init"]),
 	);
 	assert_eq!(by_hand.code, Some(0_i32), "{by_hand:?}");
+	assert!(project.read("check.toml").contains("nix = true"));
+}
+
+#[test]
+fn a_machine_without_nix_uses_its_own_programs_and_says_so() {
+	let project = Project::new(&[
+		("flake.nix", "{ outputs = _: { devShells = { }; }; }\n"),
+		("a.sh", "true\n"),
+	]);
+	let empty = project.outside("empty");
+	fs::create_dir_all(&empty).expect("no folder");
+	symlink(program_on_path("git"), empty.join("git")).expect("no link");
+	let init = ended(
+		project
+			.command(&project.root())
+			.arg("init")
+			.env("PATH", &empty),
+	);
+	assert_eq!(init.code, Some(0_i32), "{init:?}");
+	assert!(init.error.contains("nix is not on the PATH"), "{init:?}");
+	assert!(!project.read("check.toml").contains("[shell]"), "{init:?}");
 }
 
 #[test]
@@ -192,4 +232,42 @@ fn a_rust_nix_and_bash_repository_goes_red_then_green_then_stored() {
 	let stored = check(&["--full", "--stage", "commit"]);
 	assert_eq!(stored.code, Some(0_i32), "{stored:?}");
 	assert!(stored.output.starts_with("OK 0|0/0 CACHE"), "{stored:?}");
+}
+
+#[test]
+fn a_part_of_the_hook_file_that_is_not_understood_ends_with_1() {
+	let project = Project::new(&[(
+		".pre-commit-config.yaml",
+		"repos:\n- repo: local\n  hooks:\n  - id: lost\n    entry: !odd x\n  - {id: kept, language: system, entry: grep -v x}\n",
+	)]);
+	let init = project.check(&["init"]);
+	assert_eq!(init.code, Some(1_i32), "{init:?}");
+	assert!(
+		init.error
+			.contains("not checked, lost: not translated, line 5"),
+		"{init:?}"
+	);
+	assert!(
+		project.read("check.toml").contains("[check.kept]"),
+		"{init:?}"
+	);
+}
+
+#[test]
+fn a_pattern_written_in_bytes_finds_them() {
+	let project = Project::new(&[
+		(
+			".pre-commit-config.yaml",
+			"repos:\n- repo: local\n  hooks:\n  - id: space\n    language: pygrep\n    entry: '\\xc2\\xa0|\\xe2\\x80[\\x8b-\\x8f]'\n",
+		),
+		("a.txt", "a\u{a0}b\n"),
+		("b.txt", "fine\n"),
+		("c.txt", "a\u{200b}b\n"),
+	]);
+	assert_eq!(project.check(&["init"]).code, Some(0_i32));
+	let run = project.check(&["space"]);
+	assert_eq!(run.code, Some(1_i32), "{run:?}");
+	for (name, is_found) in [("a.txt", true), ("b.txt", false), ("c.txt", true)] {
+		assert_eq!(run.output.contains(name), is_found, "{name}: {run:?}");
+	}
 }

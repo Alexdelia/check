@@ -74,6 +74,7 @@ fn repairing(command: &ToolCommand) -> Option<ToolCommand> {
 			FileArgument::Unused => FileArgument::Unused,
 		},
 		parser: Parser::Raw,
+		rewritten_name_list: Vec::new(),
 		..command.clone()
 	})
 }

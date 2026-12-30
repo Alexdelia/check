@@ -39,8 +39,12 @@ impl Project {
 		self.judge_with(name_list, &SteadyStep::default())
 	}
 
+	pub(crate) fn judge_whole(&self) -> Judgment {
+		self.run(&[Subject::Project], &SteadyStep::default(), judge_command)
+	}
+
 	pub(crate) fn judge_with(&self, name_list: &[&[u8]], step: &dyn StepRunner) -> Judgment {
-		self.run(name_list, step, judge_command)
+		self.run(&file_list(name_list), step, judge_command)
 	}
 
 	pub(crate) fn new(setting: &str) -> Self {
@@ -61,14 +65,18 @@ impl Project {
 	}
 
 	pub(crate) fn repair(&self, name_list: &[&[u8]]) -> Judgment {
-		self.run(name_list, &SteadyStep::default(), repair_command)
+		self.run(
+			&file_list(name_list),
+			&SteadyStep::default(),
+			repair_command,
+		)
 	}
 
 	pub(crate) fn root(&self) -> PathBuf {
 		self.path("project")
 	}
 
-	fn run(&self, name_list: &[&[u8]], step: &dyn StepRunner, work: Work) -> Judgment {
+	fn run(&self, subject_list: &[Subject], step: &dyn StepRunner, work: Work) -> Judgment {
 		block_on(work(&CommandRequest {
 			check: &self.check,
 			command: &self.command(),
@@ -80,8 +88,12 @@ impl Project {
 			scratch: &self.path("scratch"),
 			settled: &|_| {},
 			step,
-			subject_list: &name_list.iter().copied().map(file).collect::<Vec<_>>(),
+			subject_list,
 		}))
+	}
+
+	pub(crate) fn text(&self, name: &str) -> String {
+		fs::read_to_string(self.root().join(name)).unwrap()
 	}
 
 	pub(crate) fn write<N>(&self, name: N, content: &str)
@@ -108,6 +120,10 @@ pub(crate) fn check_of(setting: &str, root: &Path) -> Check {
 
 pub(crate) fn file(name: &[u8]) -> Subject {
 	Subject::File(PathBuf::from(OsStr::from_bytes(name)))
+}
+
+fn file_list(name_list: &[&[u8]]) -> Vec<Subject> {
+	name_list.iter().copied().map(file).collect()
 }
 
 pub(crate) fn failed_list(judgment: &Judgment) -> Vec<Subject> {

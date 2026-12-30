@@ -24,6 +24,7 @@ mod content_fix;
 mod cut_line;
 #[cfg(test)]
 mod cut_line_test;
+mod disabled_row;
 mod document;
 mod engine_host;
 mod execution;
@@ -41,6 +42,9 @@ mod folder_watch;
 mod folder_watch_test;
 mod forwarded;
 mod free_place;
+mod hook_difference;
+#[cfg(test)]
+mod hook_difference_test;
 mod hook_run;
 #[cfg(test)]
 mod hook_run_test;
@@ -52,6 +56,9 @@ mod index_guard;
 mod input_stamp;
 #[cfg(test)]
 mod input_stamp_test;
+mod interpreter;
+#[cfg(test)]
+mod interpreter_test;
 mod judged;
 mod judged_listing;
 mod kept;
@@ -69,10 +76,16 @@ mod message;
 #[cfg(test)]
 mod message_test;
 mod missing_program;
+#[cfg(test)]
+mod missing_program_test;
 mod moved_end;
 mod movement;
 mod named_path;
+mod open_file;
+#[cfg(test)]
+mod open_file_test;
 mod opened;
+mod outside_start;
 mod patience;
 #[cfg(test)]
 mod patience_test;
@@ -84,6 +97,8 @@ mod policy_job;
 mod private_folder;
 #[cfg(test)]
 mod private_folder_test;
+mod private_parent;
+mod problem_exit;
 mod program_path;
 #[cfg(test)]
 mod program_path_test;
@@ -97,6 +112,7 @@ mod ref_name_test;
 mod relisting;
 mod renewal;
 mod repair_hint;
+mod repair_refusal;
 mod report_document;
 mod report_session;
 mod report_setting;
@@ -121,9 +137,6 @@ mod slot_demand;
 #[cfg(test)]
 mod slot_demand_test;
 mod slot_holding;
-mod source_excerpt;
-#[cfg(test)]
-mod source_excerpt_test;
 mod start_mark;
 mod step_lane;
 mod step_record;
@@ -154,9 +167,13 @@ mod written;
 pub use check_run::TARGET_RUNNER;
 pub use engine_host::EngineHost;
 pub use folder_removal::remove_folder;
+pub use hook_difference::HookDifference;
 pub use hook_run::{HookRequest, run_hook};
 pub use idle_memo::idle_source_list;
 pub use message::{Message, message};
+pub use open_file::open_file_limit;
+pub use private_parent::private_parent;
+pub use problem_exit::problem_exit;
 pub use report_setting::report_setting;
 pub use run::run;
 pub use run_request::{Output, RunOption, RunRequest, TypedScope};

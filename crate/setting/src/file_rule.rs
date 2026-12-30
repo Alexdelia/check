@@ -1,8 +1,10 @@
-use std::path::Path;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use globset::GlobSet;
 
+use crate::common_folder::common_folder;
 use crate::glob_cache::GlobCache;
 use crate::partial_exclude::{gives_back, split};
 use crate::path_view::PathView;
@@ -15,12 +17,14 @@ pub struct FileRule {
 	pub exclude: GlobSet,
 	pub exclude_directory: GlobSet,
 	pub exclude_letter: LetterSet,
+	pub folder: Option<PathBuf>,
 	pub global_exclude: Arc<PartialExclude>,
 	pub include: GlobSet,
 	pub include_directory: GlobSet,
 	pub include_letter: LetterSet,
 	pub partial_exclude_list: Vec<PartialExclude>,
 	pub pattern_list: Vec<String>,
+	pub setting_file_set: Arc<BTreeSet<PathBuf>>,
 	pub shebang_list: Vec<String>,
 	pub text: bool,
 }
@@ -40,6 +44,15 @@ impl FileRule {
 				.partial_exclude_list
 				.iter()
 				.any(|partial| partial.takes(view))
+			|| self.setting_file_set.contains(view.path())
+	}
+
+	#[must_use]
+	pub fn folder(&self) -> Option<&Path> {
+		if self.addition.is_some() || !self.shebang_list.is_empty() {
+			return None;
+		}
+		self.folder.as_deref()
 	}
 
 	fn includes(&self, view: &PathView<'_>) -> bool {
@@ -73,6 +86,7 @@ impl FileRule {
 			exclude: exclude.path,
 			exclude_directory: exclude.directory,
 			exclude_letter: exclude.letter,
+			folder: common_folder(include),
 			global_exclude: Arc::clone(global_exclude),
 			include: chosen.path,
 			include_directory: chosen.directory,
@@ -83,6 +97,7 @@ impl FileRule {
 				.cloned()
 				.chain(plain_list.into_iter().map(|text| format!("!{text}")))
 				.collect(),
+			setting_file_set: Arc::default(),
 			shebang_list: Vec::new(),
 			text: false,
 		})

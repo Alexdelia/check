@@ -3,7 +3,7 @@ use std::path::Path;
 
 use crate::named_path::SourceScan;
 use crate::scan_memory::{answer, remembered_scan, scan};
-use crate::{FILE_NAME, Listing, ScanMemory, ScanQuestion, load_listed, load_remembered};
+use crate::{FILE_NAME, Listing, ProjectView, ScanMemory, ScanQuestion, load_listed, load_view};
 
 const PATH_LIST: [&str; 3] = ["a/README.md", "a/doc/en.md", "a/src/lib.rs"];
 const SOURCE: &str =
@@ -95,7 +95,8 @@ fn setting_is_the_same_with_and_without_a_memory() {
 	let plain = load_listed(file, &read, &listing).unwrap();
 
 	for _ in 0_u32..2 {
-		let known = load_remembered(file, &read, &listing, &memory).unwrap();
+		let view = ProjectView::new(&read, Some(listing)).with_memory(&memory);
+		let known = load_view(file, view).unwrap();
 		assert_eq!(
 			format!("{list:?}", list = known.check_list),
 			format!("{list:?}", list = plain.check_list)

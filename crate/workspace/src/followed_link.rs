@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use tree::{EntryKind, Tree};
 
 use crate::View;
+use crate::own_path::own_path;
 use crate::project_path::project_path;
 
 pub(crate) const LINK_LIMIT: usize = 40;
@@ -32,7 +33,7 @@ impl FollowedLink {
 		};
 		Ok(Some(Self {
 			link: link.to_path_buf(),
-			target,
+			target: inside(view, target),
 		}))
 	}
 }
@@ -46,13 +47,37 @@ fn first_link<'path>(tree: &Tree, path: &'path Path) -> Option<&'path Path> {
 		.last()
 }
 
-pub(crate) fn read_followed(view: &View<'_>, path: &Path) -> io::Result<Option<Vec<u8>>> {
+pub(crate) fn followed(view: &View<'_>, path: &Path) -> io::Result<Option<PathBuf>> {
 	let mut current = path.to_path_buf();
 	for _ in 0..LINK_LIMIT {
 		let Some(followed) = FollowedLink::of(view, &current)? else {
-			return view.read(&current);
+			return Ok(Some(current));
 		};
 		current = followed.target;
 	}
 	Ok(None)
+}
+
+fn inside(view: &View<'_>, target: PathBuf) -> PathBuf {
+	if project_path(Path::new(""), &target).is_some() {
+		return target;
+	}
+	own_path(view.worktree, &view.worktree.join(&target)).unwrap_or(target)
+}
+
+pub(crate) fn is_held(view: &View<'_>, path: &Path) -> io::Result<bool> {
+	Ok(followed(view, path)?
+		.and_then(|end| project_path(Path::new(""), &end))
+		.is_some_and(|end| view.listing.tree.contains(&end)))
+}
+
+pub(crate) fn link_target(view: &View<'_>, path: &Path) -> io::Result<Option<PathBuf>> {
+	let Some(first) = FollowedLink::of(view, path)? else {
+		return Ok(None);
+	};
+	Ok(Some(followed(view, &first.target)?.unwrap_or(first.target)))
+}
+
+pub(crate) fn read_followed(view: &View<'_>, path: &Path) -> io::Result<Option<Vec<u8>>> {
+	followed(view, path)?.map_or(Ok(None), |end| view.read(&end))
 }

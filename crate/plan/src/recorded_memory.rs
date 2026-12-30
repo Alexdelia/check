@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
 use once::{Key, KeyEncoder};
+use setting::Check;
 use trace::{Place, RecordedInput};
 use tree::EntryKind;
 use verdict::VerdictStore;
@@ -11,6 +12,7 @@ use workspace::{View, Workspace};
 
 use crate::answer::Trust;
 use crate::entry_text::entry_text;
+use crate::unread_store::UnreadStore;
 use crate::unrecorded_path::UnrecordedPath;
 
 const DOMAIN: &str = "check recorded input";
@@ -43,6 +45,24 @@ pub(crate) struct RecordedMemory {
 }
 
 impl RecordedMemory {
+	fn holds_beyond_the_tree(&self, workspace: &Workspace, unrecorded: &UnrecordedPath) -> bool {
+		let tree = &workspace.listing.tree;
+		let base = workspace.base.as_ref().map(|found| &found.tree);
+		let is_beyond = |path: &Path| {
+			path.is_absolute()
+				|| ![Some(tree), base]
+					.into_iter()
+					.flatten()
+					.any(|known| known.contains(path) || known.has_folder(path))
+		};
+		let place_unrecorded = unrecorded.at(&workspace.root, &[]);
+		with_place(&workspace.view(), &place_unrecorded, |place| {
+			self.passed_list
+				.iter()
+				.any(|recorded| matches!(recorded.difference_of(place, &is_beyond), Ok(None)))
+		})
+	}
+
 	pub(crate) fn keep(
 		store: &VerdictStore,
 		key: &Key,
@@ -52,6 +72,24 @@ impl RecordedMemory {
 		store
 			.store()
 			.push_record(key, &serde_json::to_vec(recorded)?, KEPT, now)
+	}
+
+	pub(crate) fn of(
+		check: &Check,
+		identity: &Key,
+		store: Option<&VerdictStore>,
+	) -> io::Result<Option<Self>> {
+		if !check.recorded {
+			return Ok(None);
+		}
+		store
+			.map_or_else(
+				|| Ok(Self::default()),
+				|known| {
+					Self::read(known, identity).map_err(|error| UnreadStore::error(known, error))
+				},
+			)
+			.map(Some)
 	}
 
 	pub(crate) fn read(store: &VerdictStore, identity: &Key) -> io::Result<Self> {
@@ -69,7 +107,12 @@ impl RecordedMemory {
 		})
 	}
 
-	pub(crate) fn touches(&self, touched_set: &BTreeSet<PathBuf>) -> bool {
+	pub(crate) fn touches(
+		&self,
+		workspace: &Workspace,
+		unrecorded: &UnrecordedPath,
+		touched_set: &BTreeSet<PathBuf>,
+	) -> bool {
 		self.passed_list.is_empty()
 			|| touched_set.iter().any(|path| {
 				self.failed_list
@@ -77,6 +120,7 @@ impl RecordedMemory {
 					.chain(&self.passed_list)
 					.any(|recorded| recorded.touches(path))
 			})
+			|| !self.holds_beyond_the_tree(workspace, unrecorded)
 	}
 
 	fn trust(&self, view: &View<'_>, unrecorded: &UnrecordedPath) -> Trust {

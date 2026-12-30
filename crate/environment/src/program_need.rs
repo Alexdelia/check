@@ -12,6 +12,7 @@ const TEST_PROGRAM_LIST: [&str; 3] = [CARGO, "cargo-nextest", "rustc"];
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) struct ProgramNeed {
 	pub name_list: Vec<String>,
+	pub optional_name_list: Vec<String>,
 }
 
 impl ProgramNeed {
@@ -22,14 +23,20 @@ impl ProgramNeed {
 				name_list.push(name.to_owned());
 			}
 		}
-		Self { name_list }
+		Self {
+			name_list,
+			optional_name_list: Vec::new(),
+		}
 	}
 
 	pub(crate) fn of(check: &Check) -> Option<Self> {
 		match &check.kind {
-			Kind::Command(command) => Some(Self::new(
-				first(&command.argv).chain(command.program_list.iter().map(String::as_str)),
-			)),
+			Kind::Command(command) => Some(Self {
+				optional_name_list: command.optional_program_list.clone(),
+				..Self::new(
+					first(&command.argv).chain(command.program_list.iter().map(String::as_str)),
+				)
+			}),
 			Kind::Format(format) => Some(Self::new(format_program_list(format))),
 			Kind::Policy(_) => None,
 			Kind::Test(rule) => Some(Self::new(test_program_list(rule))),

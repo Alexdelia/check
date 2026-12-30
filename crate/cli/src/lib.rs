@@ -1,5 +1,6 @@
 mod audit;
 mod cache_command;
+mod cache_place;
 mod cache_sweep;
 #[cfg(test)]
 mod cache_sweep_test;
@@ -18,6 +19,7 @@ mod failure;
 mod failure_document;
 mod folder_content;
 mod hook_command;
+mod hook_config;
 mod housekeeping;
 #[cfg(test)]
 mod housekeeping_test;
@@ -26,6 +28,7 @@ mod json_refusal;
 #[cfg(test)]
 mod json_refusal_test;
 mod list_command;
+mod machine;
 mod main_entry;
 #[cfg(test)]
 mod main_entry_test;
@@ -34,14 +37,18 @@ mod misplaced_word;
 mod misplaced_word_test;
 mod prek_leftover;
 mod process_host;
-mod project_root;
 mod refused_option;
 #[cfg(test)]
 mod refused_option_test;
 mod report_command;
 mod run_argument;
 mod run_command;
+#[cfg(test)]
+mod run_command_test;
 mod screen;
+mod snapshot_place;
+#[cfg(test)]
+mod snapshot_place_test;
 mod standard_input;
 mod table;
 #[cfg(test)]

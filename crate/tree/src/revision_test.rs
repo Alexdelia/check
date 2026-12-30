@@ -1,7 +1,18 @@
+use capture::Captured;
 use capture::test_support::ScriptedCapture;
 
-use crate::test_support::{Repository, file, tree_of};
+use crate::test_support::{Repository, file, steady_answer, tree_of};
 use crate::{Git, ObjectFormat};
+
+fn answering(command: &[&str], captured: Captured) -> ScriptedCapture {
+	steady_answer(
+		ScriptedCapture::default(),
+		&["--git-dir=/g"],
+		&[],
+		command,
+		captured,
+	)
+}
 
 fn scripted(capture: &ScriptedCapture) -> Git<'_> {
 	Git::new(capture, ObjectFormat::Sha1, "/g".into(), "/g".into(), None)
@@ -65,17 +76,19 @@ fn tree_id_names_the_tree_of_a_commit() {
 
 #[test]
 fn output_that_is_no_id_is_an_error() {
-	let capture = ScriptedCapture::default().stdout(
+	let capture = answering(
 		&[
-			"git",
-			"--git-dir=/g",
 			"rev-parse",
 			"--verify",
 			"--quiet",
 			"--end-of-options",
 			"HEAD^{commit}",
 		],
-		"garbage",
+		Captured {
+			code: Some(0_i32),
+			stdout: b"garbage".to_vec(),
+			..Captured::default()
+		},
 	);
 	let error = scripted(&capture).head().unwrap_err().to_string();
 	assert!(error.ends_with("printed an unexpected answer"), "{error}");
@@ -83,10 +96,13 @@ fn output_that_is_no_id_is_an_error() {
 
 #[test]
 fn failure_other_than_no_answer_is_an_error() {
-	let capture = ScriptedCapture::default().code(
-		&["git", "--git-dir=/g", "symbolic-ref", "--quiet", "HEAD"],
-		128,
-		"fatal: broken",
+	let capture = answering(
+		&["symbolic-ref", "--quiet", "HEAD"],
+		Captured {
+			code: Some(128_i32),
+			stderr: b"fatal: broken".to_vec(),
+			..Captured::default()
+		},
 	);
 	let error = scripted(&capture).branch().unwrap_err().to_string();
 	assert_eq!(

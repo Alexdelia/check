@@ -101,7 +101,11 @@ impl Keeping {
 		self.keep_part()?;
 		let mut record = ready.record.clone();
 		record.passed = self.judgment.passed() && !self.has_failed;
-		self.store.keep_run(&ready.work, &record, self.now)
+		self.store.keep_run(&ready.work, &record, self.now)?;
+		if record.passed {
+			ready.outside.settle(&self.store, self.now)?;
+		}
+		Ok(())
 	}
 }
 

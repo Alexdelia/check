@@ -66,7 +66,7 @@ fn repaired_repository_that_is_moved_still_runs_its_hooks() {
 	drop(sandbox.git_passed(&plain, &["config", "core.hooksPath", ".git/hooks"]));
 	let found = HookDirectory::find(&sandbox, &plain).unwrap_err();
 	run_repair(&sandbox, &found.help.unwrap());
-	drop(sandbox.find(&plain).install(Path::new(GONE)).unwrap());
+	drop(sandbox.find(&plain).install(Path::new(GONE), None).unwrap());
 	let moved = sandbox.path("moved");
 	fs::rename(plain, &moved).unwrap();
 	assert!(sandbox.commit(&moved).passed());

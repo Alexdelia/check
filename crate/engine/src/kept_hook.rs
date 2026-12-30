@@ -1,6 +1,7 @@
 use app::{Context, Exit};
 use capture::Call;
 use hook::HookDirectory;
+use workspace::repository_error;
 
 use crate::forwarded::forwarded;
 use crate::pinned::PINNED_VARIABLE;
@@ -20,10 +21,13 @@ impl KeptHook<'_> {
 		}
 		let directory = &self.host.caller.directory;
 		let found = HookDirectory::find_running(self.host.capture, directory).map_err(|error| {
-			RunError {
-				help: error.help.clone(),
-				..unavailable(error.message)
-			}
+			repository_error(self.host.capture, directory).map_or_else(
+				|| RunError {
+					help: error.help.clone(),
+					..unavailable(error.message.clone())
+				},
+				RunError::from,
+			)
 		})?;
 		let Some(program) = found.legacy(self.request.event) else {
 			return Ok(Exit::Ok);

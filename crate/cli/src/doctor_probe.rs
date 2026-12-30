@@ -7,16 +7,19 @@ use cli_core::doctor::{Executable, Probe, Status, is_on_path};
 use cli_core::proc::{LocalFuture, Session};
 use clock::{Clock as _, SystemClock};
 use engine::idle_source_list;
-use hook::{HookDirectory, HookState};
+use hook::HookState;
 use tempfile::tempfile_in;
+use tree::{GitVersion, OLDEST_GIT};
 use ui::resource::{diagnostic, env_name, hinted_command, value};
 use ui::{Label, Prose, label, prose};
+use workspace::{FoundSetting, OpenErrorKind, ProjectPlace};
 
+use crate::cache_place::CACHE_VARIABLE;
 use crate::failure::Failure;
-use crate::hook_command::state_name;
+use crate::hook_command::{hook_directory, state_name};
+use crate::hook_config::{install_command, other_file, unread_setting};
 use crate::prek_leftover::prek_leftover_list;
 use crate::process_host::ProcessHost;
-use crate::project_root::{ProjectRoot, SettingSource};
 
 #[derive(Clone, Debug)]
 struct Answer {
@@ -67,7 +70,7 @@ impl Probe for Optional {
 
 pub(crate) fn probe_list(host: &ProcessHost) -> Vec<Box<dyn Probe>> {
 	let mut list: Vec<Box<dyn Probe>> = vec![
-		needed(label!("git"), prose!("nothing is compared without git")),
+		answer(label!("git"), git_status(host)),
 		needed(label!("bash"), prose!("the dev shell is read with bash")),
 		needed(
 			label!("setsid"),
@@ -89,6 +92,7 @@ pub(crate) fn probe_list(host: &ProcessHost) -> Vec<Box<dyn Probe>> {
 		prose!("check audit and input = \"recorded\" need strace"),
 	));
 	list.push(answer(label!("cache"), cache_status(host)));
+	list.push(answer(label!("config"), config_status(host)));
 	list.push(answer(label!("hook"), hook_status(host)));
 	list.extend(idle_status(host).map(|status| answer(label!("source"), status)));
 	list
@@ -107,19 +111,51 @@ fn cache_status(host: &ProcessHost) -> Status {
 	match written {
 		Ok(_file) => Status::Ok,
 		Err(failure) => Status::Missing {
-			help: prose!(
-				"set {} to a folder you can write",
-				env_name("CHECK_CACHE_DIR")
-			),
+			help: prose!("set {} to a folder you can write", env_name(CACHE_VARIABLE)),
 			prose: failure.notice().prose,
 		},
+	}
+}
+
+fn config_status(host: &ProcessHost) -> Status {
+	let request = host.worktree_request(None);
+	let read = ProjectPlace::find(host.capture, &host.caller.directory, &request.setting)
+		.and_then(|place| FoundSetting::read(&place, &host.caller.directory, &request));
+	match read {
+		Ok(_) => Status::Ok,
+		Err(error) if error.kind == OpenErrorKind::Missing => {
+			Status::Skipped(prose!("{}", diagnostic(None, None, &error.message)))
+		}
+		Err(error) => {
+			let notice = Failure::from(error).notice();
+			Status::Warned {
+				help: notice
+					.help
+					.unwrap_or_else(|| prose!("{}", hinted_command(&["check", "list"]))),
+				prose: notice.prose,
+			}
+		}
+	}
+}
+
+fn git_status(host: &ProcessHost) -> Status {
+	let missing = |prose| Status::Missing {
+		help: prose!("install git {} or newer", value(&OLDEST_GIT.to_string())),
+		prose,
+	};
+	match GitVersion::installed(host.capture, &host.caller.directory) {
+		None => missing(prose!("not on PATH")),
+		Some(version) if version < OLDEST_GIT => {
+			missing(prose!("{} is too old", value(&version.to_string())))
+		}
+		Some(_) => Status::Ok,
 	}
 }
 
 fn hook_status(host: &ProcessHost) -> Status {
 	let directory = &host.caller.directory;
 	let asked = || -> Result<Status, Failure> {
-		let found = HookDirectory::find(host.capture, directory)?;
+		let found = hook_directory(host)?;
 		if let Some(refusal) = found.outside_setting() {
 			return Ok(warned(&Failure::from(refusal.clone())));
 		}
@@ -129,18 +165,28 @@ fn hook_status(host: &ProcessHost) -> Status {
 				prose: prose!("prek still runs from the git config: {}", value(name)),
 			});
 		}
+		let known = found.setting();
 		let wrong = found
-			.status(&host.installed_program()?)?
+			.status(&host.installed_program()?, known.clone().given().as_deref())?
 			.into_iter()
 			.find(|status| status.state != HookState::Current);
-		Ok(wrong.map_or(Status::Ok, |status| Status::Warned {
-			help: prose!("{}", hinted_command(&["check", "hook", "install"])),
-			prose: prose!(
-				"{} hook: {}",
-				value(status.event.name()),
-				value(state_name(status.state))
-			),
-		}))
+		if let Some(status) = wrong {
+			return Ok(Status::Warned {
+				help: install_command(&known),
+				prose: prose!(
+					"{} hook: {}",
+					value(status.event.name()),
+					value(state_name(status.state))
+				),
+			});
+		}
+		Ok(match other_file(host, known.clone()) {
+			None => unread_setting(host, &known).map_or(Status::Ok, |unread| warned(&unread)),
+			Some(difference) => Status::Warned {
+				help: difference.help,
+				prose: difference.prose,
+			},
+		})
 	};
 	if !in_repository(directory) {
 		return Status::Skipped(prose!("no git repository here"));
@@ -149,7 +195,10 @@ fn hook_status(host: &ProcessHost) -> Status {
 }
 
 fn idle_status(host: &ProcessHost) -> Option<Status> {
-	let root = ProjectRoot::find(host).ok()?.path;
+	let request = host.worktree_request(None);
+	let root = ProjectPlace::find(host.capture, &host.caller.directory, &request.setting)
+		.ok()?
+		.root;
 	let now = SystemClock::start().now();
 	let path_list = idle_source_list(&host.cache().ok()?, &root, now).ok()??;
 	if path_list.is_empty() {
@@ -181,9 +230,8 @@ fn optional(name: Label, loss: Prose) -> Box<dyn Probe> {
 }
 
 fn uses_nix(host: &ProcessHost) -> bool {
-	ProjectRoot::find(host)
-		.and_then(|root| root.setting(&SettingSource::Worktree))
-		.is_ok_and(|project| project.shell.nix)
+	host.found_setting(&host.worktree_request(None))
+		.is_ok_and(|found| found.project.shell.nix)
 }
 
 fn warned(failure: &Failure) -> Status {

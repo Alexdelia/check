@@ -2,6 +2,8 @@ use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use workspace::is_in_store;
+
 use crate::check_survey::CheckSurvey;
 use crate::part_draft::{PartDraft, part_name};
 use crate::project_value::{ProjectValue, Reach};
@@ -33,10 +35,9 @@ impl<'plan> FoundConfig<'plan> {
 				found.extend(survey.disk_file.value(&folder.join(name))?);
 			}
 			if !found.is_empty() {
-				draft.add(
-					part_name(CONFIG, &Path::new("..").join(name)),
-					found.join(PLACE_SEPARATOR),
-				);
+				let part = part_name(CONFIG, &Path::new("..").join(name));
+				draft.outside.insert(part.clone(), false);
+				draft.add(part, found.join(PLACE_SEPARATOR));
 			}
 		}
 		Ok(())
@@ -176,7 +177,11 @@ pub(crate) fn add_given_config(
 			let found = survey.survey.disk_file.value(path)?;
 			let is_there = found.is_some();
 			if let Some(text) = found {
-				draft.add(part_name(CONFIG, path), text);
+				let part = part_name(CONFIG, path);
+				if !is_in_store(path) {
+					draft.outside.insert(part.clone(), false);
+				}
+				draft.add(part, text);
 			}
 			is_there
 		} else {

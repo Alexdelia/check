@@ -1,6 +1,9 @@
 mod bare_message;
 #[cfg(test)]
 mod bare_message_test;
+mod binary_output;
+#[cfg(test)]
+mod binary_output_test;
 mod byte_text;
 #[cfg(test)]
 mod byte_text_test;
@@ -41,6 +44,9 @@ mod severity;
 #[cfg(test)]
 mod severity_test;
 mod source_path;
+mod stored_path;
+#[cfg(test)]
+mod stored_path_test;
 #[cfg(test)]
 mod test_support;
 mod tool;

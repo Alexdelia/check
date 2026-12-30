@@ -1,8 +1,10 @@
 use finding::Parser;
 
 use crate::SettingError;
+use crate::check_key::unknown_key;
 use crate::closest::suggestion;
 use crate::entry::Entry;
+use crate::running_version::not_known;
 
 const PARSER_TYPE: &str = "a parser name or { pattern = \"..\" }";
 const PATTERN_KEY: &str = "pattern";
@@ -15,10 +17,7 @@ pub(crate) fn parser(entry: &Entry<'_>) -> Result<Parser, SettingError> {
 	}
 	let entry_list = entry.table(PARSER_TYPE)?;
 	if let Some(unknown) = entry_list.iter().find(|inner| inner.key != PATTERN_KEY) {
-		return Err(unknown.key_error(format!(
-			"unknown key '{key}', the key of a parser is '{PATTERN_KEY}'",
-			key = unknown.key
-		)));
+		return Err(unknown_key(unknown, &[PATTERN_KEY]));
 	}
 	entry_list.first().map_or_else(
 		|| {
@@ -34,11 +33,18 @@ fn named_parser(entry: &Entry<'_>) -> Result<Parser, SettingError> {
 	let name = entry.string()?;
 	Parser::from_name(&name).ok_or_else(|| {
 		let name_list = Parser::name_list();
-		let help = suggestion(&name, name_list)
-			.unwrap_or_else(|| format!("parsers: {list}", list = name_list.join(", ")));
-		entry
-			.error(format!("unknown parser '{name}'"))
-			.with_help(help)
+		suggestion(&name, name_list).map_or_else(
+			|| {
+				entry
+					.error(not_known("parser", &name))
+					.with_help(format!("parsers: {list}", list = name_list.join(", ")))
+			},
+			|guess| {
+				entry
+					.error(format!("unknown parser '{name}'"))
+					.with_help(guess)
+			},
+		)
 	})
 }
 

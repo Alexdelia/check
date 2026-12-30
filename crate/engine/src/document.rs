@@ -7,6 +7,7 @@ pub(crate) const DOCUMENT_VERSION: u32 = 1;
 pub(crate) struct Document {
 	pub base: Option<DocumentBase>,
 	pub check: Vec<DocumentCheck>,
+	pub config: Option<String>,
 	pub duration_ms: u64,
 	pub error: Option<DocumentError>,
 	pub fixed: Vec<String>,

@@ -45,6 +45,7 @@ fn apply_in_the_folder_of_the_environment() {
 	let place = ApplyPlace {
 		ledger: &ledger,
 		root: &folder,
+		thread_count: 2,
 	};
 	assert_eq!(small("first").apply(place).unwrap(), Applied::Written);
 	let large = FileChange {

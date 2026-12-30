@@ -43,21 +43,22 @@ impl Unit<'_> {
 }
 
 pub(crate) fn unit_list<'plan>(
-	survey: &CheckSurvey<'plan>,
-	scope: &CheckScope<'_>,
-	unit_key: &UnitKey,
+	scope: &CheckScope<'plan>,
+	is_whole: bool,
 	touches_project: impl Fn() -> bool,
 ) -> Vec<Unit<'plan>> {
-	if scope.is_whole() {
-		return whole_unit_list(survey, unit_key);
+	let survey = scope.survey;
+	let unit_key = UnitKey::new(&scope.identity.key);
+	if is_whole {
+		return whole_unit_list(survey, &unit_key);
 	}
 	if survey.is_directory_unit() {
-		return folder_unit_list(survey, unit_key, |folder| scope.touches_folder(folder));
+		return folder_unit_list(survey, &unit_key, |folder| scope.touches_folder(folder));
 	}
 	if survey.is_file_unit() {
-		return file_unit_list(survey, unit_key, |file| scope.touches_file(file));
+		return file_unit_list(survey, &unit_key, |file| scope.touches_file(file));
 	}
-	Vec::from_iter(touches_project().then(|| project_unit(survey, unit_key)))
+	Vec::from_iter(touches_project().then(|| project_unit(survey, &unit_key)))
 }
 
 pub(crate) fn unit_of<'plan>(

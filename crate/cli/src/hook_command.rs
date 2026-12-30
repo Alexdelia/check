@@ -4,27 +4,49 @@ use app::Exit;
 use hook::{HookAction, HookChange, HookDirectory, HookState};
 use ui::prose;
 use ui::resource::{diagnostic, hinted_command, path, value};
+use workspace::repository_error;
 
 use crate::failure::Failure;
+use crate::hook_config::{HookedFile, install_command, other_file, unread_setting};
 use crate::prek_leftover::prek_leftover_list;
 use crate::process_host::ProcessHost;
+use crate::run_argument::ConfigArgument;
 use crate::screen::Screen;
 use crate::table::Cell;
 
-pub(crate) fn hook_install(host: &ProcessHost, screen: &mut Screen<'_>) -> Result<Exit, Failure> {
-	let directory = HookDirectory::find(host.capture, &host.caller.directory)?;
+pub(crate) fn hook_directory(host: &ProcessHost) -> Result<HookDirectory, Failure> {
+	let directory = &host.caller.directory;
+	if let Some(error) = repository_error(host.capture, directory) {
+		return Err(error.into());
+	}
+	Ok(HookDirectory::find(host.capture, directory)?)
+}
+
+pub(crate) fn hook_install(
+	config: &ConfigArgument,
+	host: &ProcessHost,
+	screen: &mut Screen<'_>,
+) -> Result<Exit, Failure> {
+	let directory = hook_directory(host)?;
 	if let Some(refusal) = directory.outside_setting() {
 		return Err(Failure::from(refusal.clone()));
 	}
-	let change_list = directory.install(&host.installed_program()?)?;
+	let chosen = HookedFile::chosen(config.path.as_deref(), host, directory.setting())?;
+	let change_list = directory.install(&host.installed_program()?, chosen.path.as_deref())?;
 	shown_change(&change_list, screen)?;
+	if let Some(failure) = chosen.warning {
+		let notice = failure.notice();
+		screen.warning(notice.prose, notice.help)?;
+	}
 	warned_leftover(host, screen)?;
 	Ok(Exit::Ok)
 }
 
 pub(crate) fn hook_status(host: &ProcessHost, screen: &mut Screen<'_>) -> Result<Exit, Failure> {
-	let directory = HookDirectory::find(host.capture, &host.caller.directory)?;
-	let status_list = directory.status(&host.installed_program()?)?;
+	let directory = hook_directory(host)?;
+	let known = directory.setting();
+	let given = known.clone().given();
+	let status_list = directory.status(&host.installed_program()?, given.as_deref())?;
 	let row_list: Vec<Vec<Cell>> = status_list
 		.iter()
 		.map(|status| {
@@ -36,6 +58,12 @@ pub(crate) fn hook_status(host: &ProcessHost, screen: &mut Screen<'_>) -> Result
 		})
 		.collect();
 	screen.table(&row_list)?;
+	if let Some(read) = &given {
+		screen.info(&[
+			diagnostic(None, None, "the git hooks read"),
+			path::file(read),
+		])?;
+	}
 	for warning in status_list
 		.iter()
 		.filter_map(|status| status.warning.as_deref())
@@ -53,15 +81,22 @@ pub(crate) fn hook_status(host: &ProcessHost, screen: &mut Screen<'_>) -> Result
 	if refusal.is_none() && is_partial {
 		screen.warning(
 			prose!("not every git hook runs this check"),
-			Some(prose!("{}", hinted_command(&["check", "hook", "install"]))),
+			Some(install_command(&known)),
 		)?;
+	}
+	if let Some(unread) = unread_setting(host, &known) {
+		let notice = unread.notice();
+		screen.warning(notice.prose, notice.help)?;
+	}
+	if let Some(difference) = other_file(host, known) {
+		screen.warning(difference.prose, Some(difference.help))?;
 	}
 	warned_leftover(host, screen)?;
 	Ok(Exit::Ok)
 }
 
 pub(crate) fn hook_uninstall(host: &ProcessHost, screen: &mut Screen<'_>) -> Result<Exit, Failure> {
-	let directory = HookDirectory::find(host.capture, &host.caller.directory)?;
+	let directory = hook_directory(host)?;
 	shown_change(&directory.uninstall()?, screen)?;
 	Ok(Exit::Ok)
 }

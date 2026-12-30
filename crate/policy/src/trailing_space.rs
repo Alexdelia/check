@@ -1,13 +1,13 @@
 use std::ops::BitOr as _;
 use std::path::Path;
 
-use crate::binary::is_binary;
-use crate::file_name::has_suffix;
-use crate::line::{Line, line_list};
+use crate::line::{Line, ends_line_by_carriage_return, line_list};
 use crate::locator::{Location, column_after};
+use crate::text_content::is_text;
 use crate::violation::Violation;
 
 const MARKDOWN_BREAK: &[u8] = b"  ";
+const MARKDOWN_EXTENSION_LIST: [&str; 7] = ["markdown", "md", "mdown", "mdx", "mkd", "qmd", "rmd"];
 
 struct Trimmed<'content> {
 	kept: &'content [u8],
@@ -15,10 +15,10 @@ struct Trimmed<'content> {
 }
 
 pub(crate) fn judge(path: &Path, content: &[u8]) -> Vec<Violation> {
-	if !has_candidate(content) || is_binary(content) {
+	if !is_candidate(path, content) {
 		return Vec::new();
 	}
-	let markdown = has_suffix(path, ".md");
+	let markdown = is_markdown(path);
 	line_list(content)
 		.filter_map(|line| {
 			let trimmed = trim(&line, markdown)?;
@@ -32,10 +32,10 @@ pub(crate) fn judge(path: &Path, content: &[u8]) -> Vec<Violation> {
 }
 
 pub(crate) fn repair(path: &Path, content: &[u8]) -> Option<Vec<u8>> {
-	if !has_candidate(content) || is_binary(content) {
+	if !is_candidate(path, content) {
 		return None;
 	}
-	let markdown = has_suffix(path, ".md");
+	let markdown = is_markdown(path);
 	let mut changed = false;
 	let mut repaired = Vec::with_capacity(content.len());
 	for line in line_list(content) {
@@ -51,7 +51,7 @@ pub(crate) fn repair(path: &Path, content: &[u8]) -> Option<Vec<u8>> {
 	changed.then_some(repaired)
 }
 
-fn has_candidate(content: &[u8]) -> bool {
+fn has_spaced_line_end(content: &[u8]) -> bool {
 	let spaced_line_end = content
 		.iter()
 		.zip(content.iter().skip(1))
@@ -64,6 +64,18 @@ fn has_candidate(content: &[u8]) -> bool {
 		|| content
 			.last()
 			.is_some_and(|byte| matches!(byte, b' ' | b'\t'))
+}
+
+fn is_candidate(path: &Path, content: &[u8]) -> bool {
+	has_spaced_line_end(content) && !ends_line_by_carriage_return(content) && is_text(path, content)
+}
+
+fn is_markdown(path: &Path) -> bool {
+	path.extension().is_some_and(|extension| {
+		MARKDOWN_EXTENSION_LIST
+			.into_iter()
+			.any(|known| extension.eq_ignore_ascii_case(known))
+	})
 }
 
 fn trim<'content>(line: &Line<'content>, markdown: bool) -> Option<Trimmed<'content>> {

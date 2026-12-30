@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use setting::FileRule;
 
 use crate::repo_path::inside;
+use crate::submodule_text::submodule_text;
 use crate::survey::Survey;
 
 pub(crate) const GLOB_SIGN_LIST: [char; 5] = ['*', '?', '[', '\\', '{'];
@@ -31,7 +32,7 @@ pub(crate) fn ignored_value(path: &Path, survey: &Survey<'_>) -> io::Result<Opti
 	if survey.view.listing.tree.contains(path) {
 		return Ok(None);
 	}
-	survey.worktree_value(path)
+	submodule_text(survey, path).map_or_else(|| survey.worktree_value(path), |text| Ok(Some(text)))
 }
 
 pub(crate) fn literal_path(pattern: &str) -> Option<PathBuf> {

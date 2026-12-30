@@ -1,4 +1,6 @@
 use std::fs;
+use std::io::ErrorKind;
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
 use capture::test_support::ScriptedCapture;
@@ -7,14 +9,13 @@ use capture::{Captured, System};
 use crate::test_support::{IsolatedCapture, Repository};
 use crate::{Git, ObjectFormat};
 
-const QUESTION: [&str; 8] = [
+const QUESTION: [&str; 7] = [
 	"git",
 	"rev-parse",
-	"--path-format=absolute",
 	"--show-object-format",
 	"--is-inside-work-tree",
-	"--git-dir",
 	"--git-common-dir",
+	"--absolute-git-dir",
 	"--show-toplevel",
 ];
 
@@ -47,6 +48,25 @@ fn repository_is_found_from_a_folder_inside_with_1_call() {
 	assert_eq!(git.common_dir(), repository.path(".git"));
 	assert_eq!(git.format(), ObjectFormat::Sha1);
 	assert_eq!(capture.call_list().len(), 1);
+}
+
+#[test]
+fn common_folder_is_real_from_a_linked_folder_and_a_hook() {
+	let repository = Repository::new();
+	repository.write("a/b/file", "1");
+	let link = repository.outside("link");
+	symlink(repository.path("a/b"), &link).unwrap();
+	let git = Git::discover(repository.capture(), &link).unwrap().unwrap();
+	assert_eq!(git.common_dir(), repository.path(".git"));
+	assert_eq!(git.root(), Some(repository.root()));
+	let linked_root = repository.outside("root");
+	symlink(repository.root(), &linked_root).unwrap();
+	let hook = repository
+		.fresh_capture()
+		.inheriting("GIT_DIR", linked_root.join(".git"));
+	let running = Git::discover(&hook, repository.root()).unwrap().unwrap();
+	assert_eq!(running.common_dir(), repository.path(".git"));
+	assert_eq!(running.git_dir(), repository.path(".git"));
 }
 
 #[test]
@@ -124,12 +144,25 @@ fn repository_of_another_owner_is_an_error() {
 		.fresh_capture()
 		.inheriting("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1");
 	let error = Git::discover(&foreign, repository.root()).unwrap_err();
-	assert!(
-		error
-			.to_string()
-			.contains("failed: fatal: detected dubious ownership"),
-		"{error}"
+	assert_eq!(
+		error.to_string(),
+		"git refuses this repository: it belongs to another user"
 	);
+	assert_eq!(
+		error.help().unwrap(),
+		format!(
+			"git config --global --add safe.directory {root}",
+			root = repository.root().display()
+		)
+	);
+}
+
+#[test]
+fn missing_git_is_told() {
+	let capture = ScriptedCapture::default().failure(&QUESTION, ErrorKind::NotFound);
+	let error = Git::discover(&capture, Path::new("/")).unwrap_err();
+	assert_eq!(error.to_string(), "git is not on the PATH");
+	assert!(error.help().unwrap().starts_with("install git "));
 }
 
 #[test]

@@ -12,6 +12,7 @@ use crate::answer::{Answer, Trust};
 use crate::basis::Basis;
 use crate::binary_file::BinaryFile;
 use crate::check_survey::CheckSurvey;
+use crate::held_file::HeldFile;
 use crate::identity::Identity;
 use crate::message_unit::message_unit;
 use crate::own_change::own_change_key;
@@ -134,12 +135,17 @@ impl PlannedCheck {
 				.transpose()?;
 			let mut answer = Answer::of(known_list, memory.as_ref(), renewal.now, Trust::FULL)?;
 			answer.run_list.extend(open_list);
-			answer.leave_binary_out(survey, &BinaryFile::default());
+			let held_map =
+				answer.leave_binary_out(survey, &BinaryFile::default(), &HeldFile::default())?;
+			let outside = survey.outside().with(&identity.draft.outside);
+			let is_same_tree = *renewal.before == renewal.view.listing.tree;
 			ReadyDraft {
 				answer,
 				environment: ready.environment.clone(),
+				held_map,
 				identity,
 				is_forced: false,
+				outside: ready.outside.renewed(&outside, is_same_tree),
 				store: None,
 				survey,
 				work: ready.work,

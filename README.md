@@ -38,7 +38,7 @@ Home manager, for git hooks and editors that run outside of a dev shell:
 }
 ```
 
-Linux only (`x86_64`, `aarch64`).
+Linux only (`x86_64`, `aarch64`). It needs git 2.30 or newer, and the programs its checks name.
 
 ## Start
 
@@ -49,6 +49,18 @@ check hook install  # pre-commit, pre-push, commit-msg
 ```
 
 After that, `check` is enough.
+
+`check init` writes every hook that `.pre-commit-config.yaml` chose:
+
+- its program is missing: the check is written all the same, and fails with the way to get the program
+- it cannot be translated (docker, `fail`, a pattern over several lines, a script that reads `PRE_COMMIT_*`, a hook of another repository whose command is not known here): 1 warning, and its name in a comment of `check.toml`
+- a part of the YAML that is not understood: the same, the other hooks are written, exit `1`
+- its command writes files (`dart format`, `uv run black`, `sed -i`, `bash -c 'black .'`, codespell with `write-changes` in its configuration, ..): a `format` when it is given files, otherwise the same command that only judges; without one, 1 warning. A script that writes is not recognized
+- its `additional_dependencies` (plugins of flake8, types for mypy, ..): not installed, named in 1 warning and in a comment of `check.toml`; without them the tool judges less
+- its file type, `types: [shell]`: the names pre-commit knows for it; scripts without extension are named in 1 warning
+- its own command: `input = ["**"]`, every file counts; name the files it reads to run it less often
+- other presets that fit the repository are told, not written
+- without nix on the machine: no `[shell]`, the programs of the terminal, and 1 warning
 
 | want | command |
 |---|---|
@@ -63,10 +75,11 @@ After that, `check` is enough.
 | run again what is stored | `check --force clippy` |
 | the index, or what 1 commit changed | `check --staged`, `check --commit HEAD~1` |
 | every preset and its options | `check list --preset` |
+| settings kept elsewhere | `check --config dx/check.toml`, or `CHECK_CONFIG=dx/check.toml` |
 | files a check reads without saying so | `check audit <name>` |
 | size and cleanup of what is stored | `check cache`, `check cache clean --older-than 7d` |
 
-Exit: `0` passed, `1` a check failed, `64` usage, `69` only programs are missing or `check report` finds no such run or 1 that has not ended, `71` git or the system failed, `73` file already there, `78` bad or missing `check.toml`, `129` `130` `143` stopped by a signal.
+Exit: `0` passed, `1` a check failed or `check init` did not understand a hook, `64` usage, `69` only programs are missing (git too, or it is too old), or `check report` finds no such run or 1 that has not ended, `71` git or the system failed, `73` file already there or no temporary folder to use, `74` cannot write, `78` bad or missing `check.toml`, `129` `130` `143` stopped by a signal. The same problem ends every command with the same code.
 
 ## check.toml
 
@@ -103,7 +116,7 @@ format = ["treefmt", "--no-cache"]
 input = ["treefmt.toml"]
 ```
 
-Top level: `base`, `check`, `exclude`, `extend`, `hook.fix`, `preset`, `shell.{nix,attribute,input}`, `timeout`.
+Top level: `base`, `check`, `exclude`, `extend`, `hook.fix`, `minimum_version`, `preset`, `shell.{nix,attribute,input}`, `timeout`.
 
 | key of a check | meaning |
 |---|---|
@@ -133,7 +146,34 @@ Top level: `base`, `check`, `exclude`, `extend`, `hook.fix`, `preset`, `shell.{n
 
 Without `file` and `input` the whole repository is the input: slower, never wrong. An unknown key is an error with the closest name.
 
+`minimum_version = "0.2.0"`: an older `check` stops there and says so, before it reads anything else. `extend` and `config` take a path relative to the root, or one outside of the repository.
+
+A check with `enable = false` stays in `check list` and counts as `SKIP`; `--skip` takes its name, `check <name>` refuses it.
+
 Patterns: `*.md` matches at any depth, `dx/**` and `/README.md` start at the root, `vendor/` is a folder, `!x` takes away.
+
+## Where the settings are
+
+`check.toml` in the root of the repository. 1 other file can be named, first match wins:
+
+1. `--config <path>`, from the current folder
+2. `check.toml` of the root
+3. `CHECK_CONFIG=<path>`, from the root; set beside a `check.toml` of the root it is an error, a hook then takes the root file
+
+Only the place changes: every path and pattern in the file still starts at the root, moving it keeps what is stored. A `check.toml` in a sub folder is not read, `check` names it. The run reads the file from what it judges: the index for a commit, the commit for a push. A file git ignores, or outside of the repository, is read from the disk; nothing tells what it held at the base, so every file is in scope. The same goes, check by check, for a configuration file a tool finds there; once it is gone, the check judges every file until 1 whole run passed, and again on a branch with files that run did not judge. A file of a submodule is read from the commit recorded for the submodule; a link that leaves the repository and comes back counts as the file it leads to.
+
+`check init --config dx/check.toml` writes it there, `check hook install --config dx/check.toml` writes the path in the hooks: an editor that commits has no `CHECK_CONFIG`.
+
+| the settings | by hand | in a hook |
+|---|---|---|
+| nowhere, and never were | `78` | passes, 1 line |
+| named, not there | `78` | `78`, names the commit that removed it; on a branch that never had it, `check.toml` of the root with a warning, or passes with 1 line |
+| written, `git add` forgotten | read; `78` with `--staged` | `78`; the same for a file named by `extend` or `config` |
+| removed by the commits judged | `78` | `78` |
+| a link to nothing, or a folder | `78` | `78` |
+| only in a sub folder | `78`, names it | `78`, names it |
+| only named by `CHECK_CONFIG` | read | `78`: `check hook install --config <path>`, once a run by hand read it; a file of the nix store cannot be named there |
+| without any check | warning | `78` |
 
 ## How it decides
 
@@ -153,8 +193,32 @@ A result is reused only when all of this is the same: content of the inputs, con
 - a Rust file that nothing compiles is `KO`: `compiled by nothing: src/a.rs`
 - Rust tests: 1 result per test binary, only binaries whose inputs changed run again
 - the same work asked twice at the same time runs once, the second waits for it, as long as the first one may take; a run that waits for another one says so after 10 s. A time out of the first is no answer for a run that may wait longer
+- results lie in `~/.cache/check` (`XDG_CACHE_HOME`, `CHECK_CACHE_DIR`); without a home that can be written, in the `.git` folder, and the copies of a commit that is judged in the temporary folder (`TMPDIR`, or `/tmp` and `/var/tmp` when that lies in a repository); without both, nothing is stored and 1 warning says so
 
 Which Rust file counts as compiled by nothing: git tracks it, it lies in `src/` or `tests/` of a package that a cargo check builds, and no cargo check of the project (clippy, tests, coverage, docs) read it. Examples, benches, build scripts, test fixtures (`tests/ui/x.rs`), packages no check builds, files a source takes with `include!`, and modules behind a `cfg` (`#[cfg(..)]` before it or `#![cfg(..)]` at the top of its file) of the platform or the compiler (`windows`, `target_os`, `loom`, ..: every name but `feature`, `test` and the like) or inside a macro (`cfg_windows! { mod a; }`) are left alone. Nothing is said while a cargo check did not run or did not pass. A touched file ends `check` with `1`; `check --full` lists all of them, `check doctor` those of the last whole run. To accept 1: `input = ["**", "!src/a.rs"]` in a cargo check, or the top level `exclude`.
+
+## Repair
+
+A check without `--fix` changes no file: a preset switches off what a configuration file asks for (`fix = true` of ruff), and a tool that rewrites `Cargo.lock` works on its own copy.
+
+`--fix` and the commit hook write plain text only:
+
+- not judged by `final-newline` and `trailing-space`, never written: a file git holds for `binary`, or for `-text` with a filter (git-lfs), and one whose name or first bytes say PDF, image, archive, ..
+- judged, never written: a file with only `-text`, correct it by hand or `exclude` it
+- never written: a file with control characters or that is not UTF-8 (UTF-16, Latin-1)
+- never written: a file with the git attribute `working-tree-encoding`; `final-newline` and `trailing-space` do not judge it, the other built-in checks judge the text git stores
+- a `format` or `fix` command is given only the files that may be written; one that chooses its files itself (clippy, a check by folder) is not held back
+- kept: a byte order mark, CR LF line ends, the 2 spaces that break a line in Markdown
+- never written: the folders of version control systems (`.git`, `.jj`, `.hg`, `.svn`, ..), at any depth; files that git tracks there are judged
+- `final-newline` and `trailing-space` leave out patches and snapshots (`*.patch`, `*.diff`, `*.snap`, `*.golden`, ..), `trailing-space` also `*.csv` and `*.tsv`
+
+## When something is missing
+
+- a program: the check fails with the command that installs it (`uv tool install ruff`), or the package to add to the dev shell
+- the interpreter in the first line of a script, also behind `env`: named, with the line to write or the program to install
+- a temporary folder that can be written: 1 error, set `TMPDIR`
+- few open files allowed (`ulimit -n`): fewer checks at the same time, the same verdicts
+- output that is not text: `<binary, 3000 bytes>`
 
 ## Speed
 
@@ -171,9 +235,11 @@ A Rust workspace of 22 test binaries, 27 checks with clippy and 100% coverage, 8
 ## Hooks
 
 - `pre-commit` judges the index, repairs formatting and stages it again (`[hook] fix = false` to refuse)
+- `commit-msg` judges the message with the settings of the index
 - `pre-push` judges the last commit of each pushed branch; normally everything is stored already
 - a hook that was there before is kept and runs first
 - a dev shell can install them: `shellHook = "check hook install";`
+- settings outside of the root: `check hook install --config <path>`; `check hook status` shows the path, a later `check hook install` keeps it on every branch, `check hook install --config check.toml` goes back to the root
 - coming from prek: `prek uninstall` first
 
 ## Nix

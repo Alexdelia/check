@@ -203,7 +203,9 @@ impl Sandbox {
 			},
 		);
 		match opening.unwrap() {
-			Opening::Pinned(program) => panic!("pinned to {program}", program = program.display()),
+			Opening::Pinned(pinned) => {
+				panic!("pinned to {program}", program = pinned.program.display())
+			}
 			Opening::Ready(workspace) => *workspace,
 		}
 	}

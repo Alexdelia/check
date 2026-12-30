@@ -133,9 +133,28 @@ fn container_recipe_is_found_by_every_usual_name() {
 }
 
 #[test]
-fn trailing_space_of_a_patch_is_kept() {
-	assert!(!selects("trailing-space", "nix/fix.patch"));
-	assert!(selects("trailing-space", "nix/fix.nix"));
+fn patch_and_snapshot_stay_as_their_tool_wrote_them() {
+	for name in ["final-newline", "trailing-space"] {
+		for path in [
+			"nix/fix.patch",
+			"fix.diff",
+			"src/snapshots/a.snap",
+			"tests/__snapshots__/test_a.ambr",
+			"testdata/help.golden",
+			"a.test.js.snapshot",
+		] {
+			assert!(!selects(name, path), "{name} {path}");
+		}
+		assert!(selects(name, "nix/fix.nix"), "{name}");
+	}
+}
+
+#[test]
+fn space_that_is_a_value_of_a_table_is_kept() {
+	for path in ["data/a.csv", "data/a.tsv"] {
+		assert!(!selects("trailing-space", path), "{path}");
+		assert!(selects("final-newline", path), "{path}");
+	}
 }
 
 #[test]

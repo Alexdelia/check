@@ -1,23 +1,24 @@
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use app::{Context, Exit};
 use clock::{Clock as _, SystemClock};
-use engine::{EngineHost, Output, RunOption, RunRequest, TypedScope};
+use engine::{EngineHost, Output, RunOption, RunRequest, TypedScope, open_file_limit};
 use plan::PlanOption;
 use setting::Stage;
 use ui::OutputOption;
-use workspace::{BaseRule, CacheFolder, OpenRequest, Target};
+use workspace::{
+	BaseRule, CacheFolder, FoundSetting, OpenRequest, ProjectPlace, SettingRequest, Target,
+};
 
 use crate::failure::Failure;
 use crate::housekeeping::Housekeeping;
 use crate::misplaced_word::misplaced_word;
 use crate::process_host::ProcessHost;
-use crate::project_root::{ProjectRoot, SettingSource};
 use crate::refused_option::refused_option;
 use crate::run_argument::RunArgument;
 use crate::screen::Screen;
-use crate::unknown_name::{unknown_name, unknown_skip};
+use crate::unknown_name::{KnownName, unknown_name, unknown_skip};
 use crate::user_setting::UserSetting;
 
 const SKIP_VARIABLE: &str = "CHECK_SKIP";
@@ -41,6 +42,7 @@ pub(crate) fn run_command(
 		cache: &cache,
 		caller: &host.caller,
 		capture: host.capture,
+		open_file_limit: open_file_limit(),
 		running: host.running.as_ref(),
 		started: clock.elapsed(),
 	};
@@ -59,10 +61,11 @@ pub(crate) fn request(
 	run: &RunArgument,
 	path_list: Vec<PathBuf>,
 	variable_list: Vec<String>,
+	setting: SettingRequest,
 ) -> RunRequest {
 	RunRequest {
 		fix: run.action.fix,
-		open: opened(run),
+		open: opened(run, setting),
 		option: PlanOption {
 			force: run.selection.force,
 			full: run.selection.full,
@@ -99,13 +102,14 @@ pub(crate) fn request(
 	}
 }
 
-fn opened(run: &RunArgument) -> OpenRequest {
+fn opened(run: &RunArgument, setting: SettingRequest) -> OpenRequest {
 	OpenRequest {
 		base: match (&run.target.base, run.target.staged) {
 			(Some(revision), _) => BaseRule::Revision(revision.clone()),
 			(None, true) => BaseRule::Head,
 			(None, false) => BaseRule::Configured,
 		},
+		setting,
 		target: match (&run.target.commit, run.target.staged) {
 			(Some(revision), _) => Target::Commit(revision.clone()),
 			(None, true) => Target::Index(None),
@@ -114,7 +118,20 @@ fn opened(run: &RunArgument) -> OpenRequest {
 	}
 }
 
-fn prepared(
+fn own_file(place: &ProjectPlace, directory: &Path, given: &Path) -> Result<PathBuf, Failure> {
+	if given.as_os_str().is_empty() {
+		return Err(Failure::usage("--file is given an empty path"));
+	}
+	place.own_path(&directory.join(given)).ok_or_else(|| {
+		Failure::usage(format!(
+			"'{given}' is outside of {root}",
+			given = given.display(),
+			root = place.root.display()
+		))
+	})
+}
+
+pub(crate) fn prepared(
 	run: &RunArgument,
 	host: &ProcessHost,
 	argument_list: &[OsString],
@@ -125,6 +142,7 @@ fn prepared(
 	{
 		return Err(failure);
 	}
+	let setting = host.setting_request(run.config.path.as_deref());
 	let variable_list = skipped_by_variable(host);
 	let mut path_list = Vec::new();
 	let names_nothing = run.selection.name_list.is_empty()
@@ -132,16 +150,21 @@ fn prepared(
 		&& run.selection.file_list.is_empty()
 		&& variable_list.is_empty();
 	if !names_nothing {
-		let root = ProjectRoot::find(host)?;
-		verify_name(run, &variable_list, host, &root)?;
+		let place = host.place(&setting)?;
+		verify_name(run, &variable_list, host, &place)?;
 		path_list = run
 			.selection
 			.file_list
 			.iter()
-			.map(|path| root.inside(&host.caller.directory, path))
+			.map(|path| own_file(&place, &host.caller.directory, path))
 			.collect::<Result<_, _>>()?;
 	}
-	Ok((host.cache()?, request(run, path_list, variable_list)))
+	let cache = if run.target.staged || run.target.commit.is_some() {
+		host.cache_for_commit()?
+	} else {
+		host.cache_or_nowhere()?
+	};
+	Ok((cache, request(run, path_list, variable_list, setting)))
 }
 
 fn skipped_by_variable(host: &ProcessHost) -> Vec<String> {
@@ -159,26 +182,15 @@ fn verify_name(
 	run: &RunArgument,
 	variable_list: &[String],
 	host: &ProcessHost,
-	root: &ProjectRoot,
+	place: &ProjectPlace,
 ) -> Result<(), Failure> {
-	let source = match (&run.target.commit, run.target.staged) {
-		(Some(revision), _) => SettingSource::Commit(revision.clone()),
-		(None, true) => SettingSource::Index,
-		(None, false) => SettingSource::Worktree,
-	};
-	let Ok(project) = root.setting(&source) else {
+	let typed = run.config.path.as_deref();
+	let request = opened(run, host.setting_request(typed));
+	let Ok(found) = FoundSetting::read(place, &host.caller.directory, &request) else {
 		return Ok(());
 	};
-	let check_list: Vec<String> = project
-		.check_list
-		.into_iter()
-		.map(|check| check.name)
-		.collect();
-	unknown_name(
-		&run.selection.name_list,
-		&check_list,
-		&host.caller.directory,
-	)
-	.or_else(|| unknown_skip(&run.selection.skip_list, variable_list, &check_list))
-	.map_or(Ok(()), Err)
+	let known = KnownName::new(host, typed, found);
+	unknown_name(&run.selection.name_list, &known)
+		.or_else(|| unknown_skip(&run.selection.skip_list, variable_list, &known))
+		.map_or(Ok(()), Err)
 }

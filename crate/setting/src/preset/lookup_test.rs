@@ -6,34 +6,31 @@ fn detail(preset: &Preset) -> String {
 		.with_required(preset)
 		.build(preset.name)
 		.unwrap();
-	let (config_name_list, home_config_list, program_list, exit_list, listing) = match kind {
-		Kind::Command(command) => (
-			command.config_name_list,
-			command.home_config_list,
-			command.program_list,
-			command.finding_exit_list,
-			command.listing,
-		),
-		Kind::Format(format) => (
-			format.config_name_list,
-			format.home_config_list,
-			format.program_list,
-			Vec::new(),
-			format.listing,
-		),
+	let row_list = match kind {
+		Kind::Command(command) => {
+			let exit_list: Vec<String> = command
+				.finding_exit_list
+				.iter()
+				.map(ToString::to_string)
+				.collect();
+			vec![
+				row("config", &command.config_name_list),
+				row("home", &command.home_config_list),
+				row("program", &command.program_list),
+				row("optional program", &command.optional_program_list),
+				row("finding exit", &exit_list),
+				row("listing", &command.listing),
+			]
+		}
+		Kind::Format(format) => vec![
+			row("config", &format.config_name_list),
+			row("home", &format.home_config_list),
+			row("program", &format.program_list),
+			row("listing", &format.listing),
+		],
 		Kind::Policy(_) | Kind::Test(_) => return String::new(),
 	};
-	let exit_text: Vec<String> = exit_list.iter().map(ToString::to_string).collect();
-	[
-		row("config", &config_name_list),
-		row("home", &home_config_list),
-		row("program", &program_list),
-		row("finding exit", &exit_text),
-		row("listing", &listing),
-	]
-	.into_iter()
-	.flatten()
-	.collect()
+	row_list.into_iter().flatten().collect()
 }
 
 fn judge(preset: &Preset) -> String {
