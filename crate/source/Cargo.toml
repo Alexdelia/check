@@ -9,6 +9,9 @@ publish.workspace = true
 [lib]
 name = "source"
 
+[dependencies]
+serde.workspace = true
+
 [dev-dependencies]
 proptest.workspace = true
 

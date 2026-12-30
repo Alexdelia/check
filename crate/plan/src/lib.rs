@@ -30,6 +30,8 @@ mod linked_value;
 mod literal_input;
 mod message_unit;
 mod missing_program;
+#[cfg(test)]
+mod module_scope_test;
 mod named_file;
 #[cfg(test)]
 mod named_file_test;

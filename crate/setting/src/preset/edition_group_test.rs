@@ -88,3 +88,47 @@ fn nested_manifest_that_does_not_parse_is_left_alone() {
 		.listed();
 	assert_eq!(group_list(&request), [". 2024"]);
 }
+
+#[test]
+fn file_another_package_names_has_the_newest_edition() {
+	let request = Request::default()
+		.file("Cargo.toml", "[workspace]\nmembers = [\"a\", \"b\"]\n")
+		.file("a/Cargo.toml", &package("2018"))
+		.file("a/src/lib.rs", "mod shared;")
+		.file("a/src/shared.rs", "")
+		.file("b/Cargo.toml", &package("2024"))
+		.file(
+			"b/src/lib.rs",
+			"#[path = \"../../a/src/shared.rs\"] mod shared;",
+		)
+		.listed();
+	assert_eq!(
+		group_list(&request),
+		[". 2024", "a 2018", "a/src/shared.rs 2024"]
+	);
+	assert_eq!(group_list(&request.option("edition", "2021")), [". 2021"]);
+}
+
+#[test]
+fn rustfmt_is_asked_about_a_file_when_a_config_can_leave_it_out() {
+	let request = Request::default()
+		.file("Cargo.toml", &package("2024"))
+		.file("old/Cargo.toml", &package("2018"))
+		.listed();
+	let asked = |wanted: &Request| {
+		let format = wanted.format("rustfmt");
+		let group = format.argv_group_list.first().unwrap().clone();
+		(format.ask_argv, group.ask_argv)
+	};
+	assert_eq!(asked(&request), (None, None));
+	let plain = request.clone().file("rustfmt.toml", "max_width = 80\n");
+	assert_eq!(asked(&plain), (None, None));
+	for (path, text) in [
+		("rustfmt.toml", "ignore = [\"a.rs\"]\n"),
+		("old/.rustfmt.toml", "format_generated_files = false\n"),
+	] {
+		let (whole, group) = asked(&request.clone().file(path, text));
+		assert_eq!(edition_of(&whole.unwrap()), "2024");
+		assert_eq!(edition_of(&group.unwrap()), "2018");
+	}
+}

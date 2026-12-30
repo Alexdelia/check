@@ -7,6 +7,7 @@ use std::{fmt, io};
 
 use toml::Table;
 
+use crate::formatted_source::{FormattedSource, formatted_source};
 use crate::glob_text::literal_glob;
 use crate::manifest::{MANIFEST, parsed};
 use crate::named_path::SourceScan;
@@ -29,6 +30,7 @@ pub(crate) enum NameScope {
 
 pub struct ProjectView<'project> {
 	absence: Option<Absence<'project>>,
+	formatted_map: RefCell<BTreeMap<PathBuf, Option<Rc<FormattedSource>>>>,
 	listing: Option<Listing<'project>>,
 	manifest_map: OnceCell<BTreeMap<PathBuf, Table>>,
 	memory: Option<&'project dyn ScanMemory>,
@@ -48,6 +50,19 @@ impl<'project> ProjectView<'project> {
 			let text = self.read(&directory.join(MANIFEST)).ok().flatten()?;
 			parsed(&text)
 		})
+	}
+
+	pub(crate) fn formatted_source(&self, directory: &Path) -> Option<Rc<FormattedSource>> {
+		if let Some(known) = self.formatted_map.borrow().get(directory) {
+			return known.clone();
+		}
+		let found = formatted_source(self, directory).map(Rc::new);
+		drop(
+			self.formatted_map
+				.borrow_mut()
+				.insert(directory.to_path_buf(), found.clone()),
+		);
+		found
 	}
 
 	pub(crate) const fn is_listed(&self) -> bool {
@@ -87,6 +102,10 @@ impl<'project> ProjectView<'project> {
 		Some(self.manifest_map.get_or_init(|| manifest_map(&listing)))
 	}
 
+	pub(crate) const fn listing(&self) -> Option<Listing<'project>> {
+		self.listing
+	}
+
 	pub(crate) fn lists_manifest(&self, directory: &Path) -> bool {
 		self.listed_manifest_map()
 			.is_some_and(|manifest_map| manifest_map.contains_key(directory))
@@ -100,10 +119,15 @@ impl<'project> ProjectView<'project> {
 		parsed(&text)
 	}
 
+	pub(crate) const fn memory(&self) -> Option<&'project dyn ScanMemory> {
+		self.memory
+	}
+
 	#[must_use]
 	pub const fn new(read: Read<'project>, listing: Option<Listing<'project>>) -> Self {
 		Self {
 			absence: None,
+			formatted_map: RefCell::new(BTreeMap::new()),
 			listing,
 			manifest_map: OnceCell::new(),
 			memory: None,

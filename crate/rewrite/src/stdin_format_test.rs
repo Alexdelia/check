@@ -210,6 +210,7 @@ fn longest_folder_gives_the_arguments() {
 	]);
 	let group = |directory: &str| ArgvGroup {
 		argv: owned(&["x", directory]),
+		ask_argv: None,
 		directory: PathBuf::from(directory),
 	};
 	let case = FormatCase::new(ToolFormat {

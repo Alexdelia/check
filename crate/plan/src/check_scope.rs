@@ -54,6 +54,16 @@ impl CheckScope<'_> {
 			})
 	}
 
+	fn is_newly_chosen(&self, path: &Path) -> bool {
+		!self.is_narrowed
+			&& self
+				.workspace
+				.base
+				.as_ref()
+				.and_then(|base| base.path_set_map.get(&self.survey.check.name))
+				.is_some_and(|path_set| !path_set.contains(path))
+	}
+
 	fn is_shell_changed(&self) -> bool {
 		if matches!(self.survey.check.kind, Kind::Policy(_)) {
 			self.workspace.project.shell.nix
@@ -81,7 +91,7 @@ impl CheckScope<'_> {
 	}
 
 	pub(crate) fn touches_file(&self, file: &SurveyedFile<'_>) -> bool {
-		self.scope.touched_set.contains(file.path)
+		self.scope.touched_set.contains(file.path) || self.is_newly_chosen(file.path)
 	}
 
 	pub(crate) fn touches_folder(&self, folder: &Path) -> bool {

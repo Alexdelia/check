@@ -1,5 +1,8 @@
 mod absent_file;
 mod absent_setting;
+mod answer_map;
+#[cfg(test)]
+mod answer_map_test;
 mod base_project;
 mod base_reading;
 mod base_search;
