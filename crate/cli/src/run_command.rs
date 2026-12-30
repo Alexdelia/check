@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use app::{Context, Exit};
 use clock::{Clock as _, SystemClock};
-use engine::{EngineHost, Output, RunOption, RunRequest, TypedScope};
+use engine::{EngineHost, Output, RunOption, RunRequest, TypedScope, open_file_limit};
 use plan::PlanOption;
 use setting::Stage;
 use ui::OutputOption;
@@ -41,6 +41,7 @@ pub(crate) fn run_command(
 		cache: &cache,
 		caller: &host.caller,
 		capture: host.capture,
+		open_file_limit: open_file_limit(),
 		running: host.running.as_ref(),
 		started: clock.elapsed(),
 	};
@@ -114,7 +115,7 @@ fn opened(run: &RunArgument) -> OpenRequest {
 	}
 }
 
-fn prepared(
+pub(crate) fn prepared(
 	run: &RunArgument,
 	host: &ProcessHost,
 	argument_list: &[OsString],
@@ -141,7 +142,12 @@ fn prepared(
 			.map(|path| root.inside(&host.caller.directory, path))
 			.collect::<Result<_, _>>()?;
 	}
-	Ok((host.cache()?, request(run, path_list, variable_list)))
+	let cache = if run.target.staged || run.target.commit.is_some() {
+		host.cache_for_commit()?
+	} else {
+		host.cache_or_nowhere()?
+	};
+	Ok((cache, request(run, path_list, variable_list)))
 }
 
 fn skipped_by_variable(host: &ProcessHost) -> Vec<String> {

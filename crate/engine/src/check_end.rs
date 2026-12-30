@@ -144,9 +144,12 @@ impl Warning {
 	}
 
 	pub(crate) fn unwritable(error: &io::Error) -> Self {
-		Self::new(format!(
-			"cannot write in the cache folder, nothing is stored or shared with another run: {error}"
-		))
+		Self {
+			help: Some("set CHECK_CACHE_DIR to a folder you can write".to_owned()),
+			message: format!(
+				"cannot write in the cache folder, nothing is stored or shared with another run: {error}"
+			),
+		}
 	}
 }
 

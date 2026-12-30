@@ -4,9 +4,9 @@ use std::path::Path;
 
 use capture::Captured;
 
+use crate::nix_trace::{self, error_message};
 use crate::shell_place::{ShellPlace, innermost_place};
 
-const ERROR_KEYWORD: &str = "error:";
 const WITHOUT_NIX: &str = "`nix` is not on the PATH";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -22,6 +22,20 @@ impl ShellError {
 		C: Display,
 	{
 		Self::new(&format!("{path}: {cause}", path = path.display()))
+	}
+
+	#[must_use]
+	pub fn detail_list(&self) -> Vec<String> {
+		nix_trace::detail_list(&self.output, |message| {
+			lowercase_start(message) == self.message
+		})
+	}
+
+	#[must_use]
+	pub fn excerpt(&self) -> Vec<String> {
+		self.place
+			.as_ref()
+			.map_or_else(Vec::new, |place| nix_trace::excerpt(&self.output, place))
 	}
 
 	pub(crate) fn failed(captured: &Captured, is_shell_started: bool, root: &Path) -> Self {
@@ -104,8 +118,7 @@ fn nix_ending(code: Option<i32>) -> String {
 fn nix_message(error_text: &str) -> Option<String> {
 	error_text
 		.lines()
-		.filter_map(|line| line.trim_start().strip_prefix(ERROR_KEYWORD))
-		.map(|message| message.trim().trim_end_matches('.'))
+		.filter_map(error_message)
 		.find(|message| !message.is_empty())
 		.map(str::to_owned)
 }

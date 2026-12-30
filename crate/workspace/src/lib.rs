@@ -41,6 +41,9 @@ mod project_path;
 #[cfg(test)]
 mod project_path_test;
 mod project_place;
+mod repository_error;
+#[cfg(test)]
+mod repository_error_test;
 mod repository_folder;
 #[cfg(test)]
 mod repository_folder_test;
@@ -69,6 +72,7 @@ pub use host::Host;
 pub use open::{Opening, open};
 pub use open_error::{OpenError, OpenErrorKind};
 pub use open_request::{BaseRule, OpenRequest, Target};
+pub use repository_error::repository_error;
 pub use repository_folder::RepositoryFolder;
 pub use shell_state::ShellState;
 pub use view::View;

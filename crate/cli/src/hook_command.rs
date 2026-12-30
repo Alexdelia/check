@@ -4,6 +4,7 @@ use app::Exit;
 use hook::{HookAction, HookChange, HookDirectory, HookState};
 use ui::prose;
 use ui::resource::{diagnostic, hinted_command, path, value};
+use workspace::repository_error;
 
 use crate::failure::Failure;
 use crate::prek_leftover::prek_leftover_list;
@@ -11,8 +12,16 @@ use crate::process_host::ProcessHost;
 use crate::screen::Screen;
 use crate::table::Cell;
 
+pub(crate) fn hook_directory(host: &ProcessHost) -> Result<HookDirectory, Failure> {
+	let directory = &host.caller.directory;
+	if let Some(error) = repository_error(host.capture, directory) {
+		return Err(error.into());
+	}
+	Ok(HookDirectory::find(host.capture, directory)?)
+}
+
 pub(crate) fn hook_install(host: &ProcessHost, screen: &mut Screen<'_>) -> Result<Exit, Failure> {
-	let directory = HookDirectory::find(host.capture, &host.caller.directory)?;
+	let directory = hook_directory(host)?;
 	if let Some(refusal) = directory.outside_setting() {
 		return Err(Failure::from(refusal.clone()));
 	}
@@ -23,7 +32,7 @@ pub(crate) fn hook_install(host: &ProcessHost, screen: &mut Screen<'_>) -> Resul
 }
 
 pub(crate) fn hook_status(host: &ProcessHost, screen: &mut Screen<'_>) -> Result<Exit, Failure> {
-	let directory = HookDirectory::find(host.capture, &host.caller.directory)?;
+	let directory = hook_directory(host)?;
 	let status_list = directory.status(&host.installed_program()?)?;
 	let row_list: Vec<Vec<Cell>> = status_list
 		.iter()
@@ -61,7 +70,7 @@ pub(crate) fn hook_status(host: &ProcessHost, screen: &mut Screen<'_>) -> Result
 }
 
 pub(crate) fn hook_uninstall(host: &ProcessHost, screen: &mut Screen<'_>) -> Result<Exit, Failure> {
-	let directory = HookDirectory::find(host.capture, &host.caller.directory)?;
+	let directory = hook_directory(host)?;
 	shown_change(&directory.uninstall()?, screen)?;
 	Ok(Exit::Ok)
 }

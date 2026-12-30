@@ -2,6 +2,7 @@ use std::path::Path;
 
 use capture::Call;
 
+pub(crate) const CONFIG_OPTION: &str = "-c";
 pub(crate) const INDEX_FILE: &str = "GIT_INDEX_FILE";
 pub(crate) const LOCAL_ENV_LIST: [&str; 15] = [
 	"GIT_ALTERNATE_OBJECT_DIRECTORIES",
@@ -29,15 +30,23 @@ const PATH_MEANING_ENV_LIST: [&str; 5] = [
 	"GIT_NOGLOB_PATHSPECS",
 ];
 
-pub(crate) const STEADY_CONFIG_LIST: [Config; 5] = [
+pub(crate) const STEADY_CONFIG_LIST: [Config; 6] = [
 	("core.checkStat", "default"),
-	("core.fsmonitor", "false"),
+	("core.fsmonitor", ""),
 	("core.hooksPath", "/dev/null"),
 	("core.ignoreCase", "false"),
+	("core.splitIndex", "false"),
 	("core.trustctime", "true"),
 ];
 
 pub(crate) type Config = (&'static str, &'static str);
+
+pub(crate) fn config_argument_list(config_list: &[Config]) -> Vec<String> {
+	config_list
+		.iter()
+		.flat_map(|(key, value)| [CONFIG_OPTION.to_owned(), format!("{key}={value}")])
+		.collect()
+}
 
 pub(crate) fn quiet(call: Call) -> Call {
 	call.env("GIT_OPTIONAL_LOCKS", "0").env("LC_ALL", "C")
@@ -58,15 +67,4 @@ pub(crate) fn with_index(call: Call, index_file: Option<&Path>) -> Call {
 		Some(path) => call.env(INDEX_FILE, path),
 		None => call,
 	}
-}
-
-pub(crate) fn with_config(call: Call, config_list: &[Config]) -> Call {
-	config_list.iter().enumerate().fold(
-		call.env("GIT_CONFIG_COUNT", config_list.len().to_string()),
-		|configured, (position, config)| {
-			configured
-				.env(format!("GIT_CONFIG_KEY_{position}"), config.0)
-				.env(format!("GIT_CONFIG_VALUE_{position}"), config.1)
-		},
-	)
 }

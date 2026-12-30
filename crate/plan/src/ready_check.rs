@@ -1,9 +1,10 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::time::Duration;
 
 use environment::CheckEnvironment;
 use once::{Key, KeyEncoder};
+use tree::ByteRule;
 use verdict::{Failure, RunRecord, Subject};
 
 use crate::Reason;
@@ -17,6 +18,7 @@ pub struct ReadyCheck {
 	pub binary_list: Vec<Key>,
 	pub environment: CheckEnvironment,
 	pub failed_list: Vec<StoredFailure>,
+	pub held_map: BTreeMap<PathBuf, ByteRule>,
 	pub identity: Key,
 	pub ignored_list: Vec<PathBuf>,
 	pub input_set: BTreeSet<PathBuf>,

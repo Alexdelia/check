@@ -63,6 +63,8 @@ mod tool_failure;
 mod tool_run;
 mod unread_encoding;
 mod unsettled;
+#[cfg(test)]
+mod unsettled_test;
 
 pub use companion::Companion;
 pub use file_change::{Applied, ApplyPlace, FileChange};

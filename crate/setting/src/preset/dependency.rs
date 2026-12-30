@@ -171,6 +171,7 @@ fn outdated(input: &PresetInput<'_>) -> ToolCommand {
 		parser: Parser::CargoOutdated,
 		pass_exit_list: vec![0],
 		program_list: owned(&["cargo", "rustc"]),
+		rewritten_name_list: owned(&["Cargo.lock"]),
 		..ToolCommand::default()
 	}
 }

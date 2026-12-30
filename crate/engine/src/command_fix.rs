@@ -6,16 +6,16 @@ use judge::{CommandRequest, repair_command};
 use pipeline::StopSignal;
 use plan::{PlannedCheck, ReadyCheck};
 use setting::Kind;
-use verdict::{JudgeEnd, Judgment};
+use verdict::{JudgeEnd, Judgment, Subject};
 
 use crate::admission::{Admission, lane_list, slot};
 use crate::check_job::CheckJob;
 use crate::check_run::CheckRun;
-use crate::content_fix::unpassed_list;
 use crate::execution::{Execution, prepared};
 use crate::flight_turn::duration_text;
 use crate::judged::{cargo_prepared, cargo_settled};
 use crate::progress::ProgressView;
+use crate::repair_refusal::writable_subject_list;
 use crate::step_lane::StepLane;
 use crate::stopwatch::Stopwatch;
 use crate::workplace::Workplace;
@@ -45,6 +45,12 @@ impl CommandFix<'_> {
 	pub(crate) fn performed(&self) -> LocalFuture<'_, Option<String>> {
 		Box::pin(async move {
 			let name = &self.planned.check.name;
+			let workspace = &self.run.opened.workspace;
+			let subject_list = match writable_subject_list(workspace, self.ready).await {
+				Ok(subject_list) if subject_list.is_empty() => return None,
+				Ok(subject_list) => subject_list,
+				Err(error) => return Some(format!("{name} repaired nothing: {error}")),
+			};
 			let job = CheckJob {
 				planned: self.planned,
 				ready: self.ready,
@@ -57,7 +63,7 @@ impl CommandFix<'_> {
 				() = self.run.session.cancelled() => return None,
 				admission = self.admission(&job) => admission,
 			};
-			let repaired = self.repaired(&job, &admission).await;
+			let repaired = self.repaired(&job, &admission, &subject_list).await;
 			admission.release();
 			match repaired {
 				Ok(judgment) => match judgment.end {
@@ -80,6 +86,7 @@ impl CommandFix<'_> {
 		&'call self,
 		job: &'call CheckJob<'call>,
 		admission: &'call Admission,
+		subject_list: &'call [Subject],
 	) -> LocalFuture<'call, io::Result<Judgment>> {
 		Box::pin(async move {
 			let Kind::Command(command) = &self.planned.check.kind else {
@@ -110,7 +117,7 @@ impl CommandFix<'_> {
 				root: &admission.place.root,
 				scratch: &prepared.folder.scratch,
 				step: &step,
-				subject_list: &unpassed_list(self.ready),
+				subject_list,
 			})
 			.await;
 			cargo_settled(job, &execution, &[])?;

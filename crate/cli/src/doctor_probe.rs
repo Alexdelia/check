@@ -5,13 +5,15 @@ use std::path::Path;
 use app::Environment;
 use cli_core::doctor::{Executable, Probe, Status, is_on_path};
 use cli_core::proc::{LocalFuture, Session};
-use hook::{HookDirectory, HookState};
+use hook::HookState;
 use tempfile::tempfile_in;
+use tree::{GitVersion, OLDEST_GIT};
 use ui::resource::{diagnostic, env_name, hinted_command, value};
 use ui::{Label, Prose, label, prose};
 
+use crate::cache_place::CACHE_VARIABLE;
 use crate::failure::Failure;
-use crate::hook_command::state_name;
+use crate::hook_command::{hook_directory, state_name};
 use crate::prek_leftover::prek_leftover_list;
 use crate::process_host::ProcessHost;
 use crate::project_root::{ProjectRoot, SettingSource};
@@ -65,7 +67,7 @@ impl Probe for Optional {
 
 pub(crate) fn probe_list(host: &ProcessHost) -> Vec<Box<dyn Probe>> {
 	let mut list: Vec<Box<dyn Probe>> = vec![
-		needed(label!("git"), prose!("nothing is compared without git")),
+		answer(label!("git"), git_status(host)),
 		needed(label!("bash"), prose!("the dev shell is read with bash")),
 		needed(
 			label!("setsid"),
@@ -104,19 +106,30 @@ fn cache_status(host: &ProcessHost) -> Status {
 	match written {
 		Ok(_file) => Status::Ok,
 		Err(failure) => Status::Missing {
-			help: prose!(
-				"set {} to a folder you can write",
-				env_name("CHECK_CACHE_DIR")
-			),
+			help: prose!("set {} to a folder you can write", env_name(CACHE_VARIABLE)),
 			prose: failure.notice().prose,
 		},
+	}
+}
+
+fn git_status(host: &ProcessHost) -> Status {
+	let missing = |prose| Status::Missing {
+		help: prose!("install git {} or newer", value(&OLDEST_GIT.to_string())),
+		prose,
+	};
+	match GitVersion::installed(host.capture, &host.caller.directory) {
+		None => missing(prose!("not on PATH")),
+		Some(version) if version < OLDEST_GIT => {
+			missing(prose!("{} is too old", value(&version.to_string())))
+		}
+		Some(_) => Status::Ok,
 	}
 }
 
 fn hook_status(host: &ProcessHost) -> Status {
 	let directory = &host.caller.directory;
 	let asked = || -> Result<Status, Failure> {
-		let found = HookDirectory::find(host.capture, directory)?;
+		let found = hook_directory(host)?;
 		if let Some(refusal) = found.outside_setting() {
 			return Ok(warned(&Failure::from(refusal.clone())));
 		}

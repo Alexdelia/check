@@ -137,7 +137,7 @@ fn refused(error: &io::Error) -> RunError {
 	let exit = if error.kind() == ErrorKind::InvalidInput {
 		Exit::Usage
 	} else {
-		Exit::Unavailable
+		Exit::OsError
 	};
 	RunError {
 		help: (exit == Exit::Usage && error.to_string().starts_with("no check is named"))

@@ -1,10 +1,11 @@
-use crate::init::drafted;
+use crate::init::{Note, drafted};
 use crate::test_support::sample_repository::SampleRepository;
 
 pub(crate) const SOURCE: &str = ".pre-commit-config.yaml";
 
 #[derive(Debug)]
 pub(crate) struct Translated {
+	pub left_out_list: Vec<String>,
 	pub missing_list: Vec<String>,
 	pub note_list: Vec<String>,
 	pub stand_in_list: Vec<String>,
@@ -21,22 +22,13 @@ pub(crate) fn translated(
 	let sample = SampleRepository::new(&whole, program_list);
 	let (draft, _) = drafted(&sample.view);
 	Translated {
+		left_out_list: draft.left_out_list.iter().map(Note::line).collect(),
 		missing_list: draft
 			.missing_list
 			.iter()
-			.map(|missing| missing.check.name.clone())
+			.map(|missing| missing.name.clone())
 			.collect(),
-		note_list: draft
-			.note_list
-			.iter()
-			.map(|note| {
-				format!(
-					"{subject}: {text}",
-					subject = note.subject,
-					text = note.text
-				)
-			})
-			.collect(),
+		note_list: draft.note_list.iter().map(Note::line).collect(),
 		stand_in_list: draft.stand_in_list.clone(),
 		text: draft.text(),
 	}

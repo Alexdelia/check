@@ -149,6 +149,7 @@ fn private_hook_folder_is_never_named() {
 	let variable_list = [
 		"GIT_CONFIG_COUNT=1",
 		"GIT_CONFIG_KEY_0=core.hooksPath",
+		"GIT_CONFIG_PARAMETERS='core.hooksPath=/set/by/the/hook'",
 		"GIT_CONFIG_VALUE_0=/set/by/the/hook",
 		"HOOK=WORK/hook",
 		"PATH=/BIN",

@@ -5,8 +5,8 @@ use toml::{Table, Value};
 
 use super::command_line::program_name;
 use super::config_file::config_file;
-use super::draft::{Draft, DraftCheck, MissingCheck};
-use super::own_check::own_check;
+use super::draft::{Draft, DraftCheck};
+use super::own_check::{missing_program, own_check};
 use super::repository_view::RepositoryView;
 use super::tool_key::tool_key;
 use super::tool_rule::ToolRule;
@@ -31,10 +31,10 @@ pub(crate) fn translate_tool(tool: &ToolUse, view: &RepositoryView, draft: &mut 
 		note_stand_in(tool, policy, draft);
 		put_preset(tool, policy, Table::new(), view, draft)
 	} else {
-		own_check(tool, view).and_then(|check| put_valid(tool, None, check, view, draft))
+		put_own(tool, view, draft)
 	};
 	if let Err(cause) = result {
-		draft.note(&tool.subject, format!("left out, {cause}"));
+		draft.leave_out(&tool.subject, cause);
 	}
 }
 
@@ -133,6 +133,15 @@ pub(super) fn note_wrapper(tool: &ToolUse, start: usize, draft: &mut Draft) {
 	}
 }
 
+fn put_own(tool: &ToolUse, view: &RepositoryView, draft: &mut Draft) -> Result<(), String> {
+	let check = own_check(tool, view)?;
+	let name = check.name.clone();
+	let program_list = missing_program(tool, view).into_iter().collect();
+	put_valid(tool, None, check, view, draft)?;
+	draft.miss(&name, program_list);
+	Ok(())
+}
+
 pub(super) fn put_preset(
 	tool: &ToolUse,
 	found: &Preset,
@@ -143,7 +152,7 @@ pub(super) fn put_preset(
 	let mut check = DraftCheck::of(found.name);
 	check.table = table;
 	if found.unit == PresetUnit::File {
-		if !tool.file_list.is_empty() && !is_default(&tool.file_list, found) {
+		if !tool.file_list.is_empty() && !is_default(tool, found) {
 			check.set("file", tool.file_list.clone());
 		}
 		if !tool.exclude_list.is_empty() {
@@ -151,14 +160,9 @@ pub(super) fn put_preset(
 		}
 	}
 	let program_list = view.missing_program_list(found.program, &check.text());
-	if !program_list.is_empty() {
-		draft.missing_list.push(MissingCheck {
-			check,
-			program_list,
-		});
-		return Ok(());
-	}
-	put_valid(tool, Some(found), check, view, draft)
+	put_valid(tool, Some(found), check, view, draft)?;
+	draft.miss(found.name, program_list);
+	Ok(())
 }
 
 pub(super) fn put_valid(
@@ -183,12 +187,29 @@ pub(super) fn put_valid(
 	if project.check_list.is_empty() {
 		return Err("check has nothing to run for it".to_owned());
 	}
+	if check.table.contains_key("file") && !tool.script_list.is_empty() {
+		draft.note(
+			&tool.subject,
+			format!(
+				"scripts without extension are not judged, add them to its `file`: {list}",
+				list = tool.script_list.join(", ")
+			),
+		);
+	}
 	draft.put(&tool.subject, check);
 	Ok(())
 }
 
-fn is_default(file_list: &[String], found: &Preset) -> bool {
-	let mut given: Vec<&str> = file_list.iter().map(String::as_str).collect();
+fn is_default(tool: &ToolUse, found: &Preset) -> bool {
+	let include_list = found.file.include;
+	let covers = !include_list.is_empty()
+		&& include_list
+			.iter()
+			.all(|glob| tool.file_list.iter().any(|given| given == glob));
+	if tool.is_by_type && covers {
+		return true;
+	}
+	let mut given: Vec<&str> = tool.file_list.iter().map(String::as_str).collect();
 	let mut known = found.file.include.to_vec();
 	given.sort_unstable();
 	known.sort_unstable();

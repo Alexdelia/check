@@ -15,6 +15,7 @@ use crate::binary_file::BinaryFile;
 use crate::check_scope::CheckScope;
 use crate::check_survey::CheckSurvey;
 use crate::choice::{chosen_list, early_skip};
+use crate::held_file::HeldFile;
 use crate::identity::Identity;
 use crate::idle_glob::idle_glob_list;
 use crate::message_unit::message_unit;
@@ -36,6 +37,7 @@ pub(crate) type EnvironmentLookup<'plan> =
 pub(crate) struct Planner<'plan> {
 	pub binary: BinaryFile,
 	pub environment: &'plan EnvironmentLookup<'plan>,
+	pub held: HeldFile,
 	pub now: Timestamp,
 	pub option: &'plan PlanOption,
 	pub scope: Scope,
@@ -122,6 +124,7 @@ impl<'plan> Planner<'plan> {
 		Ok(Self {
 			binary: BinaryFile::default(),
 			environment,
+			held: HeldFile::default(),
 			now,
 			option,
 			scope: Scope::of(workspace, option)?,
@@ -235,13 +238,17 @@ impl<'plan> Planner<'plan> {
 		let mut answer = self
 			.answer(check, unit_list, &identity, known, store)
 			.map_err(|error| UnreadStore::error(self.store, error))?;
-		answer.leave_binary_out(survey, &self.binary);
+		let held_map = answer.leave_binary_out(survey, &self.binary, &self.held)?;
+		if answer.is_empty() {
+			return Ok(PlanState::Skipped(SkipReason::NoFile));
+		}
 		let mut work = KeyEncoder::new(WORK_DOMAIN, FORMAT_VERSION);
 		work.push_key(&self.workspace.repository.id);
 		work.push_text(&check.name);
 		ReadyDraft {
 			answer,
 			environment,
+			held_map,
 			identity: &identity,
 			is_forced: self.option.force,
 			store,

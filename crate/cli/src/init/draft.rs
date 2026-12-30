@@ -3,7 +3,10 @@ use std::iter::once;
 use toml::{Table, Value};
 
 const CHECK_KEY: &str = "check";
+const COMPANION_TITLE: &str = "\n# to install beside these, without it they judge less:\n";
+const LEFT_OUT_TITLE: &str = "\n# hooks that are not checked here:\n";
 const LINE_WIDTH: usize = 80;
+const OWN_KEY_LIST: [&str; 2] = ["command", "format"];
 const PRESET_KEY: &str = "preset";
 const SHELL_KEY: &str = "shell";
 const VARIANT_KEY: &str = "variant";
@@ -11,9 +14,13 @@ const VARIANT_KEY: &str = "variant";
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Draft {
 	pub check_list: Vec<DraftCheck>,
+	pub companion_list: Vec<Note>,
+	pub is_unread: bool,
+	pub left_out_list: Vec<Note>,
 	pub missing_list: Vec<MissingCheck>,
 	pub note_list: Vec<Note>,
 	pub stand_in_list: Vec<String>,
+	pub suggested_list: Vec<String>,
 	pub uses_nix: bool,
 }
 
@@ -26,7 +33,7 @@ pub(crate) struct DraftCheck {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct MissingCheck {
-	pub check: DraftCheck,
+	pub name: String,
 	pub program_list: Vec<String>,
 }
 
@@ -47,6 +54,36 @@ impl Draft {
 			)
 			.find(is_free)
 			.unwrap_or(base)
+	}
+
+	pub(crate) fn leave_out(&mut self, subject: &str, cause: impl Into<String>) {
+		let left_out = Note {
+			subject: subject.to_owned(),
+			text: cause.into(),
+		};
+		if !self.left_out_list.contains(&left_out) {
+			self.left_out_list.push(left_out);
+		}
+	}
+
+	pub(crate) fn miss(&mut self, name: &str, program_list: Vec<String>) {
+		let missing = MissingCheck {
+			name: name.to_owned(),
+			program_list,
+		};
+		if !missing.program_list.is_empty() && !self.missing_list.contains(&missing) {
+			self.missing_list.push(missing);
+		}
+	}
+
+	pub(crate) fn need(&mut self, subject: &str, dependency_list: &[String]) {
+		let companion = Note {
+			subject: subject.to_owned(),
+			text: dependency_list.join(", "),
+		};
+		if !self.companion_list.contains(&companion) {
+			self.companion_list.push(companion);
+		}
 	}
 
 	pub(crate) fn note(&mut self, subject: &str, text: impl Into<String>) {
@@ -77,9 +114,11 @@ impl Draft {
 			return;
 		}
 		let mut table = added.table;
-		let _: &mut Value = table
-			.entry(PRESET_KEY)
-			.or_insert_with(|| Value::from(added.name));
+		if !OWN_KEY_LIST.iter().any(|key| table.contains_key(*key)) {
+			let _: &mut Value = table
+				.entry(PRESET_KEY)
+				.or_insert_with(|| Value::from(added.name));
+		}
 		let name = self.free_name(hook);
 		self.check_list.push(DraftCheck {
 			is_translated: true,
@@ -121,6 +160,14 @@ impl Draft {
 		self.check_list.retain(|check| check.name != name);
 	}
 
+	pub(crate) fn suggest_untranslated(&mut self) {
+		let suggested_list = self
+			.check_list
+			.extract_if(.., |check| !check.is_translated)
+			.map(|check| check.name);
+		self.suggested_list.extend(suggested_list);
+	}
+
 	pub(crate) fn text(&self) -> String {
 		let (plain, detailed): (Vec<&DraftCheck>, Vec<&DraftCheck>) = self
 			.check_list
@@ -132,7 +179,12 @@ impl Draft {
 			""
 		};
 		let table_text: String = detailed.iter().map(|check| check.text()).collect();
-		format!("{list}{shell}{table_text}", list = preset_text(&plain))
+		format!(
+			"{list}{shell}{table_text}{companion}{left_out}",
+			companion = comment_text(COMPANION_TITLE, &self.companion_list),
+			left_out = comment_text(LEFT_OUT_TITLE, &self.left_out_list),
+			list = preset_text(&plain)
+		)
 	}
 }
 
@@ -195,6 +247,17 @@ impl DraftCheck {
 	}
 }
 
+impl Note {
+	pub(crate) fn line(&self) -> String {
+		format!(
+			"{subject}: {text}",
+			subject = self.subject,
+			text = self.text
+		)
+		.replace(char::is_control, " ")
+	}
+}
+
 pub(crate) fn check_name(wanted: &str) -> String {
 	let name: String = wanted
 		.to_lowercase()
@@ -208,6 +271,14 @@ pub(crate) fn check_name(wanted: &str) -> String {
 		})
 		.collect();
 	name.trim_matches(['-', '_']).to_owned()
+}
+
+fn comment_text(title: &str, note_list: &[Note]) -> String {
+	if note_list.is_empty() {
+		return String::new();
+	}
+	let line_list: Vec<String> = note_list.iter().map(Note::line).collect();
+	format!("{title}# {list}\n", list = line_list.join("\n# "))
 }
 
 fn preset_text(plain: &[&DraftCheck]) -> String {

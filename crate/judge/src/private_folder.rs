@@ -94,7 +94,7 @@ fn is_inside(path: &Path) -> bool {
 		.all(|component| matches!(component, Component::Normal(_)))
 }
 
-fn temporary_folder(scratch: &Path) -> io::Result<TempDir> {
+pub(crate) fn temporary_folder(scratch: &Path) -> io::Result<TempDir> {
 	fs::create_dir_all(scratch)?;
 	Builder::new()
 		.prefix(FOLDER_PREFIX)

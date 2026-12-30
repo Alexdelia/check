@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -6,6 +7,7 @@ use capture::{LocalFuture, on_thread};
 use plan::{PlanState, PlannedCheck, ReadyCheck};
 use rewrite::{PolicyRewrite, PolicyTask, judge_policy};
 use setting::Kind;
+use tree::ByteRule;
 use verdict::{Failure, Judgment};
 
 use crate::check_end::{CheckEnd, Warning};
@@ -13,7 +15,7 @@ use crate::check_job::with_stored_failure;
 use crate::check_run::CheckRun;
 use crate::input_stamp::InputStamp;
 use crate::moved_input::{moved_message, moved_on_disk, stamped};
-use crate::place_reader::target_reader;
+use crate::place_reader::{stored_reader, target_reader};
 use crate::stored::{Keeping, unjudged_count};
 
 pub(crate) struct PolicyJob<'run> {
@@ -88,6 +90,7 @@ impl PolicyJob<'_> {
 		Box::pin(async move {
 			let task_list: Vec<PolicyTask> =
 				check_list.iter().map(|check| check.task.clone()).collect();
+			let encoded_set = encoded_set(check_list);
 			let workspace = Arc::clone(&self.run.opened.workspace);
 			let thread_count = self.run.permit_count;
 			let clock = self.run.session.clock().detached();
@@ -96,7 +99,11 @@ impl PolicyJob<'_> {
 					.iter()
 					.flat_map(|task| task.path_list.iter().cloned())
 					.collect();
-				let reader = target_reader(&workspace, &path_list)?;
+				let reader = stored_reader(
+					&workspace,
+					&encoded_set,
+					target_reader(&workspace, &path_list)?,
+				)?;
 				Ok(judge_policy(&task_list, &reader, thread_count, &*clock))
 			})
 			.await?
@@ -144,6 +151,15 @@ impl PolicyJob<'_> {
 			moved_message(found)
 		})
 	}
+}
+
+fn encoded_set(check_list: &[PolicyCheck<'_>]) -> BTreeSet<PathBuf> {
+	check_list
+		.iter()
+		.flat_map(|check| &check.ready.held_map)
+		.filter(|(_, rule)| **rule == ByteRule::Encoded)
+		.map(|(path, _)| path.clone())
+		.collect()
 }
 
 fn path_list(ready: &ReadyCheck) -> Vec<PathBuf> {

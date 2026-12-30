@@ -38,11 +38,13 @@ pub struct ToolCommand {
 	pub fix: Option<Vec<String>>,
 	pub home_config_list: Vec<String>,
 	pub listing: Vec<String>,
+	pub optional_program_list: Vec<String>,
 	pub outside_list: Vec<PathBuf>,
 	pub package_env: Vec<String>,
 	pub parser: Parser,
 	pub pass_exit_list: Vec<i32>,
 	pub program_list: Vec<String>,
+	pub rewritten_name_list: Vec<String>,
 	pub variant_list: Vec<Vec<String>>,
 	pub warning_fails: bool,
 }

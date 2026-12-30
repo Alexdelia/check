@@ -12,6 +12,10 @@ pub(crate) struct Line<'content> {
 	pub terminator: &'content [u8],
 }
 
+pub(crate) fn ends_line_by_carriage_return(content: &[u8]) -> bool {
+	content.contains(&b'\r') && byte_position(content, b'\n').is_none()
+}
+
 pub(crate) fn line_list(content: &[u8]) -> impl Iterator<Item = Line<'_>> {
 	let mut remaining = content;
 	let mut number = 0_u32;

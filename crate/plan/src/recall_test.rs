@@ -257,3 +257,21 @@ fn glob_that_matches_nothing_is_told_with_its_line() {
 		]
 	);
 }
+
+#[test]
+fn name_that_matches_nothing_beside_one_that_does_is_no_warning() {
+	let setting = "[check.a]\ncommand = [\"x\"]\nfile = [\"*.sh\", \"*.zsh\", \".bashrc\", \"b/*.sh\"]\ninput = []\n";
+	let bench = Bench::new(setting, &[("a.sh", "a")]);
+	assert_eq!(
+		bench.plan().warning_list,
+		["check.toml:3: check.a: 'b/*.sh' matches no file"]
+	);
+	let other = Bench::new(setting, &[("b.txt", "a")]);
+	assert_eq!(
+		other.plan().warning_list,
+		[
+			"check.toml:3: check.a: '*.sh', '*.zsh' and 1 more match no file",
+			"check.toml:3: check.a: 'b/*.sh' matches no file"
+		]
+	);
+}

@@ -59,7 +59,7 @@ impl Policy {
 	#[must_use]
 	pub fn repair(&self, path: &Path, content: &[u8]) -> Option<Vec<u8>> {
 		if matches!(*self, Self::FinalNewline) {
-			final_newline::repair(content)
+			final_newline::repair(path, content)
 		} else if matches!(*self, Self::TrailingSpace) {
 			trailing_space::repair(path, content)
 		} else {
@@ -82,7 +82,7 @@ impl Policy {
 			Self::AsciiOnly => TraitSet::text("ascii-only", 1),
 			Self::CommitMessage(_) => TraitSet::text("commit-message", 1).with_binary(),
 			Self::FileSize { limit: _limit } => TraitSet::text("file-size", 1),
-			Self::FinalNewline => TraitSet::text("final-newline", 1).repairing(),
+			Self::FinalNewline => TraitSet::text("final-newline", 2).repairing(),
 			Self::LargeFile { limit: _limit } => TraitSet::text("large-file", 1).with_binary(),
 			Self::MergeConflict => TraitSet::text("merge-conflict", 1),
 			Self::NoComment => TraitSet::text("no-comment", 1).with_binary(),
@@ -92,7 +92,7 @@ impl Policy {
 			Self::Pattern(_) => TraitSet::text("pattern", 1),
 			Self::PrivateKey => TraitSet::text("private-key", 1),
 			Self::Syntax => TraitSet::text("syntax", 1).with_binary(),
-			Self::TrailingSpace => TraitSet::text("trailing-space", 1).repairing(),
+			Self::TrailingSpace => TraitSet::text("trailing-space", 2).repairing(),
 		}
 	}
 
@@ -106,7 +106,7 @@ impl Policy {
 			Self::AsciiOnly => ascii_only::judge(path, content),
 			Self::CommitMessage(rule) => commit_message::judge(content, &rule),
 			Self::FileSize { limit } => file_size::judge(path, content, limit),
-			Self::FinalNewline => final_newline::judge(content),
+			Self::FinalNewline => final_newline::judge(path, content),
 			Self::LargeFile { limit } => large_file::judge(content, limit),
 			Self::MergeConflict => merge_conflict::judge(path, content),
 			Self::NoComment => no_comment::judge(path, content),

@@ -9,7 +9,8 @@ use app::{AppId, Context, DefaultRunSetting, Exit, unaugmented};
 use capture::System;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use engine::{
-	EngineHost, HookRequest, Output, RunOption, RunRequest, THEME, TypedScope, run, run_hook,
+	EngineHost, HookRequest, Output, RunOption, RunRequest, THEME, TypedScope, open_file_limit,
+	run, run_hook,
 };
 use environment::Caller;
 use hook::HookEvent;
@@ -174,6 +175,7 @@ fn performed(
 		cache: &cache,
 		caller: &caller,
 		capture: &System,
+		open_file_limit: open_file_limit(),
 		running: running.as_ref(),
 		started: Duration::ZERO,
 	};

@@ -6,6 +6,7 @@ use ui::{Notice, Prose, prose, resource};
 use workspace::{OpenError, OpenErrorKind};
 
 use crate::message::message;
+use crate::problem_exit;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct RunError {
@@ -82,18 +83,13 @@ impl RunError {
 
 impl From<OpenError> for RunError {
 	fn from(error: OpenError) -> Self {
-		let exit = match error.kind {
-			OpenErrorKind::Missing | OpenErrorKind::Setting => Exit::Config,
-			OpenErrorKind::System => Exit::Unavailable,
-			OpenErrorKind::Usage => Exit::Usage,
-		};
 		Self {
 			column: error.column,
 			help: error.help,
 			is_missing_setting: error.kind == OpenErrorKind::Missing,
 			line: error.line,
 			path: error.path.map(|path| path.display().to_string()),
-			..Self::new(exit, error.message)
+			..Self::new(problem_exit(error.kind), error.message)
 		}
 	}
 }

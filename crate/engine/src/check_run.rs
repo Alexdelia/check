@@ -15,6 +15,7 @@ use ui::{Notice, prose};
 
 use crate::check_end::Warning;
 use crate::message::message;
+use crate::open_file::OpenFileShare;
 use crate::opened::Opened;
 use crate::private_folder::{CheckFolder, PrivateFolder};
 use crate::ref_name::RefName;
@@ -27,6 +28,7 @@ pub const TARGET_RUNNER: &str = "target-runner";
 const TRACER: &str = "strace";
 
 pub(crate) struct CheckRun<'run> {
+	pub check_count: usize,
 	pub disk: Relisting<WorktreeListing>,
 	pub executing: Cell<usize>,
 	pub folder: OnceCell<Arc<PrivateFolder>>,
@@ -86,12 +88,19 @@ impl<'run> CheckRun<'run> {
 		folder_parent: PathBuf,
 		ref_name: RefName<'run>,
 	) -> Self {
-		let job_count = option.job_count.unwrap_or_else(processor_count).max(1);
+		let OpenFileShare {
+			check_count,
+			job_count,
+		} = OpenFileShare::of(
+			host.open_file_limit,
+			option.job_count.unwrap_or_else(processor_count),
+		);
 		let permit_count = usize::try_from(job_count)
 			.unwrap_or(usize::MAX)
 			.min(Semaphore::MAX_PERMITS);
 		let turn = Rc::new(Turn::default());
 		Self {
+			check_count,
 			disk: Relisting::new(&turn),
 			executing: Cell::new(0),
 			folder: OnceCell::new(),

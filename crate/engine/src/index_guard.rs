@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use app::Exit;
 use capture::{LocalFuture, on_thread};
-use workspace::{Target, Workspace};
+use workspace::{OpenError, Target, Workspace};
 
 use crate::run_error::RunError;
 
@@ -18,7 +18,7 @@ impl IndexGuard {
 			return None;
 		};
 		match git.staged_change(tree_id, index_file.as_deref()) {
-			Err(error) => Some(RunError::new(Exit::Unavailable, error.to_string())),
+			Err(error) => Some(OpenError::from(error).into()),
 			Ok(found) => found.map(|path| {
 				RunError::new(
 					Exit::Code(1),

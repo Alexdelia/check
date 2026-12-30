@@ -126,6 +126,7 @@ impl Project {
 		ApplyPlace {
 			ledger: &self.ledger,
 			root: &self.root,
+			thread_count: 2,
 		}
 	}
 

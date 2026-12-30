@@ -108,9 +108,9 @@ fn what_a_preset_cannot_say_is_left_out_with_its_cause() {
 		let found = translated_entry(entry, RUST, &["cargo", "cargo-nextest", "typos"]);
 		assert!(
 			found
-				.note_list
+				.left_out_list
 				.iter()
-				.any(|note| note.starts_with("hook: left out, ") && note.contains(cause)),
+				.any(|line| line.starts_with("hook: ") && line.contains(cause)),
 			"{entry}: {found:?}"
 		);
 	}
@@ -128,7 +128,7 @@ fn a_wrapper_is_said_and_a_missing_program_too() {
 		missing.missing_list.contains(&"typos".to_owned()),
 		"{missing:?}"
 	);
-	assert!(!missing.text.contains("typos"), "{missing:?}");
+	assert!(missing.text.contains("typos"), "{missing:?}");
 }
 
 #[test]

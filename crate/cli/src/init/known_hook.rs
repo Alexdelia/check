@@ -38,10 +38,60 @@ const HOOK_LIST: [(&str, &str); 38] = [
 	("yamllint", "yamllint"),
 	("yamllint-strict", "yamllint --strict"),
 ];
+const PYTHON: &[&str] = &["pyi", "python"];
+const TOOL_LIST: [(&str, KnownHook); 7] = [
+	("black", KnownHook::of("black", &[], PYTHON)),
+	("codespell", KnownHook::of("codespell", &[], &[])),
+	("flake8", KnownHook::of("flake8", &[], &["python"])),
+	(
+		"isort",
+		KnownHook::of("isort", &["--filter-files"], &["cython", "pyi", "python"]),
+	),
+	(
+		"mypy",
+		KnownHook::of(
+			"mypy",
+			&["--ignore-missing-imports", "--scripts-are-modules"],
+			PYTHON,
+		),
+	),
+	(
+		"prettier",
+		KnownHook::of("prettier --write --ignore-unknown", &[], &[]),
+	),
+	("pyupgrade", KnownHook::of("pyupgrade", &[], &["python"])),
+];
 
-pub(crate) fn known_entry(id: &str) -> Option<&'static str> {
-	HOOK_LIST
-		.iter()
-		.find(|&&(known, _)| known == id)
-		.map(|&(_, entry)| entry)
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct KnownHook {
+	pub argument_list: &'static [&'static str],
+	pub entry: &'static str,
+	pub type_list: &'static [&'static str],
+}
+
+impl KnownHook {
+	pub(crate) fn find(id: &str) -> Option<Self> {
+		let preset = HOOK_LIST
+			.iter()
+			.find(|&&(known, _)| known == id)
+			.map(|&(_, entry)| Self::of(entry, &[], &[]));
+		preset.or_else(|| {
+			TOOL_LIST
+				.iter()
+				.find(|&&(known, _)| known == id)
+				.map(|&(_, hook)| hook)
+		})
+	}
+
+	const fn of(
+		entry: &'static str,
+		argument_list: &'static [&'static str],
+		type_list: &'static [&'static str],
+	) -> Self {
+		Self {
+			argument_list,
+			entry,
+			type_list,
+		}
+	}
 }

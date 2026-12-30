@@ -1,5 +1,6 @@
 use std::ffi::OsString;
 use std::fmt::{self, Debug, Formatter};
+use std::fs;
 use std::os::unix::ffi::OsStringExt as _;
 use std::path::{Path, PathBuf};
 
@@ -77,24 +78,22 @@ impl<'query> GitQuery<'query> {
 	}
 
 	fn path(&self, argument_list: &[&str]) -> Result<PathBuf, HookError> {
-		let captured =
-			self.run(&[&["rev-parse", "--path-format=absolute"], argument_list].concat())?;
+		let captured = self.run(&[&["rev-parse"], argument_list].concat())?;
 		let mut byte_list = self.passed(captured)?;
 		if byte_list.last() == Some(&b'\n') {
 			let _: Option<u8> = byte_list.pop();
 		}
-		let path = PathBuf::from(OsString::from_vec(byte_list));
-		if path.is_relative() {
+		if byte_list.is_empty() {
 			return Err(HookError::at(
 				self.start,
 				format!(
-					"git answered {path:?} where an absolute path was asked",
-					path = path.display().to_string()
+					"git rev-parse {option} printed no path",
+					option = argument_list.join(" ")
 				),
-			)
-			.with_help("git 2.31 or later is needed"));
+			));
 		}
-		Ok(path)
+		let path = self.start.join(OsString::from_vec(byte_list));
+		Ok(settled(&path))
 	}
 
 	pub(crate) fn repository_option(&self) -> Result<String, HookError> {
@@ -166,4 +165,14 @@ impl Debug for GitQuery<'_> {
 			.field("start", &self.start)
 			.finish_non_exhaustive()
 	}
+}
+
+fn settled(path: &Path) -> PathBuf {
+	path.ancestors()
+		.find_map(|known| {
+			let real = fs::canonicalize(known).ok()?;
+			let rest = path.strip_prefix(known).ok()?;
+			Some(real.join(rest).components().collect())
+		})
+		.unwrap_or_else(|| path.to_path_buf())
 }

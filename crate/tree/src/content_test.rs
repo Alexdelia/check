@@ -3,9 +3,10 @@ use std::io::ErrorKind;
 use std::os::unix::fs::symlink;
 use std::path::Path;
 
+use capture::Captured;
 use capture::test_support::ScriptedCapture;
 
-use crate::test_support::{IsolatedCapture, Repository, file, tree_of};
+use crate::test_support::{IsolatedCapture, Repository, file, steady_answer, tree_of};
 use crate::{Content, Entry, EntryKind, Git, ObjectFormat, ObjectId, Tree, plain_tree};
 
 fn read_all(content: &Content<'_>, tree: &Tree) -> Vec<Vec<u8>> {
@@ -129,10 +130,16 @@ fn missing_object_and_other_kind_leave_the_rest_readable() {
 
 #[test]
 fn failure_of_git_is_the_error_of_every_file() {
-	let capture = ScriptedCapture::default().code(
-		&["git", "--git-dir=/g", "cat-file", "--batch"],
-		128,
-		"fatal: broken",
+	let capture = steady_answer(
+		ScriptedCapture::default(),
+		&["--git-dir=/g"],
+		&[],
+		&["cat-file", "--batch"],
+		Captured {
+			code: Some(128_i32),
+			stderr: b"fatal: broken".to_vec(),
+			..Captured::default()
+		},
 	);
 	let git = Git::new(&capture, ObjectFormat::Sha1, "/g".into(), "/g".into(), None);
 	let entry = file("1");

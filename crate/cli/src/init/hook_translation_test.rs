@@ -2,10 +2,6 @@ use super::init_command::drafted;
 use crate::test_support::sample_repository::SampleRepository;
 use crate::test_support::translated_hook::{SOURCE, translated};
 
-fn note_list_of(hook_text: &str, file_list: &[(&str, &str)], program_list: &[&str]) -> Vec<String> {
-	translated(hook_text, file_list, program_list).note_list
-}
-
 fn text_of(hook_text: &str, file_list: &[(&str, &str)], program_list: &[&str]) -> String {
 	translated(hook_text, file_list, program_list).text
 }
@@ -35,26 +31,8 @@ fn an_unknown_tool_becomes_a_command_check() {
 	);
 	assert!(
 		text.contains(
-			"[check.my-lint]\ncommand = [\"lint\", \"--strict\"]\nfile = [\"src/**\"]\ninput = []\nstage = \"push\"\n"
+			"[check.my-lint]\ncommand = [\"lint\", \"--strict\"]\nfile = [\"src/**\"]\ninput = [\"**\"]\nstage = \"push\"\n"
 		),
-		"{text}"
-	);
-}
-
-#[test]
-fn the_input_of_a_command_holds_its_configuration() {
-	let text = text_of(
-		"  - id: lint\n    language: system\n    entry: lint --rule=dx/rule.txt\n    files: ^src/\n",
-		&[
-			(".lint.toml", ""),
-			("dx/rule.txt", ""),
-			("lintel.md", ""),
-			("src/a.x", "x\n"),
-		],
-		&["lint"],
-	);
-	assert!(
-		text.contains("input = [\".lint.toml\", \"dx/rule.txt\"]"),
 		"{text}"
 	);
 }
@@ -125,21 +103,6 @@ repos:
 }
 
 #[test]
-fn a_hook_of_the_message_names_the_preset() {
-	let note_list = note_list_of(
-		"  - id: shape\n    language: system\n    entry: lint\n    stages: [commit-msg]\n",
-		&[],
-		&["lint"],
-	);
-	assert!(
-		note_list
-			.iter()
-			.any(|note| note.contains("the preset commit-message")),
-		"{note_list:?}"
-	);
-}
-
-#[test]
 fn a_text_pattern_becomes_the_preset_pattern() {
 	let text = text_of(
 		"  - id: no-debug\n    language: pygrep\n    entry: dbg!\n    types: [rust]\n",
@@ -149,44 +112,6 @@ fn a_text_pattern_becomes_the_preset_pattern() {
 	assert!(text.contains("[check.no-debug]"), "{text}");
 	assert!(text.contains("pattern = \"dbg!\""), "{text}");
 	assert!(text.contains("file = [\"*.rs\"]"), "{text}");
-}
-
-#[test]
-fn a_hook_that_cannot_be_kept_is_named() {
-	let note_list = note_list_of(
-		concat!(
-			"  - id: gone\n    language: system\n    entry: gone\n",
-			"  - id: unread\n    language: system\n    entry: lint\n    files: '\\d+'\n",
-			"  - id: message\n    language: system\n    entry: lint\n    stages: [commit-msg]\n",
-			"  - id: mystery\n    language: python\n    entry: mystery\n",
-			"  - id: writer\n    language: system\n    entry: lint --fix\n    pass_filenames: false\n",
-			"  - id: typed\n    language: system\n    entry: lint\n    types: [cobol]\n",
-		),
-		&[("a.txt", "x\n")],
-		&["lint"],
-	);
-	for id in ["gone", "unread", "message", "mystery", "writer", "typed"] {
-		assert!(
-			note_list
-				.iter()
-				.any(|note| note.starts_with(&format!("{id}: left out, "))),
-			"{id}: {note_list:?}"
-		);
-	}
-}
-
-#[test]
-fn an_unreadable_file_is_said() {
-	let sample = SampleRepository::new(&[(SOURCE, "repos: &all\n")], &[]);
-	let (draft, _) = drafted(&sample.view);
-	assert!(
-		draft
-			.note_list
-			.iter()
-			.any(|note| note.subject == SOURCE && note.text.starts_with("not translated, line 1 ")),
-		"{notes:?}",
-		notes = draft.note_list
-	);
 }
 
 #[test]
@@ -202,6 +127,27 @@ fn the_same_tool_twice_keeps_both() {
 	assert!(text.contains("[check.typos]\n"), "{text}");
 	assert!(text.contains("[check.spell-doc]\n"), "{text}");
 	assert!(text.contains("preset = \"typos\""), "{text}");
+}
+
+#[test]
+fn the_same_own_hook_twice_keeps_both() {
+	let text = text_of(
+		concat!(
+			"  - id: lint\n    language: system\n    entry: lint a\n",
+			"  - id: lint\n    language: system\n    entry: lint b\n",
+		),
+		&[("a.txt", "x\n")],
+		&["lint"],
+	);
+	assert!(
+		text.contains("[check.lint]\ncommand = [\"lint\", \"a\"]"),
+		"{text}"
+	);
+	assert!(
+		text.contains("[check.lint-2]\ncommand = [\"lint\", \"b\"]"),
+		"{text}"
+	);
+	assert!(!text.contains("preset = \"lint\""), "{text}");
 }
 
 #[test]
@@ -236,30 +182,6 @@ fn a_folder_and_a_type_are_1_pattern() {
 		&["lint"],
 	);
 	assert!(text.contains("file = [\"src/**/*.rs\"]"), "{text}");
-}
-
-#[test]
-fn a_file_and_another_type_are_left_out() {
-	let note_list = note_list_of(
-		concat!(
-			"  - id: lint\n    language: system\n    entry: lint\n    files: ^a\\.md$\n    types: [rust]\n",
-			"  - id: late\n    language: system\n    entry: lint\n    stages: [post-commit]\n",
-		),
-		&[("a.md", "x\n")],
-		&["lint"],
-	);
-	assert!(
-		note_list
-			.iter()
-			.any(|note| note.starts_with("lint: left out, its pattern ")),
-		"{note_list:?}"
-	);
-	assert!(
-		note_list.contains(
-			&"late: left out, it runs at post-commit, check has no such stage".to_owned()
-		),
-		"{note_list:?}"
-	);
 }
 
 #[test]

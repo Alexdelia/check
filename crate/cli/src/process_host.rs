@@ -1,4 +1,4 @@
-use std::env::vars_os;
+use std::env::{temp_dir, vars_os};
 use std::fmt::{self, Debug, Formatter};
 use std::path::{Path, PathBuf};
 
@@ -9,7 +9,9 @@ use ui::prose;
 use ui::resource::env_name;
 use workspace::CacheFolder;
 
+use crate::cache_place::{CACHE_VARIABLE, cache_place, nowhere};
 use crate::failure::Failure;
+use crate::snapshot_place::{snapshot_root_list, verify_snapshot};
 
 const WRAPPED_PROGRAM: &str = ".check-wrapped";
 const PROGRAM: &str = "check";
@@ -19,16 +21,28 @@ pub(crate) struct ProcessHost {
 	pub caller: Caller,
 	pub capture: &'static dyn Capture,
 	pub running: Option<PathBuf>,
+	pub snapshot_root_list: Vec<PathBuf>,
+	pub temporary: PathBuf,
 }
 
 impl ProcessHost {
 	pub(crate) fn cache(&self) -> Result<CacheFolder, Failure> {
-		CacheFolder::find(&self.caller)?.ok_or_else(|| {
+		cache_place(self)?.ok_or_else(|| {
 			Failure::usage("no folder for the cache: HOME is not set").with_help(prose!(
 				"set {} to an absolute path",
-				env_name("CHECK_CACHE_DIR")
+				env_name(CACHE_VARIABLE)
 			))
 		})
+	}
+
+	pub(crate) fn cache_for_commit(&self) -> Result<CacheFolder, Failure> {
+		let cache = self.cache_or_nowhere()?;
+		verify_snapshot(&cache, &self.temporary)?;
+		Ok(cache)
+	}
+
+	pub(crate) fn cache_or_nowhere(&self) -> Result<CacheFolder, Failure> {
+		Ok(cache_place(self)?.unwrap_or_else(nowhere))
 	}
 
 	pub(crate) fn found_in(directory: PathBuf) -> Self {
@@ -39,6 +53,8 @@ impl ProcessHost {
 			},
 			capture: &SYSTEM,
 			running: None,
+			snapshot_root_list: Vec::new(),
+			temporary: temp_dir(),
 		}
 	}
 
@@ -56,8 +72,11 @@ impl ProcessHost {
 				format!("cannot read the current directory: {error}"),
 			)
 		})?;
+		let temporary = context.env.tmpdir.clone().unwrap_or_else(temp_dir);
 		Ok(Self {
 			running: (context.binary)().ok(),
+			snapshot_root_list: snapshot_root_list(&temporary, context.env.uid),
+			temporary,
 			..Self::found_in(directory.clone())
 		})
 	}

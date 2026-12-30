@@ -5,8 +5,11 @@ use finding::Finding;
 use setting::FileArgument;
 
 use crate::CommandRequest;
+use crate::mirror::Mirror;
 use crate::private_folder::{CopyRequest, PrivateFolder};
 use crate::target::Target;
+
+type Fill = Box<dyn FnOnce() -> Result<PrivateFolder, String> + Send>;
 
 #[derive(Debug)]
 pub(crate) struct CallPlace {
@@ -47,18 +50,10 @@ impl CallPlace {
 	) -> LocalFuture<'call, Result<Self, String>> {
 		Box::pin(async move {
 			let directory = target.directory(request);
-			let Some(file_list) = copied_list(request, target) else {
+			let Some(fill) = private_fill(request, target) else {
 				return Ok(Self::new(request.root.to_path_buf(), directory, None));
 			};
-			let copy = CopyRequest {
-				config_name_list: request.command.config_name_list.clone(),
-				config_path_list: request.command.config_path_list.clone(),
-				directory: directory.to_path_buf(),
-				file_list: file_list.to_vec(),
-				root: request.root.to_path_buf(),
-				scratch: request.scratch.to_path_buf(),
-			};
-			let private = on_thread(move || PrivateFolder::fill(&copy))
+			let private = on_thread(fill)
 				.await
 				.map_err(|cause| format!("cannot make a private folder: {cause}"))??;
 			Ok(Self::new(private.root.clone(), directory, Some(private)))
@@ -76,4 +71,32 @@ pub(crate) fn copied_list<'target>(
 		}
 		Target::Directory(_) | Target::FileList(_) | Target::Project => None,
 	}
+}
+
+fn private_fill(request: &CommandRequest<'_>, target: &Target) -> Option<Fill> {
+	let command = request.command;
+	let directory = target.directory(request).to_path_buf();
+	let root = request.root.to_path_buf();
+	let scratch = request.scratch.to_path_buf();
+	if let Some(file_list) = copied_list(request, target) {
+		let copy = CopyRequest {
+			config_name_list: command.config_name_list.clone(),
+			config_path_list: command.config_path_list.clone(),
+			directory,
+			file_list: file_list.to_vec(),
+			root,
+			scratch,
+		};
+		return Some(Box::new(move || PrivateFolder::fill(&copy)));
+	}
+	if command.rewritten_name_list.is_empty() {
+		return None;
+	}
+	let mirror = Mirror {
+		directory,
+		rewritten_name_list: command.rewritten_name_list.clone(),
+		root,
+		scratch,
+	};
+	Some(Box::new(move || mirror.fill()))
 }

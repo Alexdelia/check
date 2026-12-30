@@ -46,6 +46,15 @@ struct Age {
 	temporary_limit: SystemTime,
 }
 
+impl Age {
+	fn new(now: Timestamp, unused_for: Duration) -> Self {
+		Self {
+			limit: before(now, unused_for),
+			temporary_limit: before(now, unused_for.max(TEMPORARY_AGE)),
+		}
+	}
+}
+
 pub(crate) fn sweep(
 	cache: &CacheFolder,
 	now: Timestamp,
@@ -54,10 +63,7 @@ pub(crate) fn sweep(
 	let mut swept = Swept::default();
 	let report = Store::open(&cache.verdict()).sweep(now, unused_for)?;
 	swept.add(report.removed.byte_count);
-	let age = Age {
-		limit: before(now, unused_for),
-		temporary_limit: before(now, unused_for.max(TEMPORARY_AGE)),
-	};
+	let age = Age::new(now, unused_for);
 	for repository in CachedRepository::list(cache) {
 		sweep_snapshot(&repository.folder.join(SNAPSHOT_FOLDER), age, &mut swept)?;
 		sweep_shell(&repository.folder.join(SHELL_FOLDER), age, &mut swept)?;
@@ -71,6 +77,19 @@ pub(crate) fn sweep(
 		repository.remove_if_empty();
 	}
 	Ok(swept)
+}
+
+pub(crate) fn sweep_apart(
+	root: &Path,
+	now: Timestamp,
+	unused_for: Duration,
+	swept: &mut Swept,
+) -> io::Result<()> {
+	for repository in entry_list(root) {
+		sweep_snapshot(&repository.path(), Age::new(now, unused_for), swept)?;
+	}
+	drop_if_empty(root);
+	Ok(())
 }
 
 fn before(now: Timestamp, age: Duration) -> SystemTime {

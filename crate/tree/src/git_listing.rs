@@ -4,15 +4,16 @@ use std::os::unix::fs::MetadataExt as _;
 use capture::{Call, Captured, both};
 
 use crate::git_env::Config;
-use crate::record::record_list;
+use crate::record::{path_of, record_list};
 use crate::tracked_file::{TrackedFile, tracked_file_list};
-use crate::{Git, GitError};
+use crate::{Git, GitError, is_in_version_store};
 
 const ATTEMPT_LIMIT: usize = 10;
 const CHANGED_PREFIX: &[u8] = b"1 ";
 const CHANGED_FIELD_COUNT: usize = 9;
 const HEADER_PREFIX: &[u8] = b"# ";
-const STATUS_CONFIG_LIST: [Config; 2] = [("core.fileMode", "true"), ("core.symlinks", "true")];
+pub(crate) const STATUS_CONFIG_LIST: [Config; 2] =
+	[("core.fileMode", "true"), ("core.symlinks", "true")];
 const UNCHANGED_IN_WORKTREE: u8 = b'.';
 const UNMERGED_PREFIX: &[u8] = b"u ";
 const UNMERGED_FIELD_COUNT: usize = 11;
@@ -108,11 +109,13 @@ fn status(record: &[u8]) -> Option<Status<'_>> {
 		Some(Status::Settled)
 	} else if let Some(path) = record.strip_prefix(UNTRACKED_PREFIX) {
 		let is_nested_repository = path.ends_with(b"/");
-		Some(if is_nested_repository {
-			Status::Settled
-		} else {
-			Status::Untracked(path)
-		})
+		Some(
+			if is_nested_repository || is_in_version_store(&path_of(path)) {
+				Status::Settled
+			} else {
+				Status::Untracked(path)
+			},
+		)
 	} else if record.starts_with(UNMERGED_PREFIX) {
 		field(UNMERGED_FIELD_COUNT).map(Status::Doubtful)
 	} else if record.starts_with(CHANGED_PREFIX) {

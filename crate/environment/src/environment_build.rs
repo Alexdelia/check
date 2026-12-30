@@ -42,9 +42,11 @@ impl EnvironmentBuild<'_> {
 		need: &ProgramNeed,
 		identity: &ProgramIdentity<'_>,
 	) -> io::Result<()> {
-		for name in &need.name_list {
+		for name in need.name_list.iter().chain(&need.optional_name_list) {
 			let Some(program) = identity.search.find(name) else {
-				environment.missing_list.push(name.clone());
+				if need.name_list.contains(name) {
+					environment.missing_list.push(name.clone());
+				}
 				continue;
 			};
 			let text = identity.text(&program.path)?;

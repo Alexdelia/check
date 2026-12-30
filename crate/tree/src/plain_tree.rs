@@ -1,4 +1,3 @@
-use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -6,9 +5,7 @@ use ignore::{DirEntry, WalkBuilder};
 
 use crate::disk::{self, OnDisk};
 use crate::git_error::printable;
-use crate::{Entry, ObjectFormat, ObjectId, Tree, parallel};
-
-const GIT_DIRECTORY: &str = ".git";
+use crate::{Entry, ObjectFormat, ObjectId, Tree, is_version_store, parallel};
 
 fn hashed(root: &Path, path: &Path) -> io::Result<Option<(PathBuf, Entry)>> {
 	match disk::read(root, path).map_err(|error| naming(path, &error))? {
@@ -23,12 +20,17 @@ fn hashed(root: &Path, path: &Path) -> io::Result<Option<(PathBuf, Entry)>> {
 	}
 }
 
+fn is_store(entry: &DirEntry) -> bool {
+	let is_folder = entry.file_type().is_some_and(|kind| kind.is_dir());
+	is_version_store(entry.file_name(), is_folder)
+}
+
 fn listed(root: &Path) -> io::Result<Vec<PathBuf>> {
 	WalkBuilder::new(root)
 		.standard_filters(false)
 		.git_ignore(true)
 		.require_git(false)
-		.filter_entry(|entry| entry.depth() == 0 || entry.file_name() != OsStr::new(GIT_DIRECTORY))
+		.filter_entry(|entry| entry.depth() == 0 || !is_store(entry))
 		.build()
 		.filter_map(|walked| match walked {
 			Ok(entry) => relative_file(root, &entry).map(Ok),

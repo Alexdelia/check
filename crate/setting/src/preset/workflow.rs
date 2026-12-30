@@ -36,9 +36,10 @@ fn actionlint(input: &PresetInput<'_>) -> ToolCommand {
 		config_path_list: config_path_list(input),
 		finding_exit_list: vec![1],
 		listing: owned(&["**"]),
+		optional_program_list: owned(&["pyflakes"]),
 		parser: Parser::Gcc,
 		pass_exit_list: vec![0],
-		program_list: owned(&["pyflakes", "shellcheck"]),
+		program_list: owned(&["shellcheck"]),
 		..ToolCommand::default()
 	}
 }

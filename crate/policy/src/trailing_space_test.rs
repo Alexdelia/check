@@ -30,6 +30,8 @@ fn trailing_space_removes_it_and_keeps_the_line_ending() {
 	);
 	assert_eq!(repaired("a.rs", "a \r \n").unwrap(), "a\n");
 	assert_eq!(repaired("a.rs", "a \r\r\n").unwrap(), "a\r\n");
+	assert_eq!(repaired("a.rs", "\u{feff}a \n").unwrap(), "\u{feff}a\n");
+	assert_eq!(repaired("a", "no line end ").unwrap(), "no line end");
 }
 
 #[test]
@@ -43,9 +45,29 @@ fn trailing_space_accepts_a_clean_or_binary_content() {
 }
 
 #[test]
+fn trailing_space_leaves_alone_what_is_not_text() {
+	let late_nul = [vec![b'a'; 9000], b" \n\0".to_vec()].concat();
+	for (name, content) in [
+		("a", late_nul.as_slice()),
+		("a", b"caf\xe9 \n"),
+		("a", b"\xfe\xff\0a\0 \n\0"),
+		("a", b"\n\x05he \nlo"),
+		("a", b"%PDF-1.4 \n"),
+		("a", b"a \rb \r"),
+		("a.sig", b"words \n"),
+	] {
+		let path = Path::new(name);
+		assert_eq!(TrailingSpace.judge(path, content), [], "{content:?}");
+		assert_eq!(TrailingSpace.repair(path, content), None, "{content:?}");
+	}
+}
+
+#[test]
 fn trailing_space_keeps_a_markdown_line_break() {
 	assert_accepted(&TrailingSpace, "a.md", &["a  \nb\n", "a  \r\nb\n"]);
-	assert_eq!(repaired("a.md", "a  \nb\n"), None);
+	for name in ["a.md", "README.MD", "a.markdown", "a.mdx", "a.Rmd"] {
+		assert_eq!(repaired(name, "a  \nb\n"), None, "{name}");
+	}
 	assert_eq!(repaired("a.rs", "a  \nb\n").unwrap(), "a\nb\n");
 	assert_eq!(
 		report(&TrailingSpace, "a.md", "a \nb   \nc\t\n"),

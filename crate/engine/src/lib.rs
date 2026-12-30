@@ -33,6 +33,9 @@ mod hook_run;
 mod hook_run_test;
 mod index_guard;
 mod input_stamp;
+mod interpreter;
+#[cfg(test)]
+mod interpreter_test;
 mod judged;
 mod kept_hook;
 mod line_end;
@@ -43,7 +46,12 @@ mod message;
 #[cfg(test)]
 mod message_test;
 mod missing_program;
+#[cfg(test)]
+mod missing_program_test;
 mod moved_input;
+mod open_file;
+#[cfg(test)]
+mod open_file_test;
 mod opened;
 mod pinned;
 mod place_reader;
@@ -52,6 +60,8 @@ mod policy_job;
 mod private_folder;
 #[cfg(test)]
 mod private_folder_test;
+mod private_parent;
+mod problem_exit;
 mod program_path;
 #[cfg(test)]
 mod program_path_test;
@@ -63,6 +73,7 @@ mod ref_name;
 mod ref_name_test;
 mod relisting;
 mod repair_hint;
+mod repair_refusal;
 mod report_document;
 mod report_session;
 mod report_setting;
@@ -86,9 +97,6 @@ mod slot_demand;
 mod slot_demand_test;
 mod slot_holding;
 mod snapshot_extra;
-mod source_excerpt;
-#[cfg(test)]
-mod source_excerpt_test;
 mod start_mark;
 mod step_lane;
 mod step_record;
@@ -111,6 +119,9 @@ pub use engine_host::EngineHost;
 pub use folder_removal::remove_folder;
 pub use hook_run::{HookRequest, run_hook};
 pub use message::{Message, message};
+pub use open_file::open_file_limit;
+pub use private_parent::private_parent;
+pub use problem_exit::problem_exit;
 pub use report_setting::report_setting;
 pub use run::run;
 pub use run_request::{Output, RunOption, RunRequest, TypedScope};

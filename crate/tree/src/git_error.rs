@@ -1,12 +1,18 @@
 use std::error::Error;
 use std::ffi::OsStr;
 use std::fmt;
-use std::io;
+use std::io::{self, ErrorKind};
+use std::mem;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use capture::{Call, Captured};
 
+use crate::GitErrorKind;
+use crate::git_env::CONFIG_OPTION;
+use crate::git_version::{GitVersion, OLDEST_GIT};
+
+const OWNER_ADVICE: &str = "git config --global --add safe.directory ";
 const PLACE_PREFIX_LIST: [&str; 2] = ["--git-dir=", "--work-tree="];
 const SIDE_NOTE_PREFIX_LIST: [&str; 2] = ["hint:", "warning:"];
 
@@ -20,12 +26,19 @@ pub enum GitError {
 		path: PathBuf,
 		source: Arc<io::Error>,
 	},
+	Missing,
 	Output {
 		command: String,
+	},
+	Owner {
+		advice: String,
 	},
 	Spawn {
 		command: String,
 		source: Arc<io::Error>,
+	},
+	TooOld {
+		version: GitVersion,
 	},
 	UnknownBase {
 		name: String,
@@ -38,7 +51,70 @@ pub enum GitError {
 	},
 }
 
+#[derive(Debug)]
+struct Account {
+	help: Option<String>,
+	kind: GitErrorKind,
+	message: String,
+}
+
+impl Account {
+	fn program(message: String) -> Self {
+		Self {
+			help: Some(format!("install git {OLDEST_GIT} or newer")),
+			kind: GitErrorKind::Program,
+			message,
+		}
+	}
+
+	const fn repository(message: String) -> Self {
+		Self {
+			help: None,
+			kind: GitErrorKind::Repository,
+			message,
+		}
+	}
+}
+
 impl GitError {
+	fn account(&self) -> Account {
+		match self.clone() {
+			Self::Failed { command, message } => {
+				Account::repository(format!("`{command}` failed: {message}"))
+			}
+			Self::File { path, source } => {
+				Account::repository(format!("`{path}`: {source}", path = printable(&path)))
+			}
+			Self::Missing => Account::program("git is not on the PATH".to_owned()),
+			Self::Output { command } => {
+				Account::repository(format!("`{command}` printed an unexpected answer"))
+			}
+			Self::Owner { advice } => Account {
+				help: Some(advice),
+				..Account::repository(
+					"git refuses this repository: it belongs to another user".to_owned(),
+				)
+			},
+			Self::Spawn { command, source } => {
+				Account::repository(format!("cannot run `{command}`: {source}"))
+			}
+			Self::TooOld { version } => Account::program(format!("git {version} is too old")),
+			Self::UnknownBase { name } => Account::repository(format!(
+				"base `{name}` is not a commit",
+				name = printable(&name)
+			)),
+			Self::Unmerged { path } => Account {
+				help: Some("resolve the conflict, then git add".to_owned()),
+				kind: GitErrorKind::Usage,
+				message: format!("`{path}` is not merged", path = printable(&path)),
+			},
+			Self::WithoutWorktree { git_dir } => Account::repository(format!(
+				"`{path}` has no worktree",
+				path = printable(&git_dir)
+			)),
+		}
+	}
+
 	pub(crate) fn at<Output>(
 		path: &Path,
 		work: impl FnOnce(&Path) -> io::Result<Output>,
@@ -47,10 +123,13 @@ impl GitError {
 	}
 
 	pub(crate) fn failed(call: &Call, captured: &Captured) -> Self {
-		Self::Failed {
-			command: command_text(call),
-			message: failure_message(captured),
-		}
+		owner_advice(captured).map_or_else(
+			|| Self::Failed {
+				command: command_text(call),
+				message: failure_message(captured),
+			},
+			|advice| Self::Owner { advice },
+		)
 	}
 
 	pub(crate) fn file(path: &Path, source: io::Error) -> Self {
@@ -58,6 +137,16 @@ impl GitError {
 			path: path.to_path_buf(),
 			source: Arc::new(source),
 		}
+	}
+
+	#[must_use]
+	pub fn help(&self) -> Option<String> {
+		self.account().help
+	}
+
+	#[must_use]
+	pub fn kind(&self) -> GitErrorKind {
+		self.account().kind
 	}
 
 	pub(crate) fn output(call: &Call) -> Self {
@@ -74,6 +163,9 @@ impl GitError {
 	}
 
 	pub(crate) fn spawn(call: &Call, source: io::Error) -> Self {
+		if source.kind() == ErrorKind::NotFound && call.directory().is_dir() {
+			return Self::Missing;
+		}
 		Self::Spawn {
 			command: command_text(call),
 			source: Arc::new(source),
@@ -83,36 +175,24 @@ impl GitError {
 
 impl fmt::Display for GitError {
 	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-		match self.clone() {
-			Self::Failed { command, message } => write!(f, "`{command}` failed: {message}"),
-			Self::File { path, source } => {
-				write!(f, "`{path}`: {source}", path = printable(&path))
-			}
-			Self::Output { command } => write!(f, "`{command}` printed an unexpected answer"),
-			Self::Spawn { command, source } => write!(f, "cannot run `{command}`: {source}"),
-			Self::UnknownBase { name } => {
-				write!(f, "base `{name}` is not a commit", name = printable(&name))
-			}
-			Self::Unmerged { path } => {
-				write!(f, "`{path}` is not merged", path = printable(&path))
-			}
-			Self::WithoutWorktree { git_dir } => {
-				write!(f, "`{path}` has no worktree", path = printable(&git_dir))
-			}
-		}
+		f.write_str(&self.account().message)
 	}
 }
 
 impl Error for GitError {}
 
 fn command_text(call: &Call) -> String {
+	let mut is_after_option = false;
 	call.argv()
 		.into_iter()
 		.map(printable)
-		.filter(|argument| {
-			!PLACE_PREFIX_LIST
+		.filter(|word| {
+			let is_option = word == CONFIG_OPTION;
+			let is_value = mem::replace(&mut is_after_option, is_option);
+			let is_place = PLACE_PREFIX_LIST
 				.iter()
-				.any(|prefix| argument.starts_with(prefix))
+				.any(|prefix| word.starts_with(prefix));
+			!(is_option || is_value || is_place)
 		})
 		.collect::<Vec<_>>()
 		.join(" ")
@@ -139,6 +219,15 @@ fn failure_message(captured: &Captured) -> String {
 			|| exit_text(captured.code),
 			|line| line.trim_end_matches('.').to_owned(),
 		)
+}
+
+fn owner_advice(captured: &Captured) -> Option<String> {
+	captured
+		.error_text()
+		.lines()
+		.map(str::trim)
+		.find(|line| line.starts_with(OWNER_ADVICE))
+		.map(str::to_owned)
 }
 
 pub(crate) fn printable<T>(text: T) -> String

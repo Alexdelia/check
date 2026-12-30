@@ -38,7 +38,7 @@ deny: cargo-deny --locked --offline --format json --color never check bans licen
 advisory: cargo-deny --locked --format json --color never check advisories
 outdated: cargo-outdated outdated --color never --format json --exit-code 7 --workspace --root-deps-only
 machete: cargo-machete --quiet --skip-target-dir
-ruff: ruff check --no-cache --force-exclude --output-format json --
+ruff: ruff check --no-cache --force-exclude --no-fix --no-fix-only --output-format json --
 	fix: ruff check --no-cache --force-exclude --fix --
 ruff-format: ruff format --no-cache --force-exclude --stdin-filename={root}/{file} - < file
 ty: ty check --no-progress --color never --output-format sarif

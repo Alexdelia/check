@@ -3,13 +3,13 @@ use std::fs::{self, Metadata};
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
-use capture::Captured;
+use capture::{Call, Captured};
 use tempfile::TempDir;
 
+use crate::attribute::ATTRIBUTE_FILE;
 use crate::git_env::with_index;
+use crate::record::path_record;
 use crate::{Git, GitError, StagedFile};
-
-const ATTRIBUTE_FILE: &str = ".gitattributes";
 
 pub(crate) struct PrivateTree<'call> {
 	file_list: &'call [StagedFile],
@@ -24,16 +24,19 @@ impl<'call> PrivateTree<'call> {
 		index_file: Option<&Path>,
 		input: Vec<u8>,
 	) -> Result<Captured, GitError> {
-		let call = with_index(self.git.steady_call(argument_list), index_file)
+		self.git
+			.passed(&self.call(argument_list, index_file).with_stdin(input))
+	}
+
+	pub(crate) fn call(&self, argument_list: &[&str], index_file: Option<&Path>) -> Call {
+		with_index(self.git.steady_call(argument_list), index_file)
 			.env("GIT_LITERAL_PATHSPECS", "1")
-			.with_stdin(input);
-		self.git.passed(&call)
 	}
 
 	pub(crate) fn name_input(&self) -> Vec<u8> {
 		self.file_list
 			.iter()
-			.flat_map(|file| file.path.as_os_str().as_bytes().iter().copied().chain([0]))
+			.flat_map(|file| path_record(&file.path))
 			.collect()
 	}
 
@@ -52,6 +55,13 @@ impl<'call> PrivateTree<'call> {
 			git: git.at_root(folder.path().to_path_buf()),
 			folder,
 		})
+	}
+
+	pub(crate) fn quoted_input(&self) -> Vec<u8> {
+		self.file_list
+			.iter()
+			.flat_map(|file| quoted(&file.path))
+			.collect()
 	}
 
 	pub(crate) fn read(&self) -> Result<Vec<Vec<u8>>, GitError> {
@@ -104,4 +114,18 @@ fn copy_attribute(root: &Path, folder: &Path, file_list: &[StagedFile]) -> Resul
 		}
 	}
 	Ok(())
+}
+
+fn quoted(path: &Path) -> Vec<u8> {
+	let mut line = vec![b'"'];
+	for byte in path.as_os_str().as_bytes() {
+		match byte {
+			b'\n' => line.extend_from_slice(b"\\n"),
+			b'\r' => line.extend_from_slice(b"\\r"),
+			b'"' | b'\\' => line.extend_from_slice(&[b'\\', *byte]),
+			_ => line.push(*byte),
+		}
+	}
+	line.extend_from_slice(b"\"\n");
+	line
 }

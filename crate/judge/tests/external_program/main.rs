@@ -3,6 +3,8 @@ mod bash_tool;
 #[cfg(test)]
 mod coverage_preset;
 #[cfg(test)]
+mod plain_run;
+#[cfg(test)]
 mod program;
 #[cfg(test)]
 mod project;

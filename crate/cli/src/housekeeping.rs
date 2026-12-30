@@ -9,6 +9,7 @@ use cli_core::proc::Program;
 use jiff::Timestamp;
 use workspace::CacheFolder;
 
+use crate::cache_place::CACHE_VARIABLE;
 use crate::cached_repository::note_place;
 use crate::process_host::ProcessHost;
 use crate::worktree_scope::{GIT_ENTRY, worktree_folder};
@@ -42,12 +43,9 @@ impl<'cache> Housekeeping<'cache> {
 		let _: Option<()> = note_place(self.cache, &common_folder(&root), &root).ok();
 		if let Some(program) = host.running.as_deref().filter(|_| self.is_due) {
 			let retention = format_duration(self.retention);
-			let sweep = Program::new(program, self.cache.root()).arg_list([
-				"cache",
-				"clean",
-				"--older-than",
-				&retention,
-			]);
+			let sweep = Program::new(program, self.cache.root())
+				.arg_list(["cache", "clean", "--older-than", &retention])
+				.env(CACHE_VARIABLE, self.cache.root());
 			drop((context.detach)(&sweep));
 		}
 	}

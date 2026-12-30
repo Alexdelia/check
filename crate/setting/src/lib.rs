@@ -128,6 +128,7 @@ pub use lenient_shell::lenient_shell;
 pub use letter_set::LetterSet;
 pub use listing::Listing;
 pub use load::{FILE_NAME, load, load_listed, load_remembered};
+pub use own_glob::FILE_KEY;
 pub use partial_exclude::PartialExclude;
 pub use pattern_set::PatternSet;
 pub use preset::{

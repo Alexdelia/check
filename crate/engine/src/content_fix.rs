@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -9,6 +9,7 @@ use pipeline::StopSignal;
 use plan::{PlannedCheck, ReadyCheck};
 use rewrite::{Companion, FormatRequest, PolicyTask, Reader, Repair, RepairRequest, repair};
 use setting::{Kind, ToolFormat};
+use tree::ByteRule;
 use verdict::Subject;
 
 use crate::check_job::CheckJob;
@@ -118,6 +119,11 @@ impl<'run> ContentFix<'run> {
 			}
 			let step_list: Vec<StepLane<'_>> =
 				fix_list.iter().map(|fix| self.step_lane(fix)).collect();
+			let held_map: BTreeMap<PathBuf, ByteRule> = self
+				.check_list
+				.iter()
+				.flat_map(|(_, ready)| ready.held_map.clone())
+				.collect();
 			let root = &self.run.opened.workspace.root;
 			let reader = self.original_reader(&fix_list, &policy_list).await?;
 			let format_list: Vec<FormatRequest<'_>> = fix_list
@@ -141,6 +147,7 @@ impl<'run> ContentFix<'run> {
 			Ok(repair(&RepairRequest {
 				clock: self.run.session.clock(),
 				format_list: &format_list,
+				held_map: &held_map,
 				policy_list: &policy_list,
 				reader: &reader,
 				thread_count: self.run.permit_count,

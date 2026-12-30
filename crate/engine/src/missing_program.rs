@@ -1,10 +1,13 @@
 use std::ffi::OsStr;
 
+use environment::program_origin;
 use verdict::Breakage;
 use workspace::ShellState;
 
 use crate::check_run::CheckRun;
 use crate::program_path::{ProgramFound, ProgramSearch};
+
+const NAME_SEPARATOR: &str = ", ";
 
 pub(crate) fn missing_breakage(run: &CheckRun<'_>, name_list: &[String]) -> Breakage {
 	if let [name] = name_list
@@ -21,7 +24,7 @@ pub(crate) fn missing_breakage(run: &CheckRun<'_>, name_list: &[String]) -> Brea
 			missing_program: None,
 		};
 	}
-	let name = name_list.join(", ");
+	let name = name_list.join(NAME_SEPARATOR);
 	Breakage {
 		help: Some(program_help(&run.opened.workspace.shell, &name)),
 		message: format!("{name} not found"),
@@ -32,6 +35,16 @@ pub(crate) fn missing_breakage(run: &CheckRun<'_>, name_list: &[String]) -> Brea
 pub(crate) fn program_help(shell: &ShellState, name: &str) -> String {
 	match shell {
 		ShellState::Failed(_) | ShellState::Ready(_) => format!("add {name} to the dev shell"),
-		ShellState::None => format!("install {name}"),
+		ShellState::None => {
+			let step_list: Vec<String> = name.split(NAME_SEPARATOR).map(install_step).collect();
+			step_list.join("; ")
+		}
 	}
+}
+
+fn install_step(name: &str) -> String {
+	program_origin(name).map_or_else(
+		|| format!("install {name}"),
+		|origin| format!("install {name}: {origin}"),
+	)
 }

@@ -22,6 +22,13 @@ impl RepositoryView {
 		fs::read(self.root.join(path)).ok()
 	}
 
+	pub(crate) fn first_line(&self, path: &Path) -> Option<Vec<u8>> {
+		self.content(path)?
+			.split(|byte| *byte == b'\n')
+			.next()
+			.map(<[u8]>::to_vec)
+	}
+
 	pub(crate) fn found_program(&self, name: &str) -> Option<PathBuf> {
 		let caller_path = self.caller_path.iter().filter(|_| name == SHELL_BUILDER);
 		found_in(self.search_path.iter().chain(caller_path), name)

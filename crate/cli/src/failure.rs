@@ -2,12 +2,13 @@ use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use app::Exit;
+use engine::problem_exit;
 use hook::HookError;
 use setting::SettingError;
 use tree::GitError;
 use ui::resource::{diagnostic, hinted_command};
 use ui::{Fragment, Notice, Prose, prose};
-use workspace::{OpenError, OpenErrorKind};
+use workspace::OpenError;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Failure {
@@ -97,7 +98,7 @@ impl Place {
 
 impl From<GitError> for Failure {
 	fn from(error: GitError) -> Self {
-		Self::new(Exit::OsError, error.to_string())
+		Self::from(OpenError::from(error))
 	}
 }
 
@@ -109,18 +110,14 @@ impl From<HookError> for Failure {
 
 impl From<OpenError> for Failure {
 	fn from(error: OpenError) -> Self {
-		let exit = match error.kind {
-			OpenErrorKind::Missing | OpenErrorKind::Setting => Exit::Config,
-			OpenErrorKind::System => Exit::OsError,
-			OpenErrorKind::Usage => Exit::Usage,
-		};
 		Self {
 			place: error.path.map(|path| Place {
 				column: error.column,
 				line: error.line,
 				path,
 			}),
-			..Self::new(exit, error.message).with_plain_help(error.help.as_deref())
+			..Self::new(problem_exit(error.kind), error.message)
+				.with_plain_help(error.help.as_deref())
 		}
 	}
 }

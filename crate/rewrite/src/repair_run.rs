@@ -84,33 +84,21 @@ impl<'run> RepairRun<'run> {
 
 	pub(crate) fn finish(mut self) -> Repair {
 		let mut repair = Repair::default();
-		let mut content_map = self.overlay.into_content_map();
-		for (path, judged) in self.judged_map {
-			let content = content_map.remove(&path).unwrap_or_default();
-			let refusal = [
-				(UnsettledCause::Refused, self.refused_map.remove(&path)),
-				(UnsettledCause::Endless, self.changing_map.remove(&path)),
-				(
-					UnsettledCause::Lossy,
-					self.author_map
-						.remove(&path)
-						.filter(|_| is_lossy(&judged, &content)),
-				),
-			]
-			.into_iter()
-			.find_map(|(cause, name_list)| name_list.map(|found| (cause, found)));
-			match refusal {
+		let mut content_map = self.overlay.clone().into_content_map();
+		for (path, judged) in mem::take(&mut self.judged_map) {
+			let change = FileChange {
+				content: content_map.remove(&path).unwrap_or_default(),
+				judged,
+				path,
+			};
+			match self.refusal(&change) {
 				Some((cause, name_list)) => repair.unsettled_list.push(Unsettled {
 					cause,
 					name_list,
-					path,
+					path: change.path,
 				}),
-				None if content == judged => {}
-				None => repair.change_list.push(FileChange {
-					content,
-					judged,
-					path,
-				}),
+				None if change.content == change.judged => {}
+				None => repair.change_list.push(change),
 			}
 		}
 		repair
@@ -196,6 +184,32 @@ impl<'run> RepairRun<'run> {
 			}
 			Some(())
 		})
+	}
+
+	fn refusal(&mut self, change: &FileChange) -> Option<(UnsettledCause, Vec<String>)> {
+		let FileChange {
+			content,
+			judged,
+			path,
+		} = change;
+		let rule = self.request.held_map.get(path).copied();
+		let author_list = self.author_map.remove(path);
+		if let Some(cause) = UnsettledCause::against_change(rule, judged)
+			.or_else(|| UnsettledCause::against_change(None, content))
+			.filter(|_| content != judged)
+		{
+			return Some((cause, author_list.unwrap_or_default()));
+		}
+		[
+			(UnsettledCause::Refused, self.refused_map.remove(path)),
+			(UnsettledCause::Endless, self.changing_map.remove(path)),
+			(
+				UnsettledCause::Lossy,
+				author_list.filter(|_| is_lossy(judged, content)),
+			),
+		]
+		.into_iter()
+		.find_map(|(cause, name_list)| name_list.map(|found| (cause, found)))
 	}
 
 	pub(crate) fn round(&mut self) -> LocalFuture<'_, Option<()>> {
