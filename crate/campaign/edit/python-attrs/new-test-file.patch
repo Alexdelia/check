@@ -1,0 +1,8 @@
+# a new red test file, a new unit of the check
+diff --git a/tests/test_zebra.py b/tests/test_zebra.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_zebra.py
+@@ -0,0 +1,2 @@
++def test_wrong():
++    assert 1 == 2

@@ -1,0 +1,21 @@
+commit = "49943b5a94413a530761350f04e896f76e8d620e"
+home_state = [".cache"]
+image = "python"
+prepare = [
+	["bash", "-c", "echo .venv >>.git/info/exclude"],
+	["python", "-m", "venv", ".venv"],
+	[".venv/bin/pip", "install", "--quiet", "--editable", ".[async,dotenv]", "pytest"],
+]
+replay = 5
+source = ["src/**/*.py", "tests/**/*.py", "tests/templates/*", "tests/static/*"]
+url = "https://github.com/pallets/flask"
+setting = """
+[check.pytest]
+command = [".venv/bin/python", "-m", "pytest", "-p", "no:cacheprovider"]
+input = "recorded"
+stage = "commit"
+"""
+
+[check.pytest]
+command = [".venv/bin/python", "-m", "pytest", "-p", "no:cacheprovider"]
+reader = "pytest"

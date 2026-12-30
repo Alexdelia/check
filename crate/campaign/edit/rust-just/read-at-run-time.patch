@@ -1,0 +1,7 @@
+# a new broken file that a test finds by listing a folder when it runs
+diff --git a/examples/zebra.just b/examples/zebra.just
+new file mode 100644
+--- /dev/null
++++ b/examples/zebra.just
+@@ -0,0 +1 @@
++broken recipe without colon

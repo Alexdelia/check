@@ -1,0 +1,10 @@
+# a build script that refuses, no source of a test is touched
+diff --git a/build.rs b/build.rs
+--- a/build.rs
++++ b/build.rs
+@@ -1,4 +1,5 @@
+ fn main() {
++    println!("cargo::error=stopped by hand");
+     set_git_revision_hash();
+     set_windows_exe_options();
+ }

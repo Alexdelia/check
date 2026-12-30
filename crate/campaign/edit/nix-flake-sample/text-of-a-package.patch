@@ -1,0 +1,8 @@
+# a text that a package reads, no .nix file is touched
+diff --git a/package/greeting.sh b/package/greeting.sh
+--- a/package/greeting.sh
++++ b/package/greeting.sh
+@@ -1,2 +1,2 @@
+ name=${1:-world}
+-printf 'hello %s\n' "$name"
++printf 'hallo %s\n' "$name"

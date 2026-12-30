@@ -1,0 +1,15 @@
+# conftest.py breaks tests of files that never import it
+diff --git a/tests/conftest.py b/tests/conftest.py
+--- a/tests/conftest.py
++++ b/tests/conftest.py
+@@ -15,7 +15,9 @@ def _slots(request):
+ 
+ 
+ @pytest.fixture(name="frozen", params=(True, False))
+-def _frozen(request):
++def _frozen(request, monkeypatch):
++    monkeypatch.setenv("ZEBRA", "1")
++    assert request.param
+     return request.param
+ 
+ 

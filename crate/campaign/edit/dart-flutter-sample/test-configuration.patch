@@ -1,0 +1,11 @@
+# a new file that every test loads and none imports
+diff --git a/test/flutter_test_config.dart b/test/flutter_test_config.dart
+new file mode 100644
+--- /dev/null
++++ b/test/flutter_test_config.dart
+@@ -0,0 +1,5 @@
++import 'dart:async';
++
++Future<void> testExecutable(FutureOr<void> Function() testMain) async {
++  throw StateError('by hand');
++}

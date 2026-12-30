@@ -1,0 +1,26 @@
+commit = "87c3ef388f1c8f69d792bfe1bb2e64d7702e0256"
+count = ["bats"]
+image = "rust"
+replay = 5
+source = ["libexec/*", "completions/*", "pyenv.d/**/*.bash", "test/*.bats", "test/*.bash"]
+url = "https://github.com/pyenv/pyenv"
+setting = """
+[check.bats]
+command = ["bats", "--tap", "{file}"]
+file = ["test/*.bats"]
+input = ["bin/", "completions/", "libexec/", "plugins/", "pyenv.d/", "src/", "test/"]
+"""
+
+[check.bats]
+command = [
+	"bash",
+	"-c",
+	'''
+export out=$(mktemp -d)
+printf '%s\n' test/*.bats | xargs -P 4 -I % bash -c 'bats --tap "$0" >"$out/${0##*/}" 2>&1' % || code=1
+cat "$out"/*
+rm -r "$out"
+exit "${code:-0}"
+''',
+]
+reader = "bats"
