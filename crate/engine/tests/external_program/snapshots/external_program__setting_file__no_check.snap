@@ -1,0 +1,9 @@
+---
+source: crate/engine/tests/external_program/setting_file.rs
+expression: "project.shown(&[\"run\"])"
+---
+warning: no check to run: list presets in 'preset' or write a [check.<name>] table, 'check init' proposes some
+warning: no file touched since main: nothing was judged
+help: check --full
+OK 0|0/0 TIME
+exit Some(0)

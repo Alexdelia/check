@@ -74,7 +74,7 @@ impl CheckBuilder<'_> {
 	}
 
 	pub(crate) fn check(&self, table: &CheckTable<'_>) -> Result<Option<Check>, SettingError> {
-		let value = CheckValue::read(table)?;
+		let value = CheckValue::read(table, &self.project)?;
 		let origin = Origin::find(table, &value, self.preset_list)?;
 		let built = self.kind(table, &value, &origin);
 		verify_key(table, &origin, built.as_ref().ok().map(|(kind, _)| kind))?;

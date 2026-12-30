@@ -1,26 +1,44 @@
 use std::collections::BTreeSet;
-use std::path::Path;
 
-use setting::FILE_NAME;
 use ui::prose;
 use ui::resource::{diagnostic, hinted_command, path, value};
+use workspace::{SettingFile, SettingOrigin};
 
 use super::draft::{Draft, MissingCheck};
+use crate::command::InitArgument;
 use crate::failure::Failure;
 use crate::screen::Screen;
 
-pub(super) fn named_next(screen: &mut Screen<'_>) -> Result<(), Failure> {
+pub(super) fn named_next(
+	argument: &InitArgument,
+	setting: &SettingFile,
+	screen: &mut Screen<'_>,
+) -> Result<(), Failure> {
+	let shown = argument
+		.config
+		.as_ref()
+		.unwrap_or(&setting.path)
+		.display()
+		.to_string();
+	let config = ["--config", &shown];
+	let (hook, run): (&[&str], &[&str]) = match setting.origin {
+		_ if setting.is_at_the_root() => (&[], &[]),
+		SettingOrigin::Root => (&[], &[]),
+		SettingOrigin::Typed => (&config, &config),
+		SettingOrigin::Variable => (&config, &[]),
+	};
 	screen.info(&[
 		diagnostic(None, None, "next"),
-		hinted_command(&["check", "--full"]),
+		hinted_command(&[&["check"], run, &["--full"]].concat()),
 		diagnostic(None, None, "then"),
-		hinted_command(&["check", "hook", "install"]),
+		hinted_command(&[&["check", "hook", "install"], hook].concat()),
 	])
 }
 
 pub(super) fn told(
 	draft: &Draft,
 	left_out_list: &[MissingCheck],
+	setting: &SettingFile,
 	screen: &mut Screen<'_>,
 ) -> Result<(), Failure> {
 	if draft.check_list.is_empty() {
@@ -45,7 +63,7 @@ pub(super) fn told(
 		Some(prose!(
 			"add the programs, then the names to the list {} of {}",
 			value("preset"),
-			path::file(Path::new(FILE_NAME))
+			path::file(&setting.path)
 		)),
 	)
 }

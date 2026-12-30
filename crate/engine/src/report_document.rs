@@ -11,6 +11,7 @@ use workspace::{BaseTree, Target};
 
 use crate::RunRequest;
 use crate::check_end::{CheckEnd, Origin, Verdict};
+use crate::disabled_row::DISABLED;
 use crate::document::{
 	DOCUMENT_VERSION, Document, DocumentBase, DocumentCheck, DocumentError, DocumentFinding,
 	DocumentUnit, Status,
@@ -35,6 +36,21 @@ pub(crate) struct DocumentSource<'run> {
 }
 
 impl DocumentSource<'_> {
+	fn disabled_check(&self, name: &str) -> DocumentCheck {
+		DocumentCheck {
+			cached: false,
+			duration_ms: 0,
+			finding: Vec::new(),
+			log: None,
+			message: None,
+			name: name.to_owned(),
+			reason: Some(DISABLED.to_owned()),
+			ref_name: self.ref_name.0.map(ToOwned::to_owned),
+			status: Status::Skipped,
+			unit: DocumentUnit::default(),
+		}
+	}
+
 	pub(crate) fn document(&self) -> Document {
 		let workspace = &self.opened.workspace;
 		Document {
@@ -44,7 +60,14 @@ impl DocumentSource<'_> {
 				.check_list
 				.iter()
 				.map(|planned| self.document_check(planned))
+				.chain(
+					self.opened
+						.disabled_list
+						.iter()
+						.map(|name| self.disabled_check(name)),
+				)
 				.collect(),
+			config: Some(text_of(&workspace.setting.path)),
 			duration_ms: millisecond(self.duration),
 			error: self
 				.error
@@ -148,6 +171,7 @@ pub(crate) fn failure_document(error: &RunError, request: Option<&RunRequest>) -
 	Document {
 		base: None,
 		check: Vec::new(),
+		config: None,
 		duration_ms: 0,
 		error: Some(document_error(error)),
 		fixed: Vec::new(),

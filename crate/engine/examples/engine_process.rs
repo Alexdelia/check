@@ -1,4 +1,4 @@
-use std::env::vars_os;
+use std::env::{var_os, vars_os};
 use std::ffi::OsString;
 use std::fs;
 use std::path::PathBuf;
@@ -17,7 +17,7 @@ use plan::PlanOption;
 use proc::UninheritedEnv;
 use setting::Stage;
 use ui::{OutputOption, Theme};
-use workspace::{BaseRule, CacheFolder, OpenRequest, Target};
+use workspace::{BaseRule, CacheFolder, OpenRequest, SettingRequest, Target};
 
 const APP: AppId = AppId {
 	about: "one run of the engine, for its tests",
@@ -26,6 +26,7 @@ const APP: AppId = AppId {
 	scope: None,
 	version: "0.0.0",
 };
+const CONFIG_VARIABLE: &str = "CHECK_CONFIG";
 const SHOWN_THEME: &Theme = &THEME;
 const STANDARD_INPUT: &str = "/dev/stdin";
 
@@ -64,6 +65,8 @@ struct RunArgument {
 	#[arg(long)]
 	commit: Option<String>,
 	#[arg(long)]
+	config: Option<PathBuf>,
+	#[arg(long)]
 	file: Vec<String>,
 	flag_list: Vec<Flag>,
 	#[arg(long)]
@@ -101,6 +104,11 @@ impl RunArgument {
 					Some(revision) => BaseRule::Revision(revision.clone()),
 					None if self.has(Flag::Staged) => BaseRule::Head,
 					None => BaseRule::Configured,
+				},
+				setting: SettingRequest {
+					is_hook: false,
+					typed: self.config.clone(),
+					variable: var_os(CONFIG_VARIABLE).map(PathBuf::from),
 				},
 				target: self.target(),
 			},
@@ -188,6 +196,7 @@ fn performed(
 			let request = HookRequest {
 				argument_list: hook_argument_list.clone(),
 				event: known,
+				setting: SettingRequest::default(),
 				stdin: if known == HookEvent::PrePush {
 					fs::read(STANDARD_INPUT).unwrap_or_default()
 				} else {

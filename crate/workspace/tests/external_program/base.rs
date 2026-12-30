@@ -184,6 +184,7 @@ fn head_is_the_base_of_a_hook() {
 	let workspace = sandbox.ready(&OpenRequest {
 		base: BaseRule::Head,
 		target: Target::Index(None),
+		..OpenRequest::default()
 	});
 	let base = workspace.base.unwrap();
 
@@ -204,6 +205,7 @@ fn remote_base_ignores_a_local_branch() {
 		.ready(&OpenRequest {
 			base: BaseRule::Remote,
 			target: Target::Commit("HEAD".to_owned()),
+			..OpenRequest::default()
 		})
 		.base
 		.unwrap();

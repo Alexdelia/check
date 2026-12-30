@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use once::{ContentHash, Key, KeyEncoder};
+use verdict::OutsideInput;
 
 use crate::path_text::path_text;
 use crate::project_value::ProjectValue;
@@ -14,6 +15,7 @@ pub(crate) struct PartDraft {
 	pub folder_set: BTreeSet<PathBuf>,
 	pub ignored_set: BTreeSet<PathBuf>,
 	pub missing_file: Option<String>,
+	pub outside: OutsideInput,
 	pub part_map: BTreeMap<String, String>,
 	pub path_set: BTreeSet<PathBuf>,
 	pub unkeyed: Option<PathBuf>,
@@ -29,7 +31,11 @@ impl PartDraft {
 	}
 
 	pub(crate) fn add_value(&mut self, kind: &str, path: &Path, value: ProjectValue) {
-		self.add(part_name(kind, path), value.text);
+		let name = part_name(kind, path);
+		if value.is_outside {
+			self.outside.insert(name.clone(), value.is_disk_only);
+		}
+		self.add(name, value.text);
 		self.folder_set.extend(value.folder);
 		self.path_set.extend(value.path_list);
 		self.ignored_set.extend(value.disk_path);

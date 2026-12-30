@@ -21,6 +21,10 @@ pub(crate) fn next_pass(pass: &Key) -> Key {
 	derived("next pass", pass)
 }
 
+pub(crate) fn outside_record(work: &Key) -> Key {
+	derived("outside record", work)
+}
+
 pub(crate) fn revocation(pass: &Key) -> Key {
 	derived("revocation", pass)
 }

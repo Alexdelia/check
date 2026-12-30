@@ -1,8 +1,9 @@
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::load::load_with;
 use crate::project_view::ProjectView;
+use crate::running_version::RUNNING_VERSION;
 use crate::test_support::sample_preset::SAMPLE_PRESET_LIST;
 use crate::{
 	Check, FILE_NAME, Kind, Listing, Preset, Project, SettingError, ToolCommand, preset_list,
@@ -35,9 +36,11 @@ pub(crate) fn load_repository(file_list: &[(&str, &str)]) -> Result<Project, Set
 	load_repository_with(file_list, preset_list())
 }
 
-pub(crate) fn load_repository_with(
+pub(crate) fn load_repository_from(
+	file: &str,
 	file_list: &[(&str, &str)],
 	preset_list: &[Preset],
+	own_path: &dyn Fn(&Path) -> Option<PathBuf>,
 ) -> Result<Project, SettingError> {
 	let content = |path: &Path| read(file_list, path).ok().flatten().map(String::into_bytes);
 	let path_list: Vec<&Path> = file_list.iter().map(|&(name, _)| Path::new(name)).collect();
@@ -46,10 +49,17 @@ pub(crate) fn load_repository_with(
 		read_list: &|wanted| wanted.iter().map(|path| content(path)).collect(),
 	};
 	load_with(
-		Path::new(FILE_NAME),
-		ProjectView::new(&|path| read(file_list, path), Some(listing)),
+		Path::new(file),
+		ProjectView::new(&|path| read(file_list, path), Some(listing)).with_own_path(own_path),
 		preset_list,
 	)
+}
+
+pub(crate) fn load_repository_with(
+	file_list: &[(&str, &str)],
+	preset_list: &[Preset],
+) -> Result<Project, SettingError> {
+	load_repository_from(FILE_NAME, file_list, preset_list, &|_| None)
 }
 
 pub(crate) fn only_check(text: &str) -> Check {
@@ -63,10 +73,14 @@ pub(crate) fn project(text: &str) -> Project {
 }
 
 pub(crate) fn shown(error: &SettingError) -> String {
-	error.help.as_ref().map_or_else(
-		|| error.to_string(),
-		|help| format!("{error}\n  help: {help}"),
-	)
+	error
+		.help
+		.as_ref()
+		.map_or_else(
+			|| error.to_string(),
+			|help| format!("{error}\n  help: {help}"),
+		)
+		.replace(RUNNING_VERSION, "<version>")
 }
 
 fn read(file_list: &[(&str, &str)], path: &Path) -> io::Result<Option<String>> {

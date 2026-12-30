@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use setting::Kind;
+use verdict::OutsideInput;
 use workspace::{BaseDefinition, Workspace};
 
 use crate::Scope;
@@ -12,8 +13,10 @@ const SHELL_LOCK: &str = "flake.lock";
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct CheckScope<'plan> {
+	pub has_lost_outside: bool,
 	pub identity: &'plan Identity<'plan>,
 	pub is_narrowed: bool,
+	pub outside: &'plan OutsideInput,
 	pub scope: &'plan Scope,
 	pub survey: &'plan CheckSurvey<'plan>,
 	pub workspace: &'plan Workspace,
@@ -63,7 +66,11 @@ impl CheckScope<'_> {
 	pub(crate) fn is_whole(&self) -> bool {
 		self.scope.whole.is_some()
 			|| self.changed_entry()
-			|| (!self.is_narrowed && (!self.is_defined_as_before() || self.is_shell_changed()))
+			|| (!self.is_narrowed
+				&& (self.has_lost_outside
+					|| !self.outside.is_empty()
+					|| !self.is_defined_as_before()
+					|| self.is_shell_changed()))
 	}
 
 	fn touches(&self, is_read: impl Fn(&Path) -> bool) -> bool {

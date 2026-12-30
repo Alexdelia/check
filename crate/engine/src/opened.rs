@@ -8,12 +8,14 @@ use app::Exit;
 use clock::Clock;
 use environment::Caller;
 use once::Store;
-use plan::{PlanRequest, PlannedCheck, Scope, plan};
+use plan::{PlanOption, PlanRequest, PlannedCheck, Scope, plan};
 use proc::Interrupt;
+use setting::Stage;
 use tokio::runtime::Runtime;
 use verdict::VerdictStore;
-use workspace::{CacheFolder, Host, Workspace, open};
+use workspace::{CacheFolder, Host, PinnedOpening, Workspace, open};
 
+use crate::hook_difference::HookDifference;
 use crate::long_capture::LongCapture;
 use crate::pinned::PINNED_VARIABLE;
 use crate::run_error::RunError;
@@ -22,6 +24,7 @@ use crate::{EngineHost, RunRequest};
 #[derive(Debug)]
 pub(crate) struct Opened {
 	pub check_list: Vec<Arc<PlannedCheck>>,
+	pub disabled_list: Vec<String>,
 	pub is_forced: bool,
 	pub scope: Scope,
 	pub store: VerdictStore,
@@ -31,7 +34,7 @@ pub(crate) struct Opened {
 
 #[derive(Debug)]
 pub(crate) enum Opening {
-	Pinned(PathBuf),
+	Pinned(PinnedOpening),
 	Ready(Box<Opened>),
 }
 
@@ -77,7 +80,7 @@ impl ProjectSource {
 			shell_built_after: self.shell_built_after(request),
 		};
 		let workspace = match open(&host, &request.open)? {
-			workspace::Opening::Pinned(program) => return Ok(Opening::Pinned(program)),
+			workspace::Opening::Pinned(pinned) => return Ok(Opening::Pinned(pinned)),
 			workspace::Opening::Ready(workspace) => Arc::from(workspace),
 		};
 		let now = self.clock.now();
@@ -94,12 +97,19 @@ impl ProjectSource {
 			workspace: &workspace,
 		})
 		.map_err(|error| refused(&error))?;
+		let warning_list = [
+			workspace.warning_list.as_slice(),
+			&plan.warning_list,
+			by_hand(request, &workspace).as_slice(),
+		]
+		.concat();
 		Ok(Opening::Ready(Box::new(Opened {
 			check_list: plan.check_list.into_iter().map(Arc::new).collect(),
+			disabled_list: disabled_list(&workspace, &request.option),
 			is_forced: request.option.force,
 			scope: plan.scope,
 			store,
-			warning_list: told_once(&workspace.warning_list, &plan.warning_list),
+			warning_list: told_once(warning_list),
 			workspace,
 		})))
 	}
@@ -111,11 +121,11 @@ impl ProjectSource {
 				.insert(PINNED_VARIABLE.into(), "1".into()),
 		);
 		match self.opening(request, &|_| {})? {
-			Opening::Pinned(program) => Err(RunError::new(
+			Opening::Pinned(pinned) => Err(RunError::new(
 				Exit::Unavailable,
 				format!(
 					"the repair changed the pinned program to {program}",
-					program = program.display()
+					program = pinned.program.display()
 				),
 			)),
 			Opening::Ready(opened) => Ok(*opened),
@@ -133,6 +143,22 @@ impl ProjectSource {
 	}
 }
 
+fn by_hand(request: &RunRequest, workspace: &Workspace) -> Option<String> {
+	if request.open.setting.is_hook {
+		None
+	} else {
+		HookDifference::of(workspace).map(|difference| difference.warning())
+	}
+}
+
+fn disabled_list(workspace: &Workspace, option: &PlanOption) -> Vec<String> {
+	if option.name_list.is_empty() && option.stage != Stage::Message {
+		workspace.project.disabled_list.clone()
+	} else {
+		Vec::new()
+	}
+}
+
 fn refused(error: &io::Error) -> RunError {
 	let exit = if error.kind() == ErrorKind::InvalidInput {
 		Exit::Usage
@@ -146,12 +172,10 @@ fn refused(error: &io::Error) -> RunError {
 	}
 }
 
-fn told_once(workspace: &[String], plan: &[String]) -> Vec<String> {
-	workspace
-		.iter()
-		.chain(plan)
+fn told_once(warning_list: Vec<String>) -> Vec<String> {
+	warning_list
+		.into_iter()
 		.collect::<BTreeSet<_>>()
 		.into_iter()
-		.cloned()
 		.collect()
 }

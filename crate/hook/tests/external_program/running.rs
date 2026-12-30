@@ -17,7 +17,7 @@ fn hook_of_a_repository_given_on_the_command_line_finds_its_directory() {
 	drop(
 		sandbox
 			.find(&sandbox.path("dot"))
-			.install(Path::new("/gone/check"))
+			.install(Path::new("/gone/check"), None)
 			.unwrap(),
 	);
 	drop(sandbox.git_passed(

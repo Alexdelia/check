@@ -1,22 +1,26 @@
-use std::path::{Path, PathBuf};
-
 use capture::both;
 use environment::Caller;
-use setting::{FILE_NAME, Project, ShellSetting, lenient_shell};
-use tree::Tree;
+use setting::{Project, ShellSetting, lenient_shell};
+use tree::{Tree, WorktreeListing};
 
+use crate::absent_setting::AbsentSetting;
 use crate::base_project::BaseProject;
 use crate::base_reading::{BaseReading, base_view};
 use crate::dev_shell::DevShell;
-use crate::loaded_project::{configured_base, loaded_project, setting_text};
+use crate::nested_setting::nested_warning;
 use crate::pinned_program::pinned_program;
-use crate::project_place::ProjectPlace;
+use crate::project_reader::{ProjectReader, setting_text};
+use crate::setting_choice::{ChosenSetting, SettingChoice};
+use crate::setting_source::{SettingSource, staged_beside_message};
 use crate::shared_content::SharedContent;
 use crate::shell_change::{ShellSide, is_shell_changed};
-use crate::shell_source::FLAKE_FILE_LIST;
 use crate::target_tree::TargetTree;
+use crate::target_warning::target_warning_list;
+use crate::unreadable_setting::unreadable_setting;
+use crate::used_setting::{keep_used_setting, used_setting};
 use crate::{
-	BaseTree, Host, OpenError, OpenRequest, Opening, RepositoryFolder, ShellState, View, Workspace,
+	BaseTree, Host, OpenError, OpenRequest, Opening, PinnedOpening, ProjectPlace, RepositoryFolder,
+	SettingFile, SettingOrigin, ShellState, View, Workspace,
 };
 
 const ATTEMPT_COUNT: usize = 3;
@@ -42,53 +46,90 @@ struct Judged {
 	warning: Option<String>,
 }
 
-impl Opener<'_> {
-	fn asked_shell(&self, view: &View<'_>) -> Result<ShellSetting, OpenError> {
-		let file = Path::new(FILE_NAME);
-		if matches!(setting_text(view, file), Ok(None)) {
-			return Err(OpenError::missing(&self.place.root.display().to_string()));
+struct UsedSetting {
+	file: SettingFile,
+	project: Project,
+	warning_list: Vec<String>,
+}
+
+impl UsedSetting {
+	fn new(view: &View<'_>, project: Project, chosen: ChosenSetting) -> Self {
+		Self {
+			warning_list: chosen
+				.warning
+				.into_iter()
+				.chain(nested_warning(view, &project, &chosen.file))
+				.collect(),
+			file: chosen.file,
+			project,
 		}
-		Ok(lenient_shell(file, &|path| setting_text(view, path)))
+	}
+}
+
+impl Opener<'_> {
+	fn asked_shell(&self, view: &View<'_>, file: &SettingFile) -> Result<ShellSetting, OpenError> {
+		if matches!(setting_text(view, &file.path), Ok(None)) {
+			return Err(AbsentSetting {
+				file,
+				remembered: used_setting(self.repository),
+				request: self.request,
+				view: *view,
+			}
+			.error());
+		}
+		Ok(lenient_shell(&file.path, &|path| setting_text(view, path)))
 	}
 
 	fn attempt(&self, target: &TargetTree) -> Result<Opening, OpenError> {
-		let view = self.view(target);
-		let asked = self.asked_shell(&view)?;
-		let mut shell = self
-			.dev_shell
-			.state(&view, target.tree_id.as_ref(), &asked)?;
-		if let Some(program) = pinned(self.host, &shell) {
-			return Ok(Opening::Pinned(program));
+		let judged_view = View::of(self.place, &target.listing, target.tree_id.is_none());
+		let staged = staged_beside_message(judged_view.git, self.host.caller, &self.request.target);
+		let SettingSource { chosen, view } = self.source(judged_view, staged.as_ref())?;
+		let asked = self.asked_shell(&view, &chosen.file)?;
+		let tree_id = target.tree_id.as_ref();
+		let mut shell = self.dev_shell.state(&judged_view, tree_id, &asked)?;
+		if let Some(pinned) = self.pinned(&shell, &chosen.file) {
+			return Ok(Opening::Pinned(pinned));
 		}
-		let shared = SharedContent::new(self.repository.scan());
+		let reader = ProjectReader {
+			file: &chosen.file.path,
+			shared: SharedContent::new(self.repository.scan()),
+		};
 		let (loaded, guess) = both(
-			|| loaded_project(&view, &shared),
-			|| self.guess(target, &view, &shared),
+			|| reader.project(&view),
+			|| self.guess(target, &view, &reader),
 		);
 		let project = loaded?;
 		if project.shell != asked {
 			shell = self
 				.dev_shell
-				.state(&view, target.tree_id.as_ref(), &project.shell)?;
-			if let Some(program) = pinned(self.host, &shell) {
-				return Ok(Opening::Pinned(program));
+				.state(&judged_view, tree_id, &project.shell)?;
+			if let Some(pinned) = self.pinned(&shell, &chosen.file) {
+				return Ok(Opening::Pinned(pinned));
 			}
 		}
 		let reading = if guess.configured == project.base {
 			guess.reading
 		} else {
-			self.reading(target, &view, &shared, project.base.as_deref())
+			BaseReading::new(
+				self.request,
+				target,
+				&view,
+				&reader,
+				project.base.as_deref(),
+			)
 		}?;
-		let judged = self.judged(&view, &project, &shell, reading);
+		let judged = self.judged(&judged_view, &project, &shell, reading);
+		keep_used_setting(self.repository, self.place, self.request, &chosen.file);
+		let used = UsedSetting::new(&view, project, chosen);
 		Ok(Opening::Ready(Box::new(
-			self.workspace(target, project, shell, judged),
+			self.workspace(target, used, shell, judged),
 		)))
 	}
 
-	fn guess(&self, target: &TargetTree, view: &View<'_>, shared: &SharedContent) -> Guess {
-		let configured = configured_base(view);
+	fn guess(&self, target: &TargetTree, view: &View<'_>, reader: &ProjectReader<'_>) -> Guess {
+		let configured = reader.configured_base(view);
 		Guess {
-			reading: self.reading(target, view, shared, configured.as_deref()),
+			reading: BaseReading::new(self.request, target, view, reader, configured.as_deref()),
 			configured,
 		}
 	}
@@ -109,7 +150,7 @@ impl Opener<'_> {
 		let Some(found) = reading.found else {
 			return judged;
 		};
-		let base_project = BaseProject::new(&found, &view.listing.tree, project);
+		let base_project = BaseProject::new(&found, view, project);
 		judged.shell_changed = is_shell_changed(
 			&self.dev_shell,
 			ShellSide {
@@ -149,7 +190,11 @@ impl Opener<'_> {
 				.as_ref()
 				.map_or_else(|| Some(Tree::default()), |git| git.index_tree(None).ok())
 		});
-		let mut target = TargetTree::read(self.place, &self.request.target, &ledger)?;
+		let mut target =
+			TargetTree::read(self.place, &self.request.target, &ledger).map_err(|error| {
+				unreadable_setting(self.place, &self.host.caller.directory, self.request)
+					.unwrap_or(error)
+			})?;
 		for _ in 1..ATTEMPT_COUNT {
 			let outcome = self.attempt(&target);
 			let Some(fresh) = self.moved(&target, outcome.is_err()) else {
@@ -160,46 +205,48 @@ impl Opener<'_> {
 		self.attempt(&target)
 	}
 
-	fn reading(
-		&self,
-		target: &TargetTree,
-		view: &View<'_>,
-		shared: &SharedContent,
-		configured: Option<&str>,
-	) -> Result<BaseReading, OpenError> {
-		BaseReading::new(
-			self.place.git.as_ref(),
-			self.request,
-			target,
-			view,
-			shared,
-			configured,
-		)
+	fn pinned(&self, shell: &ShellState, file: &SettingFile) -> Option<PinnedOpening> {
+		let running = self.host.running.as_ref()?;
+		let ShellState::Ready(env) = shell else {
+			return None;
+		};
+		if is_pinned_already(self.host.caller) {
+			return None;
+		}
+		Some(PinnedOpening {
+			named_by_variable: (file.origin == SettingOrigin::Variable)
+				.then(|| self.place.root.join(&file.path)),
+			program: pinned_program(running, &env.path_list)?,
+		})
 	}
 
-	fn view<'view>(&'view self, target: &'view TargetTree) -> View<'view> {
-		View {
-			git: self.place.git.as_ref(),
-			is_disk: target.tree_id.is_none(),
-			listing: &target.listing,
-			place: &self.place.root,
-			worktree: &self.place.root,
-		}
+	fn source<'view>(
+		&'view self,
+		view: View<'view>,
+		staged: Option<&'view WorktreeListing>,
+	) -> Result<SettingSource<'view>, OpenError> {
+		let choice = SettingChoice {
+			directory: &self.host.caller.directory,
+			request: self.request,
+			view,
+		};
+		SettingSource::of(&choice, staged)
 	}
 
 	fn workspace(
 		&self,
 		target: &TargetTree,
-		project: Project,
+		used: UsedSetting,
 		shell: ShellState,
 		judged: Judged,
 	) -> Workspace {
+		let project = used.project;
 		let warning_list = project
 			.warning_list
 			.iter()
 			.cloned()
-			.chain(untracked_warning(target, &project.shell))
-			.chain(absent_warning(&target.absent_list))
+			.chain(used.warning_list)
+			.chain(target_warning_list(target, &project.shell))
 			.chain(judged.warning)
 			.collect();
 		Workspace {
@@ -212,6 +259,7 @@ impl Opener<'_> {
 			project,
 			repository: self.repository.clone(),
 			root: self.place.root.clone(),
+			setting: used.file,
 			shell,
 			shell_changed: judged.shell_changed,
 			target: self.request.target.clone(),
@@ -221,44 +269,8 @@ impl Opener<'_> {
 	}
 }
 
-fn absent_warning(absent_list: &[PathBuf]) -> Option<String> {
-	if absent_list.is_empty() {
-		return None;
-	}
-	let name_list: Vec<String> = absent_list
-		.iter()
-		.map(|path| path.display().to_string())
-		.collect();
-	let named = name_list.join(" ");
-	Some(format!(
-		"submodule {named} judged as an empty folder, its commit is not here: git submodule update --init --recursive"
-	))
-}
-
 fn is_pinned_already(caller: &Caller) -> bool {
 	caller
 		.variable(PINNED_VARIABLE)
 		.is_some_and(|value| !value.is_empty())
-}
-
-fn pinned(host: &Host<'_>, shell: &ShellState) -> Option<PathBuf> {
-	match (host.running.as_ref(), shell) {
-		(Some(running), ShellState::Ready(env)) if !is_pinned_already(host.caller) => {
-			pinned_program(running, &env.path_list)
-		}
-		_ => None,
-	}
-}
-
-fn untracked_warning(target: &TargetTree, setting: &ShellSetting) -> Option<String> {
-	let untracked_list: Vec<&str> = FLAKE_FILE_LIST
-		.into_iter()
-		.filter(|name| setting.nix && target.listing.untracked_set.contains(Path::new(name)))
-		.collect();
-	untracked_list.first().map(|first| {
-		format!(
-			"{first} is not tracked by git: git add --intent-to-add {list}",
-			list = untracked_list.join(" ")
-		)
-	})
 }

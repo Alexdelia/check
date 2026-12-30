@@ -1,0 +1,10 @@
+---
+source: crate/engine/tests/external_program/setting_file.rs
+expression: "project.shown(&[typed.as_slice(), &[\"full\"]].concat())"
+---
+KO a TIME
+error: a.txt:1:1: one
+warning: stored result, check --config dx/check.toml --full --force a runs it again
+log: TOP/tmp/check-1000/log/RUN/a.log
+KO 0|1/1 TIME a
+exit Some(1)

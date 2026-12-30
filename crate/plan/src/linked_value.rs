@@ -3,9 +3,13 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use tree::{Entry, EntryKind};
+use verdict::OutsideInput;
 
+use crate::part_draft::part_name;
 use crate::project_value::{ProjectValue, Reach};
 use crate::survey::Survey;
+
+const LINK: &str = "link";
 
 pub(crate) type LinkText = HashMap<PathBuf, io::Result<Vec<u8>>>;
 
@@ -15,6 +19,16 @@ pub(crate) struct LinkedValue {
 }
 
 impl LinkedValue {
+	pub(crate) fn add_outside(&self, position: usize, link: &Path, outside: &mut OutsideInput) {
+		if let Some(value) = self
+			.value_map
+			.get(&position)
+			.filter(|value| value.is_outside)
+		{
+			outside.insert(part_name(LINK, link), value.is_disk_only);
+		}
+	}
+
 	pub(crate) fn folder(&self, position: usize) -> Option<PathBuf> {
 		self.value_map.get(&position)?.folder.clone()
 	}

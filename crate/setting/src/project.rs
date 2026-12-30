@@ -7,6 +7,7 @@ use crate::{Check, PartialExclude};
 pub struct Project {
 	pub base: Option<String>,
 	pub check_list: Vec<Check>,
+	pub disabled_list: Vec<String>,
 	pub exclude: Arc<PartialExclude>,
 	pub hook: HookSetting,
 	pub shell: ShellSetting,

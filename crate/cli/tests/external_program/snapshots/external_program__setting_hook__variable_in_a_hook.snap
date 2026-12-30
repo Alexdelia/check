@@ -1,0 +1,6 @@
+---
+source: crate/cli/tests/external_program/setting_hook.rs
+expression: refused.error
+---
+error: no check.toml, and the git hooks do not read CHECK_CONFIG
+help: check hook install --config dx/check.toml

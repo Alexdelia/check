@@ -1,14 +1,15 @@
 use std::ffi::OsStr;
-use std::fs::OpenOptions;
+use std::fs::{OpenOptions, create_dir_all};
 use std::io::{self, ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 
 use app::Exit;
-use setting::{FILE_NAME, initial_file, preset};
+use setting::{initial_file, preset};
 use shell::{ShellRequest, build_env};
 use tree::plain_tree;
 use ui::prose;
 use ui::resource::{diagnostic, hinted_command, path};
+use workspace::{FoundSetting, ProjectPlace, SettingFile};
 
 use super::draft::{Draft, MissingCheck};
 use super::hook_translation::translate_file;
@@ -18,7 +19,6 @@ use super::source_hook::SourceFile;
 use crate::command::InitArgument;
 use crate::failure::{Failure, Place};
 use crate::process_host::ProcessHost;
-use crate::project_root::ProjectRoot;
 use crate::screen::Screen;
 
 const FLAKE_CHECK_LIST: [&str; 2] = ["checks =", "checks."];
@@ -29,23 +29,23 @@ const SHELL_VARIABLE: &str = "CHECK_SHELL";
 const SOURCE_NAME: &str = ".pre-commit-config.yaml";
 
 pub(crate) fn init_command(
-	argument: InitArgument,
+	argument: &InitArgument,
 	host: &ProcessHost,
 	screen: &mut Screen<'_>,
 ) -> Result<Exit, Failure> {
-	let root = ProjectRoot::find(host)?;
-	let file = root.path.join(FILE_NAME);
+	let (place, setting) = written_place(argument, host)?;
+	let file = place.root.join(&setting.path);
 	if !argument.print && file.symlink_metadata().is_ok() {
-		return Err(already_there());
+		return Err(already_there(&setting));
 	}
 	let mut view = RepositoryView {
 		caller_path: host.caller.search_path(),
-		path_list: listed(&root)?,
-		root: root.path.clone(),
+		path_list: listed(&place)?,
+		root: place.root.clone(),
 		search_path: host.caller.search_path(),
 	};
 	if proposed(&view).uses_nix {
-		view.search_path = shell_path(argument, host, &root, screen)?;
+		view.search_path = shell_path(argument, host, &place, screen)?;
 	}
 	let (draft, left_out_list) = drafted(&view);
 	let text = draft.text();
@@ -53,15 +53,12 @@ pub(crate) fn init_command(
 	if argument.print {
 		screen.text(&text)?;
 	} else {
-		written(&file, &text)?;
-		screen.info(&[
-			diagnostic(None, None, "wrote"),
-			path::file(Path::new(FILE_NAME)),
-		])?;
+		written(&file, &setting, &text)?;
+		screen.info(&[diagnostic(None, None, "wrote"), path::file(&setting.path)])?;
 	}
-	told(&draft, &left_out_list, screen)?;
+	told(&draft, &left_out_list, &setting, screen)?;
 	if !argument.print && !draft.check_list.is_empty() {
-		named_next(screen)?;
+		named_next(argument, &setting, screen)?;
 	}
 	Ok(Exit::Ok)
 }
@@ -90,9 +87,10 @@ pub(crate) fn drafted(view: &RepositoryView) -> (Draft, Vec<MissingCheck>) {
 	(draft, left_out_list)
 }
 
-fn already_there() -> Failure {
+fn already_there(setting: &SettingFile) -> Failure {
 	Failure::usage(format!(
-		"{FILE_NAME} is already here, init never changes it"
+		"{name} is already here, init never changes it",
+		name = setting.path.display()
 	))
 	.with_command(&["check", "init", "--print"])
 }
@@ -119,10 +117,10 @@ fn left_out_list(view: &RepositoryView, draft: &Draft) -> Vec<MissingCheck> {
 		.collect()
 }
 
-fn listed(root: &ProjectRoot) -> Result<Vec<PathBuf>, Failure> {
-	let tree = match &root.git {
+fn listed(place: &ProjectPlace) -> Result<Vec<PathBuf>, Failure> {
+	let tree = match &place.git {
 		Some(git) => git.worktree_tree()?.tree,
-		None => plain_tree(&root.path).map_err(|error| Failure::at(&root.path, &error))?,
+		None => plain_tree(&place.root).map_err(|error| Failure::at(&place.root, &error))?,
 	};
 	Ok(tree.iter().map(|(path, _)| path.to_path_buf()).collect())
 }
@@ -134,9 +132,9 @@ fn proposed(view: &RepositoryView) -> Draft {
 }
 
 fn shell_path(
-	argument: InitArgument,
+	argument: &InitArgument,
 	host: &ProcessHost,
-	root: &ProjectRoot,
+	place: &ProjectPlace,
 	screen: &mut Screen<'_>,
 ) -> Result<Vec<PathBuf>, Failure> {
 	let caller = &host.caller;
@@ -147,17 +145,13 @@ fn shell_path(
 	if !argument.print {
 		screen.info(&[diagnostic(None, None, NOTICE)])?;
 	}
-	let common_folder = root
-		.git
-		.as_ref()
-		.map_or(&*root.path, |git| git.common_dir());
-	let repository = host.cache()?.repository(common_folder);
+	let repository = host.cache()?.repository(place.common_dir());
 	let request = ShellRequest {
 		attribute: None,
 		built_after: None,
 		directory: &repository.shell(),
 		key: SHELL_KEY,
-		root: &root.path,
+		root: &place.root,
 		temporary: &repository.temporary(),
 	};
 	build_env(
@@ -168,10 +162,10 @@ fn shell_path(
 	)
 	.map(|env| env.path_list)
 	.map_err(|error| Failure {
-		place: error.place.map(|place| Place {
-			column: place.column,
-			line: Some(place.line),
-			path: place.path,
+		place: error.place.map(|found| Place {
+			column: found.column,
+			line: Some(found.line),
+			path: found.path,
 		}),
 		..Failure::new(
 			Exit::Code(1),
@@ -187,17 +181,32 @@ fn shell_path(
 	})
 }
 
-fn written(file: &Path, text: &str) -> Result<(), Failure> {
-	let result: io::Result<()> = OpenOptions::new()
-		.create_new(true)
-		.write(true)
-		.open(file)
+fn written(file: &Path, setting: &SettingFile, text: &str) -> Result<(), Failure> {
+	let result: io::Result<()> = file
+		.parent()
+		.map_or(Ok(()), create_dir_all)
+		.and_then(|()| OpenOptions::new().create_new(true).write(true).open(file))
 		.and_then(|mut created| created.write_all(text.as_bytes()));
 	result.map_err(|error| {
 		if error.kind() == ErrorKind::AlreadyExists {
-			already_there()
+			already_there(setting)
 		} else {
-			Failure::at(Path::new(FILE_NAME), &error)
+			Failure::at(&setting.path, &error)
 		}
 	})
+}
+
+fn written_place(
+	argument: &InitArgument,
+	host: &ProcessHost,
+) -> Result<(ProjectPlace, SettingFile), Failure> {
+	let directory = &host.caller.directory;
+	let mut asked = host.setting_request(argument.config.as_deref());
+	let place = ProjectPlace::around(host.capture, directory, &asked)?;
+	let root_file = place.root.join(SettingFile::default().path);
+	if root_file.symlink_metadata().is_ok() {
+		asked.variable = None;
+	}
+	let setting = FoundSetting::named_file(&place, directory, &asked)?;
+	Ok((place, setting))
 }

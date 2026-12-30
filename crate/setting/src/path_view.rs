@@ -36,6 +36,10 @@ impl<'path> PathView<'path> {
 			whole: Candidate::new(path),
 		}
 	}
+
+	pub(crate) const fn path(&self) -> &Path {
+		self.path
+	}
 }
 
 fn parent_list(path: &Path) -> Vec<Candidate<'_>> {

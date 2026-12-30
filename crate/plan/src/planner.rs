@@ -1,14 +1,13 @@
 use std::fmt::{self, Debug, Formatter};
 use std::io;
-use std::time::Duration;
 
 use environment::CheckEnvironment;
 use jiff::Timestamp;
-use once::KeyEncoder;
 use setting::{CacheRule, Check, Kind};
-use verdict::{CheckMemory, VerdictStore};
+use verdict::{CheckMemory, JudgedChange, VerdictStore};
 use workspace::{ShellState, Workspace};
 
+use crate::age_limit::age_limit;
 use crate::answer::{Answer, Trust};
 use crate::basis::{Basis, message};
 use crate::binary_file::BinaryFile;
@@ -18,23 +17,24 @@ use crate::choice::{chosen_list, early_skip};
 use crate::identity::Identity;
 use crate::idle_glob::idle_glob_list;
 use crate::message_unit::message_unit;
+use crate::missing_program::missing_program_list;
+use crate::outside_memory::{OutsideMemory, judged_change};
 use crate::parallel;
-use crate::part_draft::FORMAT_VERSION;
 use crate::ready_draft::ReadyDraft;
 use crate::recorded_memory::RecordedMemory;
 use crate::survey::Survey;
 use crate::unit::{Unit, unit_list};
 use crate::unit_key::UnitKey;
 use crate::unread_store::UnreadStore;
+use crate::work::Work;
 use crate::{Block, Plan, PlanOption, PlanState, PlannedCheck, Scope, SkipReason};
-
-const WORK_DOMAIN: &str = "check work";
 
 pub(crate) type EnvironmentLookup<'plan> =
 	dyn Fn(&Check) -> io::Result<CheckEnvironment> + Sync + 'plan;
 
 pub(crate) struct Planner<'plan> {
 	pub binary: BinaryFile,
+	pub change: Option<JudgedChange>,
 	pub environment: &'plan EnvironmentLookup<'plan>,
 	pub now: Timestamp,
 	pub option: &'plan PlanOption,
@@ -119,12 +119,14 @@ impl<'plan> Planner<'plan> {
 		now: Timestamp,
 		environment: &'plan EnvironmentLookup<'plan>,
 	) -> io::Result<Self> {
+		let scope = Scope::of(workspace, option)?;
 		Ok(Self {
 			binary: BinaryFile::default(),
+			change: judged_change(workspace, &scope),
 			environment,
 			now,
 			option,
-			scope: Scope::of(workspace, option)?,
+			scope,
 			store,
 			survey: Survey::new(workspace.view(), &workspace.project.exclude),
 			workspace,
@@ -209,21 +211,26 @@ impl<'plan> Planner<'plan> {
 	) -> io::Result<PlanState> {
 		let check = survey.check;
 		let identity = Identity::of(survey, &environment.part_map, basis.variable_set())?;
-		let recorded = check
-			.recorded
-			.then(|| {
-				store.map_or_else(
-					|| Ok(RecordedMemory::default()),
-					|known| {
-						RecordedMemory::read(known, &identity.key)
-							.map_err(|error| UnreadStore::error(known, error))
-					},
-				)
-			})
-			.transpose()?;
+		let recorded = recorded_memory(check, &identity, store)?;
+		let work = Work::of(self.workspace, &check.name);
+		let outside = survey.outside().with(&identity.draft.outside);
+		let is_disk = self.survey.view.is_disk;
+		let known_outside = OutsideMemory::read(store, work.in_place)?;
+		let scope = CheckScope {
+			has_lost_outside: known_outside.is_gone(&outside, self.change.as_ref(), is_disk),
+			identity: &identity,
+			is_narrowed: !self.option.path_list.is_empty(),
+			outside: &outside,
+			scope: &self.scope,
+			survey,
+			workspace: self.workspace,
+		};
+		let is_whole = basis.message().is_none() && scope.is_whole();
 		let unit_list = match basis.message() {
 			Some(path) => vec![message_unit(path, &UnitKey::new(&identity.key))?],
-			None => self.unit_list(survey, &identity, recorded.as_ref()),
+			None => unit_list(&scope, is_whole, || {
+				self.touches(&scope, recorded.as_ref(), basis)
+			}),
 		};
 		if unit_list.is_empty() {
 			return Ok(PlanState::Skipped(SkipReason::Untouched));
@@ -231,62 +238,57 @@ impl<'plan> Planner<'plan> {
 		if let Some(block) = self.block(&environment, &identity) {
 			return Ok(PlanState::Blocked(block));
 		}
+		let whole_change = self
+			.change
+			.as_ref()
+			.filter(|_| is_whole && !scope.is_narrowed);
 		let known = recorded.as_ref().map(|memory| (memory, basis));
 		let mut answer = self
 			.answer(check, unit_list, &identity, known, store)
 			.map_err(|error| UnreadStore::error(self.store, error))?;
 		answer.leave_binary_out(survey, &self.binary);
-		let mut work = KeyEncoder::new(WORK_DOMAIN, FORMAT_VERSION);
-		work.push_key(&self.workspace.repository.id);
-		work.push_text(&check.name);
 		ReadyDraft {
 			answer,
 			environment,
 			identity: &identity,
 			is_forced: self.option.force,
+			outside: known_outside.with(&outside, whole_change, is_disk),
 			store,
 			survey,
-			work: work.key(),
+			work: work.anywhere,
 		}
 		.ready()
 		.map(|ready| PlanState::Ready(Box::new(ready)))
 	}
 
-	fn unit_list<'unit>(
+	fn touches(
 		&self,
-		survey: &CheckSurvey<'unit>,
-		identity: &Identity<'_>,
+		scope: &CheckScope<'_>,
 		recorded: Option<&RecordedMemory>,
-	) -> Vec<Unit<'unit>> {
-		let scope = CheckScope {
-			identity,
-			is_narrowed: !self.option.path_list.is_empty(),
-			scope: &self.scope,
-			survey,
-			workspace: self.workspace,
-		};
-		let unit_key = UnitKey::new(&identity.key);
-		unit_list(survey, &scope, &unit_key, || {
-			recorded.map_or_else(
-				|| scope.touches_project(),
-				|memory| memory.touches(&self.scope.touched_set),
-			)
-		})
+		basis: &Basis,
+	) -> bool {
+		recorded.map_or_else(
+			|| scope.touches_project(),
+			|memory| memory.touches(self.workspace, basis.unrecorded(), &self.scope.touched_set),
+		)
 	}
 }
 
-pub(crate) const fn age_limit(cache: CacheRule) -> Option<Duration> {
-	match cache {
-		CacheRule::Content | CacheRule::Never => None,
-		CacheRule::For(limit) => Some(limit),
+fn recorded_memory(
+	check: &Check,
+	identity: &Identity<'_>,
+	store: Option<&VerdictStore>,
+) -> io::Result<Option<RecordedMemory>> {
+	if !check.recorded {
+		return Ok(None);
 	}
-}
-
-fn missing_program_list(environment: &CheckEnvironment) -> Vec<String> {
-	environment
-		.missing_list
-		.iter()
-		.filter(|name| !name.contains(setting::FILE_PLACEHOLDER))
-		.cloned()
-		.collect()
+	store
+		.map_or_else(
+			|| Ok(RecordedMemory::default()),
+			|known| {
+				RecordedMemory::read(known, &identity.key)
+					.map_err(|error| UnreadStore::error(known, error))
+			},
+		)
+		.map(Some)
 }

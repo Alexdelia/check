@@ -1,4 +1,5 @@
 use std::ffi::OsString;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use clap::builder::PossibleValuesParser;
@@ -8,7 +9,7 @@ use hook::HookEvent;
 
 use crate::check_candidate::check_candidate;
 use crate::duration_argument::duration_argument;
-use crate::run_argument::RunArgument;
+use crate::run_argument::{ConfigArgument, RunArgument};
 
 const AFTER_HELP: &str = "\
 `OK 3|0/3 CACHE 11 SKIP 1`: passed|failed/run, CACHE proven before, SKIP not concerned
@@ -50,6 +51,8 @@ pub(crate) enum Command {
 
 #[derive(Args, Clone, Debug)]
 pub(crate) struct AuditArgument {
+	#[command(flatten)]
+	pub config: ConfigArgument,
 	#[arg(value_name = "NAME", add = check_candidate(), help = "check to trace")]
 	pub name: String,
 }
@@ -73,9 +76,11 @@ pub(crate) enum CacheCommand {
 #[derive(Clone, Debug, Subcommand)]
 pub(crate) enum HookCommand {
 	#[command(about = "write the git hooks, a hook already there runs first")]
-	Install,
+	Install(ConfigArgument),
 	#[command(about = "run the checks of a git hook, called by the hook itself")]
 	Run {
+		#[command(flatten)]
+		config: ConfigArgument,
 		#[arg(
 			value_name = "EVENT",
 			value_parser = PossibleValuesParser::new(HookEvent::list().map(HookEvent::name))
@@ -96,14 +101,22 @@ pub(crate) enum HookCommand {
 	Uninstall,
 }
 
-#[derive(Args, Clone, Copy, Debug)]
+#[derive(Args, Clone, Debug)]
 pub(crate) struct InitArgument {
+	#[arg(
+		long,
+		value_name = "PATH",
+		help = "write this file instead of the check.toml of the root"
+	)]
+	pub config: Option<PathBuf>,
 	#[arg(long, help = "print the file, write nothing")]
 	pub print: bool,
 }
 
-#[derive(Args, Clone, Copy, Debug)]
+#[derive(Args, Clone, Debug)]
 pub(crate) struct ListArgument {
+	#[command(flatten)]
+	pub config: ConfigArgument,
 	#[arg(long, help = "print 1 JSON document on stdout, nothing else")]
 	pub json: bool,
 	#[arg(long, help = "every preset with its program, used here or not")]

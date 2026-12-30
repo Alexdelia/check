@@ -23,9 +23,8 @@ pub(crate) fn idle_glob_list(check: &Check, survey: &Survey<'_>) -> io::Result<V
 
 fn matches_something(glob: &OwnGlob, survey: &Survey<'_>) -> io::Result<bool> {
 	if survey
-		.file_list
-		.iter()
-		.any(|file| glob.rule.selects_kept(file.path))
+		.inside(&glob.rule)
+		.any(|(_, file)| glob.rule.selects_kept(file.path))
 	{
 		return Ok(true);
 	}

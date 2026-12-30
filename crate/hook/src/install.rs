@@ -35,10 +35,11 @@ impl InstallStep {
 		directory: &Path,
 		program: &Path,
 		event: HookEvent,
+		setting: Option<&Path>,
 	) -> Result<Self, HookError> {
 		let hook = event.hook_path(directory);
 		let legacy = event.legacy_path(directory);
-		let script = hook_script(event, program)?;
+		let script = hook_script(event, program, setting)?;
 		let action = action(HookFile::read(&hook)?.as_ref(), &script);
 		if action == HookAction::KeptAside
 			&& LegacyFile::read(&legacy)? == LegacyFile::KeptAside
@@ -94,8 +95,12 @@ impl WrittenStep {
 	}
 }
 
-pub(crate) fn install(directory: &Path, program: &Path) -> Result<Vec<HookChange>, HookError> {
-	let found = status_list(directory, program)?;
+pub(crate) fn install(
+	directory: &Path,
+	program: &Path,
+	setting: Option<&Path>,
+) -> Result<Vec<HookChange>, HookError> {
+	let found = status_list(directory, program, setting)?;
 	if found
 		.iter()
 		.all(|status| status.state == HookState::Current)
@@ -104,15 +109,19 @@ pub(crate) fn install(directory: &Path, program: &Path) -> Result<Vec<HookChange
 	}
 	fs::create_dir_all(directory).map_err(|error| HookError::at(directory, error))?;
 	let lock = directory_lock(directory);
-	let result = install_locked(directory, program);
+	let result = install_locked(directory, program, setting);
 	drop(lock);
 	result
 }
 
-fn install_locked(directory: &Path, program: &Path) -> Result<Vec<HookChange>, HookError> {
+fn install_locked(
+	directory: &Path,
+	program: &Path,
+	setting: Option<&Path>,
+) -> Result<Vec<HookChange>, HookError> {
 	let planned = HookEvent::list()
 		.into_iter()
-		.map(|event| InstallStep::plan(directory, program, event))
+		.map(|event| InstallStep::plan(directory, program, event, setting))
 		.collect::<Result<Vec<_>, _>>()?;
 	let written = planned
 		.into_iter()

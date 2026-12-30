@@ -139,7 +139,11 @@ fn check_of_an_extended_file_can_be_dropped() {
 	])
 	.unwrap();
 	assert_eq!(name_list(&project), [""; 0]);
-	assert_eq!(project.warning_list.len(), 1);
+	assert_eq!(project.disabled_list, ["pattern", "x"]);
+	assert_eq!(
+		project.warning_list,
+		["no check to run: 'enable = false' turns every check off"]
+	);
 }
 
 #[test]

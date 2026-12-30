@@ -135,12 +135,7 @@ impl<'text> PresetKind<'text> {
 				.with_help(self.option_help("config")));
 		}
 		match self.project.read(path) {
-			Ok(None) => Err(entry
-				.error(format!(
-					"file '{path}' does not exist",
-					path = path.display()
-				))
-				.with_help("a path is relative to the repo root, or absolute")),
+			Ok(None) => Err(entry.absent_file(path, self.project)),
 			Err(error) if error.kind() != io::ErrorKind::InvalidData => Err(entry.error(format!(
 				"cannot read '{path}': {error}",
 				path = path.display()

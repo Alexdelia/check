@@ -5,7 +5,7 @@ use finding::Finding;
 use jiff::Timestamp;
 use once::{Key, Store};
 
-use crate::{CheckMemory, RunRecord, SharedEnd, unit_key};
+use crate::{CheckMemory, OutsideRecord, RunRecord, SharedEnd, unit_key};
 
 const KEPT_RUN: usize = 1;
 
@@ -44,6 +44,17 @@ impl VerdictStore {
 			.put_value(&unit_key::shared_end(flight), &byte_list)
 	}
 
+	pub fn keep_outside_record(
+		&self,
+		work: &Key,
+		record: &OutsideRecord,
+		now: Timestamp,
+	) -> io::Result<()> {
+		let byte_list = serde_json::to_vec(record)?;
+		self.store
+			.push_record(&unit_key::outside_record(work), &byte_list, KEPT_RUN, now)
+	}
+
 	pub fn keep_run(&self, work: &Key, record: &RunRecord, now: Timestamp) -> io::Result<()> {
 		let byte_list = serde_json::to_vec(record)?;
 		self.store.push_record(work, &byte_list, KEPT_RUN, now)
@@ -70,6 +81,14 @@ impl VerdictStore {
 	#[must_use]
 	pub const fn new(store: Store) -> Self {
 		Self { store }
+	}
+
+	pub fn outside_record(&self, work: &Key) -> io::Result<OutsideRecord> {
+		let record_list = self.store.record_list(&unit_key::outside_record(work))?;
+		Ok(record_list
+			.last()
+			.and_then(|byte_list| serde_json::from_slice(byte_list).ok())
+			.unwrap_or_default())
 	}
 
 	#[must_use]

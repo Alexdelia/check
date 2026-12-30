@@ -1,11 +1,11 @@
+use std::path::Path;
+
 use capture::both;
 use tree::{Base, BaseSource, Git, GitError, ObjectId};
 
 use crate::open_error::OpenErrorKind;
 use crate::target_tree::{TargetTree, known_commit, needed};
 use crate::{BaseRule, OpenError, OpenRequest, Target};
-
-const NO_BASE: &str = "no base found, everything is checked: base = \"origin/main\" in check.toml";
 
 #[derive(Debug, Default)]
 pub(crate) struct BaseSearch {
@@ -20,6 +20,7 @@ impl BaseSearch {
 		request: &OpenRequest,
 		target: &TargetTree,
 		configured: Option<&str>,
+		file: &Path,
 	) -> Result<Self, OpenError> {
 		if matches!(request.target, Target::Message(_)) {
 			return Ok(Self::default());
@@ -32,7 +33,7 @@ impl BaseSearch {
 		};
 		let (is_default_branch, found) = both(
 			|| is_default_branch(git, request, target, configured),
-			|| found_base(git, &request.base, target.head.as_ref(), configured),
+			|| found_base(git, request, target.head.as_ref(), configured, file),
 		);
 		let base = found?;
 		let is_default = is_default_branch?;
@@ -49,12 +50,12 @@ impl BaseSearch {
 			warning: None,
 		};
 		Ok(Self {
-			warning: search.warning(&request.base, configured),
+			warning: search.warning(&request.base, configured, file),
 			..search
 		})
 	}
 
-	fn warning(&self, rule: &BaseRule, configured: Option<&str>) -> Option<String> {
+	fn warning(&self, rule: &BaseRule, configured: Option<&str>, file: &Path) -> Option<String> {
 		if self.base.is_some() || self.is_default_branch {
 			return None;
 		}
@@ -64,7 +65,12 @@ impl BaseSearch {
 			BaseRule::Revision(name) => Some(name.as_str()),
 		};
 		Some(asked.map_or_else(
-			|| NO_BASE.to_owned(),
+			|| {
+				format!(
+					"no base found, everything is checked: base = \"origin/main\" in {file}",
+					file = file.display()
+				)
+			},
 			|name| format!("no common commit with base '{name}', everything is checked"),
 		))
 	}
@@ -90,11 +96,12 @@ fn first_parent(git: &Git<'static>, revision: &str) -> Result<Option<Base>, GitE
 
 fn found_base(
 	git: &Git<'static>,
-	rule: &BaseRule,
+	request: &OpenRequest,
 	commit: Option<&ObjectId>,
 	configured: Option<&str>,
+	file: &Path,
 ) -> Result<Option<Base>, OpenError> {
-	let asked = match rule {
+	let asked = match &request.base {
 		BaseRule::Head => {
 			return Ok(git.head()?.map(|head| Base {
 				commit: head,
@@ -115,14 +122,14 @@ fn found_base(
 				..base
 			}));
 	}
-	let source = if *rule == BaseRule::Remote {
+	let source = if request.base == BaseRule::Remote {
 		BaseSource::Remote
 	} else {
 		BaseSource::Any
 	};
 	git.base(configured, start, source).map_err(|error| {
 		if let GitError::UnknownBase { name } = error {
-			unknown_base(&name)
+			unknown_base(&name, file)
 		} else {
 			error.into()
 		}
@@ -145,10 +152,13 @@ fn is_default_branch(
 		})
 }
 
-fn unknown_base(name: &str) -> OpenError {
+fn unknown_base(name: &str, file: &Path) -> OpenError {
 	OpenError::new(
 		OpenErrorKind::Setting,
 		format!("base '{name}' is unknown to git"),
 	)
-	.with_help("git fetch, or change base in check.toml")
+	.with_help(&format!(
+		"git fetch, or change base in {file}",
+		file = file.display()
+	))
 }

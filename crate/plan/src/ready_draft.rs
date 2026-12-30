@@ -6,12 +6,13 @@ use environment::CheckEnvironment;
 use once::Key;
 use verdict::{RunRecord, Subject, VerdictStore};
 
+use crate::age_limit::age_limit;
 use crate::answer::Answer;
 use crate::check_survey::CheckSurvey;
 use crate::entry_text::entry_text;
 use crate::identity::{HISTORY, Identity};
+use crate::outside_memory::OutsideMemory;
 use crate::path_text::path_text;
-use crate::planner::age_limit;
 use crate::unit::{Unit, UnitPlace};
 use crate::unread_store::UnreadStore;
 use crate::why::Why;
@@ -23,6 +24,7 @@ pub(crate) struct ReadyDraft<'plan> {
 	pub environment: CheckEnvironment,
 	pub identity: &'plan Identity<'plan>,
 	pub is_forced: bool,
+	pub outside: OutsideMemory,
 	pub store: Option<&'plan VerdictStore>,
 	pub survey: &'plan CheckSurvey<'plan>,
 	pub work: Key,
@@ -162,6 +164,7 @@ impl ReadyDraft<'_> {
 			identity: self.identity.key,
 			ignored_list: ignored_set.into_iter().cloned().collect(),
 			input_set,
+			outside: self.outside,
 			passed_count: self.answer.passed_count,
 			reads_history: self.identity.draft.part_map.contains_key(HISTORY),
 			reason,

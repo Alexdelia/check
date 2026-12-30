@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use tree::{Content, Entry, Git, WorktreeListing};
 
+use crate::ProjectPlace;
 use crate::project_path::project_path;
 
 #[derive(Clone, Copy, Debug)]
@@ -15,12 +16,12 @@ pub struct View<'view> {
 	pub worktree: &'view Path,
 }
 
-impl View<'_> {
+impl<'view> View<'view> {
 	const fn content(&self) -> Content<'_> {
 		Content::new(self.git, Some((self.place, &self.listing.tree)))
 	}
 
-	fn is_ignored(&self, path: &Path) -> io::Result<bool> {
+	pub(crate) fn is_ignored(&self, path: &Path) -> io::Result<bool> {
 		let Some(git) = self.git else {
 			return Ok(true);
 		};
@@ -35,18 +36,42 @@ impl View<'_> {
 			.is_ok())
 	}
 
+	fn is_the_disk(&self) -> bool {
+		self.is_disk && self.place == self.worktree
+	}
+
 	fn located(&self, path: &Path) -> Option<(PathBuf, &Entry)> {
 		let inner = project_path(Path::new(""), path)?;
 		let entry = self.listing.tree.get(&inner)?;
 		Some((inner, entry))
 	}
 
+	pub(crate) fn of(
+		place: &'view ProjectPlace,
+		listing: &'view WorktreeListing,
+		is_disk: bool,
+	) -> Self {
+		Self {
+			git: place.git.as_ref(),
+			is_disk,
+			listing,
+			place: &place.root,
+			worktree: &place.root,
+		}
+	}
+
 	pub fn read(&self, path: &Path) -> io::Result<Option<Vec<u8>>> {
 		if let Some((inner, entry)) = self.located(path) {
 			return self.content().read(&inner, entry).map(Some);
 		}
+		let inside = project_path(Path::new(""), path);
+		if let (Some(inner), Some(git), false) = (&inside, self.git, self.is_the_disk())
+			&& self.listing.tree.submodule_around(inner).is_some()
+		{
+			return git.submodule_file(&self.listing.tree, inner);
+		}
 		let found = regular_content(&self.worktree.join(path))?;
-		match project_path(Path::new(""), path) {
+		match inside {
 			Some(inner) if found.is_some() && !self.shows(&inner)? => Ok(None),
 			_ => Ok(found),
 		}
@@ -74,7 +99,7 @@ impl View<'_> {
 	}
 
 	fn shows(&self, path: &Path) -> io::Result<bool> {
-		if self.is_disk && self.place == self.worktree {
+		if self.is_the_disk() {
 			return Ok(true);
 		}
 		self.is_ignored(path)
