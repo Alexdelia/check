@@ -168,6 +168,7 @@ dependencies = [
  "check-environment",
  "check-hook",
  "check-judge",
+ "check-launcher",
  "check-plan",
  "check-rewrite",
  "check-rust",
@@ -282,6 +283,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "check-launcher"
+version = "0.1.0"
+dependencies = [
+ "check-capture",
+ "check-listener",
+ "libc",
+ "rustix",
+ "tempfile",
+]
+
+[[package]]
+name = "check-listener"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "rustix",
+]
+
+[[package]]
 name = "check-plan"
 version = "0.1.0"
 dependencies = [
@@ -386,8 +406,11 @@ name = "check-trace"
 version = "0.1.0"
 dependencies = [
  "check-capture",
+ "check-launcher",
+ "check-listener",
  "cli-core-once",
  "proptest",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",

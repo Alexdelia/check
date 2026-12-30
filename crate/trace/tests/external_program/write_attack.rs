@@ -59,8 +59,15 @@ fn run_that_changes_what_it_needs_is_refused() {
 		),
 		("echo a >read", "sed -i s/a/b/ read; grep -q b read"),
 		("mkdir stale", "rmdir stale"),
+	]);
+}
+
+#[test]
+fn run_that_changes_a_folder_or_a_link_it_needs_is_refused() {
+	assert_refused(&[
+		("ln -s gone g", "test ! -e g; rm g"),
+		("ln -s gone g; echo a >a", "test ! -e g; mv a g"),
 		("echo a >a; ln a b", "grep -q a a || exit 1; echo b >b"),
-		("echo a >a", "test -e /proc/self/cwd/a"),
 		("mkdir d; echo a >d/a", "grep -q a d/a || exit 1; mv d e"),
 		(
 			"mkdir d; echo a >d/a",

@@ -28,6 +28,7 @@ environment.workspace = true
 hook.workspace = true
 jiff.workspace = true
 judge.workspace = true
+launcher.workspace = true
 notification.workspace = true
 plan.workspace = true
 rewrite.workspace = true

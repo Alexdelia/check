@@ -19,6 +19,8 @@ mod init;
 #[cfg(test)]
 mod json;
 #[cfg(test)]
+mod launcher;
+#[cfg(test)]
 mod list;
 #[cfg(test)]
 mod package_folder;
