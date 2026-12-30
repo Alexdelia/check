@@ -1,25 +1,42 @@
-use std::path::Path;
-
-use setting::FILE_NAME;
 use ui::prose;
 use ui::resource::{diagnostic, hinted_command, path, value};
+use workspace::{SettingFile, SettingOrigin};
 
 use super::draft::{Draft, DraftCheck, MissingCheck, Note};
+use crate::command::InitArgument;
 use crate::failure::Failure;
 use crate::screen::Screen;
 
-pub(super) fn named_next(screen: &mut Screen<'_>) -> Result<(), Failure> {
+pub(super) fn named_next(
+	argument: &InitArgument,
+	setting: &SettingFile,
+	screen: &mut Screen<'_>,
+) -> Result<(), Failure> {
+	let shown = argument
+		.config
+		.as_ref()
+		.unwrap_or(&setting.path)
+		.display()
+		.to_string();
+	let config = ["--config", &shown];
+	let (hook, run): (&[&str], &[&str]) = match setting.origin {
+		_ if setting.is_at_the_root() => (&[], &[]),
+		SettingOrigin::Root => (&[], &[]),
+		SettingOrigin::Typed => (&config, &config),
+		SettingOrigin::Variable => (&config, &[]),
+	};
 	screen.info(&[
 		diagnostic(None, None, "next"),
-		hinted_command(&["check", "--full"]),
+		hinted_command(&[&["check"], run, &["--full"]].concat()),
 		diagnostic(None, None, "then"),
-		hinted_command(&["check", "hook", "install"]),
+		hinted_command(&[&["check", "hook", "install"], hook].concat()),
 	])
 }
 
 pub(super) fn told(
 	draft: &Draft,
 	unfit_list: &[MissingCheck],
+	setting: &SettingFile,
 	screen: &mut Screen<'_>,
 ) -> Result<(), Failure> {
 	if draft.check_list.is_empty() {
@@ -32,8 +49,8 @@ pub(super) fn told(
 		screen.warning(prose!("{}", diagnostic(None, None, &line)), None)?;
 	}
 	told_missing(&draft.missing_list, screen)?;
-	told_suggested(&draft.suggested_list, screen)?;
-	told_unfit(unfit_list, screen)
+	told_suggested(&draft.suggested_list, setting, screen)?;
+	told_unfit(unfit_list, setting, screen)
 }
 
 fn told_missing(missing_list: &[MissingCheck], screen: &mut Screen<'_>) -> Result<(), Failure> {
@@ -53,7 +70,11 @@ fn told_missing(missing_list: &[MissingCheck], screen: &mut Screen<'_>) -> Resul
 	)
 }
 
-fn told_suggested(suggested_list: &[String], screen: &mut Screen<'_>) -> Result<(), Failure> {
+fn told_suggested(
+	suggested_list: &[String],
+	setting: &SettingFile,
+	screen: &mut Screen<'_>,
+) -> Result<(), Failure> {
 	if suggested_list.is_empty() {
 		return Ok(());
 	}
@@ -66,12 +87,16 @@ fn told_suggested(suggested_list: &[String], screen: &mut Screen<'_>) -> Result<
 		Some(prose!(
 			"add the ones you want to the list {} of {}",
 			value("preset"),
-			path::file(Path::new(FILE_NAME))
+			path::file(&setting.path)
 		)),
 	)
 }
 
-fn told_unfit(unfit_list: &[MissingCheck], screen: &mut Screen<'_>) -> Result<(), Failure> {
+fn told_unfit(
+	unfit_list: &[MissingCheck],
+	setting: &SettingFile,
+	screen: &mut Screen<'_>,
+) -> Result<(), Failure> {
 	if unfit_list.is_empty() {
 		return Ok(());
 	}
@@ -84,7 +109,7 @@ fn told_unfit(unfit_list: &[MissingCheck], screen: &mut Screen<'_>) -> Result<()
 		Some(prose!(
 			"add the programs, then the names to the list {} of {}",
 			value("preset"),
-			path::file(Path::new(FILE_NAME))
+			path::file(&setting.path)
 		)),
 	)
 }

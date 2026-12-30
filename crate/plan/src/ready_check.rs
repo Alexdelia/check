@@ -7,8 +7,8 @@ use once::{Key, KeyEncoder};
 use tree::ByteRule;
 use verdict::{Failure, RunRecord, Subject};
 
-use crate::Reason;
 use crate::part_draft::FORMAT_VERSION;
+use crate::{OutsideMemory, Reason};
 
 const FLIGHT_DOMAIN: &str = "check flight";
 
@@ -22,6 +22,7 @@ pub struct ReadyCheck {
 	pub identity: Key,
 	pub ignored_list: Vec<PathBuf>,
 	pub input_set: BTreeSet<PathBuf>,
+	pub outside: OutsideMemory,
 	pub passed_count: usize,
 	pub reads_history: bool,
 	pub reason: Option<Reason>,

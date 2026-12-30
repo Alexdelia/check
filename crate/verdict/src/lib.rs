@@ -6,6 +6,12 @@ mod judge_progress;
 mod judgment;
 #[cfg(test)]
 mod judgment_test;
+mod outside_input;
+#[cfg(test)]
+mod outside_input_test;
+mod outside_record;
+#[cfg(test)]
+mod outside_record_test;
 mod recall;
 mod run_record;
 #[cfg(test)]
@@ -25,6 +31,8 @@ pub use check_memory::CheckMemory;
 pub use failure::Failure;
 pub use judge_progress::JudgeProgress;
 pub use judgment::{Breakage, FailedUnit, JudgeEnd, Judgment};
+pub use outside_input::OutsideInput;
+pub use outside_record::{JudgedChange, OutsideRecord};
 pub use recall::Recall;
 pub use run_record::RunRecord;
 pub use shared_end::{SharedEnd, SharedState};

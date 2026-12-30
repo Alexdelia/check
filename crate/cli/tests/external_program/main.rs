@@ -41,6 +41,10 @@ mod refused_git;
 #[cfg(test)]
 mod run;
 #[cfg(test)]
+mod setting_choice;
+#[cfg(test)]
+mod setting_hook;
+#[cfg(test)]
 mod target_runner;
 #[cfg(test)]
 mod temporary_folder;

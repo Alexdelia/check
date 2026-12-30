@@ -1,17 +1,12 @@
 use std::collections::BTreeSet;
-use std::fs::File;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use capture::both;
-use setting::FILE_NAME;
 use tree::{DraftLedger, Git, GitError, ObjectId, ResolvedTree, Tree, WorktreeListing};
 
 use crate::disk_listing::disk_listing;
-use crate::open_error::OpenErrorKind;
-use crate::project_place::ProjectPlace;
 use crate::repository_error::without_repository;
-use crate::{OpenError, Target};
+use crate::{OpenError, ProjectPlace, Target};
 
 #[derive(Debug)]
 pub(crate) struct TargetTree {
@@ -60,8 +55,7 @@ impl TargetTree {
 					listing: disk_listing(git, &place.root, ledger)?,
 					tree_id: None,
 				})
-			})
-			.map_err(|error| unreadable_setting(&place.root).unwrap_or(error)),
+			}),
 		}
 	}
 
@@ -122,12 +116,4 @@ pub(crate) const fn tracked(tree: Tree) -> WorktreeListing {
 		tree,
 		untracked_set: BTreeSet::new(),
 	}
-}
-
-fn unreadable_setting(root: &Path) -> Option<OpenError> {
-	let error = File::open(root.join(FILE_NAME)).err()?;
-	(error.kind() != ErrorKind::NotFound).then(|| OpenError {
-		kind: OpenErrorKind::Setting,
-		..OpenError::file(Path::new(FILE_NAME), &error)
-	})
 }

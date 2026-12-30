@@ -1,8 +1,11 @@
 use std::path::PathBuf;
 
+use crate::SettingRequest;
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct OpenRequest {
 	pub base: BaseRule,
+	pub setting: SettingRequest,
 	pub target: Target,
 }
 

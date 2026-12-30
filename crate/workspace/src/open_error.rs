@@ -33,9 +33,12 @@ impl OpenError {
 		}
 	}
 
-	pub(crate) fn missing(place: &str) -> Self {
-		Self::new(OpenErrorKind::Missing, format!("no check.toml in {place}"))
-			.with_help("check init")
+	pub(crate) fn missing(file: &Path, place: &str) -> Self {
+		Self::new(
+			OpenErrorKind::Missing,
+			format!("no {file} in {place}", file = file.display()),
+		)
+		.with_help("check init")
 	}
 
 	pub(crate) const fn new(kind: OpenErrorKind, message: String) -> Self {
@@ -47,6 +50,10 @@ impl OpenError {
 			message,
 			path: None,
 		}
+	}
+
+	pub(crate) fn setting(message: String, help: &str) -> Self {
+		Self::new(OpenErrorKind::Setting, message).with_help(help)
 	}
 
 	pub(crate) fn usage(message: &str) -> Self {

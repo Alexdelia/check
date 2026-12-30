@@ -75,6 +75,7 @@ After that, `check` is enough.
 | run again what is stored | `check --force clippy` |
 | the index, or what 1 commit changed | `check --staged`, `check --commit HEAD~1` |
 | every preset and its options | `check list --preset` |
+| settings kept elsewhere | `check --config dx/check.toml`, or `CHECK_CONFIG=dx/check.toml` |
 | files a check reads without saying so | `check audit <name>` |
 | size and cleanup of what is stored | `check cache`, `check cache clean --older-than 7d` |
 
@@ -115,7 +116,7 @@ format = ["treefmt", "--no-cache"]
 input = ["treefmt.toml"]
 ```
 
-Top level: `base`, `check`, `exclude`, `extend`, `hook.fix`, `preset`, `shell.{nix,attribute,input}`, `timeout`.
+Top level: `base`, `check`, `exclude`, `extend`, `hook.fix`, `minimum_version`, `preset`, `shell.{nix,attribute,input}`, `timeout`.
 
 | key of a check | meaning |
 |---|---|
@@ -145,7 +146,34 @@ Top level: `base`, `check`, `exclude`, `extend`, `hook.fix`, `preset`, `shell.{n
 
 Without `file` and `input` the whole repository is the input: slower, never wrong. An unknown key is an error with the closest name.
 
+`minimum_version = "0.2.0"`: an older `check` stops there and says so, before it reads anything else. `extend` and `config` take a path relative to the root, or one outside of the repository.
+
+A check with `enable = false` stays in `check list` and counts as `SKIP`; `--skip` takes its name, `check <name>` refuses it.
+
 Patterns: `*.md` matches at any depth, `dx/**` and `/README.md` start at the root, `vendor/` is a folder, `!x` takes away.
+
+## Where the settings are
+
+`check.toml` in the root of the repository. 1 other file can be named, first match wins:
+
+1. `--config <path>`, from the current folder
+2. `check.toml` of the root
+3. `CHECK_CONFIG=<path>`, from the root; set beside a `check.toml` of the root it is an error, a hook then takes the root file
+
+Only the place changes: every path and pattern in the file still starts at the root, moving it keeps what is stored. A `check.toml` in a sub folder is not read, `check` names it. The run reads the file from what it judges: the index for a commit, the commit for a push. A file git ignores, or outside of the repository, is read from the disk; nothing tells what it held at the base, so every file is in scope. The same goes, check by check, for a configuration file a tool finds there; once it is gone, the check judges every file until 1 whole run passed, and again on a branch with files that run did not judge. A file of a submodule is read from the commit recorded for the submodule; a link that leaves the repository and comes back counts as the file it leads to.
+
+`check init --config dx/check.toml` writes it there, `check hook install --config dx/check.toml` writes the path in the hooks: an editor that commits has no `CHECK_CONFIG`.
+
+| the settings | by hand | in a hook |
+|---|---|---|
+| nowhere, and never were | `78` | passes, 1 line |
+| named, not there | `78` | `78`, names the commit that removed it; on a branch that never had it, `check.toml` of the root with a warning, or passes with 1 line |
+| written, `git add` forgotten | read; `78` with `--staged` | `78`; the same for a file named by `extend` or `config` |
+| removed by the commits judged | `78` | `78` |
+| a link to nothing, or a folder | `78` | `78` |
+| only in a sub folder | `78`, names it | `78`, names it |
+| only named by `CHECK_CONFIG` | read | `78`: `check hook install --config <path>`, once a run by hand read it; a file of the nix store cannot be named there |
+| without any check | warning | `78` |
 
 ## How it decides
 
@@ -196,9 +224,11 @@ A Rust workspace of 22 test binaries, 27 checks with clippy and 100% coverage, 8
 ## Hooks
 
 - `pre-commit` judges the index, repairs formatting and stages it again (`[hook] fix = false` to refuse)
+- `commit-msg` judges the message with the settings of the index
 - `pre-push` judges the last commit of each pushed branch; normally everything is stored already
 - a hook that was there before is kept and runs first
 - a dev shell can install them: `shellHook = "check hook install";`
+- settings outside of the root: `check hook install --config <path>`; `check hook status` shows the path, a later `check hook install` keeps it on every branch, `check hook install --config check.toml` goes back to the root
 - coming from prek: `prek uninstall` first
 
 ## Nix

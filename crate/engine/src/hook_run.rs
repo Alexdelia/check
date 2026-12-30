@@ -8,7 +8,7 @@ use hook::{GUARD_VARIABLE, HookEvent};
 use plan::PlanOption;
 use setting::Stage;
 use ui::OutputOption;
-use workspace::{BaseRule, OpenRequest, Target};
+use workspace::{BaseRule, OpenRequest, SettingRequest, Target};
 
 use crate::fix_pass::RepairRule;
 use crate::kept_hook::KeptHook;
@@ -26,6 +26,7 @@ const SKIP_VARIABLE: &str = "CHECK_SKIP";
 pub struct HookRequest {
 	pub argument_list: Vec<OsString>,
 	pub event: HookEvent,
+	pub setting: SettingRequest,
 	pub stdin: Vec<u8>,
 }
 
@@ -60,10 +61,7 @@ impl HookRun<'_> {
 	fn index_run(&self, context: &mut Context<'_>) -> Exit {
 		let index_file = self.index_file();
 		let repair = self.index_repair(index_file.as_ref());
-		let open = OpenRequest {
-			base: BaseRule::Head,
-			target: Target::Index(index_file),
-		};
+		let open = self.open_request(BaseRule::Head, Target::Index(index_file));
 		let request = self.run_request(open, Stage::Commit);
 		Start {
 			guards_index: true,
@@ -87,22 +85,26 @@ impl HookRun<'_> {
 			);
 			return self.refused(context, &error);
 		};
-		let open = OpenRequest {
-			base: BaseRule::Head,
-			target: Target::Message(self.host.caller.directory.join(path)),
-		};
+		let message = self.host.caller.directory.join(path);
+		let open = self.open_request(BaseRule::Head, Target::Message(message));
 		let request = self.run_request(open, Stage::Message);
 		self.start(&request, RepairRule::Never).run(context)
 	}
 
-	pub(crate) fn refused(&self, context: &mut Context<'_>, error: &RunError) -> Exit {
-		let request = self.run_request(
-			OpenRequest {
-				base: BaseRule::Head,
-				target: Target::Worktree,
+	pub(crate) fn open_request(&self, base: BaseRule, target: Target) -> OpenRequest {
+		OpenRequest {
+			base,
+			setting: SettingRequest {
+				is_hook: true,
+				..self.request.setting.clone()
 			},
-			Stage::Commit,
-		);
+			target,
+		}
+	}
+
+	pub(crate) fn refused(&self, context: &mut Context<'_>, error: &RunError) -> Exit {
+		let open = self.open_request(BaseRule::Head, Target::Worktree);
+		let request = self.run_request(open, Stage::Commit);
 		self.start(&request, RepairRule::Never)
 			.refused(context, error)
 	}

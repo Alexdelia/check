@@ -18,6 +18,9 @@ mod hook_file_test;
 mod hook_script;
 #[cfg(test)]
 mod hook_script_test;
+mod hook_setting;
+#[cfg(test)]
+mod hook_setting_test;
 mod hook_status;
 #[cfg(test)]
 mod hook_status_test;
@@ -60,5 +63,6 @@ pub use hook_directory::HookDirectory;
 pub use hook_error::HookError;
 pub use hook_event::HookEvent;
 pub use hook_script::GUARD_VARIABLE;
+pub use hook_setting::HookSetting;
 pub use hook_status::{HookState, HookStatus};
 pub use push_update::{PushUpdate, push_update_list};

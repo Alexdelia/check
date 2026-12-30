@@ -9,7 +9,7 @@ use crate::hooks_path_error::{not_a_directory, outside_setting, relative_setting
 use crate::install::install;
 use crate::legacy_file::runnable_legacy;
 use crate::uninstall::uninstall;
-use crate::{HookChange, HookError, HookEvent, HookStatus};
+use crate::{HookChange, HookError, HookEvent, HookSetting, HookStatus};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HookDirectory {
@@ -51,8 +51,12 @@ impl HookDirectory {
 		})
 	}
 
-	pub fn install(&self, program: &Path) -> Result<Vec<HookChange>, HookError> {
-		install(&self.path, program)
+	pub fn install(
+		&self,
+		program: &Path,
+		setting: Option<&Path>,
+	) -> Result<Vec<HookChange>, HookError> {
+		install(&self.path, program, setting)
 	}
 
 	#[must_use]
@@ -70,8 +74,17 @@ impl HookDirectory {
 		&self.path
 	}
 
-	pub fn status(&self, program: &Path) -> Result<Vec<HookStatus>, HookError> {
-		status_list(&self.path, program)
+	#[must_use]
+	pub fn setting(&self) -> HookSetting {
+		HookSetting::of(&self.path)
+	}
+
+	pub fn status(
+		&self,
+		program: &Path,
+		setting: Option<&Path>,
+	) -> Result<Vec<HookStatus>, HookError> {
+		status_list(&self.path, program, setting)
 	}
 
 	pub fn uninstall(&self) -> Result<Vec<HookChange>, HookError> {

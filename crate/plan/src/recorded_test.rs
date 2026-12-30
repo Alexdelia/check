@@ -11,14 +11,14 @@ use crate::test_support::outcome::{outcome_list, planned, ready};
 use crate::unrecorded_path::UnrecordedPath;
 use crate::{RecordEnd, RecordedOutcome, RecordedRun};
 
-const LATER: Timestamp = Timestamp::constant(4_000_000_000, 0);
+pub(crate) const LATER: Timestamp = Timestamp::constant(4_000_000_000, 0);
 const RECORDED: &str = "[check.a]\ncommand = [\"x\"]\ninput = \"recorded\"\n";
 
-fn bench() -> Bench {
+pub(crate) fn bench() -> Bench {
 	Bench::new(RECORDED, &[("a.txt", "a"), ("b.txt", "b"), ("c.txt", "c")])
 }
 
-fn keep(bench: &Bench, trace: &Trace, started: Timestamp) -> RecordEnd {
+pub(crate) fn keep(bench: &Bench, trace: &Trace, started: Timestamp) -> RecordEnd {
 	keep_as(bench, trace, started, RecordedOutcome::Passed)
 }
 
@@ -43,7 +43,7 @@ fn keep_as(
 		.unwrap()
 }
 
-fn trace_of(bench: &Bench, access_list: &[(&str, Access)]) -> Trace {
+pub(crate) fn trace_of(bench: &Bench, access_list: &[(&str, Access)]) -> Trace {
 	Trace {
 		access_map: access_list
 			.iter()

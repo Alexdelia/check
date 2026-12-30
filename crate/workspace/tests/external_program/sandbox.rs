@@ -12,8 +12,8 @@ use capture::{Call, Capture as _, Captured};
 use environment::Caller;
 use tempfile::TempDir;
 use workspace::{
-	BaseRule, CacheFolder, Host, OpenError, OpenRequest, Opening, ShellState, Target, Workspace,
-	open,
+	BaseRule, CacheFolder, Host, OpenError, OpenRequest, Opening, SettingRequest, ShellState,
+	Target, Workspace, open,
 };
 
 use crate::isolated_capture::IsolatedCapture;
@@ -135,7 +135,9 @@ impl Sandbox {
 
 	pub(crate) fn ready(&self, request: &OpenRequest) -> Workspace {
 		match self.open(request).unwrap() {
-			Opening::Pinned(program) => panic!("pinned to {program}", program = program.display()),
+			Opening::Pinned(pinned) => {
+				panic!("pinned to {program}", program = pinned.program.display())
+			}
 			Opening::Ready(workspace) => *workspace,
 		}
 	}
@@ -207,12 +209,35 @@ pub(crate) fn name_list(workspace: &Workspace) -> Vec<&str> {
 		.collect()
 }
 
+pub(crate) fn hooked(typed: Option<&str>, target: Target) -> OpenRequest {
+	OpenRequest {
+		setting: SettingRequest {
+			is_hook: true,
+			typed: typed.map(PathBuf::from),
+			variable: None,
+		},
+		target,
+		..OpenRequest::default()
+	}
+}
+
 pub(crate) fn staged() -> OpenRequest {
 	targeted(Target::Index(None))
 }
 
 pub(crate) fn targeted(target: Target) -> OpenRequest {
 	OpenRequest {
+		target,
+		..OpenRequest::default()
+	}
+}
+
+pub(crate) fn typed(path: impl Into<PathBuf>, target: Target) -> OpenRequest {
+	OpenRequest {
+		setting: SettingRequest {
+			typed: Some(path.into()),
+			..SettingRequest::default()
+		},
 		target,
 		..OpenRequest::default()
 	}

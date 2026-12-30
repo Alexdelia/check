@@ -7,12 +7,15 @@ use capture::{Capture, System};
 use environment::Caller;
 use ui::prose;
 use ui::resource::env_name;
-use workspace::CacheFolder;
+use workspace::{
+	CacheFolder, FoundSetting, OpenError, OpenRequest, ProjectPlace, SettingFile, SettingRequest,
+};
 
 use crate::cache_place::{CACHE_VARIABLE, cache_place, nowhere};
 use crate::failure::Failure;
 use crate::snapshot_place::{snapshot_root_list, verify_snapshot};
 
+const CONFIG_VARIABLE: &str = "CHECK_CONFIG";
 const WRAPPED_PROGRAM: &str = ".check-wrapped";
 const PROGRAM: &str = "check";
 const SYSTEM: System = System;
@@ -58,6 +61,11 @@ impl ProcessHost {
 		}
 	}
 
+	pub(crate) fn found_setting(&self, request: &OpenRequest) -> Result<FoundSetting, Failure> {
+		let place = self.place(&request.setting)?;
+		Ok(FoundSetting::read(&place, &self.caller.directory, request)?)
+	}
+
 	pub(crate) fn installed_program(&self) -> Result<PathBuf, Failure> {
 		self.running
 			.as_deref()
@@ -79,6 +87,39 @@ impl ProcessHost {
 			temporary,
 			..Self::found_in(directory.clone())
 		})
+	}
+
+	pub(crate) fn place(&self, setting: &SettingRequest) -> Result<ProjectPlace, Failure> {
+		Ok(ProjectPlace::find(
+			self.capture,
+			&self.caller.directory,
+			setting,
+		)?)
+	}
+
+	pub(crate) fn setting_file(&self, request: &OpenRequest) -> Result<SettingFile, OpenError> {
+		let directory = &self.caller.directory;
+		let place = ProjectPlace::find(self.capture, directory, &request.setting)?;
+		FoundSetting::file(&place, directory, request)
+	}
+
+	pub(crate) fn setting_request(&self, typed: Option<&Path>) -> SettingRequest {
+		SettingRequest {
+			is_hook: false,
+			typed: typed.map(Path::to_path_buf),
+			variable: self
+				.caller
+				.variable(CONFIG_VARIABLE)
+				.filter(|value| !value.is_empty())
+				.map(PathBuf::from),
+		}
+	}
+
+	pub(crate) fn worktree_request(&self, typed: Option<&Path>) -> OpenRequest {
+		OpenRequest {
+			setting: self.setting_request(typed),
+			..OpenRequest::default()
+		}
 	}
 }
 

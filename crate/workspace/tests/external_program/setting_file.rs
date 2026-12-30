@@ -79,12 +79,12 @@ fn setting_that_is_only_on_the_disk_is_missing_in_the_index() {
 
 	let error = sandbox.error(&staged());
 
-	assert_eq!(error.kind, OpenErrorKind::Missing);
+	assert_eq!(error.kind, OpenErrorKind::Setting);
+	assert_eq!(error.message, "check.toml is not in the index");
 	assert_eq!(
-		error.message,
-		format!("no check.toml in {root}", root = sandbox.root.display())
+		error.help.as_deref(),
+		Some("git add check.toml, or keep it private: a line in .git/info/exclude")
 	);
-	assert_eq!(error.help.as_deref(), Some("check init"));
 }
 
 #[test]
@@ -104,4 +104,29 @@ fn index_is_judged_with_the_setting_that_is_staged() {
 	assert!(!index.is_worktree());
 	assert_eq!(index.view().read(Path::new("new.txt")).unwrap(), None);
 	assert_eq!(name_list(&sandbox.ready(&worktree())), ["disk"]);
+}
+
+#[test]
+fn file_a_setting_names_that_was_not_added_is_told_apart_from_a_wrong_path() {
+	let sandbox = Sandbox::new();
+	sandbox.commit("first");
+	sandbox.write("new.toml", PLAIN);
+	for (setting, name) in [
+		("extend = [\"new.toml\"]\n", "new.toml"),
+		("[check.shellcheck]\nconfig = \"new.toml\"\n", "new.toml"),
+	] {
+		sandbox.write("check.toml", setting);
+		sandbox.run(&["add", "check.toml"]);
+
+		let error = sandbox.error(&staged());
+
+		assert_eq!(error.message, format!("{name} is not added to git"));
+		assert_eq!(error.help, Some(format!("git add {name}")));
+		assert!(error.line.is_some());
+	}
+	sandbox.write("check.toml", "extend = [\"gone.toml\"]\n");
+	assert_eq!(
+		sandbox.error(&worktree()).message,
+		"file 'gone.toml' does not exist"
+	);
 }

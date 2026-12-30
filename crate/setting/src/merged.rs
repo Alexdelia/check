@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use toml::de::DeTable;
 
 use crate::SettingError;
-use crate::check_key::{CHECK_KEY_LIST, unknown_key};
+use crate::check_key::{CHECK_KEY_LIST, misplaced_key, unknown_key};
 use crate::check_name::name_error;
 use crate::check_table::CheckTable;
 use crate::entry::Entry;
@@ -11,8 +11,16 @@ use crate::source::Source;
 
 const HOOK_KEY_LIST: [&str; 1] = ["fix"];
 const SHELL_KEY_LIST: [&str; 3] = ["attribute", "input", "nix"];
-const TOP_KEY_LIST: [&str; 8] = [
-	"base", "check", "exclude", "extend", "hook", "preset", "shell", "timeout",
+const TOP_KEY_LIST: [&str; 9] = [
+	"base",
+	"check",
+	"exclude",
+	"extend",
+	"hook",
+	"minimum_version",
+	"preset",
+	"shell",
+	"timeout",
 ];
 
 #[derive(Debug, Default)]
@@ -36,7 +44,7 @@ impl<'text> Merged<'text> {
 				"base" => self.base = Some(entry),
 				"check" => self.add_table(&entry)?,
 				"exclude" => self.exclude_list.push(entry),
-				"extend" => {}
+				"extend" | "minimum_version" => {}
 				"hook" => self.hook_map.extend(section(&entry, &HOOK_KEY_LIST)?),
 				"preset" => self.add_preset_list(&entry)?,
 				"shell" => self.shell_map.extend(section(&entry, &SHELL_KEY_LIST)?),
@@ -97,27 +105,31 @@ fn section<'text>(
 			if known_list.contains(&inner.key) {
 				return Ok((inner.key, inner));
 			}
-			let error = unknown_key(&inner, known_list);
 			Err(if TOP_KEY_LIST.contains(&inner.key) {
-				error.with_help(format!(
-					"'{key}' belongs to the top of the file, move it above the first [table]",
-					key = inner.key
-				))
+				misplaced_key(
+					&inner,
+					format!(
+						"'{key}' belongs to the top of the file, move it above the first [table]",
+						key = inner.key
+					),
+				)
 			} else {
-				error
+				unknown_key(&inner, known_list)
 			})
 		})
 		.collect()
 }
 
 fn unknown_top_key(entry: &Entry<'_>) -> SettingError {
-	let error = unknown_key(entry, &TOP_KEY_LIST);
 	if CHECK_KEY_LIST.contains(&entry.key) {
-		error.with_help(format!(
-			"'{key}' belongs to a check, write it under [check.<name>]",
-			key = entry.key
-		))
+		misplaced_key(
+			entry,
+			format!(
+				"'{key}' belongs to a check, write it under [check.<name>]",
+				key = entry.key
+			),
+		)
 	} else {
-		error
+		unknown_key(entry, &TOP_KEY_LIST)
 	}
 }

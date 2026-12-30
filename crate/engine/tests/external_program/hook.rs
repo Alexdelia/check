@@ -143,6 +143,14 @@ fn hook_with_nothing_to_do_ends_with_0() {
 	let mut project = project();
 	fs::remove_file(project.root().join("check.toml")).unwrap();
 	project.git(&["rm", "--quiet", "--cached", "check.toml"]);
+	assert_snapshot!("removed_setting", project.shown(&["hook", "pre-commit"]));
+	project.git(&[
+		"commit",
+		"--quiet",
+		"--no-verify",
+		"--message",
+		"without setting",
+	]);
 	assert_snapshot!("no_setting", project.shown(&["hook", "pre-commit"]));
 	assert_eq!(
 		project.shown(&["hook", "commit-msg", "check.toml"]),

@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use app::Exit;
 use plan::{Scope, SkipReason};
-use ui::{Notice, prose};
+use ui::{Notice, Prose, prose};
 
 use crate::check_end::{CheckEnd, Verdict};
 use crate::check_run::CheckRun;
@@ -75,21 +75,15 @@ impl RunOutcome<'_> {
 	pub(crate) fn tell(&self, run: &CheckRun<'_>) {
 		let not_run_list = self.not_run_list();
 		if !not_run_list.is_empty() {
-			let text = format!("not run: {names}", names = not_run_list.join(", "));
-			run.warn_run(&Notice::from(prose!(
-				"{}",
-				message(&run.ref_name.named(&text))
-			)));
+			let names = not_run_list.join(", ");
+			tell_kept(run, &format!("not run: {names}"), None);
 		}
 		let manual_list = self.hint.manual_list().join(" ");
 		if !manual_list.is_empty() {
-			run.warn_run(&Notice::from(prose!(
-				"not run: {} (manual)",
-				message(&manual_list)
-			)));
+			tell_kept(run, &format!("not run: {manual_list} (manual)"), None);
 		}
 		if self.judged_count() == 0 {
-			run.warn_run(&self.unjudged_notice(run, !not_run_list.is_empty()));
+			self.tell_unjudged(run, !not_run_list.is_empty());
 		}
 		if self.hidden > 0 {
 			run.session.warn_with_help(
@@ -106,15 +100,13 @@ impl RunOutcome<'_> {
 		.tell();
 	}
 
-	fn unjudged_notice(&self, run: &CheckRun<'_>, is_left_out: bool) -> Notice {
+	fn tell_unjudged(&self, run: &CheckRun<'_>, is_left_out: bool) {
 		let scope = &self.hint.opened.scope;
 		if scope.whole.is_some() || is_left_out {
-			let text = run.ref_name.named("nothing was judged");
-			return Notice::from(prose!("{}", message(&text)));
-		}
-		Notice {
-			help: Some(prose!("{}", hinted(&self.hint.full()))),
-			prose: prose!("{}", message(&run.ref_name.named(&untouched_text(scope)))),
+			tell_kept(run, "nothing was judged", None);
+		} else {
+			let help = prose!("{}", hinted(&self.hint.full()));
+			tell_kept(run, &untouched_text(scope), Some(help));
 		}
 	}
 }
@@ -130,6 +122,15 @@ fn report_command(run: &CheckRun<'_>) -> Vec<String> {
 	["check", "report", "--all", &name]
 		.map(str::to_owned)
 		.to_vec()
+}
+
+fn tell_kept(run: &CheckRun<'_>, text: &str, help: Option<Prose>) {
+	let told = run.ref_name.named(text);
+	run.warn_run(&Notice {
+		help,
+		prose: prose!("{}", message(&told)),
+	});
+	run.warning_list.borrow_mut().push(told);
 }
 
 fn untouched_text(scope: &Scope) -> String {

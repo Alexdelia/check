@@ -3,6 +3,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use once::KeyEncoder;
+use workspace::is_in_store;
 
 use crate::check_survey::CheckSurvey;
 use crate::named_file::{named_under_root, under_root, value_list};
@@ -22,6 +23,7 @@ pub(crate) struct NamedPart<'plan> {
 	config_set: BTreeSet<PathBuf>,
 	folder_set: BTreeSet<PathBuf>,
 	path_set: BTreeSet<PathBuf>,
+	program_set: BTreeSet<PathBuf>,
 	survey: &'plan CheckSurvey<'plan>,
 }
 
@@ -43,7 +45,12 @@ impl<'plan> NamedPart<'plan> {
 				);
 			}
 			self.path_set.extend(inside_list);
-			let _: bool = self.add_outside(draft, run_folder, name)?;
+			let outside_list = self.add_outside(draft, run_folder, name)?;
+			if outside_list.iter().any(|path| !is_in_store(path)) {
+				draft
+					.outside
+					.insert(part_name(FILE, Path::new(name)), false);
+			}
 		}
 		let root = self.survey.survey.view.worktree;
 		self.path_set
@@ -56,21 +63,24 @@ impl<'plan> NamedPart<'plan> {
 		draft: &mut PartDraft,
 		run_folder: &RunFolder<'_>,
 		name: &str,
-	) -> io::Result<bool> {
-		let mut found = Vec::new();
+	) -> io::Result<Vec<PathBuf>> {
+		let mut found_list = Vec::new();
+		let mut text_list = Vec::new();
 		for path in run_folder.outside_list(name) {
-			if !self.config_set.contains(&path) {
-				found.extend(self.survey.survey.disk_file.value(&path)?);
+			if !self.config_set.contains(&path)
+				&& let Some(text) = self.survey.survey.disk_file.value(&path)?
+			{
+				found_list.push(path);
+				text_list.push(text);
 			}
 		}
-		if found.is_empty() {
-			return Ok(false);
+		if !text_list.is_empty() {
+			draft.add(
+				part_name(FILE, Path::new(name)),
+				text_list.join(PLACE_SEPARATOR),
+			);
 		}
-		draft.add(
-			part_name(FILE, Path::new(name)),
-			found.join(PLACE_SEPARATOR),
-		);
-		Ok(true)
+		Ok(found_list)
 	}
 
 	fn add_program(
@@ -86,10 +96,16 @@ impl<'plan> NamedPart<'plan> {
 			return Ok(());
 		}
 		let inside_list = run_folder.inside_list(program);
-		let mut is_found = self.add_outside(draft, run_folder, program)?;
+		let mut is_found = !self.add_outside(draft, run_folder, program)?.is_empty();
 		for candidate in &inside_list {
 			is_found |= ProjectValue::find(survey, candidate, Reach::Worktree)?.is_some();
 		}
+		self.program_set.extend(
+			inside_list
+				.iter()
+				.filter(|candidate| !self.path_set.contains(*candidate))
+				.cloned(),
+		);
 		self.path_set.extend(inside_list);
 		if !is_found {
 			draft.miss(program);
@@ -100,8 +116,10 @@ impl<'plan> NamedPart<'plan> {
 	fn add_to(&self, draft: &mut PartDraft) -> io::Result<()> {
 		for path in self.path_set.difference(&self.config_set) {
 			if !self.survey.is_judged_by_folder(path)
-				&& let Some(value) = ProjectValue::find(self.survey.survey, path, Reach::Worktree)?
+				&& let Some(mut value) =
+					ProjectValue::find(self.survey.survey, path, Reach::Worktree)?
 			{
+				value.is_outside &= !self.program_set.contains(path);
 				draft.add_value(FILE, path, value);
 			}
 		}
@@ -126,6 +144,9 @@ impl<'plan> NamedPart<'plan> {
 		for (position, file) in self.survey.survey.file_list.iter().enumerate() {
 			if file.path.starts_with(folder) {
 				push_file(&mut encoder, self.survey.link, position, file);
+				self.survey
+					.link
+					.add_outside(position, file.path, &mut draft.outside);
 				draft.leave_unkeyed(self.survey.link.unkeyed(position));
 			}
 		}
@@ -147,6 +168,7 @@ impl<'plan> NamedPart<'plan> {
 			config_set,
 			folder_set: BTreeSet::new(),
 			path_set: variable_set.clone(),
+			program_set: BTreeSet::new(),
 			survey,
 		};
 		let Some(tool) = &survey.tool else {

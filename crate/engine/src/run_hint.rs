@@ -1,10 +1,12 @@
 use setting::Stage;
 use tree::Git;
 use ui::{Fragment, resource};
-use workspace::{BaseRule, Target};
+use workspace::{BaseRule, SettingOrigin, Target};
 
 use crate::RunRequest;
 use crate::opened::Opened;
+
+pub(crate) const CONFIG_OPTION: &str = "--config";
 
 const FULL: &str = "--full";
 const ID_LENGTH: usize = 40;
@@ -27,6 +29,18 @@ impl RunHint<'_> {
 		base.map_or_else(|| vec![FULL.to_owned()], |name| option("--base", &name))
 	}
 
+	fn config(&self) -> Vec<String> {
+		self.request
+			.open
+			.setting
+			.typed
+			.as_ref()
+			.filter(|_| self.opened.workspace.setting.origin == SettingOrigin::Typed)
+			.map_or_else(Vec::new, |path| {
+				option(CONFIG_OPTION, &path.display().to_string())
+			})
+	}
+
 	fn file(&self) -> Vec<String> {
 		self.request
 			.typed
@@ -44,6 +58,7 @@ impl RunHint<'_> {
 			Target::Worktree => self.selection(),
 		};
 		Some(command(&[
+			self.config(),
 			selection,
 			self.stage(),
 			vec!["--fix".to_owned()],
@@ -52,6 +67,7 @@ impl RunHint<'_> {
 
 	pub(crate) fn force(&self, name: &str) -> Vec<String> {
 		command(&[
+			self.config(),
 			self.target(),
 			self.selection(),
 			self.stage(),
@@ -68,7 +84,12 @@ impl RunHint<'_> {
 	}
 
 	pub(crate) fn full(&self) -> Vec<String> {
-		command(&[self.target(), self.stage(), vec![FULL.to_owned()]])
+		command(&[
+			self.config(),
+			self.target(),
+			self.stage(),
+			vec![FULL.to_owned()],
+		])
 	}
 
 	fn is_head(&self) -> bool {

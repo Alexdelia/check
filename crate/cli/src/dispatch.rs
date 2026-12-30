@@ -9,7 +9,7 @@ use ui::OutputOption;
 
 use crate::audit::audit_command;
 use crate::cache_command::{CachePlace, cache_clean, cache_status};
-use crate::command::{CacheCommand, Cli, Command, HookCommand};
+use crate::command::{AuditArgument, CacheCommand, Cli, Command, HookCommand};
 use crate::core_command::core_command;
 use crate::failure::Failure;
 use crate::hook_command::{hook_install, hook_status, hook_uninstall};
@@ -46,22 +46,24 @@ pub(crate) fn dispatch(
 		screen.reported(result)
 	};
 	match command {
-		Command::Audit(argument) => audited(&argument.name, &host, clock, option, context),
+		Command::Audit(argument) => audited(argument, &host, clock, option, context),
 		Command::Cache { command: chosen } => {
 			printed(&|screen| cache(chosen.as_ref(), &host, clock, screen))
 		}
 		Command::Core(core) => core_command(core, &host, argument_list, option, context),
-		Command::Hook(HookCommand::Install) => printed(&|screen| {
+		Command::Hook(HookCommand::Install(config)) => printed(&|screen| {
 			verify_git(&host)?;
-			hook_install(&host, screen)
+			hook_install(config, &host, screen)
 		}),
 		Command::Hook(HookCommand::Run {
 			event,
 			argument_list: given,
+			config,
 		}) => {
 			let request = HookRequest {
 				argument_list: given.clone(),
 				event: *event,
+				setting: host.setting_request(config.path.as_deref()),
 				stdin: Vec::new(),
 			};
 			hook_run(request, &host, clock, argument_list, option, context)
@@ -74,13 +76,13 @@ pub(crate) fn dispatch(
 			verify_git(&host)?;
 			hook_uninstall(&host, screen)
 		}),
-		Command::Init(argument) => printed(&|screen| init_command(*argument, &host, screen)),
-		Command::List(argument) => printed(&|screen| list_command(*argument, &host, screen)),
+		Command::Init(argument) => printed(&|screen| init_command(argument, &host, screen)),
+		Command::List(argument) => printed(&|screen| list_command(argument, &host, screen)),
 	}
 }
 
 fn audited(
-	name: &str,
+	argument: &AuditArgument,
 	host: &ProcessHost,
 	clock: SystemClock,
 	option: OutputOption,
@@ -89,12 +91,12 @@ fn audited(
 	let runtime = context.runtime;
 	let mut screen = Screen::new(&mut context, option, false);
 	let result =
-		verify_run(host).and_then(|()| audit_command(name, host, clock, runtime, &mut screen));
+		verify_run(host).and_then(|()| audit_command(argument, host, clock, runtime, &mut screen));
 	let exit = screen.reported(result);
 	if notification_due(clock.elapsed(), exit, context.env.ui.claude_code) {
 		let notification = Notification {
 			command: "check audit",
-			target: Some(name),
+			target: Some(&argument.name),
 		};
 		notify(&mut context, option, &notification, exit, None, clock.now());
 	}

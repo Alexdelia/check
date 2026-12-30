@@ -2,8 +2,7 @@ use setting::Project;
 use tree::{Base, Git, WorktreeListing};
 
 use crate::base_search::BaseSearch;
-use crate::loaded_project::loaded_project;
-use crate::shared_content::SharedContent;
+use crate::project_reader::ProjectReader;
 use crate::target_tree::{TargetTree, tracked};
 use crate::{OpenError, OpenRequest, View};
 
@@ -23,16 +22,15 @@ pub(crate) struct FoundBase {
 
 impl BaseReading {
 	pub(crate) fn new(
-		place: Option<&Git<'static>>,
 		request: &OpenRequest,
 		target: &TargetTree,
 		view: &View<'_>,
-		shared: &SharedContent,
+		reader: &ProjectReader<'_>,
 		configured: Option<&str>,
 	) -> Result<Self, OpenError> {
-		let search = BaseSearch::run(place, request, target, configured)?;
-		let found = match (place, search.base) {
-			(Some(git), Some(base)) => Some(FoundBase::read(git, base, view, shared)?),
+		let search = BaseSearch::run(view.git, request, target, configured, reader.file)?;
+		let found = match (view.git, search.base) {
+			(Some(git), Some(base)) => Some(FoundBase::read(git, base, view, reader)?),
 			_ => None,
 		};
 		Ok(Self {
@@ -48,13 +46,13 @@ impl FoundBase {
 		git: &Git<'static>,
 		base: Base,
 		target: &View<'_>,
-		shared: &SharedContent,
+		reader: &ProjectReader<'_>,
 	) -> Result<Self, OpenError> {
 		let listing = tracked(git.resolved_tree(&base.commit)?.tree);
 		let project = if listing.tree == target.listing.tree {
 			None
 		} else {
-			loaded_project(&base_view(target, &listing), shared).ok()
+			reader.project(&base_view(target, &listing)).ok()
 		};
 		Ok(Self {
 			base,

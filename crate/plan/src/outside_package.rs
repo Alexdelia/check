@@ -2,6 +2,7 @@ use std::io;
 use std::path::PathBuf;
 
 use setting::{Check, Kind};
+use workspace::is_in_store;
 
 use crate::check_survey::CheckSurvey;
 use crate::part_draft::{PartDraft, part_name};
@@ -27,10 +28,11 @@ pub(crate) fn add_outside_package(
 		} else {
 			disk_file.value(&place)?
 		};
-		draft.add(
-			part_name(OUTSIDE, path),
-			text.unwrap_or_else(|| ABSENT.to_owned()),
-		);
+		let name = part_name(OUTSIDE, path);
+		if text.is_some() && !is_in_store(&place) {
+			draft.outside.insert(name.clone(), true);
+		}
+		draft.add(name, text.unwrap_or_else(|| ABSENT.to_owned()));
 	}
 	Ok(())
 }

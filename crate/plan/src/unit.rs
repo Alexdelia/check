@@ -63,12 +63,12 @@ pub(crate) fn key_of(
 }
 
 pub(crate) fn unit_list<'plan>(
-	survey: &CheckSurvey<'plan>,
-	scope: &CheckScope<'_>,
-	unit_key: &UnitKey,
+	scope: &CheckScope<'plan>,
+	is_whole: bool,
 	touches_project: impl Fn() -> bool,
 ) -> Vec<Unit<'plan>> {
-	let is_whole = scope.is_whole();
+	let survey = scope.survey;
+	let unit_key = UnitKey::new(&scope.identity.key);
 	if survey.is_directory_unit() {
 		return survey
 			.unit_folder_list

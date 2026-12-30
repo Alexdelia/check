@@ -38,9 +38,8 @@ fn is_file_name(glob: &OwnGlob) -> bool {
 
 fn matches_something(glob: &OwnGlob, survey: &Survey<'_>) -> io::Result<bool> {
 	if survey
-		.file_list
-		.iter()
-		.any(|file| glob.rule.selects_kept(file.path))
+		.inside(&glob.rule)
+		.any(|(_, file)| glob.rule.selects_kept(file.path))
 	{
 		return Ok(true);
 	}

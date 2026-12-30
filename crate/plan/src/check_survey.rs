@@ -4,11 +4,15 @@ use std::path::{Path, PathBuf};
 
 use setting::{Check, FileRule, UnitRule};
 use tree::EntryKind;
+use verdict::OutsideInput;
 
 use crate::linked_value::LinkedValue;
 use crate::literal_input::literal_map;
+use crate::part_draft::part_name;
 use crate::survey::{Survey, SurveyedFile};
 use crate::tool::Tool;
+
+pub(crate) const INPUT: &str = "input";
 
 #[derive(Debug)]
 pub(crate) struct CheckSurvey<'plan> {
@@ -80,6 +84,19 @@ impl<'plan> CheckSurvey<'plan> {
 			tool: Tool::of_kind(&check.kind),
 			unit_folder_list: unit_folder_list(&check.unit, survey),
 		})
+	}
+
+	pub(crate) fn outside(&self) -> OutsideInput {
+		let mut outside = OutsideInput::default();
+		for path in self.literal_map.keys() {
+			outside.insert(part_name(INPUT, path), false);
+		}
+		for position in &self.position_list {
+			if let Some(file) = self.file(*position) {
+				self.link.add_outside(*position, file.path, &mut outside);
+			}
+		}
+		outside
 	}
 
 	pub(crate) fn reader_list<'path>(&'path self, path: &'path Path) -> Vec<&'path Path> {

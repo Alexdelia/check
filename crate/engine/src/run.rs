@@ -1,12 +1,13 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
+use std::path::Path;
 use std::sync::Arc;
 
 use app::{Context, Exit, fail_with_help};
 use clock::Clock;
 use plan::{PlanState, SkipReason};
-use setting::Stage;
+use setting::{FILE_NAME, Stage};
 use ui::OutputOption;
 use workspace::Target;
 
@@ -52,6 +53,10 @@ impl<'run> Start<'run> {
 			})
 	}
 
+	fn is_without_check(&self, opened: &Opened) -> bool {
+		!self.needs_setting && opened.workspace.project.check_list.is_empty()
+	}
+
 	pub(crate) fn opened(&self, context: &mut Context<'_>) -> Result<SessionPart<'run>, StartEnd> {
 		let source = ProjectSource::new(self.host, Arc::clone(self.clock), context.runtime);
 		let opening = self.opening(context, &source);
@@ -62,11 +67,11 @@ impl<'run> Start<'run> {
 		}
 		match opening {
 			Err(error) => Err(StartEnd::Ran(self.refused(context, &error))),
-			Ok(Opening::Pinned(program)) => {
+			Ok(Opening::Pinned(found)) => {
 				let pinned = PinnedRun {
 					argument_list: self.argument_list,
 					host: self.host,
-					program: &program,
+					opening: &found,
 					stdin: self.stdin,
 				};
 				Err(StartEnd::Pinned(
@@ -75,6 +80,9 @@ impl<'run> Start<'run> {
 						.unwrap_or_else(|error| self.refused(context, &error)),
 				))
 			}
+			Ok(Opening::Ready(opened)) if self.is_without_check(&opened) => Err(StartEnd::Ran(
+				self.refused(context, &without_check(&opened)),
+			)),
 			Ok(Opening::Ready(opened)) if self.has_nothing_to_say(&opened) => {
 				Err(StartEnd::Ran(Exit::Ok))
 			}
@@ -140,7 +148,15 @@ impl<'run> Start<'run> {
 					.ref_name
 					.0
 					.map_or_else(String::new, |name| format!(" in {name}"));
-				let text = format!("check: no check.toml{place}, nothing to do\n");
+				let file = self
+					.request
+					.open
+					.setting
+					.typed
+					.as_deref()
+					.unwrap_or_else(|| Path::new(FILE_NAME))
+					.display();
+				let text = format!("check: no {file}{place}, nothing to do\n");
 				let _: Option<()> = context.stdio.machine().err(&text).ok();
 			}
 			return Exit::Ok;
@@ -188,6 +204,19 @@ pub(crate) fn printed(context: &mut Context<'_>, text: &str, exit: Exit) -> Exit
 	match context.stdio.machine().out(text) {
 		Ok(()) => exit,
 		Err(_) => Exit::IoError,
+	}
+}
+
+fn without_check(opened: &Opened) -> RunError {
+	let file = opened.workspace.setting.path.display();
+	let message = if opened.disabled_list.is_empty() {
+		format!("{file} lists no check, nothing would be judged")
+	} else {
+		format!("{file} turns every check off, nothing would be judged")
+	};
+	RunError {
+		help: Some("list a check in it, or stop using check here: check hook uninstall".to_owned()),
+		..RunError::new(Exit::Config, message)
 	}
 }
 

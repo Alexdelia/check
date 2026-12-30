@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 
 use app::{Environment, RunSetting, RunSettingSource};
 use cli_core::config::warning;
-use setting::FILE_NAME;
 use ui::RunScope;
+use workspace::configured_folder;
 
 use crate::user_setting::UserSetting;
 
@@ -31,9 +31,10 @@ impl RunSettingSource for WorktreeScope {
 }
 
 pub(crate) fn worktree_folder(start: &Path) -> PathBuf {
-	let holding = |name: &str| start.ancestors().find(|folder| folder.join(name).exists());
-	holding(GIT_ENTRY)
-		.or_else(|| holding(FILE_NAME))
+	start
+		.ancestors()
+		.find(|folder| folder.join(GIT_ENTRY).exists())
+		.or_else(|| configured_folder(start))
 		.unwrap_or(start)
 		.to_path_buf()
 }

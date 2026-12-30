@@ -4,9 +4,10 @@ use std::path::Path;
 use setting::{Project, ShellSetting};
 use tree::Tree;
 
-use crate::BaseDefinition;
-use crate::base_reading::FoundBase;
+use crate::base_reading::{FoundBase, base_view};
+use crate::followed_link::is_held;
 use crate::project_path::project_path;
+use crate::{BaseDefinition, View};
 
 #[derive(Debug)]
 pub(crate) struct BaseProject {
@@ -15,31 +16,46 @@ pub(crate) struct BaseProject {
 }
 
 impl BaseProject {
-	pub(crate) fn new(found: &FoundBase, target: &Tree, project: &Project) -> Self {
-		let base = &found.listing.tree;
-		if base == target {
-			return Self {
-				definition: BaseDefinition::Same,
-				shell: project.shell.clone(),
-			};
-		}
-		let Some(loaded) = &found.project else {
-			return Self {
-				definition: BaseDefinition::Unknown,
-				shell: ShellSetting::default(),
-			};
-		};
-		let definition_map = definition_map(loaded);
-		let is_same = has_same_source(base, target, project)
-			&& definition_map == self::definition_map(project);
+	pub(crate) fn new(found: &FoundBase, view: &View<'_>, project: &Project) -> Self {
+		let is_same_tree = found.listing.tree == view.listing.tree;
 		Self {
-			definition: if is_same {
-				BaseDefinition::Same
-			} else {
-				BaseDefinition::Changed(definition_map)
+			definition: definition(found, view, project, is_same_tree),
+			shell: match &found.project {
+				Some(loaded) => loaded.shell.clone(),
+				None if is_same_tree => project.shell.clone(),
+				None => ShellSetting::default(),
 			},
-			shell: loaded.shell.clone(),
 		}
+	}
+}
+
+fn definition(
+	found: &FoundBase,
+	view: &View<'_>,
+	project: &Project,
+	is_same_tree: bool,
+) -> BaseDefinition {
+	if !holds_every_source(view, project) {
+		return BaseDefinition::Unknown;
+	}
+	if is_same_tree {
+		return BaseDefinition::Same;
+	}
+	let base_view = base_view(view, &found.listing);
+	let Some(loaded) = found
+		.project
+		.as_ref()
+		.filter(|loaded| holds_every_source(&base_view, loaded))
+	else {
+		return BaseDefinition::Unknown;
+	};
+	let definition_map = definition_map(loaded);
+	if has_same_source(&found.listing.tree, &view.listing.tree, project)
+		&& definition_map == self::definition_map(project)
+	{
+		BaseDefinition::Same
+	} else {
+		BaseDefinition::Changed(definition_map)
 	}
 }
 
@@ -57,4 +73,11 @@ fn has_same_source(base: &Tree, target: &Tree, project: &Project) -> bool {
 		.iter()
 		.filter_map(|path| project_path(Path::new(""), path))
 		.all(|path| base.get(&path) == target.get(&path))
+}
+
+fn holds_every_source(view: &View<'_>, project: &Project) -> bool {
+	project
+		.source_list
+		.iter()
+		.all(|path| is_held(view, path).unwrap_or(false))
 }

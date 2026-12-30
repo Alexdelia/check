@@ -1,0 +1,6 @@
+---
+source: crate/cli/tests/external_program/setting_choice.rs
+expression: "[init.output, init.error].concat()"
+---
+info: wrote dx/check.toml
+info: next check --config dx/check.toml --full then check hook install --config dx/check.toml

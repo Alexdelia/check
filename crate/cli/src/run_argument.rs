@@ -13,6 +13,8 @@ pub(crate) struct RunArgument {
 	#[command(flatten)]
 	pub action: ActionArgument,
 	#[command(flatten)]
+	pub config: ConfigArgument,
+	#[command(flatten)]
 	pub output: OutputArgument,
 	#[command(flatten)]
 	pub refused: RefusedArgument,
@@ -62,6 +64,17 @@ pub(crate) struct ActionArgument {
 		help = "time limit per check, such as 90s or 5m"
 	)]
 	pub timeout: Option<Duration>,
+}
+
+#[derive(Args, Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ConfigArgument {
+	#[arg(
+		long = "config",
+		value_name = "PATH",
+		display_order = 20,
+		help = "settings to use instead of the check.toml of the root; also CHECK_CONFIG=path"
+	)]
+	pub path: Option<PathBuf>,
 }
 
 #[derive(Args, Clone, Copy, Debug, Default, PartialEq, Eq)]

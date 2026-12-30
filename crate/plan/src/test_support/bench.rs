@@ -13,7 +13,8 @@ use tempfile::TempDir;
 use tree::{Entry, ObjectId, WorktreeListing, plain_tree};
 use verdict::{Failure, VerdictStore};
 use workspace::{
-	BaseDefinition, BaseTree, CacheFolder, RepositoryFolder, ShellState, Target, View, Workspace,
+	BaseDefinition, BaseTree, CacheFolder, RepositoryFolder, SettingFile, ShellState, Target, View,
+	Workspace,
 };
 
 use crate::planner::Planner;
@@ -90,6 +91,7 @@ impl Bench {
 				self.store
 					.keep_run(&ready.work, &ready.record, self.now)
 					.unwrap();
+				ready.outside.begin(&self.store, self.now).unwrap();
 			}
 		}
 	}
@@ -156,6 +158,8 @@ impl Bench {
 		let plan = self.plan();
 		for planned in &plan.check_list {
 			if let PlanState::Ready(ready) = &planned.state {
+				ready.outside.begin(&self.store, self.now).unwrap();
+				ready.outside.settle(&self.store, self.now).unwrap();
 				if ready.run_list.is_empty() {
 					continue;
 				}
@@ -234,6 +238,7 @@ impl Bench {
 				snapshot: top.join("cache/snapshot"),
 			},
 			root: self.disk.root.clone(),
+			setting: SettingFile::default(),
 			shell: self.shell.clone(),
 			shell_changed: self.shell_changed,
 			target: self.target.clone(),

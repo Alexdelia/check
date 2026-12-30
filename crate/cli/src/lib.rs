@@ -19,6 +19,7 @@ mod failure;
 mod failure_document;
 mod folder_content;
 mod hook_command;
+mod hook_config;
 mod housekeeping;
 #[cfg(test)]
 mod housekeeping_test;
@@ -36,7 +37,6 @@ mod misplaced_word;
 mod misplaced_word_test;
 mod prek_leftover;
 mod process_host;
-mod project_root;
 mod refused_option;
 #[cfg(test)]
 mod refused_option_test;

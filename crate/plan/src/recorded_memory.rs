@@ -43,6 +43,24 @@ pub(crate) struct RecordedMemory {
 }
 
 impl RecordedMemory {
+	fn holds_beyond_the_tree(&self, workspace: &Workspace, unrecorded: &UnrecordedPath) -> bool {
+		let tree = &workspace.listing.tree;
+		let base = workspace.base.as_ref().map(|found| &found.tree);
+		let is_beyond = |path: &Path| {
+			path.is_absolute()
+				|| ![Some(tree), base]
+					.into_iter()
+					.flatten()
+					.any(|known| known.contains(path) || known.has_folder(path))
+		};
+		let place_unrecorded = unrecorded.at(&workspace.root, &[]);
+		with_place(&workspace.view(), &place_unrecorded, |place| {
+			self.passed_list
+				.iter()
+				.any(|recorded| matches!(recorded.difference_of(place, &is_beyond), Ok(None)))
+		})
+	}
+
 	pub(crate) fn keep(
 		store: &VerdictStore,
 		key: &Key,
@@ -69,7 +87,12 @@ impl RecordedMemory {
 		})
 	}
 
-	pub(crate) fn touches(&self, touched_set: &BTreeSet<PathBuf>) -> bool {
+	pub(crate) fn touches(
+		&self,
+		workspace: &Workspace,
+		unrecorded: &UnrecordedPath,
+		touched_set: &BTreeSet<PathBuf>,
+	) -> bool {
 		self.passed_list.is_empty()
 			|| touched_set.iter().any(|path| {
 				self.failed_list
@@ -77,6 +100,7 @@ impl RecordedMemory {
 					.chain(&self.passed_list)
 					.any(|recorded| recorded.touches(path))
 			})
+			|| !self.holds_beyond_the_tree(workspace, unrecorded)
 	}
 
 	fn trust(&self, view: &View<'_>, unrecorded: &UnrecordedPath) -> Trust {

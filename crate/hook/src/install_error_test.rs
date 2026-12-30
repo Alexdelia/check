@@ -15,7 +15,10 @@ fn occupied_legacy_is_an_error_that_changes_nothing() {
 	sandbox.write("commit-msg", PREK, 0o755);
 	sandbox.write("pre-push", FOREIGN, 0o755);
 	sandbox.write("pre-push.legacy", "older\n", 0o755);
-	let error = sandbox.directory().install(Path::new(PROGRAM)).unwrap_err();
+	let error = sandbox
+		.directory()
+		.install(Path::new(PROGRAM), None)
+		.unwrap_err();
 	assert_eq!(
 		error.message,
 		format!(
@@ -39,7 +42,7 @@ fn read_only_directory_is_an_error() {
 	sandbox.set_directory_mode(0o555);
 	let message = sandbox
 		.directory()
-		.install(Path::new(PROGRAM))
+		.install(Path::new(PROGRAM), None)
 		.unwrap_err()
 		.message;
 	sandbox.set_directory_mode(0o755);
@@ -57,7 +60,10 @@ fn read_only_directory_is_an_error() {
 fn directory_that_cannot_be_created_is_an_error() {
 	let sandbox = HookSandbox::without_directory();
 	symlink("/dev/null/hooks", sandbox.directory().path()).unwrap();
-	let error = sandbox.directory().install(Path::new(PROGRAM)).unwrap_err();
+	let error = sandbox
+		.directory()
+		.install(Path::new(PROGRAM), None)
+		.unwrap_err();
 	assert!(
 		error
 			.message
@@ -69,7 +75,12 @@ fn directory_that_cannot_be_created_is_an_error() {
 #[test]
 fn relative_program_is_an_error_that_changes_nothing() {
 	let sandbox = HookSandbox::new();
-	drop(sandbox.directory().install(Path::new("check")).unwrap_err());
+	drop(
+		sandbox
+			.directory()
+			.install(Path::new("check"), None)
+			.unwrap_err(),
+	);
 	assert_eq!(sandbox.name_list(), NOTHING);
 }
 
@@ -90,7 +101,10 @@ fn legacy_that_is_a_folder_is_an_error() {
 	let sandbox = HookSandbox::new();
 	sandbox.write("pre-push", FOREIGN, 0o755);
 	fs::create_dir_all(sandbox.path("pre-push.legacy")).unwrap();
-	let error = sandbox.directory().install(Path::new(PROGRAM)).unwrap_err();
+	let error = sandbox
+		.directory()
+		.install(Path::new(PROGRAM), None)
+		.unwrap_err();
 	assert!(error.message.contains("pre-push.legacy: "), "{error}");
 	assert_eq!(sandbox.content("pre-push"), FOREIGN);
 }
@@ -99,7 +113,7 @@ fn legacy_that_is_a_folder_is_an_error() {
 fn hook_that_cannot_be_placed_is_an_error_that_leaves_no_temporary_file() {
 	let sandbox = HookSandbox::new();
 	let directory = sandbox.directory().path();
-	let written = InstallStep::plan(directory, Path::new(PROGRAM), HookEvent::PrePush)
+	let written = InstallStep::plan(directory, Path::new(PROGRAM), HookEvent::PrePush, None)
 		.unwrap()
 		.write(directory)
 		.unwrap();

@@ -1,7 +1,7 @@
 use app::Exit;
 use serde::Serialize;
 use serde_json::json;
-use setting::{Check, Kind, Preset, Stage, UnitRule, preset_list};
+use setting::{Kind, Preset, Project, Stage, UnitRule, preset_list};
 use ui::resource::{command, diagnostic, label, value};
 use ui::{Fragment, Label};
 
@@ -10,10 +10,10 @@ use crate::failure::Failure;
 use crate::failure_document::VERSION;
 use crate::machine::verify_git;
 use crate::process_host::ProcessHost;
-use crate::project_root::{ProjectRoot, SettingSource};
 use crate::screen::Screen;
 use crate::table::Cell;
 
+const DISABLED: &str = "disabled";
 const NO_PROGRAM: &str = "-";
 
 #[derive(Debug, Serialize)]
@@ -37,7 +37,7 @@ struct ListedPreset {
 }
 
 pub(crate) fn list_command(
-	argument: ListArgument,
+	argument: &ListArgument,
 	host: &ProcessHost,
 	screen: &mut Screen<'_>,
 ) -> Result<Exit, Failure> {
@@ -45,11 +45,13 @@ pub(crate) fn list_command(
 	if argument.preset {
 		listed_preset(argument.json, screen)?;
 	} else {
-		let project = ProjectRoot::find(host)?.setting(&SettingSource::Worktree)?;
+		let project = host
+			.found_setting(&host.worktree_request(argument.config.path.as_deref()))?
+			.project;
 		for warning in &project.warning_list {
 			screen.warning(ui::prose!("{}", diagnostic(None, None, warning)), None)?;
 		}
-		listed_check(&project.check_list, argument.json, screen)?;
+		listed_check(&project, argument.json, screen)?;
 	}
 	Ok(Exit::Ok)
 }
@@ -71,8 +73,9 @@ fn argv(kind: &Kind) -> Option<Vec<String>> {
 	}
 }
 
-fn listed_check(check_list: &[Check], json: bool, screen: &mut Screen<'_>) -> Result<(), Failure> {
-	let listed: Vec<ListedCheck> = check_list
+fn listed_check(project: &Project, json: bool, screen: &mut Screen<'_>) -> Result<(), Failure> {
+	let listed: Vec<ListedCheck> = project
+		.check_list
 		.iter()
 		.map(|check| ListedCheck {
 			command: check.preset.is_none().then(|| argv(&check.kind)).flatten(),
@@ -84,7 +87,11 @@ fn listed_check(check_list: &[Check], json: bool, screen: &mut Screen<'_>) -> Re
 		})
 		.collect();
 	if json {
-		return screen.document(&json!({ "version": VERSION, "check": listed }));
+		return screen.document(&json!({
+			"check": listed,
+			"disabled": project.disabled_list,
+			"version": VERSION,
+		}));
 	}
 	let row_list: Vec<Vec<Cell>> = listed
 		.iter()
@@ -103,6 +110,12 @@ fn listed_check(check_list: &[Check], json: bool, screen: &mut Screen<'_>) -> Re
 				Cell::new(subject),
 			]
 		})
+		.chain(
+			project
+				.disabled_list
+				.iter()
+				.map(|name| vec![Cell::new(named(name)), Cell::new(value(DISABLED))]),
+		)
 		.collect();
 	screen.table(&row_list)
 }

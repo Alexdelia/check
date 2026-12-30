@@ -50,6 +50,9 @@ mod git_test;
 mod git_version;
 #[cfg(test)]
 mod git_version_test;
+mod last_change;
+#[cfg(test)]
+mod last_change_test;
 mod object_id;
 #[cfg(test)]
 mod object_id_test;
@@ -74,6 +77,9 @@ mod resolved_tree_test;
 mod revision;
 #[cfg(test)]
 mod revision_test;
+mod shown_file;
+#[cfg(test)]
+mod shown_file_test;
 mod snapshot;
 #[cfg(test)]
 mod snapshot_attribute_test;
@@ -110,6 +116,7 @@ mod stored_tree;
 #[cfg(test)]
 mod stored_tree_test;
 mod submodule;
+mod submodule_file;
 mod submodule_source;
 #[cfg(test)]
 mod submodule_test;

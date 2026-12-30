@@ -1,0 +1,6 @@
+---
+source: crate/cli/tests/external_program/setting_choice.rs
+expression: refused.error
+---
+error: 2 settings: check.toml and CHECK_CONFIG=dx/check.toml
+help: say which one: --config check.toml, or unset CHECK_CONFIG

@@ -10,13 +10,23 @@ pub(crate) fn chosen_list<'plan>(
 	option: &PlanOption,
 ) -> io::Result<Vec<&'plan Check>> {
 	let check_list = &workspace.project.check_list;
-	for name in option.name_list.iter().chain(&option.skip_list) {
-		if !check_list.iter().any(|check| check.name == *name) {
-			return Err(io::Error::new(
-				ErrorKind::InvalidInput,
-				format!("no check is named '{name}'"),
-			));
-		}
+	let is_known = |name: &&String| check_list.iter().any(|check| check.name == **name);
+	let disabled_list = &workspace.project.disabled_list;
+	let unknown = option
+		.name_list
+		.iter()
+		.find(|name| !is_known(name))
+		.or_else(|| {
+			option
+				.skip_list
+				.iter()
+				.find(|name| !is_known(name) && !disabled_list.contains(name))
+		});
+	if let Some(name) = unknown {
+		return Err(io::Error::new(
+			ErrorKind::InvalidInput,
+			format!("no check is named '{name}'"),
+		));
 	}
 	let judges_message = is_message_target(workspace);
 	Ok(check_list

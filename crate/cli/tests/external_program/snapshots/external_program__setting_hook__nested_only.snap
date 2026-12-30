@@ -1,0 +1,6 @@
+---
+source: crate/cli/tests/external_program/setting_hook.rs
+expression: told.error
+---
+warning: no check.toml at the root, dx/check.toml is not read
+help: check hook install --config dx/check.toml, or a check.toml with extend = ["dx/check.toml"]
