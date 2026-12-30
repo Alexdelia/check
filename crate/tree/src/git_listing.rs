@@ -1,10 +1,12 @@
 use std::fs;
 use std::os::unix::fs::MetadataExt as _;
+use std::path::Path;
 
 use capture::{Call, Captured, both};
 
 use crate::git_env::Config;
 use crate::record::record_list;
+use crate::snapshot_store::snapshot_call;
 use crate::tracked_file::{TrackedFile, tracked_file_list};
 use crate::{Git, GitError};
 
@@ -12,6 +14,16 @@ const ATTEMPT_LIMIT: usize = 10;
 const CHANGED_PREFIX: &[u8] = b"1 ";
 const CHANGED_FIELD_COUNT: usize = 9;
 const HEADER_PREFIX: &[u8] = b"# ";
+const INDEX_ARGUMENT_LIST: [&str; 5] = ["ls-files", "--stage", "-v", "-z", "--debug"];
+const STATUS_ARGUMENT_LIST: [&str; 7] = [
+	"status",
+	"--porcelain=v2",
+	"-z",
+	"--untracked-files=all",
+	"--ignored=no",
+	"--ignore-submodules=all",
+	"--no-renames",
+];
 const STATUS_CONFIG_LIST: [Config; 2] = [("core.fileMode", "true"), ("core.symlinks", "true")];
 const UNCHANGED_IN_WORKTREE: u8 = b'.';
 const UNMERGED_PREFIX: &[u8] = b"u ";
@@ -36,24 +48,21 @@ pub(crate) enum Status<'output> {
 }
 
 impl Listing {
-	pub(crate) fn of(git: &Git<'_>) -> Result<Self, GitError> {
-		let index_call = git.steady_call(&["ls-files", "--stage", "-v", "-z", "--debug"]);
-		let status_call = git.steady_call_with(
-			&[
-				"status",
-				"--porcelain=v2",
-				"-z",
-				"--untracked-files=all",
-				"--ignored=no",
-				"--ignore-submodules=all",
-				"--no-renames",
-			],
-			&STATUS_CONFIG_LIST,
-		);
+	pub(crate) fn of(git: &Git<'_>, snapshot_index: Option<&Path>) -> Result<Self, GitError> {
+		let call = |argument_list: &[&str], config_list: &[Config]| {
+			snapshot_index.map_or_else(
+				|| git.steady_call_with(argument_list, config_list),
+				|index| snapshot_call(git, index, argument_list),
+			)
+		};
+		let index_call = call(&INDEX_ARGUMENT_LIST, &[]);
+		let status_call = call(&STATUS_ARGUMENT_LIST, &STATUS_CONFIG_LIST);
+		let index_file =
+			snapshot_index.map_or_else(|| git.git_dir().join("index"), Path::to_path_buf);
 		for _ in 0..ATTEMPT_LIMIT {
-			let stamp = index_stamp(git);
+			let stamp = index_stamp(&index_file);
 			let (index, status) = both(|| git.passed(&index_call), || git.passed(&status_call));
-			if index_stamp(git) == stamp {
+			if index_stamp(&index_file) == stamp {
 				return Ok(Self {
 					status_output: complete(&status_call, status?)?.stdout,
 					index_output: index?.stdout,
@@ -88,8 +97,8 @@ fn complete(call: &Call, captured: Captured) -> Result<Captured, GitError> {
 		.map_or(Ok(captured), |line| Err(GitError::refused(call, line)))
 }
 
-pub(crate) fn index_stamp(git: &Git<'_>) -> Option<(u64, u64, i64, i64)> {
-	let metadata = fs::metadata(git.git_dir().join("index")).ok()?;
+pub(crate) fn index_stamp(index_file: &Path) -> Option<(u64, u64, i64, i64)> {
+	let metadata = fs::metadata(index_file).ok()?;
 	Some((
 		metadata.ino(),
 		metadata.size(),

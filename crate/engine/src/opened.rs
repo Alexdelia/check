@@ -2,11 +2,12 @@ use std::collections::BTreeSet;
 use std::io::{self, ErrorKind};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use app::Exit;
 use clock::Clock;
 use environment::Caller;
+use jiff::Timestamp;
 use once::Store;
 use plan::{PlanRequest, PlannedCheck, Scope, plan};
 use proc::Interrupt;
@@ -19,10 +20,13 @@ use crate::pinned::PINNED_VARIABLE;
 use crate::run_error::RunError;
 use crate::{EngineHost, RunRequest};
 
+const RETRY: Duration = Duration::from_millis(100);
+
 #[derive(Debug)]
 pub(crate) struct Opened {
 	pub check_list: Vec<Arc<PlannedCheck>>,
 	pub is_forced: bool,
+	pub listed: Timestamp,
 	pub scope: Scope,
 	pub store: VerdictStore,
 	pub warning_list: Vec<String>,
@@ -42,6 +46,7 @@ pub(crate) struct ProjectSource {
 	capture: &'static LongCapture,
 	clock: Arc<dyn Clock>,
 	running: Option<PathBuf>,
+	runtime: fn() -> io::Result<Runtime>,
 }
 
 impl ProjectSource {
@@ -60,6 +65,7 @@ impl ProjectSource {
 			capture: LongCapture::of_process(host.capture, runtime),
 			clock,
 			running: host.running.cloned(),
+			runtime,
 		}
 	}
 
@@ -68,11 +74,13 @@ impl ProjectSource {
 		request: &RunRequest,
 		notice: &dyn Fn(&str),
 	) -> Result<Opening, RunError> {
+		let listed = self.clock.now();
 		let host = Host {
 			cache: self.cache.clone(),
 			caller: &self.caller,
 			capture: self.capture,
 			notice,
+			pause: &|| self.pause(),
 			running: self.running.clone(),
 			shell_built_after: self.shell_built_after(request),
 		};
@@ -97,11 +105,17 @@ impl ProjectSource {
 		Ok(Opening::Ready(Box::new(Opened {
 			check_list: plan.check_list.into_iter().map(Arc::new).collect(),
 			is_forced: request.option.force,
+			listed,
 			scope: plan.scope,
 			store,
 			warning_list: told_once(&workspace.warning_list, &plan.warning_list),
 			workspace,
 		})))
+	}
+
+	fn pause(&self) -> io::Result<()> {
+		(self.runtime)()?.block_on(self.clock.sleep(RETRY));
+		Ok(())
 	}
 
 	pub(crate) fn reopened(mut self, request: &RunRequest) -> Result<Opened, RunError> {

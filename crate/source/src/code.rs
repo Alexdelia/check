@@ -1,6 +1,7 @@
 use crate::file_access::{FileAccess, file_access};
 use crate::inclusion::{Inclusion, hides_inclusion, inclusion_list};
 use crate::lexer::token_list;
+use crate::module::{ModuleSearch, module_search};
 use crate::token::Token;
 
 const DOCUMENTATION_WORD: &str = "doc";
@@ -45,6 +46,11 @@ impl Code {
 
 	pub fn literal_list(&self) -> impl Iterator<Item = &str> {
 		self.token_list.iter().filter_map(Token::literal)
+	}
+
+	#[must_use]
+	pub fn module_search(&self) -> ModuleSearch {
+		module_search(&self.token_list)
 	}
 
 	#[must_use]

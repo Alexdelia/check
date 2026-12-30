@@ -17,6 +17,14 @@ pub(crate) fn failure(unit: &Key) -> Key {
 	derived("failure", unit)
 }
 
+pub(crate) fn group(unit_list: &[Key]) -> Key {
+	let mut encoder = KeyEncoder::new("failed group", VERSION);
+	for unit in unit_list {
+		encoder.push_key(unit);
+	}
+	encoder.key()
+}
+
 pub(crate) fn next_pass(pass: &Key) -> Key {
 	derived("next pass", pass)
 }

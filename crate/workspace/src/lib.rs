@@ -65,6 +65,7 @@ mod workspace;
 
 pub use base_tree::{BaseDefinition, BaseTree};
 pub use cache_folder::CacheFolder;
+pub use disk_listing::OWN_TARGET_FOLDER;
 pub use host::Host;
 pub use open::{Opening, open};
 pub use open_error::{OpenError, OpenErrorKind};

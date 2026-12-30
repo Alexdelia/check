@@ -224,7 +224,10 @@ fn unit_of(planned: &PlannedCheck) -> DocumentUnit {
 	match &planned.state {
 		PlanState::Blocked(_) | PlanState::Skipped(_) => DocumentUnit::default(),
 		PlanState::Ready(ready) => DocumentUnit {
-			cached: ready.passed_count.saturating_add(ready.failed_list.len()),
+			cached: ready
+				.passed_list
+				.len()
+				.saturating_add(ready.failed_list.len()),
 			run: ready.run_list.len(),
 			total: ready.unit_count(),
 		},

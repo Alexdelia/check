@@ -260,6 +260,9 @@ fn merge_that_does_not_start_ends_the_run() {
 		"merge coverage" => Some(StepEnd::Stopped),
 		_ => None,
 	});
-	assert_eq!(project.run(&run), TestEnd::Stopped);
+	assert_eq!(
+		project.run(&run),
+		TestEnd::Stopped(crate::UnfinishedTest::default())
+	);
 	assert_eq!(project.memory.pass_count(), 0);
 }

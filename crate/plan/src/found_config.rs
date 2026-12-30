@@ -85,6 +85,20 @@ impl<'plan> FoundConfig<'plan> {
 			})
 	}
 
+	pub(crate) fn folder_list(&self) -> Vec<PathBuf> {
+		if self.inside_set.is_empty() {
+			return Vec::new();
+		}
+		self.survey
+			.survey
+			.folder_list
+			.iter()
+			.enumerate()
+			.filter(|(position, _)| self.is_needed(*position))
+			.map(|(_, folder)| folder.path.to_path_buf())
+			.collect()
+	}
+
 	fn is_folder_needed(&self, folder: &Path) -> bool {
 		self.survey.survey.folder(folder).map_or_else(
 			|| self.unlisted_list.contains(&folder),

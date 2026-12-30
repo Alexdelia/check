@@ -1,8 +1,10 @@
+use std::collections::BTreeSet;
+
 use plan::{Block, PlanState, PlannedCheck};
 
 use crate::check_end::{CheckEnd, Verdict};
-use crate::check_job::with_stored_failure;
 use crate::check_run::CheckRun;
+use crate::known_failure::with_stored_failure;
 use crate::missing_program::missing_breakage;
 
 pub(crate) const AFTER_SHELL: &str = "after shell";
@@ -10,9 +12,11 @@ pub(crate) const AFTER_SHELL: &str = "after shell";
 pub(crate) fn settled_end(run: &CheckRun<'_>, planned: &PlannedCheck) -> Option<CheckEnd> {
 	match &planned.state {
 		PlanState::Blocked(block) => Some(blocked_end(run, block)),
-		PlanState::Ready(ready) if ready.run_list.is_empty() => {
-			Some(with_stored_failure(ready, CheckEnd::stored(&[])))
-		}
+		PlanState::Ready(ready) if ready.run_list.is_empty() => Some(with_stored_failure(
+			ready,
+			&BTreeSet::new(),
+			CheckEnd::stored(&[]),
+		)),
 		PlanState::Ready(_) => None,
 		PlanState::Skipped(reason) => Some(CheckEnd::new(Verdict::Skipped(*reason))),
 	}

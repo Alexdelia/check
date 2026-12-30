@@ -1,242 +1,227 @@
-use std::io;
+use std::collections::BTreeSet;
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use capture::{LocalFuture, on_thread};
-use plan::{RecordEnd, RecordedOutcome};
-use setting::CacheRule;
-use verdict::{Breakage, Failure, JudgeEnd, Judgment, SharedEnd, SharedState};
-use workspace::ShellState;
+use capture::LocalFuture;
+use jiff::Timestamp;
+use verdict::Subject;
 
-use crate::check_end::{CheckEnd, Verdict, Warning};
+use crate::attempt::{Attempt, AttemptEnd};
+use crate::check_end::CheckEnd;
 use crate::check_job::CheckJob;
+use crate::compiled_source::kept_compiled;
 use crate::execution::Execution;
-use crate::flight_turn::duration_text;
 use crate::judged::Judged;
-use crate::missing_program::program_help;
-use crate::moved_input::{moved_input, moved_message};
-use crate::recorded::keep_recorded;
-use crate::step_lane::Refused;
-use crate::stored::{Keeping, unjudged_count};
-use crate::unkeyed_input::unkeyed_message;
-use crate::untracked_input::untracked_warning;
+use crate::kept::{kept, kept_part, remembered_change, remembered_writer, share};
+use crate::moved_end::{Cause, blamed_end, lost_end, restless_end, unproven_end};
+use crate::movement::Movement;
+use crate::proof::proof;
+use crate::recorded::RunTrace;
+use crate::renewal::Renewal;
+use crate::ruling::{Case, Outcome, Ruling, ruling};
+use crate::unit_flow::kept_ended;
+use crate::workplace::PlaceKind;
+use crate::writer::Writer;
+use crate::writer_search::can_prove;
 
-const OUTPUT_LIMIT_MESSAGE: &str = "stopped after 64 MiB of output";
-const SNAPSHOT_HISTORY_MESSAGE: &str =
-	"it reads git history, which its copy of the files does not have: result not stored";
-
-pub(crate) fn concluded<'call>(
-	job: &'call CheckJob<'call>,
-	execution: &'call Execution<'call>,
-	judged: Judged,
-) -> LocalFuture<'call, CheckEnd> {
-	Box::pin(async move {
-		if job.is_stopped() {
-			return job.stopped_end();
-		}
-		let mut end = verdict_end(job, execution, &judged.judgment);
-		end.warning_list.extend(untracked_warning(
-			&job.run.opened.workspace,
-			job.planned,
-			job.ready,
-		));
-		if matches!(judged.judgment.end, JudgeEnd::Judged) && !end.is_broken() {
-			return kept(job, execution, judged, end).await;
-		}
-		share(job, &end).await;
-		end
-	})
+pub(crate) struct Conclusion<'run> {
+	pub end: CheckEnd,
+	pub ended: Timestamp,
+	pub execution: &'run Execution<'run>,
+	pub job: &'run CheckJob<'run>,
+	pub judged: Judged,
+	pub movement: Movement,
+	pub outcome: Outcome,
+	pub trace: RunTrace,
+	pub writer: Writer,
 }
 
-fn kept<'call>(
-	job: &'call CheckJob<'call>,
-	execution: &'call Execution<'call>,
-	judged: Judged,
-	mut end: CheckEnd,
-) -> LocalFuture<'call, CheckEnd> {
-	Box::pin(async move {
-		let place = &execution.admission.place;
-		let scratch = &execution.prepared.folder.scratch;
-		let moved = moved_input(job, place, scratch, &execution.prepared.stamp).await;
-		if let Some(message) = moved_message(moved) {
-			end.warning_list.push(Warning::new(message));
-			return end;
-		}
-		if let Some(variable) = &job.ready.environment.package_variable {
-			end.note = Some(format!(
-				"{variable} leads out of /nix/store, its packages are not compared: result not stored"
-			));
-			share(job, &end).await;
-			return end;
-		}
-		match unstorable(job, execution, &judged).await {
-			Ok(None) => store(job, judged.judgment).await,
-			Ok(Some(message)) => end.warning_list.push(Warning::new(message)),
-			Err(error) => job.run.warn_cache(&error),
-		}
-		share(job, &end).await;
-		end
-	})
-}
-
-fn share<'call>(job: &'call CheckJob<'call>, end: &'call CheckEnd) -> LocalFuture<'call, ()> {
-	Box::pin(async move {
-		let state = match &end.verdict {
-			Verdict::Broken(breakage) => SharedState::Broken(breakage.message.clone()),
-			Verdict::Failed => SharedState::Failed,
-			Verdict::Passed => SharedState::Passed,
-			Verdict::NotRun(_) | Verdict::Skipped(_) => return,
-		};
-		let shared = SharedEnd {
-			ended: job.run.session.clock().now(),
-			finding_list: end.finding_list.clone(),
-			state,
-			text: end.text.clone(),
-		};
-		let store = job.run.opened.store.clone();
-		let flight = job.ready.flight();
-		let written = on_thread(move || store.keep_end(&flight, &shared))
+impl<'run> Conclusion<'run> {
+	fn again(
+		self,
+		attempt: Attempt,
+		doubtful_set: &BTreeSet<Subject>,
+	) -> LocalFuture<'run, AttemptEnd> {
+		let settled = self.judged.without(doubtful_set);
+		let next = attempt.settled_by(self.job.ready, &settled.judgment);
+		Box::pin(async move {
+			kept_part(self.job, self.execution, settled).await;
+			Renewal {
+				attempt: next,
+				original: self.job.original,
+				run: self.job.run,
+			}
+			.end()
 			.await
-			.flatten();
-		if let Err(error) = written {
-			job.run.warn_cache(&error);
-		}
-	})
-}
-
-fn store<'call>(job: &'call CheckJob<'call>, judgment: Judgment) -> LocalFuture<'call, ()> {
-	Box::pin(async move {
-		let keeping = Keeping {
-			judgment,
-			now: job.run.session.clock().now(),
-			planned: Arc::clone(job.planned),
-			store: job.run.opened.store.clone(),
-		};
-		let written = on_thread(move || keeping.keep()).await.flatten();
-		if let Err(error) = written {
-			job.run.warn_cache(&error);
-		}
-	})
-}
-
-fn unstorable<'call>(
-	job: &'call CheckJob<'call>,
-	execution: &'call Execution<'call>,
-	judged: &'call Judged,
-) -> LocalFuture<'call, io::Result<Option<String>>> {
-	Box::pin(async move {
-		if let Some(path) = judged.unkeyed_input_list.first() {
-			return Ok(Some(unkeyed_message(
-				path,
-				&job.run.opened.workspace.listing.tree,
-			)));
-		}
-		if let Some(link) = &job.ready.unkeyed {
-			return Ok(Some(format!(
-				"{link} leads to a folder too large to compare: result not stored",
-				link = link.display()
-			)));
-		}
-		if job.ready.reads_history && execution.admission.place.is_snapshot {
-			return Ok(Some(SNAPSHOT_HISTORY_MESSAGE.to_owned()));
-		}
-		let check = &job.planned.check;
-		if !check.recorded || check.cache == CacheRule::Never {
-			return Ok(None);
-		}
-		let place = &execution.admission.place;
-		let outcome = if judged.judgment.passed() {
-			RecordedOutcome::Passed
-		} else {
-			RecordedOutcome::Failed
-		};
-		let recorded = keep_recorded(job, place, execution.prepared, outcome).await?;
-		Ok(match recorded {
-			RecordEnd::Kept => None,
-			RecordEnd::LeftOut(cause) => Some(format!("{cause}: result not stored")),
 		})
-	})
-}
-
-fn verdict_end(job: &CheckJob<'_>, execution: &Execution<'_>, judgment: &Judgment) -> CheckEnd {
-	let shell = &job.run.opened.workspace.shell;
-	let failure_list: Vec<Failure> = judgment
-		.failed_list
-		.iter()
-		.map(|failed| failed.failure.clone())
-		.collect();
-	let judged = CheckEnd::judged(&failure_list);
-	let unjudged = unjudged_count(job.ready, judgment);
-	let verdict = match &judgment.end {
-		JudgeEnd::Broken(breakage) => Verdict::Broken(Breakage {
-			message: if execution.step.output_limit_reached() {
-				OUTPUT_LIMIT_MESSAGE.to_owned()
-			} else {
-				breakage.message.clone()
-			},
-			..explained(shell, execution, breakage)
-		}),
-		JudgeEnd::Judged if execution.step.output_limit_reached() => {
-			broken(OUTPUT_LIMIT_MESSAGE.to_owned())
-		}
-		JudgeEnd::Judged if unjudged > 0 && judgment.failed_list.is_empty() => {
-			broken(format!("{unjudged} of its files were not judged"))
-		}
-		JudgeEnd::Judged => judged.verdict.clone(),
-		JudgeEnd::Stopped => broken("its process was stopped by something else".to_owned()),
-		JudgeEnd::TimedOut => broken(format!(
-			"timed out after {limit}",
-			limit = duration_text(execution.step.stopwatch.limit())
-		)),
-	};
-	let is_unexplained = !matches!(verdict, Verdict::Passed)
-		&& judged
-			.finding_list
-			.iter()
-			.all(|finding| finding.line.is_none() && finding.code.is_none());
-	CheckEnd {
-		is_refused: *execution.step.refused.borrow() == Some(Refused::BySystem),
-		note: judgment.note.clone(),
-		text: judgment.text.clone(),
-		verdict,
-		withheld_list: if is_unexplained {
-			job.ready.environment.withheld_list(&judgment.text)
-		} else {
-			Vec::new()
-		},
-		..judged
 	}
-}
 
-const fn broken(message: String) -> Verdict {
-	Verdict::Broken(Breakage {
-		help: None,
-		message,
-		missing_program: None,
-	})
-}
-
-fn explained(shell: &ShellState, execution: &Execution<'_>, breakage: &Breakage) -> Breakage {
-	if let Some(refused) = execution.step.refused.borrow().as_ref() {
-		let root = &execution.admission.place.root;
-		return Breakage {
-			help: match refused {
-				Refused::BySystem => None,
-				Refused::NotExecutable(path) => Some(format!(
-					"chmod +x {path}",
-					path = path.strip_prefix(root).unwrap_or(path).display()
-				)),
-			},
-			missing_program: None,
-			..breakage.clone()
+	fn again_in_snapshot(self) -> LocalFuture<'run, AttemptEnd> {
+		let next = Attempt {
+			stirred_set: self.job.attempt.stirred_with(&self.movement),
+			..self.job.attempt.in_snapshot()
 		};
+		let doubtful_set = self.doubtful_set();
+		self.again(next, &doubtful_set)
 	}
-	Breakage {
-		help: breakage.help.clone().or_else(|| {
-			breakage
-				.missing_program
-				.as_ref()
-				.map(|program| program_help(shell, program))
-		}),
-		..breakage.clone()
+
+	fn blamed(self, path_set: BTreeSet<PathBuf>) -> LocalFuture<'run, AttemptEnd> {
+		Box::pin(async move {
+			self.job.run.unowned.borrow_mut().settle(&path_set);
+			remembered_change(self.job, &self.movement, &path_set).await;
+			let check = &self.job.planned.check;
+			let own_set = &path_set & &self.writer.own_set;
+			AttemptEnd::ended(if own_set.is_empty() {
+				lost_end(check, self.end, &path_set)
+			} else {
+				blamed_end(check, self.end, &own_set)
+			})
+		})
+	}
+
+	fn counted(self, is_judged_again: bool) -> LocalFuture<'run, AttemptEnd> {
+		Box::pin(async move {
+			self.tell_change(is_judged_again);
+			remembered_writer(self.job, &self.movement, &self.writer).await;
+			remembered_change(self.job, &self.movement, &BTreeSet::new()).await;
+			if self.outcome == Outcome::Broken {
+				kept_ended(self.job, self.execution).await;
+				share(self.job, &self.end, None).await;
+				return AttemptEnd::ended(self.end);
+			}
+			if self.outcome == Outcome::Passed {
+				kept_compiled(self.job, self.execution).await;
+			}
+			let end = kept(self.job, self.execution, self.judged, self.trace, self.end).await;
+			AttemptEnd::ended(end)
+		})
+	}
+
+	fn doubtful_set(&self) -> BTreeSet<Subject> {
+		if self.movement.unexplained_set().is_empty() {
+			self.movement.doubtful_unit_set()
+		} else {
+			self.job.subject_set()
+		}
+	}
+
+	const fn kind(&self) -> PlaceKind {
+		self.execution.admission.place.kind
+	}
+
+	fn next(&self) -> Attempt {
+		let after = self
+			.job
+			.attempt
+			.after(self.kind(), &self.movement, &self.writer);
+		let is_refused = self.execution.is_watched(self.job) && self.outcome != Outcome::Passed;
+		let next = if is_refused { after.unwatched() } else { after };
+		if self.kind() == PlaceKind::Snapshot {
+			return next;
+		}
+		Attempt {
+			listed: self.ended,
+			listing: Some(Arc::clone(&self.movement.listing)),
+			..next
+		}
+	}
+
+	fn proven(mut self, path_set: BTreeSet<PathBuf>) -> LocalFuture<'run, AttemptEnd> {
+		Box::pin(async move {
+			let found = proof(self.job, self.execution, &self.movement, &self.writer).await;
+			if self.job.is_stopped() {
+				return AttemptEnd::ended(self.job.stopped_end());
+			}
+			let Some(proof) = found else {
+				return self.unstored(path_set).await;
+			};
+			let blamed_set = proof.blamed_set(&path_set);
+			let unknown_set = proof.writer.unknown_set(&path_set);
+			self.writer = proof.writer;
+			if !blamed_set.is_empty() {
+				self.blamed(blamed_set).await
+			} else if unknown_set.is_empty() {
+				self.counted(true).await
+			} else {
+				self.unstored(unknown_set).await
+			}
+		})
+	}
+
+	fn restless(self, path_set: &BTreeSet<PathBuf>) -> LocalFuture<'run, AttemptEnd> {
+		let is_own = !path_set.is_empty() && path_set.is_subset(&self.writer.own_set);
+		let cause = match (is_own, self.job.ready.reads_history) {
+			(true, _) => Cause::Check,
+			(false, true) => Cause::History,
+			(false, false) => Cause::Unknown,
+		};
+		let end = restless_end(&self.job.planned.check, self.end, path_set, cause);
+		Box::pin(async { AttemptEnd::ended(end) })
+	}
+
+	pub(crate) fn ruled(self) -> LocalFuture<'run, AttemptEnd> {
+		let ready = self.job.ready;
+		let declared_set: BTreeSet<PathBuf> = ready
+			.input_set
+			.union(&ready.shared_set)
+			.filter(|path| !self.job.planned.own_change_set().contains(*path))
+			.cloned()
+			.collect();
+		let ruling = ruling(&Case {
+			attempt: self.job.attempt,
+			can_prove: can_prove(self.job, self.kind()),
+			declared_set: &declared_set,
+			is_traced_for_proof: self.execution.is_watched(self.job),
+			kind: self.kind(),
+			movement: &self.movement,
+			outcome: self.outcome,
+			writer: &self.writer,
+		});
+		match ruling {
+			Ruling::AgainInDoubt => {
+				self.tell_change(true);
+				let next = self.next();
+				let doubtful_set = self.doubtful_set();
+				self.again(next, &doubtful_set)
+			}
+			Ruling::AgainInSnapshot => self.again_in_snapshot(),
+			Ruling::AgainUnwatched => {
+				let next = Attempt {
+					number: self.job.attempt.number,
+					..self.next()
+				};
+				let whole_set = self.job.subject_set();
+				self.again(next, &whole_set)
+			}
+			Ruling::AgainWhole => {
+				self.tell_change(true);
+				let next = self.next();
+				let whole_set = self.job.subject_set();
+				self.again(next, &whole_set)
+			}
+			Ruling::Blamed(path_set) => self.blamed(path_set),
+			Ruling::Counted => self.counted(false),
+			Ruling::Proof(path_set) => self.proven(path_set),
+			Ruling::Restless(path_set) => self.restless(&path_set),
+			Ruling::Unstored(path_set) => self.unstored(path_set),
+		}
+	}
+
+	fn tell_change(&self, is_judged_again: bool) {
+		if self.kind() != PlaceKind::Snapshot && self.outcome == Outcome::Passed {
+			self.job.run.unowned.borrow_mut().add(
+				&self.movement.changed_set,
+				&self.job.planned.check.name,
+				is_judged_again,
+			);
+		}
+	}
+
+	fn unstored(self, path_set: BTreeSet<PathBuf>) -> LocalFuture<'run, AttemptEnd> {
+		Box::pin(async move {
+			self.job.run.unowned.borrow_mut().settle(&path_set);
+			remembered_writer(self.job, &self.movement, &self.writer).await;
+			AttemptEnd::ended(unproven_end(&self.job.planned.check, self.end, &path_set))
+		})
 	}
 }

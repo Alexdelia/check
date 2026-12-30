@@ -85,6 +85,7 @@ fn shell_built_for_another_opening_is_waited_for() {
 					caller,
 					capture,
 					notice: &|_| {},
+					pause: &|| Ok(()),
 					running: None,
 					shell_built_after: None,
 				};

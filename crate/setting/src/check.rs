@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use crate::{FileRule, Kind, Stage};
+use crate::{FileRule, Kind, PartialExclude, Stage};
 
 #[derive(Clone, Debug)]
 pub struct Check {
@@ -11,6 +11,7 @@ pub struct Check {
 	pub description: Option<String>,
 	pub directory: PathBuf,
 	pub env_map: BTreeMap<String, String>,
+	pub exclude_list: Vec<PartialExclude>,
 	pub file: FileRule,
 	pub glob_list: Vec<OwnGlob>,
 	pub hint: Option<String>,

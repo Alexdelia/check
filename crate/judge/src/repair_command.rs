@@ -80,7 +80,7 @@ fn repairing(command: &ToolCommand) -> Option<ToolCommand> {
 
 fn unit_count(target: &Target) -> u64 {
 	match target {
-		Target::Directory(_) | Target::Project => 1,
+		Target::Directory(_) | Target::Probe(_) | Target::Project => 1,
 		Target::FileList(file_list) => wide(file_list.len()),
 	}
 }

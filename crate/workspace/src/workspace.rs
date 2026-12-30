@@ -39,6 +39,12 @@ impl Workspace {
 		matches!(self.target, Target::Message(_) | Target::Worktree)
 	}
 
+	fn place_each(&self, snapshot: &Snapshot, ignored_list: &[PathBuf]) -> Result<(), GitError> {
+		ignored_list
+			.iter()
+			.try_for_each(|path| at(path, |ignored| self.place_ignored(snapshot, ignored)))
+	}
+
 	fn place_ignored(&self, snapshot: &Snapshot, path: &Path) -> io::Result<()> {
 		let Some(inner) =
 			project_path(Path::new(""), path).filter(|inner| !self.listing.tree.contains(inner))
@@ -55,15 +61,23 @@ impl Workspace {
 		fs::set_permissions(snapshot.root().join(inner), permissions)
 	}
 
-	pub fn snapshot(&self, ignored_list: &[PathBuf]) -> Result<Snapshot, GitError> {
+	pub fn refill(&self, snapshot: &Snapshot, ignored_list: &[PathBuf]) -> Result<(), GitError> {
+		let Some(git) = &self.git else {
+			return at(&self.root, |_| Err(without_tree()));
+		};
+		snapshot.fill(git)?;
+		self.place_each(snapshot, ignored_list)
+	}
+
+	pub fn snapshot(&self, ignored_list: &[PathBuf]) -> Result<Option<Snapshot>, GitError> {
 		let (Some(git), Some(tree_id)) = (&self.git, &self.tree_id) else {
 			return at(&self.root, |_| Err(without_tree()));
 		};
-		let snapshot = free_snapshot(git, tree_id, &self.repository.snapshot())?;
-		for path in ignored_list {
-			at(path, |ignored| self.place_ignored(&snapshot, ignored))?;
+		let found = free_snapshot(git, tree_id, &self.repository.snapshot())?;
+		if let Some(snapshot) = &found {
+			self.place_each(snapshot, ignored_list)?;
 		}
-		Ok(snapshot)
+		Ok(found)
 	}
 
 	#[must_use]

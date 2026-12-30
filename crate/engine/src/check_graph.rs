@@ -14,8 +14,8 @@ use plan::{PlanState, PlannedCheck, ReadyCheck};
 use proc::ReportRowHandle;
 use setting::Kind;
 
+use crate::attempt_series::AttemptSeries;
 use crate::check_end::CheckEnd;
-use crate::check_job::CheckJob;
 use crate::check_log::written;
 use crate::check_run::CheckRun;
 use crate::policy_job::PolicyJob;
@@ -65,14 +65,14 @@ impl<'run> CheckGraph<'run> {
 			let Some(row) = found else {
 				return;
 			};
-			let job = CheckJob {
+			let series = AttemptSeries {
 				planned,
 				ready,
 				row: Some(&row),
 				run: self.run,
 				stop,
 			};
-			let end = job.end().await;
+			let end = series.end().await;
 			drop(row);
 			self.settle(planned, end);
 		})

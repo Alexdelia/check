@@ -28,6 +28,7 @@ const APP: AppId = AppId {
 };
 const SHOWN_THEME: &Theme = &THEME;
 const STANDARD_INPUT: &str = "/dev/stdin";
+const TEST_LIMIT: Duration = Duration::from_secs(4);
 
 #[derive(Debug, Parser)]
 struct Cli {
@@ -121,7 +122,7 @@ impl RunArgument {
 				fail_fast: self.has(Flag::FailFast),
 				job_count: self.jobs,
 				output: self.output(),
-				timeout: self.timeout.map(Duration::from_millis),
+				timeout: Some(self.timeout.map_or(TEST_LIMIT, Duration::from_millis)),
 				verbose: self.has(Flag::Verbose),
 			},
 			typed: TypedScope {

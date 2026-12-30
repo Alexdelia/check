@@ -1,8 +1,11 @@
-use std::path::{Path, PathBuf};
+use std::collections::BTreeSet;
+use std::path::PathBuf;
 
 use capture::LocalFuture;
+use once::Key;
 
 use crate::TestMemory;
+use crate::disk_input::DiskInput;
 use crate::llvm_tool::LlvmTool;
 use crate::profile_store::{ProfileMap, merged_profile_map, record_note};
 use crate::selection::Choice;
@@ -10,16 +13,18 @@ use crate::test_end::Halted;
 use crate::test_execution::TestExecution;
 use crate::toolbox::Toolbox;
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Stored {
 	pub is_kept: bool,
+	pub key_set: BTreeSet<Key>,
 	pub note_list: Vec<String>,
 	pub profile_map: ProfileMap,
 }
 
 pub(crate) struct Storage<'run> {
+	pub disk: &'run DiskInput,
+	pub input_list: &'run [PathBuf],
 	pub memory: &'run dyn TestMemory,
-	pub moved_input: Option<&'run Path>,
 	pub tool: Option<&'run LlvmTool>,
 	pub toolbox: &'run Toolbox<'run>,
 	pub unkeyed_input_list: &'run [PathBuf],
@@ -27,7 +32,8 @@ pub(crate) struct Storage<'run> {
 
 impl Storage<'_> {
 	fn refusal(&self) -> Option<String> {
-		if let Some(path) = self.moved_input {
+		let root = self.toolbox.request.root;
+		if let Some(path) = self.disk.moved(root, self.input_list) {
 			return Some(format!(
 				"nothing is stored: {path} changed while the tests ran",
 				path = path.display()
@@ -44,6 +50,7 @@ impl Storage<'_> {
 		&'run self,
 		execution: Option<&'run TestExecution>,
 		selected_list: &'run [&'run Choice<'run>],
+		known: Stored,
 	) -> LocalFuture<'run, Halted<Stored>> {
 		Box::pin(async move {
 			let passed_list: Vec<&Choice<'_>> = selected_list
@@ -51,28 +58,39 @@ impl Storage<'_> {
 				.copied()
 				.filter(|choice| execution.is_some_and(|done| done.has_passed(choice)))
 				.collect();
-			let profile_map = match self.tool {
-				Some(tool) => merged_profile_map(self.toolbox, tool, &passed_list).await?,
-				None => ProfileMap::new(),
-			};
+			self.stored(&passed_list, &known).await
+		})
+	}
+
+	pub(crate) fn stored<'run>(
+		&'run self,
+		passed_list: &'run [&'run Choice<'run>],
+		known: &'run Stored,
+	) -> LocalFuture<'run, Halted<Stored>> {
+		Box::pin(async move {
+			let open_list: Vec<&Choice<'_>> = passed_list
+				.iter()
+				.copied()
+				.filter(|choice| !known.key_set.contains(&choice.key))
+				.collect();
+			let mut stored = known.clone();
+			if let Some(tool) = self.tool {
+				let profile_map = merged_profile_map(self.toolbox, tool, &open_list).await?;
+				stored.profile_map.extend(profile_map);
+			}
 			let refusal = self.refusal();
-			let is_kept = refusal.is_none();
-			let note_list = if is_kept {
-				passed_list
-					.iter()
-					.filter_map(|choice| {
-						let profile = profile_map.get(&choice.key).map(PathBuf::as_path);
-						record_note(self.memory.record(&choice.key, profile))
-					})
-					.collect()
-			} else {
-				refusal.into_iter().collect()
-			};
-			Ok(Stored {
-				is_kept,
-				note_list,
-				profile_map,
-			})
+			stored.is_kept = refusal.is_none();
+			if let Some(text) = refusal {
+				stored.note_list = vec![text];
+				return Ok(stored);
+			}
+			for choice in open_list {
+				let profile = stored.profile_map.get(&choice.key).map(PathBuf::as_path);
+				let recorded = self.memory.record(&choice.key, profile);
+				stored.note_list.extend(record_note(recorded));
+				let _: bool = stored.key_set.insert(choice.key);
+			}
+			Ok(stored)
 		})
 	}
 }

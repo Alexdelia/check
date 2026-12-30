@@ -210,6 +210,7 @@ fn checks_that_share_a_file_and_the_permits_keep_their_own_verdict() {
 		progress: &|_| {},
 		root: &root,
 		scratch: &scratch,
+		settled: &|_| {},
 		step: &step,
 		subject_list: &subject_list,
 	};

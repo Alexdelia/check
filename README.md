@@ -66,7 +66,7 @@ After that, `check` is enough.
 | files a check reads without saying so | `check audit <name>` |
 | size and cleanup of what is stored | `check cache`, `check cache clean --older-than 7d` |
 
-Exit: `0` passed, `1` a check failed, `64` usage, `69` only programs are missing or unknown run in `check report`, `71` git or the system failed, `73` file already there, `78` bad or missing `check.toml`, `129` `130` `143` stopped by a signal.
+Exit: `0` passed, `1` a check failed, `64` usage, `69` only programs are missing or `check report` finds no such run or 1 that has not ended, `71` git or the system failed, `73` file already there, `78` bad or missing `check.toml`, `129` `130` `143` stopped by a signal.
 
 ## check.toml
 
@@ -140,10 +140,21 @@ Patterns: `*.md` matches at any depth, `dx/**` and `/README.md` start at the roo
 A result is reused only when all of this is the same: content of the inputs, configuration files the tool finds, arguments, programs, variables, dev shell. Times and paths do not count.
 
 - the environment of a check is built, never the caller's: a variable it needs goes in `pass_env`
-- a file that moves during the run: the result is told, not stored
-- a failure is stored only when it names a place in an input
+- a file that moves during the run: judged again, 3 times at most, then `KO` with the names of the files that keep changing
+- a check that changes, removes or renames a file git tracks is `KO` and names it; only a formatter, a `fix`, or a file taken away from its input may change
+- a tracked file that changed beside a run is never blamed on a guess: once the check passed it runs 1 more time, watched by `strace`, 30 s at most, or alone in its own copy of the files. The watched run only tells who wrote the file, never whether the check passes. Somebody else wrote it: the result counts and is stored. Is the writer not known (the check read the file, the file changed in both runs, a run over 30 s, a cargo check, no `strace`), the result counts with a warning and is not stored
+- a file that came and went in a folder that can hold inputs costs 1 more run, so an input that was there only for a moment gives no pass; a check that does this itself in each run costs it once. Cargo checks are left out of this
+- a check that writes its own inputs again with the same content is asked once more, then left alone; one that only opens them for writing is not stored
+- when any file moves during the run, the files answered from the store are compared again too
+- each result is stored when it ends: a run that is stopped or out of time loses only what was not judged, its last lines name the failures known so far
+- a failure is stored only when a compiler, a linter or a test judged a source: a failed build script, a missing target, a linker or a download is told and tried again next time
+- a tool that fails the same way for each of 4 files tried alone is broken: its error is told once, no file is blamed
+- a file that failed together with others is judged again once any of them changes
+- a Rust file that nothing compiles is `KO`: `compiled by nothing: src/a.rs`
 - Rust tests: 1 result per test binary, only binaries whose inputs changed run again
-- the same work asked twice at the same time runs once, the second waits for it
+- the same work asked twice at the same time runs once, the second waits for it, as long as the first one may take; a run that waits for another one says so after 10 s. A time out of the first is no answer for a run that may wait longer
+
+Which Rust file counts as compiled by nothing: git tracks it, it lies in `src/` or `tests/` of a package that a cargo check builds, and no cargo check of the project (clippy, tests, coverage, docs) read it. Examples, benches, build scripts, test fixtures (`tests/ui/x.rs`), packages no check builds, files a source takes with `include!`, and modules behind a `cfg` (`#[cfg(..)]` before it or `#![cfg(..)]` at the top of its file) of the platform or the compiler (`windows`, `target_os`, `loom`, ..: every name but `feature`, `test` and the like) or inside a macro (`cfg_windows! { mod a; }`) are left alone. Nothing is said while a cargo check did not run or did not pass. A touched file ends `check` with `1`; `check --full` lists all of them, `check doctor` those of the last whole run. To accept 1: `input = ["**", "!src/a.rs"]` in a cargo check, or the top level `exclude`.
 
 ## Speed
 

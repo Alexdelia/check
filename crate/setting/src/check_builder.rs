@@ -48,6 +48,7 @@ impl CheckBuilder<'_> {
 				.or_else(|| preset.map(|found| found.description.to_owned())),
 			directory: value.directory.clone().unwrap_or_default(),
 			env_map: value.env.clone(),
+			exclude_list: selection.exclude_list,
 			file: selection.file,
 			glob_list: selection.glob_list,
 			hint: value

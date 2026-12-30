@@ -4,14 +4,14 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
 use tree::Git;
-use workspace::Workspace;
+use workspace::{OWN_TARGET_FOLDER, Workspace};
 
 const CARGO_FOLDER: &str = ".cargo";
 const CARGO_HOME: &str = "CARGO_HOME";
 const CARGO_STATE_LIST: [&[u8]; 2] = [b".global-cache", b".package-cache"];
 const HIDDEN: &[u8] = b".";
 const HOME: &str = "HOME";
-const INSIDE_LIST: [&str; 2] = [".git", "target/check"];
+const INSIDE_LIST: [&str; 2] = [".git", OWN_TARGET_FOLDER];
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct UnrecordedPath {

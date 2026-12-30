@@ -11,6 +11,7 @@ use rewrite::{Companion, FormatRequest, PolicyTask, Reader, Repair, RepairReques
 use setting::{Kind, ToolFormat};
 use verdict::Subject;
 
+use crate::attempt::Attempt;
 use crate::check_job::CheckJob;
 use crate::check_run::CheckRun;
 use crate::companion::companion_list;
@@ -46,7 +47,10 @@ impl<'run> ContentFix<'run> {
 		Box::pin(async move {
 			let root = &self.run.opened.workspace.root;
 			let folder = self.run.check_folder(&ready.environment.link_list).await?;
+			let attempt = Attempt::first(self.run.opened.listed);
 			let job = CheckJob {
+				attempt: &attempt,
+				original: planned,
 				planned,
 				ready,
 				row: None,
@@ -134,6 +138,7 @@ impl<'run> ContentFix<'run> {
 					reader: &reader,
 					root,
 					scratch: &fix.folder.scratch,
+					settled: &|_| {},
 					step,
 					subject_list: &fix.subject_list,
 				})

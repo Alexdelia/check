@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use once::{Key, KeyEncoder};
 use setting::{Check, FileRule, Kind};
 
+use crate::basis::Basis;
 use crate::check_survey::{CheckSurvey, might_select};
 use crate::entry_text::entry_text;
 use crate::found_config::{FoundConfig, add_given_config};
@@ -14,7 +15,9 @@ use crate::outside_package::add_outside_package;
 use crate::part_draft::{FORMAT_VERSION, PartDraft, part_name};
 use crate::path_text::path_text;
 
+const ABSENT: &str = "absent";
 const DEFINITION: &str = "definition";
+const FILE: &str = "file";
 pub(crate) const HISTORY: &str = "git history";
 const INPUT: &str = "input";
 const LISTING: &str = "listing";
@@ -67,7 +70,7 @@ impl<'plan> Identity<'plan> {
 	pub(crate) fn of(
 		survey: &'plan CheckSurvey<'plan>,
 		environment_map: &BTreeMap<String, String>,
-		variable_set: &BTreeSet<PathBuf>,
+		basis: &Basis,
 	) -> io::Result<Self> {
 		let mut draft = PartDraft::default();
 		draft.part_map.extend(environment_map.clone());
@@ -76,7 +79,7 @@ impl<'plan> Identity<'plan> {
 		let found = FoundConfig::new(survey);
 		found.add_to(&mut draft)?;
 		let given_set = add_given_config(&mut draft, survey)?;
-		let named = NamedPart::of(&mut draft, survey, variable_set, given_set)?;
+		let named = NamedPart::of(&mut draft, survey, basis.variable_set(), given_set)?;
 		if let Some(history) = read_history(survey, named.path_list())? {
 			draft.add(HISTORY, history);
 		}
@@ -84,6 +87,7 @@ impl<'plan> Identity<'plan> {
 		if survey.is_file_unit() {
 			add_input(&mut draft, survey);
 		}
+		add_written(&mut draft, survey, basis.own_change_set());
 		let listing = listing_rule(survey)?;
 		if let Some(rule) = &listing {
 			draft.add(LISTING, listing_text(survey, rule));
@@ -120,6 +124,26 @@ fn add_input(draft: &mut PartDraft, survey: &CheckSurvey<'_>) {
 	}
 	for (path, text) in &survey.literal_map {
 		draft.add(part_name(INPUT, path), text.as_str());
+	}
+}
+
+fn add_written(draft: &mut PartDraft, survey: &CheckSurvey<'_>, path_set: &BTreeSet<PathBuf>) {
+	for path in path_set {
+		let name = part_name(FILE, path);
+		let is_known = survey.reads(path)
+			|| draft.path_set.contains(path)
+			|| draft.ignored_set.contains(path)
+			|| draft.part_map.contains_key(&name);
+		if is_known {
+			continue;
+		}
+		let text = survey
+			.survey
+			.position(path)
+			.and_then(|position| survey.file(position))
+			.map_or_else(|| ABSENT.to_owned(), |file| entry_text(file.entry));
+		draft.add(name, text);
+		let _: bool = draft.path_set.insert(path.clone());
 	}
 }
 

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -217,6 +217,14 @@ impl<'capture> Git<'capture> {
 		unmoved_file::unmoved_map(self, index_file, judged, path_list)
 	}
 
+	pub fn unmoved_set(
+		&self,
+		judged: &Tree,
+		path_list: &[PathBuf],
+	) -> Result<BTreeSet<PathBuf>, GitError> {
+		unmoved_file::unmoved_set(self, judged, path_list)
+	}
+
 	#[must_use]
 	pub(crate) fn with_root(&self, root: PathBuf) -> Self {
 		Self::new(
@@ -229,7 +237,7 @@ impl<'capture> Git<'capture> {
 	}
 
 	pub fn worktree_tree(&self) -> Result<WorktreeListing, GitError> {
-		worktree::worktree_tree(self)
+		worktree::listed_tree(self, None)
 	}
 
 	pub fn write_index(&self, index_file: Option<&Path>) -> Result<ObjectId, GitError> {

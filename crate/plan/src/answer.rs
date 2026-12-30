@@ -1,10 +1,12 @@
+use std::collections::BTreeSet;
 use std::io;
 use std::mem;
 use std::path::Path;
 
 use jiff::Timestamp;
+use once::Key;
 use tree::Entry;
-use verdict::{CheckMemory, Recall};
+use verdict::{CheckMemory, FailedGroup, Recall};
 
 use crate::StoredFailure;
 use crate::binary_file::BinaryFile;
@@ -30,7 +32,7 @@ pub(crate) struct Answer<'plan> {
 	pub failed_list: Vec<StoredFailure>,
 	pub is_expired: bool,
 	pub is_outdated: bool,
-	pub passed_count: usize,
+	pub passed_list: Vec<Key>,
 	pub run_list: Vec<Unit<'plan>>,
 }
 
@@ -53,8 +55,8 @@ impl<'plan> Answer<'plan> {
 		let flag_list = binary.flag_list(survey.survey, &file_list);
 		for (unit, is_binary) in mem::take(&mut self.run_list).into_iter().zip(flag_list) {
 			if is_binary {
+				self.passed_list.push(unit.key);
 				self.binary_list.push(unit);
-				self.passed_count = self.passed_count.saturating_add(1);
 			} else {
 				self.run_list.push(unit);
 			}
@@ -72,6 +74,8 @@ impl<'plan> Answer<'plan> {
 			answer.run_list = unit_list;
 			return Ok(answer);
 		};
+		let unit_set: BTreeSet<Key> = unit_list.iter().map(|unit| unit.key).collect();
+		let mut group = FailedGroup::new(known, unit_set, now);
 		for unit in unit_list {
 			match known.recall(&unit.key, now)? {
 				Recall::Expired => {
@@ -82,15 +86,19 @@ impl<'plan> Answer<'plan> {
 					answer.is_outdated = true;
 					answer.run_list.push(unit);
 				}
+				Recall::Failed(failure) if !group.is_current(&failure)? => {
+					answer.run_list.push(unit);
+				}
 				Recall::Failed(failure) => answer.failed_list.push(StoredFailure {
 					failure,
+					key: unit.key,
 					subject: unit.subject(),
 				}),
 				Recall::Passed if !trust.pass => {
 					answer.is_outdated = true;
 					answer.run_list.push(unit);
 				}
-				Recall::Passed => answer.passed_count = answer.passed_count.saturating_add(1),
+				Recall::Passed => answer.passed_list.push(unit.key),
 				Recall::Unknown => answer.run_list.push(unit),
 			}
 		}
@@ -98,7 +106,7 @@ impl<'plan> Answer<'plan> {
 	}
 
 	pub(crate) fn pass_all(&mut self) {
-		self.passed_count = self.passed_count.saturating_add(self.run_list.len());
-		self.run_list.clear();
+		self.passed_list
+			.extend(mem::take(&mut self.run_list).iter().map(|unit| unit.key));
 	}
 }

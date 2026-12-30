@@ -1,4 +1,7 @@
-use crate::{Failure, Subject};
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use crate::{Failure, Subject, UnitEnd};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Judgment {
@@ -27,13 +30,45 @@ pub struct Breakage {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FailedUnit {
 	pub failure: Failure,
+	pub group: Arc<BTreeSet<Subject>>,
 	pub is_proven: bool,
 	pub subject: Subject,
 }
 
 impl Judgment {
+	pub fn add(&mut self, end: UnitEnd) {
+		match end {
+			UnitEnd::Failed(failed) => self.failed_list.push(failed),
+			UnitEnd::Passed(subject) => self.passed_list.push(subject),
+		}
+	}
+
+	#[must_use]
+	pub fn failure_list(&self) -> Vec<Failure> {
+		self.failed_list
+			.iter()
+			.map(|failed| failed.failure.clone())
+			.collect()
+	}
+
 	#[must_use]
 	pub fn passed(&self) -> bool {
 		self.end == JudgeEnd::Judged && self.failed_list.is_empty()
+	}
+
+	pub fn subject_iter(&self) -> impl Iterator<Item = &Subject> {
+		self.failed_list
+			.iter()
+			.map(|failed| &failed.subject)
+			.chain(&self.passed_list)
+	}
+
+	#[must_use]
+	pub fn without(mut self, subject_set: &BTreeSet<Subject>) -> Self {
+		self.failed_list
+			.retain(|failed| !subject_set.contains(&failed.subject));
+		self.passed_list
+			.retain(|subject| !subject_set.contains(subject));
+		self
 	}
 }

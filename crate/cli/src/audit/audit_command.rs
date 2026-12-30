@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::env::split_paths;
 use std::ffi::OsString;
@@ -5,6 +6,7 @@ use std::fs::canonicalize;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use app::Exit;
 use cli_core::once::Store;
@@ -26,6 +28,7 @@ use crate::screen::Screen;
 use crate::unknown_name::unknown_name;
 
 const CARGO_LANE: &str = "cargo";
+const PAUSE: Duration = Duration::from_millis(100);
 const TRACER: &str = "strace";
 
 pub(crate) fn audit_command(
@@ -37,7 +40,7 @@ pub(crate) fn audit_command(
 ) -> Result<Exit, Failure> {
 	verify_name(name, host)?;
 	let tracer = tracer(host)?;
-	let workspace = opened(host)?;
+	let workspace = opened(host, clock, runtime, screen)?;
 	let planned = planned(name, host, clock, &workspace)?;
 	let ready = match &planned.state {
 		PlanState::Blocked(block) => return Err(blocked(name, block)),
@@ -145,7 +148,13 @@ fn environment(
 		.collect()
 }
 
-fn opened(host: &ProcessHost) -> Result<Workspace, Failure> {
+fn opened(
+	host: &ProcessHost,
+	clock: SystemClock,
+	runtime: fn() -> io::Result<Runtime>,
+	screen: &mut Screen<'_>,
+) -> Result<Workspace, Failure> {
+	let told = RefCell::new(screen);
 	let request = OpenRequest {
 		base: BaseRule::Configured,
 		target: Target::Worktree,
@@ -154,7 +163,13 @@ fn opened(host: &ProcessHost) -> Result<Workspace, Failure> {
 		cache: host.cache()?,
 		caller: &host.caller,
 		capture: host.capture,
-		notice: &|_| {},
+		notice: &|text| {
+			let _: Option<()> = told.borrow_mut().notice(text).ok();
+		},
+		pause: &|| {
+			runtime()?.block_on(clock.sleep(PAUSE));
+			Ok(())
+		},
 		running: None,
 		shell_built_after: None,
 	};

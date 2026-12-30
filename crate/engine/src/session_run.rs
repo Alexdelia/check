@@ -15,8 +15,9 @@ use crate::check_end::{CheckEnd, Warning};
 use crate::check_graph::CheckGraph;
 use crate::check_run::CheckRun;
 use crate::document::{Document, DocumentError};
-use crate::finding_view::{FindingView, counted};
+use crate::finding_view::counted;
 use crate::fix_pass::{FixPass, RepairRule, Repaired};
+use crate::idle_source::IdleSource;
 use crate::index_guard::IndexGuard;
 use crate::ref_name::RefName;
 use crate::report_document::{
@@ -126,18 +127,11 @@ impl SessionRun<'_> {
 				self.folder_parent.clone(),
 				ref_name,
 			);
-			for warning in opened.warning_list.iter().chain(&repaired.warning_list) {
-				if told.borrow_mut().insert(warning.clone()) {
-					run.warn_once(&Warning::new(warning.clone()));
-				}
-			}
+			tell_warning(&run, &repaired.warning_list, told);
 			let shell_log = tell_shell(&run);
-			let teller = RowTeller {
-				hint,
-				ref_name,
-				view: FindingView::default(),
-			};
+			let teller = RowTeller::new(hint, ref_name);
 			let end_map = CheckGraph::new(&run, &teller).end_map().await;
+			run.tell_unowned();
 			let outcome = RunOutcome {
 				end_map: &end_map,
 				hidden: teller.view.hidden(),
@@ -145,15 +139,24 @@ impl SessionRun<'_> {
 			};
 			outcome.tell(&run);
 			self.tell_fixed(session, &repaired.path_list);
-			let exit = outcome.exit();
+			let idle = IdleSource {
+				end_map: &end_map,
+				run: &run,
+			}
+			.told()
+			.await;
+			let exit = worse_exit(
+				outcome.exit(),
+				idle.as_ref().map_or(Exit::Ok, |error| error.exit),
+			);
 			let warning_list = document_warning_list(&run, &end_map);
 			run.finish().await;
-			let error = self.index_change(session, exit, repaired).await;
+			let change = self.index_change(session, exit, repaired).await;
 			self.ended(
 				session,
 				Judged {
 					end_map: &end_map,
-					error,
+					error: idle.or(change),
 					exit,
 					ref_name,
 					repaired,
@@ -267,5 +270,13 @@ fn refused(session: &Session<'_>, request: &crate::RunRequest, error: &RunError)
 	Ended {
 		document: failure_document(error, Some(request)),
 		exit: error.exit,
+	}
+}
+
+fn tell_warning(run: &CheckRun<'_>, repair_list: &[String], told: &RefCell<BTreeSet<String>>) {
+	for warning in run.opened.warning_list.iter().chain(repair_list) {
+		if told.borrow_mut().insert(warning.clone()) {
+			run.warn_once(&Warning::new(warning.clone()));
+		}
 	}
 }

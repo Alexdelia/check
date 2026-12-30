@@ -16,6 +16,9 @@ mod document_test;
 mod finding;
 #[cfg(test)]
 mod finding_test;
+mod machine_failure;
+#[cfg(test)]
+mod machine_failure_test;
 mod matcher;
 mod parsed;
 #[cfg(test)]

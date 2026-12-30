@@ -36,8 +36,8 @@ fn outcome(planned: &PlannedCheck) -> String {
 	match &planned.state {
 		PlanState::Blocked(block) => format!("{name} blocked {block:?}"),
 		PlanState::Ready(ready) => {
-			let passed = (ready.passed_count > 0)
-				.then(|| format!(" passed {count}", count = ready.passed_count));
+			let passed = (!ready.passed_list.is_empty())
+				.then(|| format!(" passed {count}", count = ready.passed_list.len()));
 			let failed = ready.failed_list.iter().map(|failed| {
 				format!(" failed {subject}", subject = subject_text(&failed.subject))
 			});

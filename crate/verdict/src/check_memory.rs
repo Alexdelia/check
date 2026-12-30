@@ -33,13 +33,24 @@ impl CheckMemory {
 		}))
 	}
 
+	pub(crate) fn group(&self, group: &Key, now: Timestamp) -> io::Result<Option<Vec<Key>>> {
+		self.stored(group, now)
+	}
+
 	pub fn keep_failure(&mut self, unit: &Key, failure: &Failure) -> io::Result<()> {
 		self.revoke(unit)?;
-		if self.limit.is_some() {
+		if self.limit.is_some() || failure.is_of_the_machine() {
 			return Ok(());
 		}
 		let byte_list = serde_json::to_vec(failure)?;
 		self.store.put_value(&unit_key::failure(unit), &byte_list)
+	}
+
+	pub fn keep_group(&self, unit_list: &[Key]) -> io::Result<Key> {
+		let group = unit_key::group(unit_list);
+		self.store
+			.put_value(&group, &serde_json::to_vec(unit_list)?)?;
+		Ok(group)
 	}
 
 	pub fn keep_pass(&mut self, unit_list: &[Key], now: Timestamp) -> io::Result<()> {
@@ -75,8 +86,10 @@ impl CheckMemory {
 		if self.ledger.contains(&self.current_pass(unit)) {
 			return Ok(Recall::Passed);
 		}
-		self.stored(&unit_key::failure(unit), now)
-			.map(|stored| stored.map_or(Recall::Unknown, Recall::Failed))
+		let stored: Option<Failure> = self.stored(&unit_key::failure(unit), now)?;
+		Ok(stored
+			.filter(|failure| !failure.is_of_the_machine())
+			.map_or(Recall::Unknown, Recall::Failed))
 	}
 
 	fn revocation_list(&self, unit: &Key) -> Vec<Key> {

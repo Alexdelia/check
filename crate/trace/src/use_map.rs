@@ -62,6 +62,9 @@ impl UseMap {
 		if is_written && (is_new || is_made_before_the_listing) {
 			let _: bool = trace.created_set.insert(path.clone());
 		}
+		if path_use.is_own() {
+			let _: bool = trace.replaced_set.insert(path.clone());
+		}
 		if is_written {
 			let _: bool = trace.written_set.insert(path.clone());
 		}

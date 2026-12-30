@@ -156,7 +156,6 @@ fn header_of_status_is_not_a_file() {
 #[test]
 fn any_other_index_has_another_stamp() {
 	let repository = Repository::new();
-	let git = repository.git();
 	let index = repository.path(".git/index");
 	let write = |name: &str, content: &str, time: Duration| {
 		repository.write(name, content);
@@ -168,17 +167,17 @@ fn any_other_index_has_another_stamp() {
 			.unwrap();
 	};
 	write(".git/index", "1", Duration::ZERO);
-	let first = index_stamp(&git);
-	assert_eq!(index_stamp(&git), first);
+	let first = index_stamp(&index);
+	assert_eq!(index_stamp(&index), first);
 	for (content, time) in [
 		("longer", Duration::ZERO),
 		("2", Duration::from_secs(1)),
 		("2", Duration::from_nanos(1)),
 	] {
 		write(".git/index", content, time);
-		assert_ne!(index_stamp(&git), first);
+		assert_ne!(index_stamp(&index), first);
 	}
 	write(".git/other", "2", Duration::ZERO);
-	fs::rename(repository.path(".git/other"), index).unwrap();
-	assert_ne!(index_stamp(&git), first);
+	fs::rename(repository.path(".git/other"), &index).unwrap();
+	assert_ne!(index_stamp(&index), first);
 }

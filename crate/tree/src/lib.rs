@@ -80,6 +80,8 @@ mod snapshot_leftover;
 #[cfg(test)]
 mod snapshot_leftover_test;
 #[cfg(test)]
+mod snapshot_listing_test;
+#[cfg(test)]
 mod snapshot_rebuild_test;
 #[cfg(test)]
 mod snapshot_recovery_test;

@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::mpsc;
 use std::thread;
 
@@ -35,6 +35,7 @@ fn snapshot_holds_the_target_and_the_ignored_files_that_were_asked() {
 			"folder".into(),
 			"a.txt".into(),
 		])
+		.unwrap()
 		.unwrap();
 
 	let read = |name: &str| fs::read_to_string(snapshot.root().join(name)).ok();
@@ -69,40 +70,45 @@ fn two_snapshots_at_the_same_time_are_two_folders_and_one_after_the_other_is_one
 	sandbox.commit("first");
 	let workspace = sandbox.ready(&staged());
 
-	let first = workspace.snapshot(&[]).unwrap();
-	let second = workspace.snapshot(&[]).unwrap();
+	let snapshot = || workspace.snapshot(&[]).unwrap().unwrap();
+
+	let first = snapshot();
+	let second = snapshot();
 	let first_root = first.root().to_path_buf();
 	assert_ne!(first_root, second.root());
 	drop(first);
 
-	assert_eq!(workspace.snapshot(&[]).unwrap().root(), first_root);
+	assert_eq!(snapshot().root(), first_root);
 }
 
 #[test]
-fn five_wanting_a_snapshot_at_once_get_four_folders_and_a_wait() {
+fn five_wanting_a_snapshot_at_once_get_four_folders_and_nothing() {
 	let sandbox = Sandbox::new();
 	sandbox.write("check.toml", PLAIN);
 	sandbox.commit("first");
 	let workspace = &sandbox.ready(&staged());
-	let (sender, receiver) = mpsc::channel();
 
+	let (sender, receiver) = mpsc::channel();
 	thread::scope(|scope| {
 		for _ in 0_i32..5_i32 {
 			let own_sender = sender.clone();
 			drop(scope.spawn(move || own_sender.send(workspace.snapshot(&[]).unwrap()).unwrap()));
 		}
-		let held_list: Vec<_> = receiver.iter().take(4).collect();
-		let root_set: BTreeSet<PathBuf> = held_list
-			.iter()
-			.map(|snapshot| snapshot.root().to_path_buf())
-			.collect();
-		assert_eq!(root_set.len(), 4);
-		assert_eq!(receiver.try_iter().count(), 0);
-		drop(held_list);
-		let last = receiver.recv().unwrap();
-		assert!(last.root().join("check.toml").exists());
-		assert!(root_set.contains(Path::new(last.root())));
 	});
+	drop(sender);
+	let found_list: Vec<_> = receiver.iter().collect();
+	let root_set: BTreeSet<PathBuf> = found_list
+		.iter()
+		.flatten()
+		.map(|snapshot| snapshot.root().to_path_buf())
+		.collect();
+
+	assert_eq!(root_set.len(), 4);
+	assert_eq!(found_list.iter().flatten().count(), 4);
+	drop(found_list);
+	let next = workspace.snapshot(&[]).unwrap().unwrap();
+	assert!(next.root().join("check.toml").exists());
+	assert!(root_set.contains(next.root()));
 }
 
 #[test]
@@ -113,13 +119,68 @@ fn ignored_file_of_an_earlier_snapshot_is_gone() {
 	sandbox.commit("first");
 	sandbox.write("dx/tool.env", "tool");
 	let workspace = sandbox.ready(&staged());
-	let placed = workspace.snapshot(&["dx/tool.env".into()]).unwrap();
+	let placed = workspace
+		.snapshot(&["dx/tool.env".into()])
+		.unwrap()
+		.unwrap();
 	let place = placed.root().join("dx/tool.env");
 	assert!(place.exists());
 	drop(placed);
 
-	let next = workspace.snapshot(&[]).unwrap();
+	let next = workspace.snapshot(&[]).unwrap().unwrap();
 
 	assert!(!place.exists());
 	assert!(place.starts_with(next.root()));
+}
+
+#[test]
+fn snapshot_that_is_filled_again_holds_the_target_and_the_ignored_files_of_now() {
+	let sandbox = Sandbox::new();
+	sandbox.write("check.toml", PLAIN);
+	sandbox.write(".gitignore", "*.env\n");
+	sandbox.write("a.txt", "a");
+	sandbox.commit("first");
+	sandbox.write("tool.env", "old");
+	let workspace = sandbox.ready(&staged());
+	let ignored_list = [PathBuf::from("tool.env")];
+	let snapshot = workspace.snapshot(&ignored_list).unwrap().unwrap();
+	let place = |name: &str| snapshot.root().join(name);
+	fs::write(place("a.txt"), "changed").unwrap();
+	fs::write(place("made.txt"), "made").unwrap();
+	fs::remove_file(place("check.toml")).unwrap();
+	sandbox.write("tool.env", "new");
+
+	workspace.refill(&snapshot, &ignored_list).unwrap();
+
+	let read = |name: &str| fs::read_to_string(place(name)).ok();
+	assert_eq!(read("a.txt").as_deref(), Some("a"));
+	assert_eq!(read("made.txt"), None);
+	assert!(read("check.toml").is_some());
+	assert_eq!(read("tool.env").as_deref(), Some("new"));
+}
+
+#[test]
+fn shell_waits_for_any_copy_of_the_files_and_says_so() {
+	let sandbox = Sandbox::with_shell("export MARK=one");
+	let workspace = sandbox.ready(&staged());
+	for _ in 0_i32..4_i32 {
+		sandbox
+			.held_list
+			.borrow_mut()
+			.push(workspace.snapshot(&[]).unwrap().unwrap());
+	}
+	sandbox.write("flake.nix", "staged");
+	sandbox.run(&["add", "flake.nix"]);
+	sandbox.write("flake.nix", "disk");
+
+	drop(sandbox.ready(&staged()));
+
+	assert_eq!(sandbox.held_list.borrow().len(), 3);
+	assert!(
+		sandbox
+			.notice_list
+			.borrow()
+			.iter()
+			.any(|text| text == "waiting for a free copy of the files, other runs use them all")
+	);
 }

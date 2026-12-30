@@ -47,6 +47,7 @@ impl PlainFolder {
 				},
 				capture: &NoGit,
 				notice: &|_| {},
+				pause: &|| Ok(()),
 				running: None,
 				shell_built_after: None,
 			},

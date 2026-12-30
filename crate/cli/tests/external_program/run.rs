@@ -1,3 +1,5 @@
+use std::fs;
+
 use crate::project::Project;
 
 #[test]
@@ -91,4 +93,22 @@ fn a_report_shows_the_last_run_again() {
 	assert_eq!(project.check(&[]).code, Some(1_i32));
 	let report = project.check(&["report"]);
 	assert!(report.output.contains("1:forbidden"), "{report:?}");
+}
+
+#[test]
+fn a_report_of_a_run_that_was_killed_says_so_and_fails_like_its_document() {
+	let project = Project::sample();
+	let run = project.check(&["--json"]).document();
+	let folder = run["run_dir"].as_str().expect("no folder");
+	fs::remove_file(project.root().join(folder).join("report.json")).expect("no report");
+
+	let document = project.check(&["report", "--json"]);
+	let text = project.check(&["report"]);
+
+	assert_eq!(document.code, Some(69_i32), "{document:?}");
+	assert_eq!(text.code, Some(69_i32), "{text:?}");
+	assert!(
+		text.error.contains("it was stopped or still runs"),
+		"{text:?}"
+	);
 }

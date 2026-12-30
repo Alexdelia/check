@@ -6,12 +6,12 @@ use environment::CheckEnvironment;
 use once::Key;
 use verdict::{RunRecord, Subject, VerdictStore};
 
+use crate::age_limit::age_limit;
 use crate::answer::Answer;
 use crate::check_survey::CheckSurvey;
 use crate::entry_text::entry_text;
 use crate::identity::{HISTORY, Identity};
 use crate::path_text::path_text;
-use crate::planner::age_limit;
 use crate::unit::{Unit, UnitPlace};
 use crate::unread_store::UnreadStore;
 use crate::why::Why;
@@ -34,6 +34,15 @@ impl ReadyDraft<'_> {
 			.failed_list
 			.iter()
 			.filter_map(|failed| failed.subject.path())
+	}
+
+	fn ignored_set(&self) -> BTreeSet<PathBuf> {
+		self.survey
+			.literal_map
+			.keys()
+			.chain(&self.identity.draft.ignored_set)
+			.cloned()
+			.collect()
 	}
 
 	fn input_map(&self) -> BTreeMap<String, String> {
@@ -142,12 +151,7 @@ impl ReadyDraft<'_> {
 			run_list: &run_list,
 		}
 		.reason();
-		let ignored_set: BTreeSet<&PathBuf> = self
-			.survey
-			.literal_map
-			.keys()
-			.chain(&self.identity.draft.ignored_set)
-			.collect();
+		let ignored_set = self.ignored_set();
 		let unkeyed = self.unkeyed();
 		Ok(ReadyCheck {
 			age_limit: age_limit(self.survey.check.cache),
@@ -160,13 +164,17 @@ impl ReadyDraft<'_> {
 			environment: self.environment,
 			failed_list: self.answer.failed_list,
 			identity: self.identity.key,
-			ignored_list: ignored_set.into_iter().cloned().collect(),
+			ignored_list: ignored_set.iter().cloned().collect(),
 			input_set,
-			passed_count: self.answer.passed_count,
+			passed_list: self.answer.passed_list,
 			reads_history: self.identity.draft.part_map.contains_key(HISTORY),
 			reason,
 			record,
 			run_list,
+			shared_set: ignored_set
+				.union(&self.identity.draft.path_set)
+				.cloned()
+				.collect(),
 			unkeyed,
 			work: self.work,
 		})

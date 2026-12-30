@@ -1,14 +1,14 @@
 use std::fmt::{self, Debug, Formatter};
 use std::io;
-use std::time::Duration;
 
 use environment::CheckEnvironment;
 use jiff::Timestamp;
-use once::KeyEncoder;
+use once::{Key, KeyEncoder};
 use setting::{CacheRule, Check, Kind};
 use verdict::{CheckMemory, VerdictStore};
 use workspace::{ShellState, Workspace};
 
+use crate::age_limit::age_limit;
 use crate::answer::{Answer, Trust};
 use crate::basis::{Basis, message};
 use crate::binary_file::BinaryFile;
@@ -18,6 +18,7 @@ use crate::choice::{chosen_list, early_skip};
 use crate::identity::Identity;
 use crate::idle_glob::idle_glob_list;
 use crate::message_unit::message_unit;
+use crate::own_change::own_change_key;
 use crate::parallel;
 use crate::part_draft::FORMAT_VERSION;
 use crate::ready_draft::ReadyDraft;
@@ -164,7 +165,7 @@ impl<'plan> Planner<'plan> {
 				)
 			})?;
 		let planned = PlannedCheck {
-			basis,
+			basis: basis.within(self.option),
 			check: check.clone(),
 			state,
 		};
@@ -195,7 +196,17 @@ impl<'plan> Planner<'plan> {
 		} else {
 			(self.environment)(check)?
 		};
-		let basis = Basis::new(self.workspace, &environment);
+		let work = self.work(check);
+		let own_change_set = store
+			.map(|known| {
+				known
+					.path_set(&own_change_key(&work, check), self.now)
+					.map_err(|error| UnreadStore::error(known, error))
+			})
+			.transpose()?
+			.flatten()
+			.unwrap_or_default();
+		let basis = Basis::new(self.workspace, &environment, own_change_set);
 		let state = self.surveyed_state(&survey, environment, &basis, store)?;
 		Ok((state, basis, warning_list))
 	}
@@ -208,7 +219,7 @@ impl<'plan> Planner<'plan> {
 		store: Option<&VerdictStore>,
 	) -> io::Result<PlanState> {
 		let check = survey.check;
-		let identity = Identity::of(survey, &environment.part_map, basis.variable_set())?;
+		let identity = Identity::of(survey, &environment.part_map, basis)?;
 		let recorded = check
 			.recorded
 			.then(|| {
@@ -236,9 +247,6 @@ impl<'plan> Planner<'plan> {
 			.answer(check, unit_list, &identity, known, store)
 			.map_err(|error| UnreadStore::error(self.store, error))?;
 		answer.leave_binary_out(survey, &self.binary);
-		let mut work = KeyEncoder::new(WORK_DOMAIN, FORMAT_VERSION);
-		work.push_key(&self.workspace.repository.id);
-		work.push_text(&check.name);
 		ReadyDraft {
 			answer,
 			environment,
@@ -246,7 +254,7 @@ impl<'plan> Planner<'plan> {
 			is_forced: self.option.force,
 			store,
 			survey,
-			work: work.key(),
+			work: self.work(check),
 		}
 		.ready()
 		.map(|ready| PlanState::Ready(Box::new(ready)))
@@ -260,7 +268,7 @@ impl<'plan> Planner<'plan> {
 	) -> Vec<Unit<'unit>> {
 		let scope = CheckScope {
 			identity,
-			is_narrowed: !self.option.path_list.is_empty(),
+			is_narrowed: self.option.is_narrowed(),
 			scope: &self.scope,
 			survey,
 			workspace: self.workspace,
@@ -273,12 +281,12 @@ impl<'plan> Planner<'plan> {
 			)
 		})
 	}
-}
 
-pub(crate) const fn age_limit(cache: CacheRule) -> Option<Duration> {
-	match cache {
-		CacheRule::Content | CacheRule::Never => None,
-		CacheRule::For(limit) => Some(limit),
+	fn work(&self, check: &Check) -> Key {
+		let mut encoder = KeyEncoder::new(WORK_DOMAIN, FORMAT_VERSION);
+		encoder.push_key(&self.workspace.repository.id);
+		encoder.push_text(&check.name);
+		encoder.key()
 	}
 }
 

@@ -108,7 +108,7 @@ fn repository_without_a_commit_is_read_from_the_disk_and_from_the_index() {
 	});
 	assert!(index.base.is_none());
 	assert_eq!(index.listing.tree.len(), 1);
-	let snapshot = index.snapshot(&[]).unwrap();
+	let snapshot = index.snapshot(&[]).unwrap().unwrap();
 	assert!(snapshot.root().join("check.toml").exists());
 }
 
