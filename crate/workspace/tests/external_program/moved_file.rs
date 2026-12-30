@@ -84,6 +84,7 @@ fn shell_built_for_another_opening_is_waited_for() {
 					cache: own_cache,
 					caller,
 					capture,
+					has_terminal: false,
 					notice: &|_| {},
 					running: None,
 					shell_built_after: None,

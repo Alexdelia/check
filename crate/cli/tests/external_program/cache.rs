@@ -50,7 +50,7 @@ fn the_status_is_1_line_per_kind() {
 	}
 	let status = project.check(&["cache", "status"]);
 	let shown = project.without_root(&status.output);
-	assert_snapshot!(shown.replace(|letter: char| letter.is_ascii_digit(), "0"), @"/cache/verdict  000B");
+	assert_snapshot!(shown.replace(|letter: char| letter.is_ascii_digit(), "0"), @"/cache/verdict  0.0KiB");
 }
 
 #[test]

@@ -15,6 +15,7 @@ mod doctor_probe;
 mod duration_argument;
 #[cfg(test)]
 mod duration_argument_test;
+mod environment_status;
 mod failure;
 mod failure_document;
 mod folder_content;

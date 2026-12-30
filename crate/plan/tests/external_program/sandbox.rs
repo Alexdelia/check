@@ -62,6 +62,7 @@ impl Sandbox {
 			caller: Caller {
 				directory: root.clone(),
 				variable_map: self.caller.variable_map.clone(),
+				..Caller::default()
 			},
 			capture: self.capture,
 			folder: Arc::clone(&self.folder),
@@ -168,6 +169,7 @@ impl Sandbox {
 					("HOME".into(), real.clone().into()),
 					("PATH".into(), search_path),
 				]),
+				..Caller::default()
 			},
 			capture: Box::leak(Box::new(IsolatedCapture { home: real })),
 			folder,
@@ -192,6 +194,7 @@ impl Sandbox {
 				cache: CacheFolder::new(self.path("cache")),
 				caller: &self.caller,
 				capture: self.capture,
+				has_terminal: false,
 				notice: &|text| panic!("{text}"),
 				running: None,
 				shell_built_after: None,

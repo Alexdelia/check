@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use clock::ManualClock;
-use environment::CheckEnvironment;
+use environment::{Caller, CheckEnvironment};
 use jiff::Timestamp;
 use once::{Key, KeyEncoder, Store};
 use setting::{Check, FILE_NAME, Listing, Project, Stage, load_listed};
@@ -227,6 +227,7 @@ impl Bench {
 		Workspace {
 			base: self.base.clone(),
 			cache: CacheFolder::new(top.join("cache")),
+			caller: Caller::default(),
 			git: None,
 			head: None,
 			is_default_branch: false,

@@ -134,7 +134,7 @@ Top level: `base`, `check`, `exclude`, `extend`, `hook.fix`, `minimum_version`, 
 | `limit`, `pattern`, `lint`, `profile`, .. | options of 1 preset, named in `check list --preset` |
 | `directory` | where the command runs |
 | `stage` | `commit`, `push`, `manual`, `message` |
-| `env`, `pass_env` | variables set, variables let through from the caller |
+| `env`, `pass_env` | variables set (`{root}`, `{tmp}` are replaced), variables let through from the caller by name or pattern |
 | `cache` | `false`, or how long a pass is good: `"24h"` |
 | `network` | the result depends on the outside world |
 | `timeout`, `lane`, `after` | time limit, never at the same time, order |
@@ -179,12 +179,18 @@ Only the place changes: every path and pattern in the file still starts at the r
 
 A result is reused only when all of this is the same: content of the inputs, configuration files the tool finds, arguments, programs, variables, dev shell. Times and paths do not count.
 
-- the environment of a check is built, never the caller's: a variable it needs goes in `pass_env`
+- the environment of a check is built from named parts, see [Environment of a check](doc/environment.md)
 - a file that moves during the run: the result is told, not stored
 - a failure is stored only when it names a place in an input
 - Rust tests: 1 result per test binary, only binaries whose inputs changed run again
 - the same work asked twice at the same time runs once, the second waits for it
 - results lie in `~/.cache/check` (`XDG_CACHE_HOME`, `CHECK_CACHE_DIR`); without a home that can be written, in the `.git` folder, and the copies of a commit that is judged in the temporary folder (`TMPDIR`, or `/tmp` and `/var/tmp` when that lies in a repository); without both, nothing is stored and 1 warning says so
+
+## Environment of a check
+
+A check finds what the same command finds in your terminal: `HOME`, your git config, the folders of your tools, and the environment of a Python or Flutter project, active or not. `check doctor` tells which one is used. A variable it needs beside them goes in `pass_env`. In a commit that differs from the worktree, a check that would judge the code of the worktree, or change its environment, is not judged.
+
+All rules: [doc/environment.md](doc/environment.md)
 
 ## Repair
 
@@ -260,6 +266,10 @@ A Rust workspace of 22 test binaries, 27 checks with clippy and 100% coverage, 8
 Not seen, so a stored result can be too old. `check audit <name>` finds most of them, `input` closes them:
 
 - a file read by a custom command outside of its `input`
+- in the home, a configuration file of a tool `check` does not know, and what a git `include.path` leads to; the content of a folder of a tool (`PUB_CACHE`). The global version of pyenv, rbenv, asdf, mise, nvm, fvm and rustup is seen, the one of another version manager is not
+- a file edited by hand in an installed Python package; the source of an editable install outside of the repository
+- Hatch, tox or nox behind a `Makefile` or script beside a `.venv`: the packages they use are not compared
+- a Rust test that starts Python in a commit hook: an editable install shows it the code of the worktree
 - a file named only by a variable, or inside a shell string
 - a script or program behind the script a command names: what it starts, and the git history it reads; the word `git` in a `Makefile`, `justfile`, `Rakefile`, `package.json` that the command runs is seen
 - a dev shell that reads its flake as a whole: a bare `./.`, `self.rev`, `readDir ./.`; `[shell] input` closes it, and `--force` builds the shell again. A path joined to `self` or `./.` is seen; one joined to a value that is not understood takes every file, so the shell is built again after each edit: `[shell] input` closes that too

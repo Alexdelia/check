@@ -3,6 +3,7 @@ use std::io;
 use std::path::PathBuf;
 
 use capture::LocalFuture;
+use environment::PackageState;
 use jiff::Timestamp;
 use setting::Kind;
 
@@ -17,6 +18,7 @@ use crate::moved_input::stamped;
 use crate::private_folder::CheckFolder;
 use crate::progress::ProgressView;
 use crate::recorded::tracer;
+use crate::shared_package::{package_state, refused_package};
 use crate::start_mark::start_time;
 use crate::step_lane::{StepLane, Tracer};
 use crate::stopwatch::Stopwatch;
@@ -24,6 +26,7 @@ use crate::stopwatch::Stopwatch;
 pub(crate) struct Prepared {
 	pub env_list: Vec<(OsString, OsString)>,
 	pub folder: CheckFolder,
+	pub package_state: Option<PackageState>,
 	pub stamp: InputStamp,
 	pub started: Timestamp,
 	pub target_dir: Option<PathBuf>,
@@ -49,17 +52,27 @@ pub(crate) fn executed<'call>(
 		if let Some(row) = job.row {
 			row.started();
 		}
-		let end = match prepared(job, admission).await {
-			Ok(prepared) => performed(job, admission, &prepared).await,
-			Err(error) => {
-				CheckEnd::refused(format!("cannot prepare the folder of the check: {error}"))
-			}
-		};
+		let end = allowed(job, admission).await.unwrap_or_else(|error| {
+			CheckEnd::refused(format!("cannot prepare the folder of the check: {error}"))
+		});
 		executing.set(executing.get().saturating_sub(1));
 		CheckEnd {
 			duration: clock.elapsed().saturating_sub(begun),
 			..job.with_stored_failure(end)
 		}
+	})
+}
+
+fn allowed<'call>(
+	job: &'call CheckJob<'call>,
+	admission: &'call Admission,
+) -> LocalFuture<'call, io::Result<CheckEnd>> {
+	Box::pin(async move {
+		if let Some(refused) = refused_package(job, &admission.place).await? {
+			return Ok(refused);
+		}
+		let prepared = prepared(job, admission).await?;
+		Ok(performed(job, admission, &prepared).await)
 	})
 }
 
@@ -103,10 +116,12 @@ pub(crate) fn prepared<'call>(
 			.into_iter()
 			.chain(job.cargo_variable_list(admission.held(), target_dir.as_ref()))
 			.collect();
+		let package_state = package_state(job, &admission.place).await?;
 		let started = start_time(&folder.scratch)?;
 		let stamp = stamped(job.ready, root).await?;
 		Ok(Prepared {
 			env_list,
+			package_state,
 			stamp,
 			started: Timestamp::try_from(started).map_err(io::Error::other)?,
 			target_dir,

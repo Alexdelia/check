@@ -12,6 +12,7 @@ pub struct Host<'host> {
 	pub cache: CacheFolder,
 	pub caller: &'host Caller,
 	pub capture: &'static dyn Capture,
+	pub has_terminal: bool,
 	pub notice: &'host dyn Fn(&str),
 	pub running: Option<PathBuf>,
 	pub shell_built_after: Option<SystemTime>,

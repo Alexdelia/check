@@ -174,6 +174,7 @@ fn performed(
 	let caller = Caller {
 		directory: directory.clone(),
 		variable_map: vars_os().collect(),
+		..Caller::default()
 	};
 	let Ok(Some(cache)) = CacheFolder::find(&caller) else {
 		return Exit::Usage;
@@ -183,6 +184,7 @@ fn performed(
 		cache: &cache,
 		caller: &caller,
 		capture: &System,
+		has_terminal: false,
 		open_file_limit: open_file_limit(),
 		running: running.as_ref(),
 		started: Duration::ZERO,

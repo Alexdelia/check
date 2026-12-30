@@ -1,13 +1,14 @@
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
-use std::path::PathBuf;
+use std::path::Path;
 
 use setting::Check;
 
-use crate::Caller;
+use crate::caller_base::CallerBase;
+use crate::launcher::Launcher;
 use crate::name_pattern::{is_exact, matches};
 use crate::program_need::ProgramNeed;
-use crate::variable_name::{HOME, is_barred};
+use crate::variable_name::{CERTIFICATE_LIST, HOME, HOME_FOLDER_LIST, is_barred};
 
 const ABSENT_CERTIFICATE: &str = "/no-cert-file.crt";
 const COMPILER_LIST: [&str; 11] = [
@@ -31,13 +32,7 @@ const FIXED_LIST: [(&str, &str); 6] = [
 	("NO_COLOR", "1"),
 	("TERM", "dumb"),
 ];
-const HOME_FOLDER_LIST: [&str; 4] = [
-	"XDG_CACHE_HOME",
-	"XDG_CONFIG_HOME",
-	"XDG_DATA_HOME",
-	"XDG_STATE_HOME",
-];
-const IDENTITY_LIST: [&str; 4] = ["LOGNAME", "NIX_SSL_CERT_FILE", "SSL_CERT_FILE", "USER"];
+const IDENTITY_LIST: [&str; 2] = ["LOGNAME", "USER"];
 const NETWORK_LIST: [&str; 9] = [
 	"ALL_PROXY",
 	"HTTPS_PROXY",
@@ -59,29 +54,27 @@ const NO_USER_GIT_LIST: [(&str, &str); 2] = [
 	("GIT_CONFIG_GLOBAL", "/dev/null"),
 	("GIT_CONFIG_NOSYSTEM", "1"),
 ];
-const TOOLCHAIN_FOLDER_LIST: [(&str, &str); 2] =
-	[("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")];
+const USER_GIT_LIST: [&str; 3] = [
+	"GIT_CONFIG_GLOBAL",
+	"GIT_CONFIG_NOSYSTEM",
+	"GIT_CONFIG_SYSTEM",
+];
 
 #[derive(Clone, Copy)]
 pub(crate) struct CallerLayer<'layer> {
-	pub caller: &'layer Caller,
+	pub base: &'layer CallerBase,
 	pub check: &'layer Check,
 	pub has_shell: bool,
+	pub launcher: &'layer Launcher,
 	pub need: &'layer ProgramNeed,
 }
 
 impl CallerLayer<'_> {
 	pub(crate) fn base_map(&self) -> BTreeMap<OsString, OsString> {
-		let own_home = self.own_home();
-		let git_list = if own_home.is_some() {
+		let git_list = if self.own_home().is_some() {
 			[].as_slice()
 		} else {
 			NO_USER_GIT_LIST.as_slice()
-		};
-		let home_folder_list = if own_home.is_some() {
-			HOME_FOLDER_LIST.as_slice()
-		} else {
-			&[]
 		};
 		let network_list = if self.check.network || self.need.uses_nix() {
 			NETWORK_LIST.as_slice()
@@ -92,12 +85,12 @@ impl CallerLayer<'_> {
 			.iter()
 			.chain(git_list)
 			.map(|&(name, value)| (name.into(), value.into()))
-			.chain(self.given(&IDENTITY_LIST))
-			.chain(self.given(home_folder_list))
 			.chain(self.given(network_list))
-			.chain(self.toolchain_folder_list())
-			.chain(own_home.map(|home| (HOME.into(), home.to_owned())))
 			.collect()
+	}
+
+	fn chooses_home(&self) -> bool {
+		self.check.env_map.contains_key(HOME)
 	}
 
 	fn given(&self, name_list: &[&str]) -> Vec<(OsString, OsString)> {
@@ -105,16 +98,13 @@ impl CallerLayer<'_> {
 			.iter()
 			.filter_map(|name| {
 				let value = self
+					.base
 					.caller
 					.variable(name)
 					.filter(|value| *value != ABSENT_CERTIFICATE)?;
 				Some((OsString::from(name), value.to_owned()))
 			})
 			.collect()
-	}
-
-	fn home(&self) -> Option<&OsStr> {
-		self.caller.variable(HOME).filter(|home| !home.is_empty())
 	}
 
 	pub(crate) fn keyed_map(&self) -> BTreeMap<OsString, OsString> {
@@ -129,10 +119,11 @@ impl CallerLayer<'_> {
 			&[]
 		};
 		let asked = self
+			.base
 			.caller
 			.variable_map
 			.iter()
-			.filter(|(name, _)| !is_barred(name) && self.passes(name))
+			.filter(|(name, _)| *name != HOME && !is_barred(name) && self.passes(name))
 			.map(|(name, value)| (name.clone(), value.clone()));
 		self.given(compiler_list)
 			.into_iter()
@@ -141,10 +132,8 @@ impl CallerLayer<'_> {
 			.collect()
 	}
 
-	pub(crate) fn own_home(&self) -> Option<&OsStr> {
-		let is_wanted = self.check.network || self.need.uses_nix() || self.passes(OsStr::new(HOME));
-		self.home()
-			.filter(|_| is_wanted && !self.check.env_map.contains_key(HOME))
+	pub(crate) fn own_home(&self) -> Option<&Path> {
+		self.base.home.as_deref().filter(|_| !self.chooses_home())
 	}
 
 	fn passes(&self, name: &OsStr) -> bool {
@@ -154,24 +143,6 @@ impl CallerLayer<'_> {
 			.any(|pattern| matches(pattern, name))
 	}
 
-	fn toolchain_folder_list(&self) -> Vec<(OsString, OsString)> {
-		TOOLCHAIN_FOLDER_LIST
-			.iter()
-			.filter_map(|&(name, below_home)| {
-				let folder = self
-					.caller
-					.variable(name)
-					.filter(|folder| !folder.is_empty())
-					.map(PathBuf::from)
-					.or_else(|| Some(PathBuf::from(self.home()?).join(below_home)))?;
-				Some((
-					name.into(),
-					self.caller.directory.join(folder).into_os_string(),
-				))
-			})
-			.collect()
-	}
-
 	pub(crate) fn unset_list(&self) -> Vec<&str> {
 		self.check
 			.pass_env_list
@@ -179,9 +150,35 @@ impl CallerLayer<'_> {
 			.map(String::as_str)
 			.filter(|name| {
 				is_exact(name)
+					&& *name != HOME
 					&& !is_barred(OsStr::new(name))
-					&& self.caller.variable(name).is_none()
+					&& self.base.caller.variable(name).is_none()
 			})
+			.collect()
+	}
+
+	pub(crate) fn user_map(&self) -> BTreeMap<OsString, OsString> {
+		let home_folder_list = if self.chooses_home() {
+			&[]
+		} else {
+			HOME_FOLDER_LIST.as_slice()
+		};
+		let home = self.own_home();
+		let git_list = if home.is_some() {
+			USER_GIT_LIST.as_slice()
+		} else {
+			&[]
+		};
+		self.base
+			.tool_folder_map
+			.clone()
+			.into_iter()
+			.chain(self.launcher.given_map(&self.base.caller))
+			.chain(self.given(&IDENTITY_LIST))
+			.chain(self.given(&CERTIFICATE_LIST))
+			.chain(self.given(home_folder_list))
+			.chain(self.given(git_list))
+			.chain(home.map(|folder| (HOME.into(), folder.into())))
 			.collect()
 	}
 }

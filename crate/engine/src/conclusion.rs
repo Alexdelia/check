@@ -15,6 +15,7 @@ use crate::judged::Judged;
 use crate::missing_program::program_help;
 use crate::moved_input::{moved_input, moved_message};
 use crate::recorded::keep_recorded;
+use crate::shared_package::{changed_package, moved_package};
 use crate::step_lane::Refused;
 use crate::stored::{Keeping, unjudged_count};
 use crate::unkeyed_input::unkeyed_message;
@@ -33,12 +34,24 @@ pub(crate) fn concluded<'call>(
 		if job.is_stopped() {
 			return job.stopped_end();
 		}
+		match changed_package(job, execution).await {
+			Ok(None) => {}
+			Ok(Some(end)) => {
+				share(job, &end).await;
+				return end;
+			}
+			Err(error) => {
+				return CheckEnd::broken(format!("cannot read the packages it used: {error}"));
+			}
+		}
 		let mut end = verdict_end(job, execution, &judged.judgment);
 		end.warning_list.extend(untracked_warning(
 			&job.run.opened.workspace,
 			job.planned,
 			job.ready,
 		));
+		let guessed = guessed_warning(job, &end);
+		end.warning_list.extend(guessed);
 		if matches!(judged.judgment.end, JudgeEnd::Judged) && !end.is_broken() {
 			return kept(job, execution, judged, end).await;
 		}
@@ -61,10 +74,21 @@ fn kept<'call>(
 			end.warning_list.push(Warning::new(message));
 			return end;
 		}
-		if let Some(variable) = &job.ready.environment.package_variable {
-			end.note = Some(format!(
-				"{variable} leads out of /nix/store, its packages are not compared: result not stored"
-			));
+		match moved_package(job).await {
+			Ok(None) => {}
+			Ok(Some(label)) => {
+				end.warning_list.push(Warning::new(format!(
+					"packages of {label} changed during the run: result not stored"
+				)));
+				return end;
+			}
+			Err(error) => {
+				job.run.warn_cache(&error);
+				return end;
+			}
+		}
+		if let Some(cause) = &job.ready.environment.uncompared {
+			end.note = Some(format!("{cause}: result not stored"));
 			share(job, &end).await;
 			return end;
 		}
@@ -205,6 +229,14 @@ fn verdict_end(job: &CheckJob<'_>, execution: &Execution<'_>, judgment: &Judgmen
 		},
 		..judged
 	}
+}
+
+fn guessed_warning(job: &CheckJob<'_>, end: &CheckEnd) -> Option<Warning> {
+	let name = job.ready.environment.guessed.as_ref()?;
+	end.is_failure().then(|| Warning {
+		help: Some("activate the one it needs, or name it .venv".to_owned()),
+		message: format!("ran in {name}, the only environment found"),
+	})
 }
 
 const fn broken(message: String) -> Verdict {

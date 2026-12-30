@@ -35,6 +35,9 @@ mod hook_difference_test;
 mod hook_run;
 #[cfg(test)]
 mod hook_run_test;
+mod imported_source;
+#[cfg(test)]
+mod imported_source_test;
 mod index_guard;
 mod input_stamp;
 mod interpreter;
@@ -93,6 +96,7 @@ mod run_test;
 mod session_part;
 mod session_run;
 mod settled;
+mod shared_package;
 mod shell_row;
 mod slot_budget;
 #[cfg(test)]

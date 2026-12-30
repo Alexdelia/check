@@ -44,6 +44,7 @@ pub(crate) struct ProjectSource {
 	caller: Arc<Caller>,
 	capture: &'static LongCapture,
 	clock: Arc<dyn Clock>,
+	has_terminal: bool,
 	running: Option<PathBuf>,
 }
 
@@ -62,6 +63,7 @@ impl ProjectSource {
 			caller: Arc::new(host.caller.clone()),
 			capture: LongCapture::of_process(host.capture, runtime),
 			clock,
+			has_terminal: host.has_terminal,
 			running: host.running.cloned(),
 		}
 	}
@@ -75,11 +77,12 @@ impl ProjectSource {
 			cache: self.cache.clone(),
 			caller: &self.caller,
 			capture: self.capture,
+			has_terminal: self.has_terminal,
 			notice,
 			running: self.running.clone(),
 			shell_built_after: self.shell_built_after(request),
 		};
-		let workspace = match open(&host, &request.open)? {
+		let workspace: Arc<Workspace> = match open(&host, &request.open)? {
 			workspace::Opening::Pinned(pinned) => return Ok(Opening::Pinned(pinned)),
 			workspace::Opening::Ready(workspace) => Arc::from(workspace),
 		};
@@ -89,7 +92,7 @@ impl ProjectSource {
 			Arc::clone(&self.clock),
 		));
 		let plan = plan(&PlanRequest {
-			caller: &self.caller,
+			caller: &workspace.caller,
 			capture: self.capture.base(),
 			now,
 			option: &request.option,

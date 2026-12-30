@@ -153,6 +153,7 @@ fn opened(host: &ProcessHost, request: &OpenRequest) -> Result<Workspace, Failur
 		cache: host.cache()?,
 		caller: &host.caller,
 		capture: host.capture,
+		has_terminal: host.has_terminal,
 		notice: &|_| {},
 		running: None,
 		shell_built_after: None,
@@ -177,7 +178,7 @@ fn planned(
 		Arc::new(clock),
 	));
 	let found = plan(&PlanRequest {
-		caller: &host.caller,
+		caller: &workspace.caller,
 		capture: host.capture,
 		now: clock.now(),
 		option: &PlanOption {

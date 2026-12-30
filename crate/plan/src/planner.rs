@@ -185,7 +185,7 @@ impl<'plan> Planner<'plan> {
 			return Ok((PlanState::Skipped(reason), Basis::default(), Vec::new()));
 		}
 		let message = message(self.workspace);
-		let warning_list = if message.is_some() {
+		let mut warning_list = if message.is_some() {
 			Vec::new()
 		} else {
 			idle_glob_list(check, &self.survey)?
@@ -200,6 +200,7 @@ impl<'plan> Planner<'plan> {
 		} else {
 			(self.environment)(check)?
 		};
+		warning_list.extend(environment.warning_list.iter().cloned());
 		let basis = Basis::new(self.workspace, &environment);
 		let state = self.surveyed_state(&survey, environment, &basis, store)?;
 		Ok((state, basis, warning_list))
@@ -214,7 +215,7 @@ impl<'plan> Planner<'plan> {
 	) -> io::Result<PlanState> {
 		let check = survey.check;
 		let identity = Identity::of(survey, &environment.part_map, basis.variable_set())?;
-		let recorded = recorded_memory(check, &identity, store)?;
+		let recorded = RecordedMemory::of(check, &identity.key, store)?;
 		let work = Work::of(self.workspace, &check.name);
 		let outside = survey.outside().with(&identity.draft.outside);
 		let is_disk = self.survey.view.is_disk;
@@ -290,23 +291,4 @@ impl<'plan> Planner<'plan> {
 			|memory| memory.touches(self.workspace, basis.unrecorded(), &self.scope.touched_set),
 		)
 	}
-}
-
-fn recorded_memory(
-	check: &Check,
-	identity: &Identity<'_>,
-	store: Option<&VerdictStore>,
-) -> io::Result<Option<RecordedMemory>> {
-	if !check.recorded {
-		return Ok(None);
-	}
-	store
-		.map_or_else(
-			|| Ok(RecordedMemory::default()),
-			|known| {
-				RecordedMemory::read(known, &identity.key)
-					.map_err(|error| UnreadStore::error(known, error))
-			},
-		)
-		.map(Some)
 }
