@@ -1,6 +1,7 @@
 use plan::{Block, PlanState, PlannedCheck, ReadyCheck, SkipReason};
 use setting::UnitRule;
 
+use crate::disabled_row::DISABLED;
 use crate::opened::Opened;
 use crate::run_hint::RunHint;
 use crate::shell_row::shell_error;
@@ -115,6 +116,10 @@ fn rest_line(opened: &Opened, manual_list: &[&str]) -> String {
 		.then(|| format!("stored {stored}"))
 		.into_iter()
 		.chain(skipped)
+		.chain(
+			(!opened.disabled_list.is_empty())
+				.then(|| format!("{DISABLED} {names}", names = opened.disabled_list.join(" "))),
+		)
 		.chain(
 			(!manual_list.is_empty())
 				.then(|| format!("manual {names}", names = manual_list.join(" "))),

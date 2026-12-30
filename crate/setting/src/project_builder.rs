@@ -10,9 +10,10 @@ use crate::merged::Merged;
 use crate::project_view::ProjectView;
 use crate::repeated_judge::repeated_judge_list;
 use crate::value_reader::{extra_glob_list, only_negated, only_negated_error};
-use crate::{HookSetting, PartialExclude, Preset, Project, SettingError, ShellSetting};
+use crate::{Check, HookSetting, PartialExclude, Preset, Project, SettingError, ShellSetting};
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_mins(9);
+const DISABLED_WARNING: &str = "no check to run: 'enable = false' turns every check off";
 const EMPTY_WARNING: &str = "no check to run: list presets in 'preset' or write a [check.<name>] table, 'check init' proposes some";
 
 pub(crate) fn project(
@@ -63,13 +64,12 @@ pub(crate) fn project(
 		hook: hook(merged)?,
 		shell: shell(merged)?,
 		source_list,
-		warning_list: check_list
-			.is_empty()
-			.then(|| EMPTY_WARNING.to_owned())
+		warning_list: empty_warning(&check_list, &disabled_list)
 			.into_iter()
 			.chain(repeated_judge_list(&check_list))
 			.collect(),
 		check_list,
+		disabled_list: disabled_list.into_iter().map(str::to_owned).collect(),
 	})
 }
 
@@ -79,6 +79,16 @@ fn base(entry: &Entry<'_>) -> Result<String, SettingError> {
 		return Err(entry.error(format!("'{name}' cannot be the name of a branch")));
 	}
 	Ok(name)
+}
+
+fn empty_warning(check_list: &[Check], disabled_list: &[&str]) -> Option<String> {
+	check_list.is_empty().then(|| {
+		if disabled_list.is_empty() {
+			EMPTY_WARNING.to_owned()
+		} else {
+			DISABLED_WARNING.to_owned()
+		}
+	})
 }
 
 fn exclude(cache: &GlobCache, entry_list: &[Entry<'_>]) -> Result<PartialExclude, SettingError> {

@@ -15,6 +15,7 @@ mod content_fix;
 mod cut_line;
 #[cfg(test)]
 mod cut_line_test;
+mod disabled_row;
 mod document;
 mod engine_host;
 mod execution;
@@ -28,6 +29,9 @@ mod flight_turn;
 mod flight_turn_test;
 mod folder_removal;
 mod forwarded;
+mod hook_difference;
+#[cfg(test)]
+mod hook_difference_test;
 mod hook_run;
 #[cfg(test)]
 mod hook_run_test;
@@ -45,6 +49,7 @@ mod message_test;
 mod missing_program;
 mod moved_input;
 mod opened;
+mod outside_start;
 mod pinned;
 mod place_reader;
 mod plan_view;
@@ -109,6 +114,7 @@ mod written;
 pub use check_run::TARGET_RUNNER;
 pub use engine_host::EngineHost;
 pub use folder_removal::remove_folder;
+pub use hook_difference::HookDifference;
 pub use hook_run::{HookRequest, run_hook};
 pub use message::{Message, message};
 pub use report_setting::report_setting;

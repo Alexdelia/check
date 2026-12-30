@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
-use crate::{Entry, ObjectFormat, ObjectId};
+use crate::{Entry, EntryKind, ObjectFormat, ObjectId};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Tree {
@@ -58,6 +58,17 @@ impl Tree {
 	}
 
 	#[must_use]
+	pub fn has_folder(&self, path: &Path) -> bool {
+		let start = path.join("");
+		let position = self
+			.entry_list
+			.partition_point(|located| by_byte(&located.0, &start).is_lt());
+		self.entry_list
+			.get(position)
+			.is_some_and(|located| located.0.starts_with(path))
+	}
+
+	#[must_use]
 	pub const fn is_empty(&self) -> bool {
 		self.entry_list.is_empty()
 	}
@@ -71,6 +82,14 @@ impl Tree {
 	#[must_use]
 	pub const fn len(&self) -> usize {
 		self.entry_list.len()
+	}
+
+	#[must_use]
+	pub fn submodule_around<'path>(&self, path: &'path Path) -> Option<&'path Path> {
+		path.ancestors().skip(1).find(|folder| {
+			self.get(folder)
+				.is_some_and(|entry| entry.kind == EntryKind::Submodule)
+		})
 	}
 }
 

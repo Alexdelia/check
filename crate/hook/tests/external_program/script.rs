@@ -37,6 +37,33 @@ fn argument_and_stdin_are_passed_unchanged() {
 }
 
 #[test]
+fn setting_is_passed_as_1_argument_by_both_programs() {
+	let setting = Path::new("dx/it's $here/*.toml");
+	for shell in SHELL_LIST {
+		for is_on_path in [true, false] {
+			let sandbox = GitSandbox::new();
+			let program = if is_on_path {
+				drop(sandbox.put_check_on_path());
+				sandbox.path("gone/check")
+			} else {
+				let installed = sandbox.path("store/check");
+				write_recorder(&installed);
+				installed
+			};
+			sandbox.install_with(&program, Some(setting));
+			assert!(run_hook(&sandbox, shell).passed());
+			let argument = sandbox.record("pre-push.argument").unwrap();
+			assert!(
+				argument.ends_with(
+					"\nhook\nrun\npre-push\n--config=dx/it's $here/*.toml\n--\na b\n\n*\n"
+				),
+				"{argument}"
+			);
+		}
+	}
+}
+
+#[test]
 fn program_that_is_a_folder_or_not_executable_blocks() {
 	for shell in SHELL_LIST {
 		let sandbox = GitSandbox::new();

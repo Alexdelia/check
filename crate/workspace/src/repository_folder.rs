@@ -40,6 +40,11 @@ impl RepositoryFolder {
 	}
 
 	#[must_use]
+	pub fn setting(&self) -> PathBuf {
+		self.path.join("setting")
+	}
+
+	#[must_use]
 	pub fn shell(&self) -> PathBuf {
 		self.path.join("shell")
 	}

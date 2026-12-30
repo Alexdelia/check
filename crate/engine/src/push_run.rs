@@ -2,7 +2,7 @@ use app::{Context, Exit};
 use hook::{PushUpdate, push_update_list};
 use setting::Stage;
 use tree::Git;
-use workspace::{BaseRule, OpenRequest, Target};
+use workspace::{BaseRule, Target};
 
 use crate::RunRequest;
 use crate::fix_pass::RepairRule;
@@ -87,10 +87,7 @@ impl PushRun<'_> {
 			{
 				continue;
 			}
-			let open = OpenRequest {
-				base: BaseRule::Remote,
-				target,
-			};
+			let open = self.hook.open_request(BaseRule::Remote, target);
 			pushed_list.push(PushedRef {
 				name: short_name(&update.remote_ref).to_owned(),
 				request: self.hook.run_request(open, Stage::Push),

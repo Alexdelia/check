@@ -22,7 +22,12 @@ fn project_opens_from_a_folder_below_its_root() {
 	assert!(workspace.is_worktree());
 	assert_eq!(workspace.shell, ShellState::None);
 	assert_eq!(workspace.tree_id, None);
-	assert_eq!(workspace.warning_list, [""; 0]);
+	assert_eq!(
+		workspace.warning_list,
+		[
+			"a/check.toml is not read: check --config a/check.toml, or extend = [\"a/check.toml\"] in check.toml"
+		]
+	);
 	assert_eq!(workspace.disk().unwrap(), workspace.listing);
 }
 
@@ -105,6 +110,7 @@ fn repository_without_a_commit_is_read_from_the_disk_and_from_the_index() {
 	let index = sandbox.ready(&OpenRequest {
 		base: BaseRule::Head,
 		target: Target::Index(None),
+		..OpenRequest::default()
 	});
 	assert!(index.base.is_none());
 	assert_eq!(index.listing.tree.len(), 1);
@@ -138,7 +144,7 @@ fn index_file_of_a_hook_is_the_one_that_is_read() {
 	let hook = targeted(Target::Index(Some(PathBuf::from(".git/next-index-1"))));
 
 	assert_eq!(name_list(&sandbox.ready(&hook)), ["a"]);
-	assert_eq!(sandbox.error(&staged()).kind, OpenErrorKind::Missing);
+	assert_eq!(sandbox.error(&staged()).kind, OpenErrorKind::Setting);
 }
 
 #[test]

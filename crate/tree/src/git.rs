@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use capture::{Call, Capture, Captured};
@@ -11,8 +12,8 @@ use crate::{
 	WorktreeListing,
 };
 use crate::{
-	base, checkout_form, default_branch, discovery, reference, resolved_tree, revision, stage,
-	stored_tree, unmoved_file, worktree,
+	base, checkout_form, default_branch, discovery, last_change, reference, resolved_tree,
+	revision, shown_file, stage, stored_tree, submodule_file, unmoved_file, worktree,
 };
 
 const NO_ANSWER_CODE: i32 = 1;
@@ -111,6 +112,10 @@ impl<'capture> Git<'capture> {
 		&self.directory
 	}
 
+	pub fn has_shown_file(&self, path: &Path) -> Result<bool, GitError> {
+		shown_file::has_shown_file(self, path)
+	}
+
 	pub fn head(&self) -> Result<Option<ObjectId>, GitError> {
 		revision::commit(self, "HEAD")
 	}
@@ -129,6 +134,10 @@ impl<'capture> Git<'capture> {
 		branch: &str,
 	) -> Result<bool, GitError> {
 		default_branch::is_default_branch(self, configured, branch)
+	}
+
+	pub fn last_change(&self, revision: &str, path: &Path) -> Result<Option<ObjectId>, GitError> {
+		last_change::last_change(self, revision, path)
 	}
 
 	pub(crate) const fn new(
@@ -202,6 +211,10 @@ impl<'capture> Git<'capture> {
 			self.plain_call(argument_list),
 			&[STEADY_CONFIG_LIST.as_slice(), extra_list].concat(),
 		)
+	}
+
+	pub fn submodule_file(&self, tree: &Tree, path: &Path) -> io::Result<Option<Vec<u8>>> {
+		submodule_file::submodule_file(self, tree, path)
 	}
 
 	pub fn tree_id(&self, commit: &ObjectId) -> Result<ObjectId, GitError> {

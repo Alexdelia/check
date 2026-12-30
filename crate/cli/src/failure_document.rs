@@ -34,6 +34,7 @@ pub(crate) fn failure_document(failure: &Failure, theme: &'static Theme) -> Valu
 		"touched": 0_u32,
 		"fixed": [],
 		"check": [],
+		"config": null,
 		"warning": [],
 		"error": error,
 	})

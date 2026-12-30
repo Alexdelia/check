@@ -25,6 +25,8 @@ mod line_end;
 #[cfg(test)]
 mod outcome;
 #[cfg(test)]
+mod outside_file;
+#[cfg(test)]
 mod pair;
 #[cfg(test)]
 mod pinned;
@@ -44,6 +46,8 @@ mod repair_race;
 mod repair_state;
 #[cfg(test)]
 mod scope_hint;
+#[cfg(test)]
+mod setting_file;
 #[cfg(test)]
 mod shared_work;
 #[cfg(test)]

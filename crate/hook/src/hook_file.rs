@@ -1,10 +1,11 @@
 use std::fs::{self, Metadata};
 use std::io::ErrorKind;
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::HookError;
-use crate::hook_script::IDENTIFICATION;
+use crate::hook_script::{IDENTIFICATION, SETTING_MARK};
+use crate::shell_word::unquoted;
 
 pub(crate) const HOOK_MODE: u32 = 0o755;
 
@@ -53,6 +54,17 @@ impl HookFile {
 			mode: permission(&metadata),
 			byte_list,
 		}))
+	}
+
+	pub(crate) fn setting(&self) -> Option<PathBuf> {
+		self.byte_list
+			.windows(SETTING_MARK.len())
+			.position(|part| part == SETTING_MARK)
+			.and_then(|start| {
+				self.byte_list
+					.get(start.saturating_add(SETTING_MARK.len())..)
+			})
+			.and_then(unquoted)
 	}
 
 	fn symlink(metadata: &Metadata) -> Self {

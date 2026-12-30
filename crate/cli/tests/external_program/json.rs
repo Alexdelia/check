@@ -5,9 +5,10 @@ use crate::project::{Project, ended};
 
 const INTERRUPTED: &str =
 	"mkfifo \"$1\"; check --full --json & read -r line <\"$1\"; kill -INT $!; wait $!";
-const KEY_LIST: [&str; 11] = [
+const KEY_LIST: [&str; 12] = [
 	"base",
 	"check",
+	"config",
 	"duration_ms",
 	"error",
 	"fixed",

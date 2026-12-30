@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use once::{Key, KeyEncoder};
 use setting::{Check, FileRule, Kind};
 
-use crate::check_survey::{CheckSurvey, might_select};
+use crate::check_survey::{CheckSurvey, INPUT, might_select};
 use crate::entry_text::entry_text;
 use crate::found_config::{FoundConfig, add_given_config};
 use crate::git_history::read_history;
@@ -16,7 +16,6 @@ use crate::path_text::path_text;
 
 const DEFINITION: &str = "definition";
 pub(crate) const HISTORY: &str = "git history";
-const INPUT: &str = "input";
 const LISTING: &str = "listing";
 const LISTING_DOMAIN: &str = "check listing";
 const VERSION: &str = "version";
@@ -112,6 +111,9 @@ fn add_input(draft: &mut PartDraft, survey: &CheckSurvey<'_>) {
 			draft.add(part_name(INPUT, file.path), text);
 			let _: bool = draft.path_set.insert(file.path.to_path_buf());
 			draft.folder_set.extend(survey.link.folder(position));
+			survey
+				.link
+				.add_outside(position, file.path, &mut draft.outside);
 			draft.leave_unkeyed(survey.link.unkeyed(position));
 			draft
 				.path_set

@@ -14,10 +14,12 @@ use crate::EngineHost;
 use crate::check_end::{CheckEnd, Warning};
 use crate::check_graph::CheckGraph;
 use crate::check_run::CheckRun;
+use crate::disabled_row::tell_disabled;
 use crate::document::{Document, DocumentError};
 use crate::finding_view::{FindingView, counted};
 use crate::fix_pass::{FixPass, RepairRule, Repaired};
 use crate::index_guard::IndexGuard;
+use crate::outside_start::remember_outside;
 use crate::ref_name::RefName;
 use crate::report_document::{
 	DocumentSource, document_error, document_value, failure_document, joined_document,
@@ -132,11 +134,13 @@ impl SessionRun<'_> {
 				}
 			}
 			let shell_log = tell_shell(&run);
+			tell_disabled(&run);
 			let teller = RowTeller {
 				hint,
 				ref_name,
 				view: FindingView::default(),
 			};
+			remember_outside(&run).await;
 			let end_map = CheckGraph::new(&run, &teller).end_map().await;
 			let outcome = RunOutcome {
 				end_map: &end_map,

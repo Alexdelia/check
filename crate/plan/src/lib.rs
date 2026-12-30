@@ -1,9 +1,12 @@
+mod age_limit;
 mod answer;
 mod basis;
 mod binary_file;
 mod check_scope;
 mod check_survey;
 mod choice;
+#[cfg(test)]
+mod choice_test;
 mod config_name_index;
 #[cfg(test)]
 mod config_test;
@@ -25,13 +28,21 @@ mod linked_folder_test;
 mod linked_value;
 mod literal_input;
 mod message_unit;
+mod missing_program;
 mod named_file;
 #[cfg(test)]
 mod named_file_test;
 mod named_part;
+#[cfg(test)]
+mod outside_link_test;
+mod outside_memory;
 mod outside_package;
 #[cfg(test)]
 mod outside_package_test;
+#[cfg(test)]
+mod outside_removed_test;
+#[cfg(test)]
+mod outside_scope_test;
 mod parallel;
 mod part_draft;
 mod path_text;
@@ -52,6 +63,8 @@ mod reason;
 mod recall_test;
 mod recipe_file;
 mod recorded_memory;
+#[cfg(test)]
+mod recorded_outside_test;
 mod recorded_run;
 #[cfg(test)]
 mod recorded_test;
@@ -60,7 +73,12 @@ mod run_folder;
 mod scope;
 #[cfg(test)]
 mod scope_test;
+mod submodule_text;
+#[cfg(test)]
+mod submodule_text_test;
 mod survey;
+#[cfg(test)]
+mod survey_test;
 #[cfg(test)]
 mod test_support;
 mod tool;
@@ -69,8 +87,10 @@ mod unit_key;
 mod unread_store;
 mod unrecorded_path;
 mod why;
+mod work;
 
 pub use basis::Basis;
+pub use outside_memory::OutsideMemory;
 pub use plan::{Plan, plan};
 pub use plan_request::{PlanOption, PlanRequest};
 pub use plan_state::{Block, PlanState, SkipReason};

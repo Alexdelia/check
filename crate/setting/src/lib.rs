@@ -1,3 +1,4 @@
+mod absent_file;
 mod batch_key;
 #[cfg(test)]
 mod batch_key_test;
@@ -17,6 +18,9 @@ mod check_value;
 mod closest;
 #[cfg(test)]
 mod closest_test;
+mod common_folder;
+#[cfg(test)]
+mod common_folder_test;
 mod decided_variable;
 #[cfg(test)]
 mod decided_variable_test;
@@ -86,6 +90,8 @@ mod preset_scope;
 mod project;
 mod project_builder;
 mod project_view;
+#[cfg(test)]
+mod readme_test;
 mod relative_path;
 mod repeated_judge;
 #[cfg(test)]
@@ -93,6 +99,10 @@ mod repeated_judge_test;
 mod repo_path;
 #[cfg(test)]
 mod repo_path_test;
+mod required_version;
+#[cfg(test)]
+mod required_version_test;
+mod running_version;
 #[cfg(test)]
 mod sample_config_test;
 mod scan_memory;
@@ -104,11 +114,15 @@ mod selection_test;
 mod setting_error;
 #[cfg(test)]
 mod setting_error_test;
+#[cfg(test)]
+mod setting_file_test;
 mod shebang;
 mod source;
 mod source_sign;
 #[cfg(test)]
 mod source_sign_test;
+#[cfg(test)]
+mod source_test;
 mod stage;
 mod subject;
 #[cfg(test)]
@@ -119,6 +133,7 @@ mod tool_kind_test;
 mod unit_rule;
 mod value_reader;
 
+pub use absent_file::AbsentFile;
 pub use check::{CacheRule, Check, OwnGlob, UnitRule};
 pub use closest::closest;
 pub use file_rule::FileRule;
@@ -127,7 +142,7 @@ pub use kind::{ArgvGroup, CoverageRule, FileArgument, Kind, TestRule, ToolComman
 pub use lenient_shell::lenient_shell;
 pub use letter_set::LetterSet;
 pub use listing::Listing;
-pub use load::{FILE_NAME, load, load_listed, load_remembered};
+pub use load::{FILE_NAME, load, load_listed, load_view};
 pub use partial_exclude::PartialExclude;
 pub use pattern_set::PatternSet;
 pub use preset::{

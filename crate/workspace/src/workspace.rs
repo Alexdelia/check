@@ -8,8 +8,9 @@ use tree::{Git, GitError, ObjectId, Snapshot, WorktreeListing};
 use crate::disk_listing::disk_listing;
 use crate::file_failure::at;
 use crate::free_snapshot::free_snapshot;
+use crate::own_link::lead_into_snapshot;
 use crate::project_path::project_path;
-use crate::{BaseTree, CacheFolder, RepositoryFolder, ShellState, Target, View};
+use crate::{BaseTree, CacheFolder, RepositoryFolder, SettingFile, ShellState, Target, View};
 
 #[derive(Debug)]
 pub struct Workspace {
@@ -22,6 +23,7 @@ pub struct Workspace {
 	pub project: Project,
 	pub repository: RepositoryFolder,
 	pub root: PathBuf,
+	pub setting: SettingFile,
 	pub shell: ShellState,
 	pub shell_changed: bool,
 	pub target: Target,
@@ -34,6 +36,11 @@ impl Workspace {
 		disk_listing(self.git.as_ref(), &self.root, &self.repository.draft())
 	}
 
+	fn is_in_the_tree(&self, path: &Path) -> bool {
+		let tree = &self.listing.tree;
+		tree.contains(path) || tree.submodule_around(path).is_some()
+	}
+
 	#[must_use]
 	pub const fn is_worktree(&self) -> bool {
 		matches!(self.target, Target::Message(_) | Target::Worktree)
@@ -41,7 +48,7 @@ impl Workspace {
 
 	fn place_ignored(&self, snapshot: &Snapshot, path: &Path) -> io::Result<()> {
 		let Some(inner) =
-			project_path(Path::new(""), path).filter(|inner| !self.listing.tree.contains(inner))
+			project_path(Path::new(""), path).filter(|inner| !self.is_in_the_tree(inner))
 		else {
 			return Ok(());
 		};
@@ -60,6 +67,9 @@ impl Workspace {
 			return at(&self.root, |_| Err(without_tree()));
 		};
 		let snapshot = free_snapshot(git, tree_id, &self.repository.snapshot())?;
+		at(snapshot.root(), |root| {
+			lead_into_snapshot(&self.view(), root)
+		})?;
 		for path in ignored_list {
 			at(path, |ignored| self.place_ignored(&snapshot, ignored))?;
 		}

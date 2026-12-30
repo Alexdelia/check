@@ -26,7 +26,7 @@ impl HookSandbox {
 
 	pub(crate) fn install_action(&self, event: HookEvent) -> HookAction {
 		self.directory
-			.install(Path::new(PROGRAM))
+			.install(Path::new(PROGRAM), None)
 			.unwrap()
 			.into_iter()
 			.find(|change| change.event == event)
@@ -63,7 +63,7 @@ impl HookSandbox {
 
 	pub(crate) fn state(&self, event: HookEvent) -> HookState {
 		self.directory
-			.status(Path::new(PROGRAM))
+			.status(Path::new(PROGRAM), None)
 			.unwrap()
 			.into_iter()
 			.find(|status| status.event == event)

@@ -56,7 +56,12 @@ fn is_waited_for(directory: &Path) -> bool {
 #[test]
 fn uninstall_waits_for_the_lock_before_it_reads_or_removes() {
 	let sandbox = HookSandbox::new();
-	drop(sandbox.directory().install(Path::new(PROGRAM)).unwrap());
+	drop(
+		sandbox
+			.directory()
+			.install(Path::new(PROGRAM), None)
+			.unwrap(),
+	);
 	let lock = directory_lock(sandbox.directory().path()).unwrap();
 	let change_list = thread::scope(|scope| {
 		let worker = scope.spawn(|| sandbox.directory().uninstall().unwrap());

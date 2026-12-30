@@ -1,0 +1,7 @@
+---
+source: crate/engine/tests/external_program/setting_file.rs
+expression: "project.shown(&[\"hook\", \"pre-commit\"])"
+---
+error: check.toml turns every check off, nothing would be judged
+help: list a check in it, or stop using check here: check hook uninstall
+exit Some(78)

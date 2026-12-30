@@ -10,7 +10,7 @@ const OWN: &str = "#!/bin/sh\n# check hook v1\n";
 fn status_warning(sandbox: &HookSandbox, event: HookEvent) -> String {
 	sandbox
 		.directory()
-		.status(Path::new(PROGRAM))
+		.status(Path::new(PROGRAM), None)
 		.unwrap()
 		.into_iter()
 		.find(|status| status.event == event)
@@ -87,7 +87,10 @@ fn install_and_status_say_the_same_warning() {
 		legacy = sandbox.path("pre-merge-commit.legacy").display()
 	);
 	for _turn in ["written", "kept"] {
-		let change_list = sandbox.directory().install(Path::new(PROGRAM)).unwrap();
+		let change_list = sandbox
+			.directory()
+			.install(Path::new(PROGRAM), None)
+			.unwrap();
 		let change = change_list
 			.into_iter()
 			.find(|change| change.event == event)
@@ -102,7 +105,12 @@ fn link_to_another_hook_loses_nothing_and_is_not_warned_about() {
 	let sandbox = HookSandbox::new();
 	sandbox.write("pre-commit", "#!/bin/sh\n.git/hooks/pre-commit\n", 0o755);
 	symlink("pre-commit", sandbox.path("pre-merge-commit")).unwrap();
-	drop(sandbox.directory().install(Path::new(PROGRAM)).unwrap());
+	drop(
+		sandbox
+			.directory()
+			.install(Path::new(PROGRAM), None)
+			.unwrap(),
+	);
 	assert_eq!(status_warning(&sandbox, HookEvent::PreMergeCommit), "");
 }
 

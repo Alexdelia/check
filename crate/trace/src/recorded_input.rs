@@ -36,10 +36,18 @@ impl RecordedInput {
 	}
 
 	pub fn difference(&self, place: &Place<'_>) -> io::Result<Option<PathBuf>> {
+		self.difference_of(place, &|_| true)
+	}
+
+	pub fn difference_of(
+		&self,
+		place: &Place<'_>,
+		counts: &dyn Fn(&Path) -> bool,
+	) -> io::Result<Option<PathBuf>> {
 		let mut survey = Survey::new(place);
 		let real_root = survey.real_root().to_path_buf();
 		let other = OtherRoot::between(&self.root, &real_root, place);
-		for (path, recorded) in &self.input_map {
+		for (path, recorded) in self.input_map.iter().filter(|entry| counts(entry.0)) {
 			let now = survey.fingerprint(path, recorded.access, &self.own_set)?;
 			if !recorded.holds(&now) {
 				return Ok(Some(path.clone()));

@@ -1,17 +1,24 @@
 use std::cell::{OnceCell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::{fmt, io};
 
 use toml::Table;
 
+use crate::glob_text::literal_glob;
 use crate::manifest::{MANIFEST, parsed};
 use crate::named_path::SourceScan;
 use crate::scan_memory::remembered_scan;
-use crate::{FileRule, Listing, ScanMemory};
+use crate::{AbsentFile, FILE_NAME, FileRule, Listing, ScanMemory};
 
+const EVERY_FILE: &str = "**";
+const ROOT_SIGN: char = '/';
+
+type Absence<'project> = &'project dyn Fn(&Path) -> Option<AbsentFile>;
 type ExcludeList = &'static [&'static str];
+type OwnPath<'project> = &'project dyn Fn(&Path) -> Option<PathBuf>;
 pub(crate) type Read<'read> = &'read dyn Fn(&Path) -> io::Result<Option<String>>;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -21,14 +28,21 @@ pub(crate) enum NameScope {
 }
 
 pub struct ProjectView<'project> {
+	absence: Option<Absence<'project>>,
 	listing: Option<Listing<'project>>,
 	manifest_map: OnceCell<BTreeMap<PathBuf, Table>>,
 	memory: Option<&'project dyn ScanMemory>,
+	own_path: Option<OwnPath<'project>>,
 	read: Read<'project>,
 	scan_map: RefCell<BTreeMap<NameScope, Rc<SourceScan>>>,
+	setting_file_set: BTreeSet<PathBuf>,
 }
 
 impl<'project> ProjectView<'project> {
+	pub(crate) fn absent_file(&self, path: &Path) -> Option<AbsentFile> {
+		self.absence?(path)
+	}
+
 	pub(crate) fn any_manifest(&self, directory: &Path) -> Option<Table> {
 		self.manifest(directory).or_else(|| {
 			let text = self.read(&directory.join(MANIFEST)).ok().flatten()?;
@@ -38,6 +52,34 @@ impl<'project> ProjectView<'project> {
 
 	pub(crate) const fn is_listed(&self) -> bool {
 		self.listing.is_some()
+	}
+
+	fn kept(&self, exclude: ExcludeList) -> FileRule {
+		let setting_glob_list = self
+			.setting_file_set
+			.iter()
+			.filter(|_| leaves_setting_out(exclude))
+			.filter_map(|path| literal_glob(path));
+		let exclude_list: Vec<String> = exclude
+			.iter()
+			.map(|&text| text.to_owned())
+			.chain(setting_glob_list)
+			.collect();
+		FileRule::new(&[EVERY_FILE.to_owned()], &exclude_list).unwrap_or_default()
+	}
+
+	pub(crate) fn left_out_setting_set(&self, exclude: ExcludeList) -> Arc<BTreeSet<PathBuf>> {
+		if self.setting_file_set.is_empty() || !leaves_setting_out(exclude) {
+			return Arc::default();
+		}
+		let kept = self.kept(exclude);
+		Arc::new(
+			self.setting_file_set
+				.iter()
+				.filter(|path| !kept.selects(path))
+				.cloned()
+				.collect(),
+		)
 	}
 
 	pub(crate) fn listed_manifest_map(&self) -> Option<&BTreeMap<PathBuf, Table>> {
@@ -58,14 +100,22 @@ impl<'project> ProjectView<'project> {
 		parsed(&text)
 	}
 
-	pub(crate) const fn new(read: Read<'project>, listing: Option<Listing<'project>>) -> Self {
+	#[must_use]
+	pub const fn new(read: Read<'project>, listing: Option<Listing<'project>>) -> Self {
 		Self {
+			absence: None,
 			listing,
 			manifest_map: OnceCell::new(),
 			memory: None,
+			own_path: None,
 			read,
 			scan_map: RefCell::new(BTreeMap::new()),
+			setting_file_set: BTreeSet::new(),
 		}
+	}
+
+	pub(crate) fn own_path(&self, path: &Path) -> Option<PathBuf> {
+		self.own_path?(path)
 	}
 
 	pub(crate) fn path_list(&self) -> &'project [&'project Path] {
@@ -80,12 +130,17 @@ impl<'project> ProjectView<'project> {
 		let Some(listing) = self.listing.as_ref() else {
 			return Rc::default();
 		};
-		Rc::clone(
-			self.scan_map
-				.borrow_mut()
-				.entry(scope)
-				.or_insert_with(|| Rc::new(scope.source_scan(listing, self.memory))),
-		)
+		Rc::clone(self.scan_map.borrow_mut().entry(scope).or_insert_with(|| {
+			Rc::new(match scope {
+				NameScope::AnyFile => {
+					remembered_scan(listing, self.memory, listing.path_list, true)
+				}
+				NameScope::LeftOut(exclude) => {
+					let left_out = left_out_list(listing, &self.kept(exclude));
+					remembered_scan(listing, self.memory, &left_out, false)
+				}
+			})
+		}))
 	}
 
 	pub(crate) fn text_list(&self, selects: impl Fn(&Path) -> bool) -> Vec<(PathBuf, String)> {
@@ -108,9 +163,40 @@ impl<'project> ProjectView<'project> {
 			.collect()
 	}
 
-	pub(crate) fn with_memory(self, memory: &'project dyn ScanMemory) -> Self {
+	#[must_use]
+	pub fn with_absence(self, absence: Absence<'project>) -> Self {
+		Self {
+			absence: Some(absence),
+			..self
+		}
+	}
+
+	#[must_use]
+	pub fn with_memory(self, memory: &'project dyn ScanMemory) -> Self {
 		Self {
 			memory: Some(memory),
+			..self
+		}
+	}
+
+	#[must_use]
+	pub fn with_own_path(self, own_path: OwnPath<'project>) -> Self {
+		Self {
+			own_path: Some(own_path),
+			..self
+		}
+	}
+
+	pub(crate) fn with_setting_file_list(self, source_list: &[PathBuf]) -> Self {
+		let followed = source_list.iter().filter_map(|path| self.own_path(path));
+		let setting_file_set = source_list
+			.iter()
+			.cloned()
+			.chain(followed)
+			.filter(|path| path.is_relative() && path != Path::new(FILE_NAME))
+			.collect();
+		Self {
+			setting_file_set,
 			..self
 		}
 	}
@@ -124,23 +210,13 @@ impl fmt::Debug for ProjectView<'_> {
 	}
 }
 
-impl NameScope {
-	fn source_scan(self, listing: &Listing<'_>, memory: Option<&dyn ScanMemory>) -> SourceScan {
-		match self {
-			Self::AnyFile => remembered_scan(listing, memory, listing.path_list, true),
-			Self::LeftOut(exclude) => {
-				remembered_scan(listing, memory, &left_out_list(listing, exclude), false)
-			}
-		}
-	}
+fn leaves_setting_out(exclude: &[&str]) -> bool {
+	exclude
+		.iter()
+		.any(|text| text.strip_prefix(ROOT_SIGN) == Some(FILE_NAME))
 }
 
-fn left_out_list<'listing>(
-	listing: &Listing<'listing>,
-	exclude: ExcludeList,
-) -> Vec<&'listing Path> {
-	let exclude_list: Vec<String> = exclude.iter().map(|&text| text.to_owned()).collect();
-	let kept = FileRule::new(&["**".to_owned()], &exclude_list).unwrap_or_default();
+fn left_out_list<'listing>(listing: &Listing<'listing>, kept: &FileRule) -> Vec<&'listing Path> {
 	listing
 		.path_list
 		.iter()

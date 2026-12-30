@@ -4,7 +4,6 @@ use clap::builder::StyledStr;
 use clap_complete::engine::{ArgValueCandidates, CompletionCandidate};
 
 use crate::process_host::ProcessHost;
-use crate::project_root::{ProjectRoot, SettingSource};
 
 pub(crate) fn check_candidate() -> ArgValueCandidates {
 	ArgValueCandidates::new(|| {
@@ -17,12 +16,10 @@ pub(crate) fn check_candidate() -> ArgValueCandidates {
 }
 
 fn candidate_list(host: &ProcessHost) -> Option<Vec<CompletionCandidate>> {
-	let project = ProjectRoot::find(host)
-		.ok()?
-		.setting(&SettingSource::Worktree)
-		.ok()?;
+	let found = host.found_setting(&host.worktree_request(None)).ok()?;
 	Some(
-		project
+		found
+			.project
 			.check_list
 			.into_iter()
 			.map(|check| {

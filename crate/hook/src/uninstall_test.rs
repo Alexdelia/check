@@ -23,7 +23,12 @@ fn one_change(sandbox: &HookSandbox, action: HookAction, name: &str) {
 #[test]
 fn installed_hooks_are_removed_and_nothing_is_left() {
 	let sandbox = HookSandbox::new();
-	drop(sandbox.directory().install(Path::new(PROGRAM)).unwrap());
+	drop(
+		sandbox
+			.directory()
+			.install(Path::new(PROGRAM), None)
+			.unwrap(),
+	);
 	let change_list = sandbox.directory().uninstall().unwrap();
 	assert_eq!(change_list.len(), 4);
 	assert!(
@@ -50,7 +55,12 @@ fn missing_directory_has_nothing_to_remove() {
 fn hook_kept_aside_comes_back() {
 	let sandbox = HookSandbox::new();
 	sandbox.write("pre-commit", FOREIGN, 0o700);
-	drop(sandbox.directory().install(Path::new(PROGRAM)).unwrap());
+	drop(
+		sandbox
+			.directory()
+			.install(Path::new(PROGRAM), None)
+			.unwrap(),
+	);
 	let change_list = sandbox.directory().uninstall().unwrap();
 	assert!(change_list.contains(&HookChange {
 		action: HookAction::Restored,
@@ -130,7 +140,12 @@ fn read_only_directory_is_an_error() {
 fn refused_uninstall_changes_nothing() {
 	for name in ["pre-push", "pre-push.legacy"] {
 		let sandbox = HookSandbox::new();
-		drop(sandbox.directory().install(Path::new(PROGRAM)).unwrap());
+		drop(
+			sandbox
+				.directory()
+				.install(Path::new(PROGRAM), None)
+				.unwrap(),
+		);
 		let _: Option<()> = fs::remove_file(sandbox.path(name)).ok();
 		fs::create_dir_all(sandbox.path(name)).unwrap();
 		sandbox.write("commit-msg.legacy", OWN, 0o755);

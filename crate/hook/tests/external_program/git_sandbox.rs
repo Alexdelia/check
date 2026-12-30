@@ -58,7 +58,12 @@ impl GitSandbox {
 	}
 
 	pub(crate) fn install(&self, program: &Path) {
-		drop(self.find(&self.worktree()).install(program).unwrap());
+		self.install_with(program, None);
+	}
+
+	pub(crate) fn install_with(&self, program: &Path, setting: Option<&Path>) {
+		let directory = self.find(&self.worktree());
+		drop(directory.install(program, setting).unwrap());
 	}
 
 	pub(crate) fn new() -> Self {

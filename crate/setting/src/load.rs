@@ -7,9 +7,11 @@ use toml::de::DeTable;
 use crate::entry::Entry;
 use crate::merged::Merged;
 use crate::project_builder::project;
-use crate::project_view::{ProjectView, Read};
+use crate::project_view::ProjectView;
+use crate::required_version::verify_version;
+use crate::running_version::RUNNING_VERSION;
 use crate::source::Source;
-use crate::{Listing, Preset, Project, ScanMemory, SettingError, preset_list};
+use crate::{Listing, Preset, Project, SettingError, preset_list};
 
 const EXTEND_KEY: &str = "extend";
 pub const FILE_NAME: &str = "check.toml";
@@ -19,7 +21,7 @@ pub fn load(
 	file: &Path,
 	read: &dyn Fn(&Path) -> io::Result<Option<String>>,
 ) -> Result<Project, SettingError> {
-	load_with(file, ProjectView::new(read, None), preset_list())
+	load_view(file, ProjectView::new(read, None))
 }
 
 pub fn load_listed(
@@ -27,16 +29,10 @@ pub fn load_listed(
 	read: &dyn Fn(&Path) -> io::Result<Option<String>>,
 	listing: &Listing<'_>,
 ) -> Result<Project, SettingError> {
-	load_with(file, ProjectView::new(read, Some(*listing)), preset_list())
+	load_view(file, ProjectView::new(read, Some(*listing)))
 }
 
-pub fn load_remembered(
-	file: &Path,
-	read: &dyn Fn(&Path) -> io::Result<Option<String>>,
-	listing: &Listing<'_>,
-	memory: &dyn ScanMemory,
-) -> Result<Project, SettingError> {
-	let view = ProjectView::new(read, Some(*listing)).with_memory(memory);
+pub fn load_view(file: &Path, view: ProjectView<'_>) -> Result<Project, SettingError> {
 	load_with(file, view, preset_list())
 }
 
@@ -45,10 +41,15 @@ pub(crate) fn load_with(
 	view: ProjectView<'_>,
 	preset_list: &[Preset],
 ) -> Result<Project, SettingError> {
-	let read: Read<'_> = &|path| view.read(path);
-	let main = main_source(file, read)?;
+	let main = main_source(file, &view)?;
 	let main_table = main.document()?;
-	let extended = extended_list(&main, &main_table, read)?;
+	let read = extended_list(&main, &main_table, &view);
+	verify_version(
+		(&main, &main_table),
+		read.as_deref().unwrap_or_default(),
+		RUNNING_VERSION,
+	)?;
+	let extended = read?;
 	let table_list = extended
 		.iter()
 		.map(Source::document)
@@ -66,12 +67,13 @@ pub(crate) fn load_with(
 		merged.add(source, table)?;
 	}
 	merged.add(&main, &main_table)?;
-	let source_list = extended
+	let source_list: Vec<_> = extended
 		.iter()
 		.chain([&main])
 		.map(|source| source.path.clone())
 		.collect();
-	project(&merged, preset_list, view, source_list)
+	let known = view.with_setting_file_list(&source_list);
+	project(&merged, preset_list, known, source_list)
 }
 
 fn extend_entry<'text>(
@@ -86,7 +88,7 @@ fn extend_entry<'text>(
 fn extended_list(
 	main: &Source,
 	table: &DeTable<'_>,
-	read: Read<'_>,
+	view: &ProjectView<'_>,
 ) -> Result<Vec<Source>, SettingError> {
 	let Some(entry) = extend_entry(main, table) else {
 		return Ok(Vec::new());
@@ -97,28 +99,27 @@ fn extended_list(
 		.iter()
 		.enumerate()
 		.map(|(rank, element)| {
-			let path = element.outside_path()?;
+			let path = element.outside_path(view)?;
 			if !seen.insert(path.clone()) {
 				return Err(element.error(format!(
 					"file '{path}' is already part of this setting",
 					path = path.display()
 				)));
 			}
-			let text = extended_text(element, &path, read)?;
-			Ok(Source { path, rank, text })
+			let text = extended_text(element, &path, view)?;
+			Ok(Source::new(path, rank, text))
 		})
 		.collect()
 }
 
-fn extended_text(element: &Entry<'_>, path: &Path, read: Read<'_>) -> Result<String, SettingError> {
-	match read(path) {
+fn extended_text(
+	element: &Entry<'_>,
+	path: &Path,
+	view: &ProjectView<'_>,
+) -> Result<String, SettingError> {
+	match view.read(path) {
 		Ok(Some(text)) => Ok(text),
-		Ok(None) => Err(element
-			.error(format!(
-				"file '{path}' does not exist",
-				path = path.display()
-			))
-			.with_help("a path is relative to the repo root, or absolute")),
+		Ok(None) => Err(element.absent_file(path, view)),
 		Err(error) => Err(element.error(format!(
 			"cannot read '{path}': {error}",
 			path = path.display()
@@ -126,14 +127,10 @@ fn extended_text(element: &Entry<'_>, path: &Path, read: Read<'_>) -> Result<Str
 	}
 }
 
-fn main_source(file: &Path, read: Read<'_>) -> Result<Source, SettingError> {
+fn main_source(file: &Path, view: &ProjectView<'_>) -> Result<Source, SettingError> {
 	let path = file.to_path_buf();
-	match read(file) {
-		Ok(Some(text)) => Ok(Source {
-			path,
-			rank: MAIN_RANK,
-			text,
-		}),
+	match view.read(file) {
+		Ok(Some(text)) => Ok(Source::new(path, MAIN_RANK, text)),
 		Ok(None) => Err(
 			SettingError::unplaced(path, "file does not exist".to_owned())
 				.with_help("write one with 'check init'"),

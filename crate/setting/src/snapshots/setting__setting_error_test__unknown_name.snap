@@ -4,15 +4,15 @@ expression: shown
 ---
 presets = ["newline"]
 => check.toml:1:1: unknown key 'presets'
-  help: did you mean 'preset'? keys: base, check, exclude, extend, hook, preset, shell, timeout
+  help: did you mean 'preset'? keys: base, check, exclude, extend, hook, minimum_version, preset, shell, timeout
 
 command = ["x"]
 => check.toml:1:1: unknown key 'command'
   help: 'command' belongs to a check, write it under [check.<name>]
 
 zzzzzz = 1
-=> check.toml:1:1: unknown key 'zzzzzz'
-  help: keys: base, check, exclude, extend, hook, preset, shell, timeout
+=> check.toml:1:1: unknown key 'zzzzzz', check <version> does not know it
+  help: keys: base, check, exclude, extend, hook, minimum_version, preset, shell, timeout
 
 [shell]
 nixx = true
@@ -55,7 +55,7 @@ cwd = "a"
 
 [check.shell-lint]
 limit = 3
-=> check.toml:2:1: unknown key 'limit'
+=> check.toml:2:1: key 'limit' has no meaning on the preset 'shell-lint'
   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, finding_exit, fix, hint, input, lane, marker, network, parser, pass_env, pass_exit, preset, program, slot, stage, timeout, variant, warning_fails
 
 [check.limit]
@@ -68,7 +68,7 @@ preset = ["newline", "shel-lint"]
   help: did you mean 'shell-lint'?
 
 preset = ["zzzzzz"]
-=> check.toml:1:11: unknown preset 'zzzzzz'
+=> check.toml:1:11: unknown preset 'zzzzzz', check <version> does not know it
   help: presets: 'newline', 'limit', 'message', 'pattern', 'shell-lint', 'tidy', 'suite', 'web', 'web-short', 'unit-test', 'reader'
 
 [check.x]
@@ -99,13 +99,14 @@ parser = "shelcheck"
 [check.x]
 command = ["x"]
 parser = "zzzzzz"
-=> check.toml:3:10: unknown parser 'zzzzzz'
+=> check.toml:3:10: unknown parser 'zzzzzz', check <version> does not know it
   help: parsers: biome, cargo, cargo-deny, cargo-machete, cargo-outdated, deadnix, doctest, gcc, gitleaks, hadolint, path-list, raw, ruff, rustfmt, sarif, shellcheck, statix, typos
 
 [check.x]
 command = ["x"]
 parser = { regex = "a" }
-=> check.toml:3:12: unknown key 'regex', the key of a parser is 'pattern'
+=> check.toml:3:12: unknown key 'regex', check <version> does not know it
+  help: keys: pattern
 
 [check.x]
 command = ["x"]

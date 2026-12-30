@@ -59,7 +59,12 @@ fn legacy_that_links_to_another_event_is_the_legacy_of_that_event() {
 	sandbox.write("pre-commit", FOREIGN, 0o755);
 	symlink("pre-commit", sandbox.path("pre-merge-commit")).unwrap();
 	symlink(sandbox.path("pre-merge-commit"), sandbox.path("commit-msg")).unwrap();
-	drop(sandbox.directory().install(Path::new(PROGRAM)).unwrap());
+	drop(
+		sandbox
+			.directory()
+			.install(Path::new(PROGRAM), None)
+			.unwrap(),
+	);
 	for event in [
 		HookEvent::CommitMsg,
 		HookEvent::PreCommit,
@@ -81,7 +86,12 @@ fn legacies_that_link_to_each_other_are_ignored() {
 	symlink("pre-push", sandbox.path("pre-commit")).unwrap();
 	symlink("pre-commit", sandbox.path("pre-push")).unwrap();
 	symlink("commit-msg", sandbox.path("commit-msg")).unwrap();
-	drop(sandbox.directory().install(Path::new(PROGRAM)).unwrap());
+	drop(
+		sandbox
+			.directory()
+			.install(Path::new(PROGRAM), None)
+			.unwrap(),
+	);
 	for event in HookEvent::list() {
 		assert_eq!(sandbox.directory().legacy(event), None, "{event:?}");
 	}
