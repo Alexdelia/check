@@ -19,3 +19,14 @@ stage = "commit"
 [check.pytest]
 command = [".venv/bin/python", "-m", "pytest", "-p", "no:cacheprovider"]
 reader = "pytest"
+
+[[variant]]
+setting = """
+[check.pytest]
+command = [".venv/bin/python", "-m", "pytest", "-p", "no:cacheprovider", "-k", "not basic"]
+input = "recorded"
+stage = "commit"
+"""
+
+[variant.command]
+pytest = [".venv/bin/python", "-m", "pytest", "-p", "no:cacheprovider", "-k", "not basic"]

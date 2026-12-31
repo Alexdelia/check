@@ -2,35 +2,20 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::answer::{Answer, AnsweredCheck, Status};
+use crate::answer::{Answer, AnsweredCheck, NameSource, Status};
+use crate::difference_kind::DifferenceKind;
 use crate::machine_trouble::machine_trouble;
-use crate::plan::Plan;
+use crate::plan::{PlainCheck, Plan};
 use crate::reader::Reader;
 use crate::step::Question;
 use crate::truth::{PlainEnd, PlainMap, PlainVerdict};
-
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum DifferenceKind {
-	BrokenTool,
-	ChangedDuring,
-	Contradiction,
-	Damage,
-	FalseFail,
-	FalseTest,
-	FlakyTruth,
-	MissedTest,
-	NoAnswer,
-	NoVerdict,
-	RedBase,
-	StaleTruth,
-	WrongPass,
-}
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct Difference {
 	pub check: Option<String>,
 	pub detail: String,
+	#[serde(default)]
+	pub is_stored: bool,
 	pub kind: DifferenceKind,
 	pub test: Vec<String>,
 }
@@ -48,6 +33,7 @@ impl Difference {
 		Self {
 			check: check.map(ToOwned::to_owned),
 			detail,
+			is_stored: false,
 			kind,
 			test: Vec::new(),
 		}
@@ -55,37 +41,6 @@ impl Difference {
 
 	pub(crate) fn with_test(self, test: Vec<String>) -> Self {
 		Self { test, ..self }
-	}
-}
-
-impl DifferenceKind {
-	pub(crate) const fn is_about_check(self) -> bool {
-		!matches!(
-			self,
-			Self::BrokenTool
-				| Self::ChangedDuring
-				| Self::FlakyTruth
-				| Self::RedBase
-				| Self::StaleTruth
-		)
-	}
-
-	pub(crate) const fn text(self) -> &'static str {
-		match self {
-			Self::BrokenTool => "plain command broken",
-			Self::ChangedDuring => "edit during the run",
-			Self::Contradiction => "contradiction",
-			Self::Damage => "damage",
-			Self::FalseFail => "false KO",
-			Self::FalseTest => "test blamed wrongly",
-			Self::FlakyTruth => "plain command flaky",
-			Self::MissedTest => "test not named",
-			Self::NoAnswer => "no answer",
-			Self::NoVerdict => "no verdict",
-			Self::RedBase => "red commit below",
-			Self::StaleTruth => "plain command stale",
-			Self::WrongPass => "wrong pass",
-		}
 	}
 }
 
@@ -118,15 +73,7 @@ pub(crate) fn difference_list(
 	}
 	let mut found: Vec<Difference> = truth
 		.iter()
-		.filter(|(name, _)| {
-			let is_on_push = plan.check.get(*name).is_some_and(|check| check.on_push);
-			!(is_on_push && question.is_of_index())
-		})
 		.flat_map(|(name, end)| {
-			let reader = plan
-				.check
-				.get(name)
-				.map_or(Reader::Exit, |check| check.reader);
 			let is_head_red = head_map
 				.get(name)
 				.is_some_and(|head| head.verdict != PlainVerdict::Passed);
@@ -140,25 +87,32 @@ pub(crate) fn difference_list(
 			let answered = answer.check.iter().find(|check| check.name == *name);
 			compared(
 				name,
-				reader,
+				plan.check.get(name),
 				end,
 				claim(answer, question, answered),
 				answered,
 			)
 		})
 		.collect();
+	found.extend(without_plain(answer, truth));
 	found.extend(contradiction(question, answer, truth));
 	found
 }
 
 fn compared(
 	name: &str,
-	reader: Reader,
+	plain: Option<&PlainCheck>,
 	end: &PlainEnd,
 	claim: Claim,
 	answered: Option<&AnsweredCheck>,
 ) -> Vec<Difference> {
-	let one = |kind, detail| vec![Difference::new(kind, Some(name), detail)];
+	let one = |kind, detail| {
+		vec![Difference {
+			is_stored: answered.is_some_and(|check| check.cached),
+			..Difference::new(kind, Some(name), detail)
+		}]
+	};
+	let failed = answered.map_or_else(Vec::new, |check| check.failed.clone());
 	let told = answered.map_or_else(|| "not in the answer".to_owned(), told);
 	match (&end.verdict, claim) {
 		(PlainVerdict::Broken(reason), _) => one(DifferenceKind::BrokenTool, reason.clone()),
@@ -172,19 +126,25 @@ fn compared(
 			let trouble = answered
 				.filter(|check| !check.cached)
 				.and_then(|check| machine_trouble(&check.log_text));
-			trouble.map_or_else(
-				|| one(DifferenceKind::FalseFail, told),
-				|reason| one(DifferenceKind::BrokenTool, reason.to_owned()),
-			)
+			trouble
+				.map_or_else(
+					|| one(DifferenceKind::FalseFail, told),
+					|reason| one(DifferenceKind::NoRoom, reason.to_owned()),
+				)
+				.into_iter()
+				.map(|found| found.with_test(failed.clone()))
+				.collect()
 		}
 		(PlainVerdict::Failed, Claim::Broken | Claim::Nothing) => {
 			one(DifferenceKind::NoVerdict, told)
 		}
-		(PlainVerdict::Failed, Claim::Fail) if reader != Reader::Exit => {
-			answered.map_or_else(Vec::new, |check| test_difference_list(name, end, check))
-		}
-		(PlainVerdict::Failed, Claim::Fail)
-		| (PlainVerdict::Passed, Claim::Fine | Claim::Nothing) => Vec::new(),
+		(PlainVerdict::Failed, Claim::Fail) => plain
+			.filter(|known| known.reader != Reader::Exit)
+			.zip(answered)
+			.map_or_else(Vec::new, |(known, check)| {
+				test_difference_list(name, end, check, known.name_source())
+			}),
+		(PlainVerdict::Passed, Claim::Fine | Claim::Nothing) => Vec::new(),
 	}
 }
 
@@ -192,7 +152,7 @@ fn contradiction(question: Question, answer: &Answer, truth: &PlainMap) -> Optio
 	let red_list: Vec<&str> = answer
 		.check
 		.iter()
-		.filter(|check| matches!(check.status, Status::Broken | Status::Failed))
+		.filter(|check| check.is_red())
 		.map(|check| check.name.as_str())
 		.collect();
 	if answer.passed && !red_list.is_empty() {
@@ -219,13 +179,18 @@ fn contradiction(question: Question, answer: &Answer, truth: &PlainMap) -> Optio
 	})
 }
 
-fn test_difference_list(name: &str, end: &PlainEnd, check: &AnsweredCheck) -> Vec<Difference> {
+fn test_difference_list(
+	name: &str,
+	end: &PlainEnd,
+	check: &AnsweredCheck,
+	source: NameSource,
+) -> Vec<Difference> {
 	let known_set: BTreeSet<&String> = end.failed.iter().collect();
 	let missed: Vec<String> = known_set
 		.iter()
 		.filter(|test| {
 			let wanted = end.failed.iter().filter(|known| known == *test).count();
-			check.named_count(test) < wanted
+			check.named_count(test, source) < wanted
 		})
 		.map(|test| (*test).clone())
 		.collect();
@@ -241,7 +206,10 @@ fn test_difference_list(name: &str, end: &PlainEnd, check: &AnsweredCheck) -> Ve
 	]
 	.into_iter()
 	.filter(|(_, test)| !test.is_empty())
-	.map(|(kind, test)| Difference::new(kind, Some(name), told(check)).with_test(test))
+	.map(|(kind, test)| Difference {
+		is_stored: check.cached,
+		..Difference::new(kind, Some(name), told(check)).with_test(test)
+	})
 	.collect()
 }
 
@@ -264,4 +232,15 @@ fn told(check: &AnsweredCheck) -> String {
 	.flatten()
 	.collect::<Vec<_>>()
 	.join(", ")
+}
+
+fn without_plain<'answer>(
+	answer: &'answer Answer,
+	truth: &'answer PlainMap,
+) -> impl Iterator<Item = Difference> + 'answer {
+	answer
+		.check
+		.iter()
+		.filter(|check| check.is_red() && !truth.contains_key(&check.name))
+		.map(|check| Difference::new(DifferenceKind::NoPlain, Some(&check.name), told(check)))
 }

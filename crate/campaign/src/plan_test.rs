@@ -33,6 +33,10 @@ fn a_plan_that_can_judge_nothing_is_refused() {
 			"unknown variant",
 		),
 		(
+			format!("folder = \"f\"\n{head}{check}on_push = true\n"),
+			"unknown field `on_push`",
+		),
+		(
 			format!("folder = \"f\"\nodd = 1\n{head}{check}"),
 			"unknown field",
 		),
@@ -42,6 +46,32 @@ fn a_plan_that_can_judge_nothing_is_refused() {
 			"{text}: {told}",
 			told = refusal(&text)
 		);
+	}
+}
+
+#[test]
+fn a_variant_that_names_nothing_new_is_refused() {
+	let head = "image = \"rust\"\nsource = [\"*\"]\n";
+	let check = "[check.a]\ncommand = [\"true\"]\n";
+	for (text, reason) in [
+		(
+			format!("folder = \"f\"\n{head}{check}[[variant]]\nsetting = \"a\"\ncommand = {{}}\n"),
+			"`variant` needs `setting`",
+		),
+		(
+			format!(
+				"folder = \"f\"\nsetting = \"a\"\n{head}{check}[[variant]]\nsetting = \"b\"\ncommand = {{ b = [\"true\"] }}\n"
+			),
+			"names `b`, which is no check",
+		),
+		(
+			format!(
+				"folder = \"f\"\nsetting = \"a\"\n{head}{check}[[variant]]\nsetting = \"a\"\ncommand = {{}}\n"
+			),
+			"has the `setting` of the plan",
+		),
+	] {
+		assert!(refusal(&text).contains(reason), "{text}");
 	}
 }
 

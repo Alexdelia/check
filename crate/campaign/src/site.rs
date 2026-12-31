@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -5,6 +6,7 @@ use std::path::{Path, PathBuf};
 use crate::asker::Asker;
 use crate::bench::Bench;
 use crate::git::Git;
+use crate::git_lock::unlocked;
 use crate::hand_edit::HandEdit;
 use crate::mirror::Mirror;
 use crate::place::{EnvironmentMap, Place, removed};
@@ -12,7 +14,6 @@ use crate::plan::Plan;
 use crate::project::{Project, prepared};
 use crate::runner::Runner;
 use crate::start_count::StartCount;
-use crate::tree_state::remove;
 use crate::trouble::{Attempt, OnDisk as _};
 use crate::truth::{PlainMap, Truth};
 use crate::undo_stack::UndoStack;
@@ -39,6 +40,12 @@ pub(crate) struct Ground<'run> {
 	pub source_folder: &'run Path,
 }
 
+impl Ground<'_> {
+	pub(crate) fn place(&self, root: PathBuf) -> Place {
+		Place::new(root, self.environment, &self.plan.environment, &[])
+	}
+}
+
 impl<'run> Site<'run> {
 	pub(crate) fn bench<'site>(
 		&'site self,
@@ -54,8 +61,11 @@ impl<'run> Site<'run> {
 				plan: self.plan,
 				start_count: &self.start_count,
 			},
+			flaky_set: BTreeSet::new(),
 			head_map: PlainMap::new(),
+			open_folder: None,
 			record_folder: self.record_folder.clone(),
+			trouble_list: Vec::new(),
 			truth: Truth {
 				base_map: PlainMap::new(),
 				commit: None,
@@ -71,14 +81,19 @@ impl<'run> Site<'run> {
 				mirror: Mirror::new(),
 				plan: self.plan,
 				source: &self.source_folder,
+				trouble_list: Vec::new(),
+				variant: None,
 			},
 			typical_ms: FIRST_TYPICAL_MS,
+			unsteady_set: BTreeSet::new(),
 			walk: Walk {
 				commit_list: &project.commit_list,
 				git,
 				hand_edit_list,
+				is_edited_during: false,
 				plan: self.plan,
 				position: 0,
+				red_count: 0,
 				seed,
 				undo_stack: UndoStack::default(),
 			},
@@ -151,9 +166,7 @@ impl<'run> Site<'run> {
 	pub(crate) fn reset(&self, first_commit: &str) -> Attempt<()> {
 		let git = self.git(&self.check_place);
 		let base = self.check_place.repository();
-		for name in ["index.lock", "HEAD.lock", "refs/heads/work.lock"] {
-			remove(&base.join(".git").join(name))?;
-		}
+		unlocked(&base)?;
 		git.run(&["checkout", "--quiet", "--force", "-B", "work", first_commit])?;
 		git.run(&["clean", "--force", "-d", "--quiet"])?;
 		git.run(&["stash", "clear"])?;

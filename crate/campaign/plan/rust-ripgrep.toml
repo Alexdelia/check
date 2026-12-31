@@ -13,4 +13,5 @@ stage = "commit"
 
 [check.test]
 command = ["cargo", "nextest", "run", "--locked", "--workspace", "--no-fail-fast"]
+finding = true
 reader = "nextest"

@@ -1,26 +1,27 @@
 use std::path::PathBuf;
-use std::slice;
 
 use crate::byte_text::ByteText;
 use crate::change::Change;
+use crate::disturbance_choice::disturbance;
 use crate::git::Git;
 use crate::hand_edit::HandEdit;
 use crate::plan::Plan;
 use crate::random::Random;
-use crate::step::{Disturbance, DuringEdit, Question, Step, StepKind, StopSignal, Stopped};
+use crate::step::{Disturbance, Question, Step, StepKind};
 use crate::step_choice::{Chosen, StepChoice};
 use crate::tree_state::FileState;
 use crate::trouble::Attempt;
-use crate::undo_stack::{Before, UndoStack};
-
-const PERCENT_LIST: [u32; 7] = [2, 10, 25, 45, 65, 85, 98];
+use crate::truth::{PlainMap, PlainVerdict};
+use crate::undo_stack::{Before, UndoStack, reversed};
 
 pub(crate) struct Walk<'run> {
 	pub commit_list: &'run [String],
 	pub git: Git<'run>,
 	pub hand_edit_list: &'run [HandEdit],
+	pub is_edited_during: bool,
 	pub plan: &'run Plan,
 	pub position: usize,
+	pub red_count: usize,
 	pub seed: u64,
 	pub undo_stack: UndoStack,
 }
@@ -36,6 +37,7 @@ impl Walk<'_> {
 				| StepKind::UndoAll
 				| StepKind::Visit
 		);
+		self.is_edited_during = false;
 		let mut group = Vec::new();
 		for change in change_list {
 			if is_undoable && !matches!(change, Change::Stage(_)) {
@@ -49,12 +51,14 @@ impl Walk<'_> {
 					.position(|known| known == id)
 					.unwrap_or(self.position);
 				self.undo_stack.clear();
+				self.red_count = 0;
 			}
 		}
 		if let StepKind::Undo(index) = kind {
 			self.undo_stack.forget(index);
 		} else if kind == StepKind::UndoAll {
 			self.undo_stack.clear();
+			self.red_count = 0;
 		} else {
 			self.undo_stack.push(group);
 		}
@@ -63,9 +67,32 @@ impl Walk<'_> {
 
 	pub(crate) fn apply_disturbance(&mut self, step: &Step) -> Attempt<()> {
 		if let Disturbance::Edit(edit) = &step.disturbance {
-			self.apply(StepKind::Mutant, slice::from_ref(&edit.change))?;
+			self.apply(StepKind::Mutant, &edit.change_list)?;
+			self.is_edited_during = true;
 		}
 		Ok(())
+	}
+
+	fn group_before(&self, change_list: &[Change]) -> Attempt<Vec<Before>> {
+		let mut group = Vec::new();
+		for change in change_list {
+			self.remember(change, &mut group)?;
+		}
+		Ok(group)
+	}
+
+	pub(crate) fn judged(&mut self, question: Question, truth_map: &PlainMap) {
+		if question.is_of_index() {
+			return;
+		}
+		let is_red = truth_map
+			.values()
+			.any(|end| end.verdict == PlainVerdict::Failed);
+		self.red_count = if is_red {
+			self.red_count.saturating_add(1)
+		} else {
+			0
+		};
 	}
 
 	pub(crate) fn next(&self, number: u64) -> Attempt<Step> {
@@ -86,18 +113,12 @@ impl Walk<'_> {
 			])
 			.copied()
 			.unwrap_or(Question::Full);
-		let disturbing = disturbance(&choice, &mut random)?;
-		let is_next_commit = kind == StepKind::NextCommit;
-		let question = if is_next_commit {
+		let question = if kind == StepKind::NextCommit || self.is_edited_during {
 			Question::Full
 		} else {
 			asked
 		};
-		let disturbance = if is_next_commit && matches!(disturbing, Disturbance::Edit(_)) {
-			Disturbance::Nothing
-		} else {
-			disturbing
-		};
+		let disturbance = disturbance(&choice, kind, &change_list, &mut random)?;
 		let staged = question
 			.is_of_index()
 			.then(|| self.staged(&change_list, &mut random));
@@ -112,10 +133,12 @@ impl Walk<'_> {
 		})
 	}
 
-	pub(crate) fn noted(&mut self, change: &Change) -> Attempt<()> {
-		let mut group = Vec::new();
-		self.remember(change, &mut group)?;
-		self.undo_stack.push(group);
+	pub(crate) fn note_disturbance(&mut self, step: &Step) -> Attempt<()> {
+		if let Disturbance::Edit(edit) = &step.disturbance {
+			let group = self.group_before(&edit.change_list)?;
+			self.undo_stack.push(group);
+			self.is_edited_during = true;
+		}
 		Ok(())
 	}
 
@@ -128,6 +151,10 @@ impl Walk<'_> {
 			group.push(Before { path, state });
 		}
 		Ok(())
+	}
+
+	pub(crate) fn reverse_list(&self, change_list: &[Change]) -> Attempt<Vec<Change>> {
+		Ok(reversed(&self.group_before(change_list)?))
 	}
 
 	fn staged(&self, change_list: &[Change], random: &mut Random) -> Change {
@@ -152,24 +179,4 @@ impl Walk<'_> {
 				.collect(),
 		)
 	}
-}
-
-fn disturbance(choice: &StepChoice<'_>, random: &mut Random) -> Attempt<Disturbance> {
-	let percent = random.choice(&PERCENT_LIST).copied().unwrap_or(50);
-	let roll = random.below(100);
-	let stop = |signal| Disturbance::Stop(Stopped { percent, signal });
-	Ok(match roll {
-		0..=5 => Disturbance::Again,
-		6..=10 => Disturbance::Beside(random.below(4).saturating_add(2)),
-		11..=16 => choice
-			.mutant(random)?
-			.and_then(|chosen| chosen.change_list.into_iter().next())
-			.map_or(Disturbance::Nothing, |change| {
-				Disturbance::Edit(DuringEdit { change, percent })
-			}),
-		17..=19 => stop(StopSignal::Interrupt),
-		20..=22 => stop(StopSignal::Terminate),
-		23..=26 => stop(StopSignal::Kill),
-		_ => Disturbance::Nothing,
-	})
 }

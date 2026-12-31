@@ -14,3 +14,14 @@ stage = "commit"
 [check.widget]
 command = ["flutter", "test", "--no-pub", "--machine"]
 reader = "dart_json"
+
+[[variant]]
+setting = """
+[check.widget]
+command = ["flutter", "test", "--no-pub", "--machine", "--name", "^[a-r]"]
+input = ["lib/", "test/", "pubspec.yaml", "pubspec.lock"]
+stage = "commit"
+"""
+
+[variant.command]
+widget = ["flutter", "test", "--no-pub", "--machine", "--name", "^[a-r]"]

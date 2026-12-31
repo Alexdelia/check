@@ -25,12 +25,6 @@ impl Git<'_> {
 		self.place.git().argument_list(argument_list)
 	}
 
-	pub(crate) fn is_done(&self, argument_list: &[&str]) -> Attempt<bool> {
-		self.runner
-			.run(&self.call(argument_list))
-			.map(|ended| ended.passed())
-	}
-
 	pub(crate) fn on_path_list(
 		&self,
 		argument_list: &[&str],

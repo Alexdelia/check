@@ -39,10 +39,12 @@ fn done(command: CampaignCommand, stdio: &mut Stdio) -> Attempt<bool> {
 	};
 	match command {
 		CampaignCommand::Repeat {
+			check,
 			folder,
 			step,
 			limit,
 		} => RepeatOrder {
+			check,
 			folder,
 			limit,
 			step,
@@ -59,12 +61,14 @@ fn done(command: CampaignCommand, stdio: &mut Stdio) -> Attempt<bool> {
 			plan,
 			check,
 			folder,
+			from_nothing,
 			resume,
 			seed,
 			step,
 		} => WalkOrder {
 			check,
 			folder,
+			from_nothing,
 			is_resumed: resume,
 			plan,
 			seed,

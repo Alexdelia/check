@@ -1,16 +1,18 @@
 use std::path::Path;
 
-use crate::difference::DifferenceKind;
+use crate::difference_kind::DifferenceKind;
 use crate::record::{StepRecord, WalkFolder, WalkHead};
-use crate::repeat::Smallest;
+use crate::report_line::{hit_line, log_only_line, name_line, stored_line, turn_line};
+use crate::smallest::Smallest;
 use crate::start_total::start_table;
 use crate::statistic::{mean, median, percentile};
-use crate::step::Question;
+use crate::step::{Disturbance, Question};
+use crate::step_text::{difference_text, disturbance_text};
 use crate::trouble::{Attempt, OnDisk as _};
 use crate::truth::PlainEnd;
-use crate::walk_run::{difference_text, is_right};
+use crate::walk_run::is_right;
 
-const COLUMN_LIST: [&str; 14] = [
+const COLUMN_LIST: [&str; 15] = [
 	"project",
 	"steps",
 	"wrong passes",
@@ -18,6 +20,7 @@ const COLUMN_LIST: [&str; 14] = [
 	"false KO",
 	"damage",
 	"no answer",
+	"no room",
 	"other",
 	"not judged",
 	"tests in all",
@@ -26,12 +29,13 @@ const COLUMN_LIST: [&str; 14] = [
 	"check ms, median / 90 %",
 	"plain ms, median / 90 %",
 ];
-const COUNTED_LIST: [DifferenceKind; 5] = [
+const COUNTED_LIST: [DifferenceKind; 6] = [
 	DifferenceKind::WrongPass,
 	DifferenceKind::MissedTest,
 	DifferenceKind::FalseFail,
 	DifferenceKind::Damage,
 	DifferenceKind::NoAnswer,
+	DifferenceKind::NoRoom,
 ];
 const SLOW_PERCENT: usize = 90;
 
@@ -53,6 +57,8 @@ impl Walked {
 			record.step.number > 0
 				&& record.step.question == Question::Full
 				&& record.answer.trouble.is_none()
+				&& record.step.disturbance == Disturbance::Nothing
+				&& !record.is_from_nothing
 		})
 	}
 
@@ -104,10 +110,7 @@ impl Walked {
 				};
 				format!(
 					"step {number} {kind}: {what} | {question}{disturbance}\n{head}{shown}",
-					disturbance = step
-						.disturbance
-						.text()
-						.map_or_else(String::new, |text| format!(", {text}")),
+					disturbance = disturbance_text(record),
 					kind = step.kind.text(),
 					number = step.number,
 					question = step.question.text(),
@@ -118,13 +121,20 @@ impl Walked {
 			.concat()
 	}
 
+	fn is_answered(&self, name: &str) -> bool {
+		self.record_list
+			.iter()
+			.flat_map(|record| &record.answer.check)
+			.any(|check| check.name == name)
+	}
+
 	pub(crate) fn read(path: &Path) -> Attempt<Self> {
 		let folder = WalkFolder {
 			root: path.canonicalize().at("read", path)?,
 		};
 		Ok(Self {
 			head: folder.known_head()?,
-			record_list: folder.kept_step_list()?,
+			record_list: folder.step_list()?,
 			folder,
 		})
 	}
@@ -201,22 +211,42 @@ impl Walked {
 	}
 
 	pub(crate) fn text(&self) -> String {
-		let without_truth = self
-			.record_list
-			.first()
-			.map(|record| record.without_truth.join(", "))
-			.filter(|text| !text.is_empty())
-			.map_or_else(String::new, |text| {
-				format!("no plain command for: {text}\n")
-			});
+		let without_truth = name_line(
+			"no plain command for",
+			self.record_list
+				.iter()
+				.flat_map(|record| &record.without_truth),
+		);
+		let without_check = name_line(
+			"not in any answer of `check`",
+			self.record_list
+				.iter()
+				.flat_map(|record| record.truth.keys())
+				.filter(|name| !self.is_answered(name)),
+		);
 		let unknown = self.test_total().unknown;
 		let unknown_text = if unknown == 0 {
 			String::new()
 		} else {
 			format!("tests run is not known in {unknown} steps, they are in no number\n")
 		};
+		let measured = format!(
+			"times and tests: {count} steps, asked once with `check --full`, none from nothing\n",
+			count = self.asked_list().count()
+		);
+		let fact = [
+			measured,
+			unknown_text,
+			turn_line(&self.record_list),
+			stored_line(&self.record_list),
+			hit_line(&self.record_list),
+			log_only_line(&self.record_list),
+			without_truth,
+			without_check,
+		]
+		.concat();
 		format!(
-			"{table}\n{without_truth}{unknown_text}\n{starts}\n{difference}",
+			"{table}\n{fact}\n{starts}\n{difference}",
 			difference = self.difference_text(),
 			starts = start_table(&self.record_list),
 			table = table(&[self.row()])

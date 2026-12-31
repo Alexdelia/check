@@ -3,7 +3,21 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-const NEXTEST_FAILURE_LIST: [&str; 5] = ["FAIL", "LEAK-FAIL", "SIGABRT", "SIGSEGV", "TIMEOUT"];
+const NEXTEST_FAILED_COUNT_LIST: [&str; 3] = [" failed", " timed out", " exec failed"];
+const NEXTEST_FINE_LIST: [&str; 12] = [
+	"DELAY",
+	"FLAKY",
+	"LEAK",
+	"PASS",
+	"RETRY",
+	"SETUP",
+	"SKIP",
+	"SLOW",
+	"START",
+	"TERMINATING",
+	"TIMEOUT-PASS",
+	"TRY",
+];
 const OWN_REPORT_START: &str = "test binaries to run:";
 
 const LOADING: &str = "loading ";
@@ -24,6 +38,7 @@ pub(crate) enum Reader {
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct Reading {
 	pub failed: Vec<String>,
+	pub failed_count: Option<u64>,
 	pub test_count: Option<u64>,
 }
 
@@ -57,6 +72,7 @@ impl Reading {
 		sorted.sort_unstable();
 		Self {
 			failed: sorted,
+			failed_count: None,
 			test_count,
 		}
 	}
@@ -152,6 +168,13 @@ fn dart_json(text: &str) -> Reading {
 	Reading::new(failed.into_iter(), done_count)
 }
 
+fn is_nextest_failure(status: &str) -> bool {
+	let word = status.split(' ').next().unwrap_or_default();
+	!word.is_empty()
+		&& !word.contains(|letter: char| letter.is_ascii_lowercase())
+		&& !NEXTEST_FINE_LIST.contains(&word)
+}
+
 fn nextest(text: &str) -> Reading {
 	let failed: BTreeSet<(&str, &str)> = text
 		.lines()
@@ -161,18 +184,24 @@ fn nextest(text: &str) -> Reading {
 			let mut word_list = named.rsplit(' ');
 			let name = word_list.next()?;
 			let binary = word_list.next()?;
-			NEXTEST_FAILURE_LIST
-				.contains(&status)
-				.then_some((binary, name))
+			is_nextest_failure(status).then_some((binary, name))
 		})
 		.collect();
-	let count = text
+	let summary = text
 		.lines()
-		.filter(|line| line.trim_start().starts_with("Summary ["))
-		.find_map(|line| {
-			number_before(line, " tests run").or_else(|| number_before(line, " test run"))
-		});
-	Reading::new(failed.into_iter().map(|(_, name)| name.to_owned()), count)
+		.find(|line| line.trim_start().starts_with("Summary ["));
+	let count = summary.and_then(|line| {
+		number_before(line, " tests run").or_else(|| number_before(line, " test run"))
+	});
+	Reading {
+		failed_count: summary.map(|line| {
+			NEXTEST_FAILED_COUNT_LIST
+				.iter()
+				.filter_map(|word| number_before(line, word))
+				.sum()
+		}),
+		..Reading::new(failed.into_iter().map(|(_, name)| name.to_owned()), count)
+	}
 }
 
 fn number_before(line: &str, word: &str) -> Option<u64> {

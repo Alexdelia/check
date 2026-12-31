@@ -8,6 +8,8 @@ use crate::plan::Plan;
 use crate::reader::{Reader, Reading};
 use crate::runner::Ended;
 
+const PATH_MARK: &str = "::";
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Status {
@@ -25,7 +27,7 @@ pub(crate) struct Answer {
 	pub code: Option<i32>,
 	pub cpu_ms: u64,
 	pub passed: bool,
-	#[serde(skip)]
+	#[serde(default, skip_serializing_if = "String::is_empty")]
 	pub raw: String,
 	pub start_map: BTreeMap<String, u64>,
 	pub trouble: Option<String>,
@@ -36,9 +38,11 @@ pub(crate) struct Answer {
 pub(crate) struct AnsweredCheck {
 	pub cached: bool,
 	pub failed: Vec<String>,
-	#[serde(skip)]
+	#[serde(default, skip_serializing_if = "String::is_empty")]
 	pub finding_text: String,
-	#[serde(skip)]
+	#[serde(default)]
+	pub log_only: Vec<String>,
+	#[serde(default, skip_serializing_if = "String::is_empty")]
 	pub log_text: String,
 	pub message: Option<String>,
 	pub name: String,
@@ -47,6 +51,12 @@ pub(crate) struct AnsweredCheck {
 	pub status: Status,
 	pub test_run: Option<u64>,
 	pub total: u64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum NameSource {
+	Finding,
+	FindingOrLog,
 }
 
 #[derive(Debug, Deserialize)]
@@ -75,6 +85,21 @@ struct DocumentUnit {
 }
 
 impl Answer {
+	pub(crate) fn bare(&self) -> Self {
+		Self {
+			check: self.check.iter().map(AnsweredCheck::bare).collect(),
+			raw: String::new(),
+			..self.clone()
+		}
+	}
+
+	pub(crate) fn full_ms(&self) -> Option<u64> {
+		self.check
+			.iter()
+			.any(|check| !check.cached && check.run > 0)
+			.then_some(self.wall_ms)
+	}
+
 	pub(crate) fn of(ended: &Ended, plan: &Plan) -> Self {
 		let bare = Self {
 			code: ended.code,
@@ -153,9 +178,27 @@ impl Answer {
 }
 
 impl AnsweredCheck {
-	pub(crate) fn named_count(&self, test: &str) -> usize {
-		let in_log = self.failed.iter().filter(|name| *name == test).count();
-		in_log.max(word_count(&self.finding_text, test))
+	fn bare(&self) -> Self {
+		Self {
+			finding_text: String::new(),
+			log_text: String::new(),
+			..self.clone()
+		}
+	}
+
+	pub(crate) const fn is_red(&self) -> bool {
+		matches!(self.status, Status::Broken | Status::Failed)
+	}
+
+	pub(crate) fn named_count(&self, test: &str, source: NameSource) -> usize {
+		let in_finding = word_count(&self.finding_text, test);
+		match source {
+			NameSource::Finding => in_finding,
+			NameSource::FindingOrLog => {
+				let in_log = self.failed.iter().filter(|name| *name == test).count();
+				in_log.max(in_finding)
+			}
+		}
 	}
 }
 
@@ -166,29 +209,40 @@ impl DocumentCheck {
 			.as_ref()
 			.and_then(|path| fs::read(path).ok())
 			.map(|byte_list| String::from_utf8_lossy(&byte_list).into_owned());
-		let Reading { failed, test_count } = log_text
+		let reading = log_text
 			.as_deref()
 			.map_or_else(Reading::default, |text| reader.read_log(text));
+		let finding_text = self
+			.finding
+			.iter()
+			.map(finding_text)
+			.collect::<Vec<_>>()
+			.join("\n");
+		let known = if self.status == Status::Failed {
+			reading.failed
+		} else {
+			Vec::new()
+		};
 		AnsweredCheck {
 			cached: self.cached,
-			failed: if self.status == Status::Failed {
-				failed
-			} else {
-				Vec::new()
-			},
-			finding_text: self
-				.finding
+			log_only: known
 				.iter()
-				.map(finding_text)
-				.collect::<Vec<_>>()
-				.join("\n"),
+				.filter(|test| word_count(&finding_text, test) == 0)
+				.cloned()
+				.collect(),
+			failed: known,
+			finding_text,
 			log_text: log_text.unwrap_or_default(),
 			message: self.message,
 			name: self.name,
 			reason: self.reason,
 			run: self.unit.run,
 			status: self.status,
-			test_run: if self.cached { Some(0) } else { test_count },
+			test_run: if self.cached {
+				Some(0)
+			} else {
+				reading.test_count
+			},
 			total: self.unit.total,
 		}
 	}
@@ -216,17 +270,20 @@ fn finding_text(finding: &Value) -> String {
 }
 
 fn word_count(text: &str, word: &str) -> usize {
-	let is_part = |character: char| character.is_alphanumeric() || matches!(character, '_' | ':');
+	let is_letter = |character: char| character.is_alphanumeric() || character == '_';
 	if word.is_empty() {
 		return 0;
 	}
 	text.match_indices(word)
 		.filter(|(at, found)| {
-			let before = text.get(..*at).and_then(|part| part.chars().next_back());
+			let before = text.get(..*at).unwrap_or_default();
 			let after = text
 				.get(at.saturating_add(found.len())..)
-				.and_then(|part| part.chars().next());
-			!before.is_some_and(is_part) && !after.is_some_and(is_part)
+				.unwrap_or_default();
+			!before.ends_with(is_letter)
+				&& !before.ends_with(PATH_MARK)
+				&& !after.starts_with(is_letter)
+				&& !after.starts_with(PATH_MARK)
 		})
 		.count()
 }

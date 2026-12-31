@@ -16,8 +16,10 @@ sorted=$(printf "b\na\n" | sort)
 ok "sum of two" "$(sum 1 2)" 3
 ok "larger first" "$(larger 5 2)" 5
 ok "larger last" "$(larger 2 5)" 5
-ok "greeting text" "$greeting" hello
-ok "count of all" "$count" 3
+if [[ ${1:-} != short ]]; then
+	ok "greeting text" "$greeting" hello
+	ok "count of all" "$count" 3
+fi
 ok "mode from file" "$mode" plain
 ok "sorted" "$sorted" $'a\nb'
 exit "$red"

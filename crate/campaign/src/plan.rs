@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use serde::Deserialize;
 
+use crate::answer::NameSource;
 use crate::reader::Reader;
 use crate::trouble::{Attempt, OnDisk as _, Trouble};
 
@@ -40,6 +41,8 @@ pub(crate) struct Plan {
 	pub source: Vec<String>,
 	#[serde(default)]
 	pub url: Option<String>,
+	#[serde(default)]
+	pub variant: Vec<SettingVariant>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -47,7 +50,7 @@ pub(crate) struct Plan {
 pub(crate) struct PlainCheck {
 	pub command: Vec<String>,
 	#[serde(default)]
-	pub on_push: bool,
+	pub finding: bool,
 	#[serde(default)]
 	pub reader: Reader,
 }
@@ -61,12 +64,29 @@ pub(crate) struct IgnoredInput {
 	pub variant: Vec<String>,
 }
 
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SettingVariant {
+	pub command: BTreeMap<String, Vec<String>>,
+	pub setting: String,
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct PlanFile {
 	pub name: String,
 	pub path: PathBuf,
 	pub plan: Plan,
 	pub text: String,
+}
+
+impl PlainCheck {
+	pub(crate) const fn name_source(&self) -> NameSource {
+		if self.finding {
+			NameSource::Finding
+		} else {
+			NameSource::FindingOrLog
+		}
+	}
 }
 
 impl Plan {
@@ -98,11 +118,38 @@ impl Plan {
 			.map(|check| &check.command)
 			.chain(&plan.prepare)
 			.chain(&plan.refresh)
+			.chain(
+				plan.variant
+					.iter()
+					.flat_map(|variant| variant.command.values()),
+			)
 			.any(Vec::is_empty)
 		{
 			return Err(refused("a command is empty".to_owned()));
 		}
+		if let Some(reason) = plan.variant_refusal() {
+			return Err(refused(reason));
+		}
 		Ok(plan)
+	}
+
+	fn variant_refusal(&self) -> Option<String> {
+		let base = self.setting.as_ref();
+		if base.is_none() && !self.variant.is_empty() {
+			return Some("`variant` needs `setting`".to_owned());
+		}
+		if self
+			.variant
+			.iter()
+			.any(|variant| base == Some(&variant.setting))
+		{
+			return Some("a `variant` has the `setting` of the plan".to_owned());
+		}
+		self.variant
+			.iter()
+			.flat_map(|variant| variant.command.keys())
+			.find(|name| !self.check.contains_key(*name))
+			.map(|name| format!("a `variant` names `{name}`, which is no check of the plan"))
 	}
 }
 

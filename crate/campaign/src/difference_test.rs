@@ -1,5 +1,6 @@
 use crate::answer::{Answer, AnsweredCheck, Status};
-use crate::difference::{Difference, DifferenceKind, difference_list};
+use crate::difference::{Difference, difference_list};
+use crate::difference_kind::DifferenceKind;
 use crate::step::Question;
 use crate::test_support::{answered, failed_end, passed_end, plan};
 use crate::truth::{PlainEnd, PlainMap, PlainVerdict};
@@ -63,7 +64,7 @@ fn a_red_answer_about_a_green_suite_is_a_false_ko() {
 }
 
 #[test]
-fn a_machine_without_room_is_not_the_fault_of_the_checker() {
+fn a_red_answer_without_room_is_never_the_fault_of_the_plain_command() {
 	let crowded = AnsweredCheck {
 		log_text: "bash: fork: Resource temporarily unavailable\n".to_owned(),
 		..answered(Status::Failed, &[])
@@ -74,7 +75,7 @@ fn a_machine_without_room_is_not_the_fault_of_the_checker() {
 	};
 	assert_eq!(
 		kind_list(&answer(false, vec![crowded]), &passed_end()),
-		[DifferenceKind::BrokenTool]
+		[DifferenceKind::NoRoom]
 	);
 	assert_eq!(
 		kind_list(&answer(false, vec![stored]), &passed_end()),
@@ -136,9 +137,53 @@ fn what_cannot_be_judged_is_told_too() {
 	);
 	assert_eq!(
 		kind_list(&stopped, &failed_end(&[])),
-		[DifferenceKind::NoVerdict]
+		[DifferenceKind::NoVerdict, DifferenceKind::NoPlain]
 	);
 	let red_map = PlainMap::from([("suite".to_owned(), failed_end(&[]))]);
 	let found = difference_list(&plan("cargo"), Question::Staged, &green, &red_map, &red_map);
 	assert_eq!(found[0].kind, DifferenceKind::RedBase);
+}
+
+#[test]
+fn a_red_check_the_plan_has_no_plain_command_for_is_told() {
+	let other = |status| AnsweredCheck {
+		name: "style".to_owned(),
+		..answered(status, &[])
+	};
+	for status in [Status::Broken, Status::Failed] {
+		let red = answer(false, vec![answered(Status::Passed, &[]), other(status)]);
+		let found = compared(Question::Full, &red, &passed_end());
+		assert_eq!(found.len(), 1, "{found:?}");
+		assert_eq!(found[0].kind, DifferenceKind::NoPlain);
+		assert_eq!(found[0].check.as_deref(), Some("style"));
+	}
+	let green = answer(
+		true,
+		vec![answered(Status::Passed, &[]), other(Status::Passed)],
+	);
+	assert_eq!(kind_list(&green, &passed_end()), []);
+}
+
+#[test]
+fn a_test_in_the_log_only_is_missed_where_a_finding_has_to_name_it() {
+	let mut plan = plan("nextest");
+	for check in plan.check.values_mut() {
+		check.finding = true;
+	}
+	let truth = PlainMap::from([("suite".to_owned(), failed_end(&["a::one"]))]);
+	let kind_list = |finding_text: &str| -> Vec<DifferenceKind> {
+		let known = AnsweredCheck {
+			finding_text: finding_text.to_owned(),
+			..answered(Status::Failed, &["a::one"])
+		};
+		let red = answer(false, vec![known]);
+		difference_list(&plan, Question::Full, &red, &truth, &PlainMap::new())
+			.iter()
+			.map(|found| found.kind)
+			.collect()
+	};
+	assert_eq!(kind_list(""), [DifferenceKind::MissedTest]);
+	assert_eq!(kind_list("b::a::one: odd"), [DifferenceKind::MissedTest]);
+	assert_eq!(kind_list("a::one::more: odd"), [DifferenceKind::MissedTest]);
+	assert_eq!(kind_list("a::one: Output mismatch."), []);
 }

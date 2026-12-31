@@ -24,3 +24,20 @@ command = ["nix", "flake", "check", "--no-build", "--no-update-lock-file"]
 
 [check.suite]
 command = ["nix", "build", "--no-link", "--no-update-lock-file", "--print-build-logs", ".#checks.x86_64-linux.suite"]
+
+[[variant]]
+setting = """
+[check.nix-build]
+attribute = ["greeting", "word-count"]
+stage = "commit"
+
+[check.nix-flake]
+stage = "commit"
+
+[check.suite]
+command = ["nix", "build", "--no-link", "--no-update-lock-file", "--print-build-logs", ".#checks.x86_64-linux.suite"]
+stage = "commit"
+"""
+
+[variant.command]
+nix-build = ["nix", "build", "--no-link", "--no-update-lock-file", ".#greeting", ".#word-count"]

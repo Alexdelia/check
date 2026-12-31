@@ -1,8 +1,10 @@
 use crate::answer::Answer;
-use crate::difference::{Difference, DifferenceKind};
+use crate::difference::Difference;
+use crate::difference_kind::DifferenceKind;
 use crate::step::{Disturbance, Question, Step, StopSignal};
 
 const KILLED: i32 = 137;
+const SHOWN_LENGTH: usize = 200;
 
 pub(crate) fn disturbed_difference_list<F>(
 	step: &Step,
@@ -12,36 +14,67 @@ pub(crate) fn disturbed_difference_list<F>(
 where
 	F: FnOnce(Question) -> Vec<Difference>,
 {
-	let one = |kind, detail: &str| vec![Difference::new(kind, None, detail.to_owned())];
+	let beside = if step.question == Question::Commit {
+		Question::Staged
+	} else {
+		step.question
+	};
 	match &step.disturbance {
-		Disturbance::Beside(_) if step.question == Question::Commit => judged(Question::Staged),
-		Disturbance::Again | Disturbance::Beside(_) => judged(step.question),
-		Disturbance::Edit(_) => {
-			let is_wrong = judged(step.question)
-				.iter()
-				.any(|found| found.kind == DifferenceKind::WrongPass);
-			if is_wrong {
-				one(
-					DifferenceKind::ChangedDuring,
-					"OK for files that are red after the edit",
-				)
-			} else {
-				Vec::new()
-			}
-		}
+		Disturbance::Again => judged(step.question),
+		Disturbance::Beside(_) => judged(beside),
+		Disturbance::Edit(_) => judged(step.question).into_iter().map(of_edit).collect(),
 		Disturbance::Nothing => Vec::new(),
-		Disturbance::Stop(stopped) => {
-			if answer.code == Some(KILLED) && stopped.signal != StopSignal::Kill {
-				one(DifferenceKind::NoAnswer, "did not stop after the signal")
-			} else if answer.trouble.is_none() && matches!(answer.code, Some(0 | 1)) {
-				judged(if step.question == Question::Commit {
-					Question::Staged
-				} else {
-					step.question
-				})
-			} else {
-				Vec::new()
-			}
-		}
+		Disturbance::Stop(stopped) if stopped.signal.is_end(answer.code) => Vec::new(),
+		Disturbance::Stop(_) if answer.trouble.is_none() => judged(beside),
+		Disturbance::Stop(stopped) => vec![Difference::new(
+			DifferenceKind::NoAnswer,
+			None,
+			unstopped_text(stopped.signal, answer),
+		)],
 	}
+}
+
+fn of_edit(found: Difference) -> Difference {
+	let is_of_content = found.kind.is_about_check()
+		&& !matches!(
+			found.kind,
+			DifferenceKind::Contradiction | DifferenceKind::NoAnswer | DifferenceKind::NoRoom
+		);
+	if !is_of_content {
+		return found;
+	}
+	let detail = if found.kind == DifferenceKind::WrongPass {
+		"OK for files that are red after the edit".to_owned()
+	} else {
+		format!(
+			"looks like {known} against the files after the edit: {detail}",
+			detail = found.detail,
+			known = found.kind.text()
+		)
+	};
+	Difference {
+		detail,
+		kind: DifferenceKind::ChangedDuring,
+		..found
+	}
+}
+
+fn unstopped_text(signal: StopSignal, answer: &Answer) -> String {
+	if answer.code == Some(KILLED) {
+		return "did not stop after the signal".to_owned();
+	}
+	let end = answer
+		.code
+		.map_or_else(|| "killed".to_owned(), |code| format!("exit {code}"));
+	let line = answer
+		.raw
+		.lines()
+		.map(str::trim)
+		.find(|line| !line.is_empty())
+		.unwrap_or("no output");
+	format!(
+		"{end} after {signal}: {line}",
+		line = line.chars().take(SHOWN_LENGTH).collect::<String>(),
+		signal = signal.text()
+	)
 }

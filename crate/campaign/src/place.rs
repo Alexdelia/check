@@ -8,7 +8,8 @@ use capture::Call;
 
 use crate::trouble::{Attempt, OnDisk as _};
 
-const DROPPED_START_LIST: [&str; 8] = [
+const DROPPED_START_LIST: [&str; 9] = [
+	"CAMPAIGN_",
 	"CARGO_MANIFEST",
 	"CARGO_PKG_",
 	"CARGO_TARGET_DIR",

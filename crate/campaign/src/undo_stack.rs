@@ -61,11 +61,7 @@ impl UndoStack {
 	pub(crate) fn undo(&self, index: usize) -> Vec<Change> {
 		self.group_list
 			.get(index)
-			.into_iter()
-			.flatten()
-			.rev()
-			.map(back)
-			.collect()
+			.map_or_default(|group| reversed(group))
 	}
 
 	pub(crate) fn undo_all(&self) -> Vec<Change> {
@@ -89,4 +85,8 @@ fn back(before: &Before) -> Change {
 		}),
 		None => Change::Remove(path),
 	}
+}
+
+pub(crate) fn reversed(group: &[Before]) -> Vec<Change> {
+	group.iter().rev().map(back).collect()
 }

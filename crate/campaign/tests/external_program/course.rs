@@ -121,3 +121,41 @@ fn a_plain_command_without_room_is_no_verdict() {
 		"{walked:?}"
 	);
 }
+
+#[test]
+fn a_walk_goes_on_with_the_same_build_only() {
+	let bench = Bench::new("status=passed passed=true");
+	assert_eq!(bench.walk("work", 1, &["--seed", "14"]).code, Some(1_i32));
+	let repeated = bench.campaign(&["repeat", "work", "1"]);
+	assert_eq!(repeated.code, Some(0_i32), "{repeated:?}");
+	let known = bench.campaign(&["report", "work"]).output;
+	let check = bench.path("check");
+	let text = fs::read_to_string(&check).expect("no checker");
+	fs::write(&check, text.replace("status=passed passed=true", ":")).expect("not written");
+	let resumed = bench.walk("work", 2, &["--resume", "--seed", "14"]);
+	assert_eq!(resumed.code, Some(64_i32), "{resumed:?}");
+	let repaired = bench.campaign(&["repeat", "work", "1"]);
+	assert_eq!(repaired.code, Some(1_i32), "{repaired:?}");
+	assert!(
+		repaired.output.contains("not seen again in 1 tries"),
+		"{repaired:?}"
+	);
+	assert_eq!(bench.campaign(&["report", "work"]).output, known);
+}
+
+#[test]
+fn another_build_is_asked_for_a_known_difference() {
+	let bench = Bench::new("status=passed passed=true");
+	assert_eq!(bench.walk("work", 1, &["--seed", "14"]).code, Some(1_i32));
+	let honest = Bench::new(":");
+	let program = honest.path("check");
+	let repaired = bench.campaign(&[
+		"repeat",
+		"work",
+		"1",
+		"--check",
+		&program.display().to_string(),
+	]);
+	assert_eq!(repaired.code, Some(1_i32), "{repaired:?}");
+	assert!(repaired.output.contains("not seen again"), "{repaired:?}");
+}

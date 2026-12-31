@@ -11,6 +11,7 @@ use crate::step_choice::{Chosen, StepChoice};
 use crate::tree_state::FileState;
 use crate::trouble::{Attempt, OnDisk as _};
 
+const EXECUTABLE_PERCENT: u64 = 60;
 const NOT_UTF_8: u8 = 0xff;
 
 pub(crate) fn added(choice: &StepChoice<'_>, random: &mut Random) -> Attempt<Option<Chosen>> {
@@ -50,7 +51,12 @@ pub(crate) fn mode_changed(
 	choice: &StepChoice<'_>,
 	random: &mut Random,
 ) -> Attempt<Option<Chosen>> {
-	let Some(path) = random.choice(&choice.source_list) else {
+	let path_list = if random.chance(EXECUTABLE_PERCENT) && !choice.executable_list.is_empty() {
+		&choice.executable_list
+	} else {
+		&choice.source_list
+	};
+	let Some(path) = random.choice(path_list) else {
 		return Ok(None);
 	};
 	let is_executable =

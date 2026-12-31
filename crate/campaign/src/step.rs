@@ -2,6 +2,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::change::Change;
 
+const INTERRUPTED_LIST: [i32; 2] = [130, 143];
+const KILLED: i32 = 137;
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum StepKind {
@@ -15,6 +18,7 @@ pub(crate) enum StepKind {
 	NextCommit,
 	Remove,
 	SameSize,
+	Setting,
 	Several,
 	Start,
 	Touch,
@@ -42,7 +46,8 @@ pub(crate) enum StopSignal {
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct DuringEdit {
-	pub change: Change,
+	#[serde(default)]
+	pub change_list: Vec<Change>,
 	pub percent: u32,
 }
 
@@ -109,6 +114,7 @@ impl StepKind {
 			Self::NextCommit => "next commit",
 			Self::Remove => "remove",
 			Self::SameSize => "same size, old time",
+			Self::Setting => "setting",
 			Self::Several => "several files",
 			Self::Start => "start",
 			Self::Touch => "new time",
@@ -131,6 +137,23 @@ impl Disturbance {
 				StopSignal::Kill => "SIGKILL before",
 				StopSignal::Terminate => "SIGTERM before",
 			}),
+		}
+	}
+}
+
+impl StopSignal {
+	pub(crate) fn is_end(self, code: Option<i32>) -> bool {
+		code.is_some_and(|known| match self {
+			Self::Interrupt | Self::Terminate => INTERRUPTED_LIST.contains(&known),
+			Self::Kill => known == KILLED,
+		})
+	}
+
+	pub(crate) const fn text(self) -> &'static str {
+		match self {
+			Self::Interrupt => "SIGINT",
+			Self::Kill => "SIGKILL",
+			Self::Terminate => "SIGTERM",
 		}
 	}
 }

@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fs::{self, File, Permissions};
 use std::io::Write as _;
 use std::os::unix::fs::PermissionsExt as _;
@@ -8,8 +9,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::byte_text::ByteText;
 use crate::git::Git;
-use crate::tree_state::remove;
-use crate::trouble::{Attempt, OnDisk as _, Trouble};
+use crate::tree_state::{FileKind, FileState, remove};
+use crate::trouble::{Attempt, OnDisk as _};
+use crate::visit::visited;
 
 const EXECUTABLE_MODE: u32 = 0o755;
 const PLAIN_MODE: u32 = 0o644;
@@ -72,6 +74,38 @@ impl Change {
 		}
 	}
 
+	pub(crate) fn apply_to(&self, file_map: &mut BTreeMap<PathBuf, FileState>) {
+		match self {
+			Self::Commit(_) | Self::Stage(_) | Self::Touch(_) | Self::Visit(_) => {}
+			Self::Mode(set) => {
+				if let Some(state) = file_map.get_mut(&set.path.path()) {
+					state.mode = mode_of(set.is_executable);
+				}
+			}
+			Self::Move { from, to } => {
+				if let Some(state) = file_map.remove(&from.path()) {
+					drop(file_map.insert(to.path(), state));
+				}
+			}
+			Self::Remove(path) => drop(file_map.remove(&path.path())),
+			Self::Write(new) => {
+				let path = new.path.path();
+				let known = file_map.get(&path);
+				let mode = new
+					.is_executable
+					.map_or_else(|| known.map_or(PLAIN_MODE, |state| state.mode), mode_of);
+				let state = FileState {
+					content: new.content.0.clone(),
+					inode: known.map_or(0, |state| state.inode),
+					kind: FileKind::File,
+					mode,
+					time: known.map_or(0, |state| state.time),
+				};
+				drop(file_map.insert(path, state));
+			}
+		}
+	}
+
 	pub(crate) fn path_list(&self) -> Vec<PathBuf> {
 		match self {
 			Self::Commit(_) | Self::Visit(_) => Vec::new(),
@@ -84,16 +118,20 @@ impl Change {
 	}
 }
 
+const fn mode_of(is_executable: bool) -> u32 {
+	if is_executable {
+		EXECUTABLE_MODE
+	} else {
+		PLAIN_MODE
+	}
+}
+
 fn mode_set(path: &Path, is_executable: bool) -> Attempt<()> {
 	if path.symlink_metadata().is_err() {
 		return Ok(());
 	}
-	let mode = if is_executable {
-		EXECUTABLE_MODE
-	} else {
-		PLAIN_MODE
-	};
-	fs::set_permissions(path, Permissions::from_mode(mode)).at("change the mode of", path)
+	fs::set_permissions(path, Permissions::from_mode(mode_of(is_executable)))
+		.at("change the mode of", path)
 }
 
 fn moved(from: &Path, to: &Path) -> Attempt<()> {
@@ -129,34 +167,6 @@ fn timed(path: &Path, time: SystemTime) -> Attempt<()> {
 	File::open(path)
 		.and_then(|file| file.set_modified(time))
 		.at("set the time of", path)
-}
-
-fn visited(git: &Git<'_>, id: &str) -> Attempt<()> {
-	let back = git.text(&["rev-parse", "HEAD"])?;
-	let before = git.text(&["rev-parse", "--quiet", "--verify", "refs/stash^{commit}"]);
-	drop(git.text(&[
-		"stash",
-		"push",
-		"--include-untracked",
-		"--quiet",
-		"--message",
-		"campaign",
-	])?);
-	let after = git.text(&["rev-parse", "--quiet", "--verify", "refs/stash^{commit}"]);
-	git.run(&["reset", "--hard", "--quiet", id])?;
-	git.run(&["reset", "--hard", "--quiet", &back])?;
-	match after {
-		Ok(entry) if before.as_ref() != Ok(&entry) => {
-			if git.is_done(&["stash", "pop", "--index", "--quiet"])? {
-				Ok(())
-			} else {
-				Err(Trouble::Program(
-					"the edits did not come back after the visit of another commit".to_owned(),
-				))
-			}
-		}
-		Ok(_) | Err(_) => Ok(()),
-	}
 }
 
 fn written(path: &Path, content: &[u8], manner: Manner) -> Attempt<()> {

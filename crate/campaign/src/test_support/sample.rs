@@ -9,6 +9,7 @@ pub(crate) fn answered(status: Status, failed: &[&str]) -> AnsweredCheck {
 		cached: false,
 		failed: failed.iter().map(ToString::to_string).collect(),
 		finding_text: String::new(),
+		log_only: Vec::new(),
 		log_text: String::new(),
 		message: None,
 		name: "suite".to_owned(),

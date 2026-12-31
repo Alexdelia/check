@@ -5,9 +5,12 @@ use crate::change::{Change, Manner, write};
 use crate::mutant::{MutantKind, mutant};
 use crate::path_choice::{added, mode_changed, moved, removed, touched};
 use crate::random::Random;
+use crate::setting_choice::setting_changed;
 use crate::step::StepKind;
+use crate::step_weight::weight_list;
 use crate::tree_state::{FileKind, FileState};
 use crate::trouble::{Attempt, OnDisk as _, Trouble};
+use crate::undo_choice::{all_undone, back, undone};
 use crate::walk::Walk;
 
 const FILE_ATTEMPT_COUNT: usize = 12;
@@ -21,6 +24,7 @@ pub(crate) struct Chosen {
 }
 
 pub(crate) struct StepChoice<'run> {
+	pub executable_list: Vec<PathBuf>,
 	pub source_list: Vec<PathBuf>,
 	pub walk: &'run Walk<'run>,
 }
@@ -48,8 +52,11 @@ impl<'run> StepChoice<'run> {
 	}
 
 	pub(crate) fn chosen(&self, random: &mut Random) -> Attempt<Chosen> {
+		if let Some(back) = back(self, random) {
+			return Ok(back);
+		}
 		let kind = random
-			.weighted(&self.weight_list())
+			.weighted(&weight_list(self.walk))
 			.copied()
 			.unwrap_or(StepKind::Mutant);
 		let found = match kind {
@@ -66,12 +73,12 @@ impl<'run> StepChoice<'run> {
 			StepKind::SameSize => self.edited(StepKind::SameSize, random),
 			StepKind::Several => self.several(random),
 			StepKind::Touch => Ok(touched(self, random)),
-			StepKind::Undo(_) => Ok(Some(self.undone(random))),
-			StepKind::UndoAll => Ok(Some(Chosen::new(
-				StepKind::UndoAll,
-				"every edit since the commit".to_owned(),
-				self.walk.undo_stack.undo_all(),
-			))),
+			StepKind::Setting => setting_changed(self, random),
+			StepKind::Undo(_) => {
+				let index = random.below(self.walk.undo_stack.count());
+				Ok(Some(undone(self, index)))
+			}
+			StepKind::UndoAll => Ok(all_undone(self)),
 			StepKind::Visit => Ok(self.visited(random)),
 		}?;
 		if let Some(chosen) = found {
@@ -172,16 +179,27 @@ impl<'run> StepChoice<'run> {
 		.chain(pathspec_list.iter().map(String::as_str))
 		.collect();
 		let base = walk.git.place.repository();
+		let mut executable_list = Vec::new();
 		let mut source_list = Vec::new();
 		for path in walk.git.path_list(&argument_list)? {
-			let is_file = FileState::read(&base.join(&path))?
-				.is_some_and(|state| state.kind == FileKind::File);
-			if is_file {
-				source_list.push(path);
+			let Some(state) = FileState::read(&base.join(&path))? else {
+				continue;
+			};
+			if state.kind != FileKind::File {
+				continue;
 			}
+			if state.is_executable() {
+				executable_list.push(path.clone());
+			}
+			source_list.push(path);
 		}
+		executable_list.sort_unstable();
 		source_list.sort_unstable();
-		Ok(Self { source_list, walk })
+		Ok(Self {
+			executable_list,
+			source_list,
+			walk,
+		})
 	}
 
 	fn next_commit(&self) -> Option<Chosen> {
@@ -222,18 +240,6 @@ impl<'run> StepChoice<'run> {
 			.then(|| Chosen::new(StepKind::Several, what_list.join("; "), change_list)))
 	}
 
-	fn undone(&self, random: &mut Random) -> Chosen {
-		let index = random.below(self.walk.undo_stack.count());
-		let change_list = self.walk.undo_stack.undo(index);
-		let what = change_list
-			.iter()
-			.flat_map(Change::path_list)
-			.map(|path| path.display().to_string())
-			.collect::<Vec<_>>()
-			.join(", ");
-		Chosen::new(StepKind::Undo(index), what, change_list)
-	}
-
 	fn visited(&self, random: &mut Random) -> Option<Chosen> {
 		let id = random.choice(self.walk.commit_list)?;
 		Some(Chosen::new(
@@ -241,40 +247,5 @@ impl<'run> StepChoice<'run> {
 			id.chars().take(12).collect(),
 			vec![Change::Visit(id.clone())],
 		))
-	}
-
-	fn weight_list(&self) -> Vec<(usize, StepKind)> {
-		let undo_count = self.walk.undo_stack.count();
-		vec![
-			(30, StepKind::Mutant),
-			(undo_count.saturating_mul(20), StepKind::Undo(0)),
-			(undo_count.saturating_mul(12), StepKind::UndoAll),
-			(6, StepKind::Several),
-			(8, StepKind::NextCommit),
-			(3, StepKind::Visit),
-			(4, StepKind::Add),
-			(5, StepKind::Move),
-			(3, StepKind::Remove),
-			(3, StepKind::Mode),
-			(
-				if self.walk.plan.ignored.is_empty() {
-					0
-				} else {
-					4
-				},
-				StepKind::Ignored,
-			),
-			(6, StepKind::SameSize),
-			(3, StepKind::Touch),
-			(
-				if self.walk.hand_edit_list.is_empty() {
-					0
-				} else {
-					10
-				},
-				StepKind::ByHand,
-			),
-			(6, StepKind::Editor),
-		]
 	}
 }

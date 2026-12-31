@@ -5,26 +5,29 @@ use capture::Capture;
 use clock::Clock;
 
 use crate::bench::Bench;
-use crate::difference::Difference;
 use crate::git::Git;
+use crate::git_lock::unlocked;
 use crate::hand_edit::hand_edit_list;
-use crate::place::{EnvironmentMap, Place, removed};
+use crate::judged_program::JudgedProgram;
+use crate::place::{EnvironmentMap, removed};
 use crate::plan::PlanFile;
 use crate::project::Project;
 use crate::record::{StepRecord, WalkFolder, WalkHead};
 use crate::runner::Runner;
+use crate::sandbox::refused_outside;
 use crate::site::{Ground, Site};
 use crate::step::{Disturbance, Question, Step, StepKind};
+use crate::step_text::step_line;
 use crate::trouble::{Attempt, OnDisk as _, Trouble};
 use crate::truth::PlainVerdict;
 
-const FROM_NOTHING_EVERY: u64 = 25;
 const REFUSED_SETTING: i32 = 78;
 const SHOWN_LINE_COUNT: usize = 20;
 
 pub(crate) struct WalkOrder {
 	pub check: PathBuf,
 	pub folder: PathBuf,
+	pub from_nothing: u64,
 	pub is_resumed: bool,
 	pub plan: PathBuf,
 	pub seed: u64,
@@ -39,9 +42,10 @@ pub(crate) struct World<'run> {
 }
 
 impl WalkOrder {
-	fn head(&self, file: &PlanFile, check: &Path, project: Project) -> WalkHead {
+	fn head(&self, file: &PlanFile, check: &JudgedProgram, project: Project) -> WalkHead {
 		WalkHead {
-			check: check.display().to_string(),
+			check: check.path.clone(),
+			check_content: check.content.clone(),
 			plan_name: file.name.clone(),
 			plan_text: file.text.clone(),
 			project,
@@ -53,7 +57,7 @@ impl WalkOrder {
 		&self,
 		folder: &WalkFolder,
 		file: &PlanFile,
-		check: &Path,
+		check: &JudgedProgram,
 	) -> Attempt<Option<WalkHead>> {
 		let Some(known) = folder.head()? else {
 			return Ok(None);
@@ -74,12 +78,11 @@ impl WalkOrder {
 
 	pub(crate) fn run(&self, world: &mut World<'_>) -> Attempt<bool> {
 		let file = PlanFile::read(&self.plan)?;
-		let check = program(&self.check)?;
+		refused_outside(&file.plan, world.environment)?;
 		fs::create_dir_all(&self.folder).at("make", &self.folder)?;
 		let root = self.folder.canonicalize().at("read", &self.folder)?;
 		let _lock: File = locked(&root)?;
 		let folder = WalkFolder { root: root.clone() };
-		let known_head = self.known_head(&folder, &file, &check)?;
 		let runner = Runner {
 			capture: world.capture,
 			clock: world.clock,
@@ -92,20 +95,25 @@ impl WalkOrder {
 			runner,
 			source_folder: &source_folder,
 		};
-		let site = Site::new(&root, &check, &ground)?;
+		let check = JudgedProgram::read(&self.check, &root, &ground)?;
+		let known_head = self.known_head(&folder, &file, &check)?;
+		let site = Site::new(&root, &check.path, &ground)?;
 		let edit_list = hand_edit_list(&file.edit_folder())?;
 		let known_list = folder.kept_step_list()?;
 		let head = match known_head {
 			Some(known) if !known_list.is_empty() => known,
 			Some(_) | None => {
-				let project = made_project(&root, &ground, &file, &check)?;
+				let project = made_project(&root, &ground, &file, &check.path)?;
 				site.made()?;
 				let head = self.head(&file, &check, project);
 				folder.write_head(&head)?;
 				head
 			}
 		};
-		let mut bench = site.bench(&head.project, &edit_list, self.seed);
+		let mut bench = Bench {
+			open_folder: Some(folder.clone()),
+			..site.bench(&head.project, &edit_list, self.seed)
+		};
 		let first = head
 			.project
 			.commit_list
@@ -126,14 +134,20 @@ impl WalkOrder {
 		let mut is_clean = known_list.iter().all(is_right);
 		let done = u64::try_from(known_list.len()).unwrap_or(u64::MAX);
 		drop(known_list);
+		let mut open_step = folder.open_step()?.filter(|open| open.step.number == done);
 		for number in done..=self.step {
-			let step = if number == 0 {
-				start_step()
+			let record = if let Some(open) = open_step.take() {
+				bench.finished(open)?
 			} else {
-				bench.walk.next(number)?
+				let step = if number == 0 {
+					start_step()
+				} else {
+					bench.walk.next(number)?
+				};
+				let is_from_nothing =
+					number > 0 && number.checked_rem(self.from_nothing) == Some(0);
+				bench.record(step, is_from_nothing)?
 			};
-			let is_from_nothing = number > 0 && number.checked_rem(FROM_NOTHING_EVERY) == Some(0);
-			let record = bench.record(step, is_from_nothing)?;
 			if number == 0 {
 				bench.truth.base_map.clone_from(&record.truth);
 				refused_when_wrong(&record)?;
@@ -154,7 +168,7 @@ pub(crate) fn is_right(record: &StepRecord) -> bool {
 		.any(|found| found.kind.is_about_check())
 }
 
-fn locked(root: &Path) -> Attempt<File> {
+pub(crate) fn locked(root: &Path) -> Attempt<File> {
 	let path = root.join("lock");
 	let file = File::create(&path).at("write", &path)?;
 	file.try_lock().map_err(|_error| {
@@ -172,27 +186,16 @@ fn made_project(
 	file: &PlanFile,
 	check: &Path,
 ) -> Attempt<Project> {
-	let place = |name: &str| {
-		Place::new(
-			root.join(name),
-			ground.environment,
-			&ground.plan.environment,
-			&[],
-		)
-	};
-	let (source, trial) = (place("source"), place("init"));
+	let (source, trial) = (
+		ground.place(root.join("source")),
+		ground.place(root.join("init")),
+	);
 	removed(&root.join("record"))?;
 	let git = |known| Git {
 		place: known,
 		runner: ground.runner,
 	};
 	Project::made(&git(&source), &git(&trial), file, check)
-}
-
-fn program(path: &Path) -> Attempt<PathBuf> {
-	let full = path.canonicalize().at("read", path)?;
-	let inner = full.join("bin/check");
-	Ok(if inner.is_file() { inner } else { full })
 }
 
 fn refused_when_red(record: &StepRecord, image: &str) -> Attempt<()> {
@@ -235,17 +238,15 @@ fn resumed(
 		return Ok(());
 	};
 	site.reset(first)?;
-	if !site.truth_place.is_ready() {
+	if site.truth_place.is_ready() {
+		unlocked(&site.truth_place.repository())?;
+	} else {
 		bench.truth.restarted()?;
 	}
 	bench.truth.base_map.clone_from(&start.truth);
-	for record in known_list {
-		bench.applied(&record.step)?;
-		bench.walk.apply_disturbance(&record.step)?;
-		bench.typical_ms = record.answer.wall_ms;
-		bench.passed_commit(&record.step, &record.truth);
-	}
-	Ok(())
+	known_list
+		.iter()
+		.try_for_each(|record| bench.replayed(record))
 }
 
 pub(crate) const fn start_step() -> Step {
@@ -258,43 +259,4 @@ pub(crate) const fn start_step() -> Step {
 		question: Question::Full,
 		what: String::new(),
 	}
-}
-
-pub(crate) fn step_line(record: &StepRecord) -> String {
-	let step = &record.step;
-	let verdict = if record.answer.passed { "OK" } else { "KO" };
-	let found = record
-		.difference
-		.iter()
-		.map(difference_text)
-		.collect::<Vec<_>>()
-		.join(" | ");
-	let disturbance = step
-		.disturbance
-		.text()
-		.map_or_else(String::new, |text| format!(", {text}"));
-	format!(
-		"{number} {kind}: {what} | {question}{disturbance} {verdict} {wall_ms} ms{gap}{found}\n",
-		gap = if found.is_empty() { "" } else { " | " },
-		kind = step.kind.text(),
-		number = step.number,
-		question = step.question.text(),
-		wall_ms = record.answer.wall_ms,
-		what = step.what
-	)
-}
-
-pub(crate) fn difference_text(found: &Difference) -> String {
-	let place = [found.check.clone(), Some(found.test.join(", "))]
-		.into_iter()
-		.flatten()
-		.filter(|text| !text.is_empty())
-		.collect::<Vec<_>>()
-		.join(" ");
-	format!(
-		"{kind}: {place}{gap}({detail})",
-		detail = found.detail.replace('\n', " "),
-		gap = if place.is_empty() { "" } else { " " },
-		kind = found.kind.text()
-	)
 }

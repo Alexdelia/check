@@ -12,12 +12,17 @@ command = ["cargo", "check", "--locked", "--all-targets", "--quiet"]
 stage = "commit"
 
 [check.test]
+pass_env = ["XDG_RUNTIME_DIR"]
 stage = "commit"
 """
+
+[environment]
+XDG_RUNTIME_DIR = "{home}/.cache/runtime"
 
 [check.compile]
 command = ["cargo", "check", "--locked", "--all-targets", "--quiet"]
 
 [check.test]
 command = ["cargo", "nextest", "run", "--locked", "--workspace", "--no-fail-fast"]
+finding = true
 reader = "nextest"

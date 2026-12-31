@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -7,7 +7,7 @@ use crate::git::Git;
 use crate::machine_trouble::machine_trouble;
 use crate::mirror::Mirror;
 use crate::plan::{PlainCheck, Plan};
-use crate::project::{prepared, refreshed};
+use crate::project::{SETTING_FILE, prepared, refreshed};
 use crate::reader::{Reader, Reading};
 use crate::tree_state::TreeState;
 use crate::trouble::Attempt;
@@ -45,6 +45,8 @@ pub(crate) struct Truth<'run> {
 	pub mirror: Mirror,
 	pub plan: &'run Plan,
 	pub source: &'run str,
+	pub trouble_list: Vec<String>,
+	pub variant: Option<usize>,
 }
 
 impl Truth<'_> {
@@ -53,17 +55,25 @@ impl Truth<'_> {
 	}
 
 	pub(crate) fn asked(&mut self, wanted: &TreeState, commit: &str) -> Attempt<PlainMap> {
+		self.variant = self.variant_of(wanted);
 		self.mirror.sync(&self.git, wanted, &self.ignored_list)?;
 		if self.commit.as_deref() != Some(commit) {
-			refreshed(&self.git, self.plan)?;
+			self.trouble_list.extend(refreshed(&self.git, self.plan)?);
 			self.commit = Some(commit.to_owned());
 		}
 		self.every_end(self.git)
 	}
 
-	pub(crate) fn asked_from_nothing(&self, wanted: &TreeState) -> Attempt<PlainMap> {
+	pub(crate) fn asked_from_nothing(&mut self, wanted: &TreeState) -> Attempt<PlainMap> {
 		self.made_from_nothing(wanted)?;
 		self.every_end(self.fresh)
+	}
+
+	fn command<'known>(&'known self, name: &str, check: &'known PlainCheck) -> &'known [String] {
+		self.variant
+			.and_then(|index| self.plan.variant.get(index))
+			.and_then(|variant| variant.command.get(name))
+			.unwrap_or(&check.command)
 	}
 
 	fn end(&self, git: Git<'_>, name: &str, check: &PlainCheck) -> Attempt<PlainEnd> {
@@ -87,10 +97,11 @@ impl Truth<'_> {
 			.collect()
 	}
 
-	pub(crate) fn made_from_nothing(&self, wanted: &TreeState) -> Attempt<()> {
+	pub(crate) fn made_from_nothing(&mut self, wanted: &TreeState) -> Attempt<()> {
 		prepared(&self.fresh, self.plan, self.source)?;
 		Mirror::new().sync(&self.fresh, wanted, &self.ignored_list)?;
-		refreshed(&self.fresh, self.plan)
+		self.trouble_list.extend(refreshed(&self.fresh, self.plan)?);
+		Ok(())
 	}
 
 	pub(crate) fn once_from_nothing(&self, name: &str, check: &PlainCheck) -> Attempt<PlainEnd> {
@@ -105,9 +116,16 @@ impl Truth<'_> {
 	}
 
 	fn tried(&self, git: Git<'_>, name: &str, check: &PlainCheck) -> Attempt<PlainEnd> {
-		let ended = git.runner.run(&git.place.command(&check.command))?;
+		let ended = git
+			.runner
+			.run(&git.place.command(self.command(name, check)))?;
 		let raw = ended.text();
-		let Reading { failed, test_count } = check.reader.read(&raw);
+		let Reading {
+			failed,
+			failed_count,
+			test_count,
+		} = check.reader.read(&raw);
+		let named_count = u64::try_from(failed.len()).unwrap_or(u64::MAX);
 		let is_known_to_test = self
 			.base_map
 			.get(name)
@@ -129,6 +147,12 @@ impl Truth<'_> {
 				PlainVerdict::Broken("exit 0 and no test".to_owned())
 			}
 			Some(0_i32) => PlainVerdict::Passed,
+			Some(_) if failed_count.is_some_and(|count| count > named_count) => {
+				PlainVerdict::Broken(format!(
+					"{count} failing tests, {named_count} of them can be read",
+					count = failed_count.unwrap_or_default()
+				))
+			}
 			Some(_) => machine_trouble(&raw).map_or(PlainVerdict::Failed, |reason| {
 				PlainVerdict::Broken(reason.to_owned())
 			}),
@@ -141,6 +165,14 @@ impl Truth<'_> {
 			verdict,
 			wall_ms: ended.wall_ms,
 		})
+	}
+
+	fn variant_of(&self, wanted: &TreeState) -> Option<usize> {
+		let state = wanted.file_map.get(Path::new(SETTING_FILE))?;
+		self.plan
+			.variant
+			.iter()
+			.position(|variant| variant.setting.as_bytes() == state.content)
 	}
 }
 

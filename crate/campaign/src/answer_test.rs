@@ -1,6 +1,6 @@
 use std::fs;
 
-use crate::answer::{Answer, Status};
+use crate::answer::{Answer, NameSource, Status};
 use crate::runner::Ended;
 use crate::test_support::{answered, plan};
 
@@ -70,6 +70,10 @@ fn a_name_counts_only_as_a_whole_word() {
 		("a::seven", 0),
 		("", 0),
 	] {
-		assert_eq!(check.named_count(test), count, "{test}");
+		assert_eq!(
+			check.named_count(test, NameSource::FindingOrLog),
+			count,
+			"{test}"
+		);
 	}
 }

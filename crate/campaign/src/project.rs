@@ -142,11 +142,24 @@ pub(crate) fn prepared(git: &Git<'_>, plan: &Plan, source: &str) -> Attempt<()> 
 	git.place.mark_ready()
 }
 
-pub(crate) fn refreshed(git: &Git<'_>, plan: &Plan) -> Attempt<()> {
+pub(crate) fn refreshed(git: &Git<'_>, plan: &Plan) -> Attempt<Vec<String>> {
+	let mut trouble_list = Vec::new();
 	for argv in &plan.refresh {
-		drop(git.runner.run(&git.place.command(argv))?);
+		let call = git.place.command(argv);
+		if git.runner.run(&call)?.passed() {
+			continue;
+		}
+		let again = git.runner.run(&call)?;
+		if !again.passed() {
+			trouble_list.push(format!(
+				"`{command}` failed twice in {folder}: {text}",
+				command = argv.join(" "),
+				folder = git.place.root.display(),
+				text = again.text().trim()
+			));
+		}
 	}
-	Ok(())
+	Ok(trouble_list)
 }
 
 fn replayed_list(source: &Git<'_>, plan: &Plan, origin: &str) -> Attempt<Vec<String>> {

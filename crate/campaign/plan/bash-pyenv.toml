@@ -9,6 +9,7 @@ setting = """
 command = ["bats", "--tap", "{file}"]
 file = ["test/*.bats"]
 input = ["bin/", "completions/", "libexec/", "plugins/", "pyenv.d/", "src/", "test/"]
+parser = { pattern = 'in test file (?P<path>[^,]+), line (?P<line>[0-9]+)[)]$' }
 """
 
 [check.bats]

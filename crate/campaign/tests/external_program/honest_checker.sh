@@ -1,4 +1,3 @@
-#!bash
 last=$HOME/.cache/last
 folder=$PWD
 target=worktree
@@ -28,7 +27,9 @@ if [[ $target == index ]]; then
 fi
 status=passed
 passed=true
-(cd "$folder" && bash suite.sh) >"$log" 2>&1 || {
+argument=()
+[[ $(<"$folder/check.toml") == short ]] && argument=(short)
+(cd "$folder" && bash suite.sh "${argument[@]}") >"$log" 2>&1 || {
 	status=failed
 	passed=false
 }

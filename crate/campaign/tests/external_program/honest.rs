@@ -18,7 +18,7 @@ fn an_honest_checker_is_not_blamed() {
 	assert!(
 		report
 			.output
-			.contains("| plan | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 7 | 7 | 7 |"),
+			.contains("| plan | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 7 | 7 | 7 |"),
 		"{report:?}"
 	);
 	assert!(report.output.contains("programs started"), "{report:?}");

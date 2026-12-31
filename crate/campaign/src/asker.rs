@@ -62,13 +62,6 @@ impl Asker<'_> {
 		question: Question,
 		typical_ms: u64,
 	) -> Attempt<Vec<Answer>> {
-		let moment = |percent: u32| {
-			let wait = typical_ms
-				.saturating_mul(u64::from(percent))
-				.checked_div(PERCENT)
-				.unwrap_or_default();
-			Duration::from_millis(wait.max(1))
-		};
 		let asked = if question == Question::Commit {
 			Question::Staged
 		} else {
@@ -90,8 +83,10 @@ impl Asker<'_> {
 				let (answer, edited) = both(
 					|| self.answer(question),
 					|| {
-						self.git.runner.pause(moment(edit.percent))?;
-						edit.change.apply(&self.git)
+						self.git.runner.pause(moment(typical_ms, edit.percent))?;
+						edit.change_list
+							.iter()
+							.try_for_each(|change| change.apply(&self.git))
 					},
 				);
 				edited?;
@@ -102,7 +97,7 @@ impl Asker<'_> {
 				let ended = self.git.runner.stopped(
 					&self.call(asked),
 					signal_of(stopped.signal),
-					moment(stopped.percent),
+					moment(typical_ms, stopped.percent),
 				)?;
 				drop(self.start_count.taken()?);
 				Ok(vec![Answer::of(&ended, self.plan)])
@@ -119,6 +114,7 @@ impl Asker<'_> {
 			.argument("--force")
 			.argument_list(name);
 		let ended = self.git.runner.run(&call)?;
+		drop(self.start_count.taken()?);
 		Ok(Answer::of(&ended, self.plan))
 	}
 
@@ -131,6 +127,20 @@ impl Asker<'_> {
 		let ended = self.git.runner.run(&self.call(question))?;
 		self.commit_answer(&ended, &before)
 	}
+
+	pub(crate) fn uncounted_answer(self, question: Question) -> Attempt<Answer> {
+		let answer = self.uncounted(question)?;
+		drop(self.start_count.taken()?);
+		Ok(answer)
+	}
+}
+
+pub(crate) fn moment(typical_ms: u64, percent: u32) -> Duration {
+	let wait = typical_ms
+		.saturating_mul(u64::from(percent))
+		.checked_div(PERCENT)
+		.unwrap_or_default();
+	Duration::from_millis(wait.max(1))
 }
 
 const fn signal_of(signal: StopSignal) -> Signal {
