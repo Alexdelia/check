@@ -185,6 +185,7 @@ impl<'run> StepLane<'run> {
 				},
 				limit: Some(limit),
 				stopped: Some(Box::pin(self.stop.stopped())),
+				..RunBound::default()
 			};
 			let ended = self
 				.run
