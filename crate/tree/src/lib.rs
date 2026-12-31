@@ -109,6 +109,9 @@ mod stage;
 mod stage_hook_test;
 #[cfg(test)]
 mod stage_test;
+mod stamp;
+#[cfg(test)]
+mod stamp_test;
 mod stored_form;
 #[cfg(test)]
 mod stored_form_test;
@@ -161,6 +164,7 @@ pub use plain_tree::plain_tree;
 pub use resolved_tree::ResolvedTree;
 pub use snapshot::Snapshot;
 pub use stage::StagedFile;
+pub use stamp::Stamp;
 pub use tree::Tree;
 pub use version_store::{is_in_version_store, is_version_store};
 pub use worktree_listing::WorktreeListing;

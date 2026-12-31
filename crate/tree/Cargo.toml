@@ -13,6 +13,7 @@ name = "tree"
 capture.workspace = true
 ignore.workspace = true
 lockfile.workspace = true
+serde.workspace = true
 sha1.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
@@ -20,6 +21,7 @@ tempfile.workspace = true
 [dev-dependencies]
 capture = { workspace = true, features = ["test-util"] }
 proptest.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true
