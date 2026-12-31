@@ -1,42 +1,13 @@
-use toml::{Table, Value};
-
 use crate::PresetInput;
-use crate::manifest::{MANIFEST, holds_workspace, workspace};
+use crate::manifest::MANIFEST;
+use crate::package_edition::{Declared, workspace_edition};
 use crate::preset::edition_group::EditionMap;
 use crate::preset::nearest_config::NearestConfig;
 use crate::preset::option_value::{choice, required};
 
 const EDITION: &str = "edition";
 const EDITION_LIST: &[&str] = &["2015", "2018", "2021", "2024"];
-const EDITION_WITHOUT_KEY: &str = "2015";
 pub(super) const RUSTFMT_CONFIG: &[&str] = &[".rustfmt.toml", "rustfmt.toml"];
-
-pub(super) enum Declared {
-	Edition(String),
-	Inherited,
-	Missing,
-}
-
-impl Declared {
-	pub(super) fn inherited<'table>(
-		mut parent_list: impl Iterator<Item = &'table Table>,
-	) -> Option<String> {
-		parent_list
-			.find(|manifest| holds_workspace(manifest))
-			.and_then(workspace_edition)
-	}
-
-	pub(super) fn read(manifest: &Table) -> Self {
-		let Some(package) = manifest.get("package") else {
-			return Self::Missing;
-		};
-		match package.get(EDITION) {
-			None => Self::Edition(EDITION_WITHOUT_KEY.to_owned()),
-			Some(Value::String(edition)) => Self::Edition(edition.clone()),
-			Some(_) => Self::Inherited,
-		}
-	}
-}
 
 pub(super) fn default_edition(
 	input: &PresetInput<'_>,
@@ -54,7 +25,7 @@ pub(super) fn default_edition(
 		.first()
 		.and_then(|manifest| match Declared::read(manifest) {
 			Declared::Edition(edition) => Some(edition),
-			Declared::Inherited => Declared::inherited(table_list.iter()),
+			Declared::Inherited => Declared::inherited(table_list.iter(), input.project),
 			Declared::Missing => workspace_edition(manifest).or_else(|| newest(edition_map)),
 		});
 	if found.is_none() && formatter_config_names_it(input)? {
@@ -80,12 +51,4 @@ fn formatter_config_names_it(input: &PresetInput<'_>) -> Result<bool, String> {
 
 fn newest(edition_map: &EditionMap) -> Option<String> {
 	edition_map.values().max().cloned()
-}
-
-fn workspace_edition(manifest: &Table) -> Option<String> {
-	workspace(manifest)?
-		.get("package")?
-		.get(EDITION)?
-		.as_str()
-		.map(str::to_owned)
 }

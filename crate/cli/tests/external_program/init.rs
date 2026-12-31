@@ -235,22 +235,40 @@ fn a_rust_nix_and_bash_repository_goes_red_then_green_then_stored() {
 }
 
 #[test]
-fn a_part_of_the_hook_file_that_is_not_understood_ends_with_1() {
+fn hook_of_a_wrong_shape_ends_with_1() {
 	let project = Project::new(&[(
 		".pre-commit-config.yaml",
-		"repos:\n- repo: local\n  hooks:\n  - id: lost\n    entry: !odd x\n  - {id: kept, language: system, entry: grep -v x}\n",
+		"repos:\n- repo: local\n  hooks:\n  - id: lost\n    entry: [x]\n  - {id: kept, language: system, entry: grep -v x}\n",
 	)]);
 	let init = project.check(&["init"]);
 	assert_eq!(init.code, Some(1_i32), "{init:?}");
 	assert!(
 		init.error
-			.contains("not checked, lost: not translated, line 5"),
+			.contains("not checked, lost: not translated, line 5: `entry`"),
 		"{init:?}"
 	);
 	assert!(
 		project.read("check.toml").contains("[check.kept]"),
 		"{init:?}"
 	);
+}
+
+#[test]
+fn hook_file_that_is_no_yaml_writes_nothing_and_names_the_place() {
+	let project = Project::new(&[(
+		".pre-commit-config.yaml",
+		"repos:\n- repo: local\n  hooks:\n\t- id: a\n",
+	)]);
+	for argument_list in [&["init"][..], &["init", "--print"][..]] {
+		let init = project.check(argument_list);
+		assert_eq!(init.code, Some(78_i32), "{init:?}");
+		assert!(
+			init.error.contains(".pre-commit-config.yaml:4:"),
+			"{init:?}"
+		);
+		assert!(init.error.contains("move it away"), "{init:?}");
+		assert!(!project.root().join("check.toml").exists());
+	}
 }
 
 #[test]

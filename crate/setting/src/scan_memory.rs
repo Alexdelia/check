@@ -24,13 +24,25 @@ const SIGN: u8 = 2;
 pub trait ScanMemory {
 	fn keep(&self, question: &ScanQuestion<'_>, answer: &[u8]);
 
+	fn keep_each(&self, _question: &SourceQuestion<'_>, _answer_list: &[Option<Vec<u8>>]) {}
+
 	fn recall(&self, question: &ScanQuestion<'_>) -> Option<Vec<u8>>;
+
+	fn recall_each(&self, _question: &SourceQuestion<'_>) -> Vec<Option<Vec<u8>>> {
+		Vec::new()
+	}
 }
 
 #[derive(Clone, Copy, Debug)]
 pub struct ScanQuestion<'question> {
 	pub candidate_list: &'question [&'question Path],
 	pub is_exact: bool,
+	pub rule_text_list: &'static [&'static str],
+	pub source_list: &'question [&'question Path],
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct SourceQuestion<'question> {
 	pub rule_text_list: &'static [&'static str],
 	pub source_list: &'question [&'question Path],
 }

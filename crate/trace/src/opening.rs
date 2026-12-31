@@ -1,54 +1,41 @@
-use crate::call::Call;
+use rustix::fs::OFlags;
+
 use crate::path_use::Moment;
 
-const CREATES: &[u8] = b"O_CREAT";
-const EMPTIES: &[u8] = b"O_TRUNC";
-const FOLDER: &[u8] = b"O_DIRECTORY";
-const LOOK_LIST: [&[u8]; 2] = [b"O_PATH", b"O_TMPFILE"];
-const MAKES: &[u8] = b"O_EXCL";
-const ONLY_WRITES: &[u8] = b"O_WRONLY";
-const READS_AND_WRITES: &[u8] = b"O_RDWR";
+const LOOK_LIST: [OFlags; 2] = [OFlags::PATH, OFlags::TMPFILE];
 
-pub(crate) fn is_creating(call: &Call<'_>) -> bool {
-	call.name == b"creat" || call.mentions(CREATES)
-}
-
-pub(crate) fn is_folder_only(call: &Call<'_>) -> bool {
-	call.mentions(FOLDER)
-}
-
-pub(crate) fn moment_list(call: &Call<'_>) -> &'static [Moment] {
-	if LOOK_LIST.iter().any(|flag| call.mentions(flag)) {
+pub(crate) fn moment_list(flag: OFlags) -> &'static [Moment] {
+	if LOOK_LIST.iter().any(|look| flag.contains(*look)) {
 		&[Moment::Stat]
-	} else if is_creating(call) {
-		moment_list_of_creation(call)
+	} else if flag.contains(OFlags::CREATE) {
+		moment_list_of_creation(flag)
 	} else {
-		moment_list_of_existing(call)
+		moment_list_of_existing(flag)
 	}
 }
 
-fn moment_list_of_creation(call: &Call<'_>) -> &'static [Moment] {
-	if call.mentions(MAKES) {
+const fn moment_list_of_creation(flag: OFlags) -> &'static [Moment] {
+	if flag.contains(OFlags::EXCL) {
 		&[Moment::Absent, Moment::Write]
-	} else if call.name == b"creat" || call.mentions(EMPTIES) {
+	} else if flag.contains(OFlags::TRUNC) {
 		&[Moment::Write]
-	} else if call.mentions(ONLY_WRITES) {
+	} else if flag.contains(OFlags::WRONLY) {
 		&[Moment::Create, Moment::Keep]
-	} else if call.mentions(READS_AND_WRITES) {
+	} else if flag.contains(OFlags::RDWR) {
 		&[Moment::Create, Moment::Read, Moment::Keep]
 	} else {
 		&[Moment::Create, Moment::Read]
 	}
 }
 
-fn moment_list_of_existing(call: &Call<'_>) -> &'static [Moment] {
-	if call.mentions(EMPTIES) {
+const fn moment_list_of_existing(flag: OFlags) -> &'static [Moment] {
+	if flag.contains(OFlags::TRUNC) {
 		&[Moment::Exist, Moment::Write]
-	} else if call.mentions(ONLY_WRITES) {
+	} else if flag.contains(OFlags::WRONLY) {
 		&[Moment::Exist, Moment::Keep]
-	} else if call.mentions(READS_AND_WRITES) {
+	} else if flag.contains(OFlags::RDWR) {
 		&[Moment::Read, Moment::Keep]
-	} else if is_folder_only(call) {
+	} else if flag.contains(OFlags::DIRECTORY) {
 		&[Moment::Stat]
 	} else {
 		&[Moment::Read]

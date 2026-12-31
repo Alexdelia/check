@@ -54,7 +54,8 @@ After that, `check` is enough.
 
 - its program is missing: the check is written all the same, and fails with the way to get the program
 - it cannot be translated (docker, `fail`, a pattern over several lines, a script that reads `PRE_COMMIT_*`, a hook of another repository whose command is not known here): 1 warning, and its name in a comment of `check.toml`
-- a part of the YAML that is not understood: the same, the other hooks are written, exit `1`
+- a hook of a wrong shape (`args` is a map): the same, the other hooks are written, exit `1`
+- a file that is no YAML: nothing is written, its line and column are told, exit `78`
 - its command writes files (`dart format`, `uv run black`, `sed -i`, `bash -c 'black .'`, codespell with `write-changes` in its configuration, ..): a `format` when it is given files, otherwise the same command that only judges; without one, 1 warning. A script that writes is not recognized
 - its `additional_dependencies` (plugins of flake8, types for mypy, ..): not installed, named in 1 warning and in a comment of `check.toml`; without them the tool judges less
 - its file type, `types: [shell]`: the names pre-commit knows for it; scripts without extension are named in 1 warning
@@ -149,6 +150,8 @@ Without `file` and `input` the whole repository is the input: slower, never wron
 `minimum_version = "0.2.0"`: an older `check` stops there and says so, before it reads anything else. `extend` and `config` take a path relative to the root, or one outside of the repository.
 
 A check with `enable = false` stays in `check list` and counts as `SKIP`; `--skip` takes its name, `check <name>` refuses it.
+
+`rustfmt` judges the files `cargo fmt --all` formats, each with the edition of its package: every target of the workspace and of its path dependencies, and the modules they name. Left out: a `.rs` file no `mod` leads to, a file git ignores (the modules it names are judged), and a package outside of the workspace. For such a package, add a second check with `preset = "rustfmt"`, `directory = "fuzz"` and `file = ["fuzz/**/*.rs"]`; without `file` it judges the path dependencies of `fuzz` again, mostly the main package. `file = ["*.rs"]` takes every file. Without a `Cargo.toml`, or in a package `cargo fmt` refuses because it has no target, or a target or `mod` without a file, it is every `.rs` file. A file that `ignore` or `format_generated_files` in `rustfmt.toml` leaves out is `OK`, with a `rustfmt` that knows these keys. The `rustfmt.toml` nearest to a file decides, for `ignore` too; `cargo fmt` takes the one nearest to the target. A file that packages of 2 editions share is judged with the newest.
 
 Patterns: `*.md` matches at any depth, `dx/**` and `/README.md` start at the root, `vendor/` is a folder, `!x` takes away.
 
@@ -284,6 +287,7 @@ Not seen, so a stored result can be too old. `check audit <name>` finds most of 
 Also:
 
 - `input = "recorded"` costs 80 to 300 ms per traced command, and does not see permission bits other than execute, nor extended attributes
+- `input = "recorded"` is a record, no protection: a program that rewrites the text of a path, or changes the working folder, in one thread while another thread opens a file can hide that file
 - `--fix`: an edit made by an editor in the same microseconds can be lost; extended attributes of a repaired file are lost
 - a commit hook lists the index a last time right before it ends, and refuses the commit when it is no longer the judged one; a `git add` in the 2 to 20 ms between that and git reading the index is committed unjudged
 - cache folder deleted right after a SIGKILL inside `--fix`: drafts stay beside the files, delete `.check-<digits>-*`

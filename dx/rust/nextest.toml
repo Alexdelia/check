@@ -26,6 +26,10 @@ slow-timeout = { period = "250ms", terminate-after = 120 }
 slow-timeout = { period = "250ms", terminate-after = 120 }
 
 [[profile.coverage.overrides]]
+filter = "package(check-engine) & test(flood_is_cut)"
+slow-timeout = { period = "250ms", terminate-after = 480 }
+
+[[profile.coverage.overrides]]
 filter = "all()"
 slow-timeout = { period = "250ms", terminate-after = 120 }
 

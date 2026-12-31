@@ -31,6 +31,9 @@ mod runner;
 #[cfg(test)]
 mod runner_test;
 mod shell_text;
+mod source_file;
+#[cfg(test)]
+mod source_file_test;
 mod source_hook;
 mod tag_extension;
 mod tag_name;
@@ -50,18 +53,13 @@ mod writer;
 mod writer_setting;
 #[cfg(test)]
 mod writer_test;
-mod yaml_block;
-mod yaml_cursor;
-mod yaml_flow;
-mod yaml_holder;
-mod yaml_merge;
-#[cfg(test)]
-mod yaml_merge_test;
-mod yaml_scalar;
-mod yaml_text;
-#[cfg(test)]
-mod yaml_text_test;
+mod yaml_key;
 
 pub(crate) use init_command::init_command;
 #[cfg(test)]
-pub(crate) use {draft::Note, init_command::drafted, repository_view::RepositoryView};
+pub(crate) use {
+	draft::{Draft, MissingCheck, Note},
+	init_command::drafted,
+	repository_view::RepositoryView,
+	source_file::SourceFile,
+};

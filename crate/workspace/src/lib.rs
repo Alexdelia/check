@@ -1,5 +1,8 @@
 mod absent_file;
 mod absent_setting;
+mod answer_map;
+#[cfg(test)]
+mod answer_map_test;
 mod base_project;
 mod base_reading;
 mod base_search;
@@ -11,6 +14,7 @@ mod dev_shell;
 mod disk_listing;
 #[cfg(test)]
 mod disk_listing_test;
+mod disk_name;
 mod file_failure;
 mod followed_link;
 mod found_setting;
@@ -61,6 +65,8 @@ mod project_path;
 mod project_path_test;
 mod project_place;
 mod project_reader;
+#[cfg(test)]
+mod project_reader_test;
 mod removed_setting;
 mod repository_error;
 #[cfg(test)]

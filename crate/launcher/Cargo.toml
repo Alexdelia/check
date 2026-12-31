@@ -1,0 +1,22 @@
+[package]
+name = "check-launcher"
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "launcher"
+
+[dependencies]
+capture.workspace = true
+listener.workspace = true
+rustix = { workspace = true, features = ["event", "fs", "net", "process", "stdio", "thread"] }
+
+[dev-dependencies]
+libc.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -62,9 +62,10 @@ const COMMAND_CHANGE_LIST: [fn(&mut ToolCommand); 15] = [
 	|command| command.warning_fails = true,
 ];
 
-const FORMAT_CHANGE_LIST: [fn(&mut ToolFormat); 11] = [
+const FORMAT_CHANGE_LIST: [fn(&mut ToolFormat); 12] = [
 	|format| format.argv.push("a".to_owned()),
 	|format| format.argv_group_list.push(ArgvGroup::default()),
+	|format| format.ask_argv = Some(vec!["a".to_owned()]),
 	|format| format.beside = true,
 	|format| format.config_name_list.push("a".to_owned()),
 	|format| format.config_path_list.push(PathBuf::from("a")),
