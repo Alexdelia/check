@@ -196,6 +196,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "check-dart"
+version = "0.1.0"
+dependencies = [
+ "check-source",
+ "cli-core-once",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "check-engine"
 version = "0.1.0"
 dependencies = [
@@ -400,6 +411,7 @@ name = "check-source"
 version = "0.1.0"
 dependencies = [
  "proptest",
+ "serde",
 ]
 
 [[package]]

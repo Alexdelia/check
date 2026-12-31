@@ -4,6 +4,7 @@ use crate::token::Token;
 const BLOCK_CLOSING: &str = "*/";
 const BLOCK_DOCUMENTATION_LIST: [&str; 2] = ["/**", "/*!"];
 const BLOCK_OPENING: &str = "/*";
+const BYTE_ORDER_MARK: char = '\u{feff}';
 const ESCAPED_PREFIX_LIST: [&str; 2] = ["b", "c"];
 const LINE_DOCUMENTATION_LIST: [&str; 2] = ["///", "//!"];
 const LINE_OPENING: &str = "//";
@@ -11,11 +12,12 @@ const PLAIN_BLOCK_LIST: [&str; 2] = ["/***", "/**/"];
 const PLAIN_LINE: &str = "////";
 const RAW_NAME: &str = "r";
 const RAW_PREFIX_LIST: [&str; 3] = ["br", "cr", RAW_NAME];
+const SHELL_OPENING: &str = "#!";
 
 #[derive(Debug)]
-struct Lexer<'text> {
-	rest: &'text str,
-	token_list: Vec<Token>,
+pub(crate) struct Lexer<'text> {
+	pub rest: &'text str,
+	pub token_list: Vec<Token>,
 }
 
 impl<'text> Lexer<'text> {
@@ -86,7 +88,12 @@ impl<'text> Lexer<'text> {
 		);
 	}
 
-	fn next(&mut self) -> bool {
+	pub(crate) fn new(text: &'text str) -> Self {
+		let code = text.strip_prefix(BYTE_ORDER_MARK).unwrap_or(text);
+		Self::opened(without_shell_line(code))
+	}
+
+	pub(crate) fn next(&mut self) -> bool {
 		self.rest = self.rest.trim_start();
 		let Some(letter) = self.rest.chars().next() else {
 			return false;
@@ -106,6 +113,13 @@ impl<'text> Lexer<'text> {
 			self.token_list.push(Token::Sign(letter));
 		}
 		true
+	}
+
+	const fn opened(rest: &'text str) -> Self {
+		Self {
+			rest,
+			token_list: Vec::new(),
+		}
 	}
 
 	fn raw_string(&mut self, hash_count: usize) {
@@ -170,14 +184,29 @@ impl<'text> Lexer<'text> {
 }
 
 pub(crate) fn token_list(text: &str) -> Vec<Token> {
-	let mut lexer = Lexer {
-		rest: text,
-		token_list: Vec::new(),
-	};
+	let mut lexer = Lexer::new(text);
 	while lexer.next() {}
 	lexer.token_list
 }
 
 fn is_word_letter(letter: char) -> bool {
 	letter == '_' || letter.is_alphanumeric()
+}
+
+fn without_shell_line(text: &str) -> &str {
+	let Some(line) = text.strip_prefix(SHELL_OPENING) else {
+		return text;
+	};
+	let mut lexer = Lexer::opened(line);
+	while lexer.token_list.is_empty() && lexer.next() {}
+	if lexer
+		.token_list
+		.first()
+		.is_some_and(|token| token.is_sign('['))
+	{
+		return text;
+	}
+	line.find('\n')
+		.and_then(|end| line.get(end..))
+		.unwrap_or_default()
 }

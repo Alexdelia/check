@@ -28,6 +28,8 @@ mod judge_policy;
 mod judge_policy_test;
 mod judged_file;
 mod ledger;
+#[cfg(test)]
+mod left_out_test;
 mod list_format;
 #[cfg(test)]
 mod list_format_test;
