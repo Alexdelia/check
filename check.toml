@@ -45,6 +45,7 @@ exclude = ["sample/"]
 exclude = ["*.snap"]
 
 [check.typos]
+config = "dx/spelling/typos.toml"
 exclude = ["*.snap", "*_test.rs", "sample/", "tests/"]
 
 [check.yamlfmt]

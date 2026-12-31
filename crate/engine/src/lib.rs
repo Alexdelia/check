@@ -1,6 +1,7 @@
 mod admission;
 mod attempt;
 mod attempt_series;
+mod blind_copy;
 mod call_program;
 mod cargo_folder;
 mod cargo_target;

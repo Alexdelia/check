@@ -1,5 +1,6 @@
-use std::collections::BTreeMap;
-use std::path::Path;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use setting::{Project, ShellSetting};
 use tree::Tree;
@@ -12,6 +13,7 @@ use crate::{BaseDefinition, View};
 #[derive(Debug)]
 pub(crate) struct BaseProject {
 	pub definition: BaseDefinition,
+	pub path_set_map: BTreeMap<String, Arc<BTreeSet<PathBuf>>>,
 	pub shell: ShellSetting,
 }
 
@@ -20,6 +22,7 @@ impl BaseProject {
 		let is_same_tree = found.listing.tree == view.listing.tree;
 		Self {
 			definition: definition(found, view, project, is_same_tree),
+			path_set_map: found.project.as_ref().map_or_default(path_set_map),
 			shell: match &found.project {
 				Some(loaded) => loaded.shell.clone(),
 				None if is_same_tree => project.shell.clone(),
@@ -80,4 +83,17 @@ fn holds_every_source(view: &View<'_>, project: &Project) -> bool {
 		.source_list
 		.iter()
 		.all(|path| is_held(view, path).unwrap_or(false))
+}
+
+fn path_set_map(project: &Project) -> BTreeMap<String, Arc<BTreeSet<PathBuf>>> {
+	project
+		.check_list
+		.iter()
+		.filter_map(|check| {
+			Some((
+				check.name.clone(),
+				Arc::clone(check.file.path_set.as_ref()?),
+			))
+		})
+		.collect()
 }

@@ -53,6 +53,12 @@ impl Bench {
 					.collect(),
 			),
 			name: "main".to_owned(),
+			path_set_map: workspace
+				.project
+				.check_list
+				.iter()
+				.filter_map(|check| Some((check.name.clone(), check.file.path_set.clone()?)))
+				.collect(),
 			tree: workspace.listing.tree,
 		});
 	}

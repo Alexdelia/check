@@ -7,6 +7,10 @@
 - a check that writes its own inputs again with the same content is asked once more, then left alone; one that only opens them for writing is not stored
 - when any file moves during the run, the files answered from the store are compared again too
 
+## A commit that is judged in a copy
+
+A commit is judged in a copy of its files when the disk holds something else. What lies beside or above the repository (`../typos.toml`, a file named `../rule`) is not beside the copy. The result counts with a warning that names the file, and is not stored: the next run in the repository judges with it.
+
 ## A Rust file that nothing compiles
 
 It counts as compiled by nothing when git tracks it, when it lies in `src/` or `tests/` of a package that a cargo check builds, and when no cargo check of the project (clippy, tests, coverage, docs) read it. Examples, benches, build scripts, test fixtures (`tests/ui/x.rs`), packages no check builds, files a source takes with `include!`, and modules behind a `cfg` (`#[cfg(..)]` before it or `#![cfg(..)]` at the top of its file) of the platform or the compiler (`windows`, `target_os`, `loom`, ..: every name but `feature`, `test` and the like) or inside a macro (`cfg_windows! { mod a; }`) are left alone. Nothing is said while a cargo check did not run or did not pass. A touched file ends `check` with `1`; `check --full` lists all of them, `check doctor` those of the last whole run. To accept 1: `input = ["**", "!src/a.rs"]` in a cargo check, or the top level `exclude`.

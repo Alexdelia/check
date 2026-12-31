@@ -167,6 +167,7 @@ impl Opener<'_> {
 			commit: found.base.commit,
 			definition: base_project.definition,
 			name: found.base.name,
+			path_set_map: base_project.path_set_map,
 			tree: found.listing.tree,
 		});
 		judged

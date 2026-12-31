@@ -48,10 +48,7 @@ impl UnrecordedPath {
 			CARGO_STATE_LIST
 				.iter()
 				.any(|start| name.as_bytes().starts_with(start))
-		}) && self
-			.cargo_home_list
-			.iter()
-			.any(|folder| path.parent() == Some(folder))
+		}) && self.is_in_cargo_home(path)
 	}
 
 	pub(crate) fn is_fixed(&self, path: &Path) -> bool {
@@ -65,6 +62,12 @@ impl UnrecordedPath {
 				.fixed_list
 				.iter()
 				.any(|folder| path.starts_with(folder))
+	}
+
+	pub(crate) fn is_in_cargo_home(&self, path: &Path) -> bool {
+		self.cargo_home_list
+			.iter()
+			.any(|folder| path.parent() == Some(folder))
 	}
 
 	pub(crate) fn new(workspace: &Workspace, variable_list: &[(OsString, OsString)]) -> Self {

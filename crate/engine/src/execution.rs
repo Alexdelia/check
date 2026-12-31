@@ -12,6 +12,7 @@ use tree::Git;
 
 use crate::admission::Admission;
 use crate::attempt::{AttemptEnd, TraceWish};
+use crate::blind_copy::blind_text;
 use crate::cargo_folder::cargo_folder;
 use crate::check_end::CheckEnd;
 use crate::check_job::CheckJob;
@@ -32,6 +33,7 @@ use crate::stopwatch::Stopwatch;
 use crate::unit_flow::{UnitFlow, judged_beside_store};
 
 pub(crate) struct Prepared {
+	pub blind_text: Option<String>,
 	pub env_list: Vec<(OsString, OsString)>,
 	pub folder: CheckFolder,
 	pub folder_watch: Arc<FolderWatch>,
@@ -161,6 +163,7 @@ pub(crate) fn prepared<'call>(
 		let package_state = package_state(job, &admission.place).await?;
 		let mark = start_time(&folder.scratch)?;
 		Ok(Prepared {
+			blind_text: blind_text(job, &admission.place).await,
 			env_list,
 			folder_watch: folder_watch(job, root.clone(), mark).await?,
 			package_state,
