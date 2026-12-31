@@ -16,7 +16,7 @@ fn hides(project: &Project, way: &str, delay: &str, input_of: impl Fn(i32) -> &'
 	let captured = project.watched_program(&program, &[way, delay]);
 	let code = captured.code.unwrap();
 	assert!([READ_NEW, READ_NOTHING, READ_OLD].contains(&code));
-	let trace = project.report().trace.unwrap();
+	let trace = project.read_trace().unwrap();
 	let input = input_of(code);
 	if code == READ_NOTHING || input.is_empty() {
 		return;

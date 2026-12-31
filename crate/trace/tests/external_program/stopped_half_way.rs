@@ -41,7 +41,7 @@ fn command_stopped_by_a_signal_has_a_whole_trace() {
 			"trap - INT; while read -r line <input; do :; done & read -r line <input; kill -9 $!; kill -{signal} $$; sleep 60"
 		);
 		assert!(!project.watched(&["-c", &script]).passed(), "{signal}");
-		let trace = project.report().trace.unwrap();
+		let trace = project.read_trace().unwrap();
 		assert_eq!(trace.unseen_list, [], "{signal}");
 		let access = trace.access_map.get(&project.path("input"));
 		assert_eq!(access, Some(&Access::Read), "{signal}");

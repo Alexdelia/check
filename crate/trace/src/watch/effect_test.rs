@@ -2,13 +2,15 @@ use std::path::Path;
 
 use tempfile::NamedTempFile;
 
+use tree::Stamp;
+
 use crate::action::{Action, ActionKind};
 use crate::path_log::Landing;
 use crate::path_use::Moment;
 use crate::watch::doubt::{Doubt, Sign};
 use crate::watch::effect::{Effect, effect_of};
 use crate::watch::finding::Finding;
-use crate::watch::thing::Identity;
+use crate::watch::thing::stamp_at;
 
 fn doubt(kind: ActionKind, sign: Sign) -> Finding {
 	Finding::Doubt(Doubt {
@@ -22,8 +24,8 @@ fn note(moment: Moment) -> Finding {
 	Finding::Done(Action::note(b"/a".to_vec(), moment, true))
 }
 
-fn there(path: &Path) -> Identity {
-	Identity::at(path.as_os_str().as_encoded_bytes()).unwrap()
+fn there(path: &Path) -> Stamp {
+	stamp_at(path.as_os_str().as_encoded_bytes()).unwrap()
 }
 
 #[test]

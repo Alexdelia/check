@@ -2,14 +2,13 @@ use std::io;
 
 use launcher::Reason;
 
-use crate::trace_text::Trace;
 use crate::watch::changed::Changed;
 
 #[derive(Debug)]
 pub struct Report {
 	pub changed_list: Vec<Changed>,
 	pub not_started: Option<io::Error>,
-	pub trace: Result<Trace, Reason>,
+	pub trace: Result<(), Reason>,
 }
 
 impl Report {

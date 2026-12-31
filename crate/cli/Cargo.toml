@@ -33,6 +33,7 @@ notification.workspace = true
 plan.workspace = true
 rewrite.workspace = true
 rust.workspace = true
+rustix = { workspace = true, features = ["process"] }
 serde.workspace = true
 serde_json.workspace = true
 setting.workspace = true

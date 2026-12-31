@@ -6,13 +6,16 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 use capture::{Call, Capture as _, Captured, System};
+use launcher::launcher_argument_list;
 use serde_json::Value;
 use tempfile::TempDir;
 
+use crate::outer::Outer;
 use crate::shown::masked;
 
 pub(crate) struct Project {
 	folder: TempDir,
+	outer: Option<Outer>,
 	root: PathBuf,
 	variable_list: Vec<(OsString, OsString)>,
 }
@@ -23,8 +26,15 @@ impl Project {
 	}
 
 	pub(crate) fn call(&self, argument_list: &[&str]) -> Call {
-		self.environment(Call::new(engine_program(), &self.root))
-			.argument_list(argument_list)
+		let program = engine_program();
+		let base = self.environment(Call::new(&program, &self.root));
+		let call = match &self.outer {
+			Some(outer) => base
+				.argument_list(launcher_argument_list(&outer.word_list()))
+				.argument(&program),
+			None => base,
+		};
+		call.argument_list(argument_list)
 	}
 
 	pub(crate) fn check(&self, argument_list: &[&str]) -> Captured {
@@ -108,6 +118,7 @@ impl Project {
 		.to_vec();
 		let project = Self {
 			folder,
+			outer: None,
 			root,
 			variable_list,
 		};
@@ -163,6 +174,10 @@ impl Project {
 		.unwrap();
 		fs::set_permissions(&draft, Permissions::from_mode(0o755)).unwrap();
 		fs::rename(draft, path).unwrap();
+	}
+
+	pub(crate) fn trace_each_run(&mut self) {
+		self.outer = Some(Outer::new().unwrap());
 	}
 
 	pub(crate) fn write(&self, name: &str, text: &str) {

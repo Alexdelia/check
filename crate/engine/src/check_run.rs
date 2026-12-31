@@ -1,8 +1,9 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
-use std::env;
+use std::fs::DirBuilder;
 use std::io;
-use std::path::PathBuf;
+use std::os::unix::fs::DirBuilderExt as _;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::thread::available_parallelism;
@@ -10,6 +11,7 @@ use std::thread::available_parallelism;
 use capture::{LocalFuture, on_thread};
 use proc::Session;
 use tokio::sync::{OnceCell, Semaphore};
+use trace::{Supervisor, probe};
 use tree::WorktreeListing;
 use ui::{Notice, prose};
 
@@ -27,8 +29,9 @@ use crate::unowned_change::UnownedChange;
 use crate::workplace::{PlaceChoice, PlaceKind};
 use crate::{EngineHost, RunOption};
 
+const OWNER_ONLY: u32 = 0o700;
 pub const TARGET_RUNNER: &str = "target-runner";
-const TRACER: &str = "strace";
+const WATCH_FOLDER: &str = "watch";
 
 pub(crate) struct CheckRun<'run> {
 	pub check_count: usize,
@@ -54,6 +57,7 @@ pub(crate) struct CheckRun<'run> {
 	pub slot: SlotBudget,
 	pub snapshot_company: Company,
 	pub snapshot_listing: Relisting<WorktreeListing>,
+	pub supervisor: OnceCell<Result<Arc<Supervisor>, String>>,
 	pub turn: Rc<Turn>,
 	pub unowned: RefCell<UnownedChange>,
 	pub warned: RefCell<BTreeSet<String>>,
@@ -84,8 +88,10 @@ impl<'run> CheckRun<'run> {
 	pub(crate) fn finish(self) -> LocalFuture<'run, ()> {
 		let folder = self.folder;
 		let place = self.place;
+		let supervisor = self.supervisor;
 		Box::pin(async move {
 			let _: Option<()> = on_thread(move || {
+				drop(supervisor);
 				drop(place);
 				drop(folder);
 			})
@@ -139,6 +145,7 @@ impl<'run> CheckRun<'run> {
 			slot: SlotBudget::new(&opened.workspace.cache.slot(), job_count, session.clock()),
 			snapshot_company: Company::default(),
 			snapshot_listing: Relisting::new(&turn),
+			supervisor: OnceCell::new(),
 			turn,
 			unowned: RefCell::default(),
 			warned: RefCell::default(),
@@ -146,7 +153,7 @@ impl<'run> CheckRun<'run> {
 		}
 	}
 
-	fn private_folder(&self) -> LocalFuture<'_, io::Result<&Arc<PrivateFolder>>> {
+	pub(crate) fn private_folder(&self) -> LocalFuture<'_, io::Result<&Arc<PrivateFolder>>> {
 		Box::pin(self.folder.get_or_try_init(async || {
 			let parent = self.folder_parent.clone();
 			on_thread(move || PrivateFolder::create(&parent).map(Arc::new)).await?
@@ -155,6 +162,21 @@ impl<'run> CheckRun<'run> {
 
 	pub(crate) fn private_path(&self) -> Option<PathBuf> {
 		self.folder.get().map(|folder| folder.path().to_path_buf())
+	}
+
+	pub(crate) fn supervisor(&self) -> LocalFuture<'_, Result<Arc<Supervisor>, String>> {
+		let opened = self.supervisor.get_or_init(async || {
+			let folder = self
+				.private_folder()
+				.await
+				.map_err(|error| error.to_string())?
+				.path()
+				.join(WATCH_FOLDER);
+			on_thread(move || opened_supervisor(&folder))
+				.await
+				.unwrap_or_else(|error| Err(error.to_string()))
+		});
+		Box::pin(async { opened.await.clone() })
 	}
 
 	pub(crate) fn tell_unowned(&self) {
@@ -166,13 +188,6 @@ impl<'run> CheckRun<'run> {
 
 	pub(crate) fn ticket(&self) -> u64 {
 		self.turn.next()
-	}
-
-	pub(crate) fn tracer(&self) -> Option<PathBuf> {
-		let search_path = self.host.caller.variable("PATH")?;
-		env::split_paths(search_path)
-			.map(|folder| folder.join(TRACER))
-			.find(|path| path.is_file())
 	}
 
 	pub(crate) fn warn_cache(&self, error: &io::Error) {
@@ -199,6 +214,16 @@ impl<'run> CheckRun<'run> {
 	pub(crate) fn warn_run(&self, notice: &Notice) {
 		self.session.warn(None, notice.clone());
 	}
+}
+
+fn opened_supervisor(folder: &Path) -> Result<Arc<Supervisor>, String> {
+	probe().map_err(|reason| reason.to_string())?;
+	DirBuilder::new()
+		.mode(OWNER_ONLY)
+		.create(folder)
+		.and_then(|()| Supervisor::open(folder))
+		.map(Arc::new)
+		.map_err(|error| error.to_string())
 }
 
 fn processor_count() -> u32 {

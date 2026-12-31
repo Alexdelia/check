@@ -2,7 +2,7 @@ use std::fs;
 use std::iter;
 use std::time::Duration;
 
-use crate::check_end::{CheckEnd, Verdict, Warning};
+use crate::check_end::{CheckEnd, Verdict};
 use crate::check_job::CheckJob;
 use crate::check_run::CheckRun;
 use crate::execution::Execution;
@@ -50,6 +50,9 @@ fn verdict_text(end: &CheckEnd) -> String {
 }
 
 pub(crate) fn written(run: &CheckRun<'_>, name: &str, head: &str, end: CheckEnd) -> CheckEnd {
+	if !run.session.has_log() {
+		return end;
+	}
 	let path = run.session.run_dir().join(run.ref_name.log(name));
 	let text = format!(
 		"{head}{verdict}\n\n{text}\n",
@@ -62,7 +65,7 @@ pub(crate) fn written(run: &CheckRun<'_>, name: &str, head: &str, end: CheckEnd)
 			..end
 		},
 		Err(error) => {
-			run.warn_once(&Warning::new(format!("cannot write a log: {error}")));
+			run.session.log_failed(error);
 			end
 		}
 	}

@@ -13,6 +13,7 @@ use crate::watch::memory::Memory;
 use crate::watch::right::has_own_rights;
 use crate::watch::sight::{Sight, sight};
 use crate::watch::target::Target;
+use crate::watch::thing::Thing;
 
 const FOLDER_END_LIST: [&[u8]; 3] = [b"/", b"/.", b"/.."];
 const HERE: Place = Place {
@@ -172,6 +173,9 @@ impl Caller<'_> {
 				"{path}: only the command could reach it",
 				path = path_buf(path.clone()).display()
 			))));
+		}
+		if let Some((real, stamp)) = sight.thing().and_then(Thing::seen) {
+			self.tell(Finding::Seen(real, stamp));
 		}
 		Ok(Target {
 			path,

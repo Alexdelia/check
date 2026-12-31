@@ -4,6 +4,7 @@ use std::fs;
 use launcher::Reason;
 use tempfile::TempDir;
 
+use crate::watch::journal::Journal;
 use crate::watch::supervised::Supervised;
 use crate::watch::supervisor::Supervisor;
 
@@ -20,8 +21,8 @@ fn assert_never_came(mut supervised: Supervised) {
 fn command_that_never_came_is_not_waited_for() {
 	let folder = TempDir::new().unwrap();
 	let supervisor = Supervisor::open(folder.path()).unwrap();
-	let first = supervisor.expect(false);
-	let second = supervisor.expect(true);
+	let first = supervisor.expect(&Journal::default());
+	let second = supervisor.expect(&Journal::default());
 	assert_ne!(first.word_list(), second.word_list());
 	assert_never_came(second);
 	assert_never_came(first);
@@ -31,7 +32,7 @@ fn command_that_never_came_is_not_waited_for() {
 fn command_of_a_supervisor_that_is_gone_is_not_waited_for() {
 	let folder = TempDir::new().unwrap();
 	let supervisor = Supervisor::open(folder.path()).unwrap();
-	let supervised = supervisor.expect(false);
+	let supervised = supervisor.expect(&Journal::default());
 	drop(supervisor);
 	assert_never_came(supervised);
 }

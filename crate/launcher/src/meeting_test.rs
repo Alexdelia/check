@@ -48,7 +48,10 @@ fn guest_is_let_in_and_tells_what_became_of_it() {
 		news_of(Message::NotInstalled(16)),
 		News::NotInstalled(Reason::AlreadyTraced)
 	));
-	assert!(matches!(news_of(Message::Installed), News::NotArrived));
+	assert!(matches!(
+		news_of(Message::Installed { holds_calls: true }),
+		News::NotArrived
+	));
 	assert!(matches!(
 		news_of(Message::NotStarted(2)),
 		News::NotStarted(error) if error.raw_os_error() == Some(2_i32)
@@ -60,8 +63,11 @@ fn listener_arrives_as_a_descriptor() {
 	let folder = TempDir::new().unwrap();
 	let (visitor, mut guest) = met(folder.path());
 	let handed = File::open(folder.path()).unwrap();
-	visitor.hand_over(handed.as_fd()).unwrap();
-	assert!(matches!(guest.news(), News::Watched(_)));
+	visitor.hand_over(handed.as_fd(), true).unwrap();
+	assert!(matches!(
+		guest.news(),
+		News::Watched(listener) if listener.holds_calls()
+	));
 	assert_eq!(visitor.read().unwrap().unwrap().message, Message::Thanks);
 	drop(visitor);
 	assert!(matches!(guest.news(), News::Started));

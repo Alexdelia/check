@@ -2,6 +2,7 @@ use std::fs::{self, File, Permissions};
 use std::os::unix::fs::PermissionsExt as _;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use rustix::fs::{AtFlags, CWD, StatxFlags, statx};
 use tempfile::TempDir;
 
 use crate::Stamp;
@@ -47,6 +48,19 @@ fn every_number_counts_and_the_change_time_can_be_left_out() {
 			"{new}"
 		);
 	}
+}
+
+#[test]
+fn stamp_of_a_system_call_is_the_stamp_of_the_metadata() {
+	let place = TempDir::new().unwrap();
+	let path = place.path().join("file");
+	fs::write(&path, "text").unwrap();
+	let found = statx(CWD, &path, AtFlags::empty(), StatxFlags::BASIC_STATS).unwrap();
+	let known = Stamp::of(&fs::symlink_metadata(&path).unwrap());
+	assert_eq!(Stamp::of_statx(&found), known);
+	assert!(known.is_same_file(&known));
+	let folder = Stamp::of(&fs::symlink_metadata(place.path()).unwrap());
+	assert!(!known.is_same_file(&folder));
 }
 
 #[test]

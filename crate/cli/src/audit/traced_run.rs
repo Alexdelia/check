@@ -1,4 +1,4 @@
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fs;
@@ -15,6 +15,7 @@ use plan::ReadyCheck;
 use rewrite::{Companion, FormatRequest, Reader, judge_format};
 use setting::{Check, Kind, TestRule, ToolCommand, ToolFormat};
 use tokio::sync::Semaphore;
+use trace::Supervisor;
 use tree::Tree;
 use verdict::{Judgment, Subject, VerdictStore};
 
@@ -126,15 +127,16 @@ impl TracedRun<'_> {
 		})
 	}
 
-	pub(crate) fn step(&self, tracer: &Path) -> TracedStep<'_> {
+	pub(crate) const fn step<'call>(
+		&'call self,
+		supervisor: &'call Supervisor,
+	) -> TracedStep<'call> {
 		TracedStep {
 			capture: self.host.capture,
-			count: Cell::new(0),
 			error: RefCell::new(None),
-			read_list: RefCell::default(),
+			read_list: RefCell::new(Vec::new()),
 			root: self.root,
-			trace_folder: self.folder.trace(),
-			tracer: tracer.to_path_buf(),
+			supervisor,
 			tree: self.tree,
 		}
 	}

@@ -15,6 +15,8 @@ pub(crate) enum ActionKind {
 	Connect,
 	Note { follows: bool, moment: Moment },
 	OpenAs,
+	Reach,
+	Refuse,
 	Remove,
 	Rename(Landing),
 	Symlink,

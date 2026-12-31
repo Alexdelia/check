@@ -15,9 +15,12 @@ use crate::check_job::CheckJob;
 use crate::execution::Execution;
 use crate::judged::Judged;
 use crate::movement::Movement;
-use crate::recorded::{RunTrace, keep_recorded};
+use crate::recorded::keep_recorded;
+use crate::ruling::Outcome;
 use crate::stored::Keeping;
+use crate::tracing::RunTrace;
 use crate::unkeyed_input::unkeyed_message;
+use crate::watch_memory::keep_unwatchable;
 use crate::writer::Writer;
 use crate::writer_memory::WriterMemory;
 
@@ -41,25 +44,23 @@ pub(crate) fn kept<'call>(
 	job: &'call CheckJob<'call>,
 	execution: &'call Execution<'call>,
 	judged: Judged,
-	trace: RunTrace,
+	trace: io::Result<RunTrace>,
 	mut end: CheckEnd,
 ) -> LocalFuture<'call, CheckEnd> {
 	Box::pin(async move {
-		match obstacle(job, execution, &judged) {
-			Some(Obstacle::Note(text)) => end.note = Some(text),
-			Some(Obstacle::Told) => {}
-			Some(Obstacle::Warning(text)) => end.warning_list.push(Warning::new(text)),
-			None => {
-				let recorded = recorded(job, execution, &judged.judgment, trace).await;
-				match recorded {
-					Ok(None) => {
-						let whole = keeping(job, judged.judgment);
-						stored(job, move || whole.keep_whole()).await;
-					}
-					Ok(Some(text)) => end.warning_list.push(Warning::new(text)),
-					Err(error) => job.run.warn_cache(&error),
-				}
+		let found = match obstacle(job, execution, &judged) {
+			None => recorded(job, execution, &judged.judgment, trace).await,
+			known => Ok(known),
+		};
+		match found {
+			Ok(None) => {
+				let whole = keeping(job, judged.judgment);
+				stored(job, move || whole.keep_whole()).await;
 			}
+			Ok(Some(Obstacle::Note(text))) => end.note = Some(text),
+			Ok(Some(Obstacle::Told)) => {}
+			Ok(Some(Obstacle::Warning(text))) => end.warning_list.push(Warning::new(text)),
+			Err(error) => job.run.warn_cache(&error),
 		}
 		share(job, execution, &end, None).await;
 		end
@@ -119,22 +120,33 @@ fn recorded<'call>(
 	job: &'call CheckJob<'call>,
 	execution: &'call Execution<'call>,
 	judgment: &'call Judgment,
-	trace: RunTrace,
-) -> LocalFuture<'call, io::Result<Option<String>>> {
+	trace: io::Result<RunTrace>,
+) -> LocalFuture<'call, io::Result<Option<Obstacle>>> {
 	Box::pin(async move {
 		let check = &job.planned.check;
 		if !check.recorded || check.cache == CacheRule::Never {
 			return Ok(None);
 		}
+		let known = match trace? {
+			RunTrace::Traced(known) => known,
+			RunTrace::Refused | RunTrace::Unasked => return Ok(Some(Obstacle::Told)),
+			RunTrace::Without(cause) => {
+				return Ok(Some(Obstacle::Warning(format!(
+					"{cause}: result not stored"
+				))));
+			}
+		};
 		let outcome = if judgment.passed() {
 			RecordedOutcome::Passed
 		} else {
 			RecordedOutcome::Failed
 		};
-		let recorded = keep_recorded(job, execution, trace?, outcome).await?;
+		let recorded = keep_recorded(job, execution, known, outcome).await?;
 		Ok(match recorded {
 			RecordEnd::Kept => None,
-			RecordEnd::LeftOut(cause) => Some(format!("{cause}: result not stored")),
+			RecordEnd::LeftOut(cause) => {
+				Some(Obstacle::Warning(format!("{cause}: result not stored")))
+			}
 		})
 	})
 }
@@ -161,6 +173,25 @@ pub(crate) fn remembered_change<'call>(
 		};
 		let store = job.run.opened.store.clone();
 		stored(job, move || store.keep_path_set(&key, &still_set)).await;
+	})
+}
+
+pub(crate) fn remembered_unwatchable<'call>(
+	job: &'call CheckJob<'call>,
+	outcome: Outcome,
+) -> LocalFuture<'call, ()> {
+	Box::pin(async move {
+		let Some(change) = &job.attempt.change else {
+			return;
+		};
+		let tells_apart = outcome == Outcome::Passed && !change.is_by_chance;
+		if !change.is_lasting && !tells_apart {
+			return;
+		}
+		let store = job.run.opened.store.clone();
+		let identity = job.ready.identity;
+		let cause = change.cause.clone();
+		stored(job, move || keep_unwatchable(&store, &identity, &cause)).await;
 	})
 }
 

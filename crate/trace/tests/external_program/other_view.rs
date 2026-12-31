@@ -8,7 +8,12 @@ fn trace_of(script: &str) -> Option<(Project, Trace)> {
 	project.write("folder/input", "good\n");
 	let captured = project.watched(&["-c", script]);
 	let report = project.report();
-	captured.passed().then(|| (project, report.trace.unwrap()))
+	if !captured.passed() {
+		return None;
+	}
+	report.trace.unwrap();
+	let trace = project.watched_trace();
+	Some((project, trace))
 }
 
 fn is_supported() -> bool {

@@ -8,7 +8,7 @@ use crate::byte_path::path_buf;
 use crate::path_use::Moment;
 use crate::run_log::RunLog;
 use crate::watch::doubt::{Doubt, DoubtList, Sign};
-use crate::watch::thing::Identity;
+use crate::watch::thing::stamp_at;
 
 const LOOKER_LINE: u64 = 2;
 const REMOVER: u32 = 1;
@@ -26,7 +26,7 @@ fn file_seen_before_its_removal_is_an_input() {
 		done: vec![Action::new(ActionKind::Remove, path.clone())],
 		otherwise: Vec::new(),
 		sign: Sign::Gone {
-			before: Identity::at(&path).unwrap(),
+			before: stamp_at(&path).unwrap(),
 			path: path.clone(),
 		},
 	};

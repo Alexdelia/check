@@ -1,14 +1,14 @@
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use capture::{Call, Captured, LocalFuture, Step, StepEnd, StepRunner};
+use capture::{Call, Captured, LocalFuture, Step, StepEnd, StepRunner, on_thread};
 use pipeline::StopSignal;
-use proc::{BoundedRun, End, RunBound, RunHook, RunStop, SpawnErrorKind};
+use proc::{BoundedRun, End, Leftover, RunBound, RunHook, RunStop, SpawnErrorKind};
 use rust::BuiltUnitSet;
-use trace::tracer_argument_list;
+use trace::Supervised;
 use ui::{ChildExit, ChildLine, Label};
 
 use crate::call_program::call_program;
@@ -19,12 +19,8 @@ use crate::program_path::{ProgramFound, ProgramSearch};
 use crate::slot_holding::SlotHolding;
 use crate::step_record::StepRecord;
 use crate::stopwatch::Stopwatch;
-
-#[derive(Clone, Debug)]
-pub(crate) struct Tracer {
-	pub folder: PathBuf,
-	pub program: PathBuf,
-}
+use crate::trace_report::TraceReport;
+use crate::tracing::Tracer;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Refused {
@@ -34,42 +30,79 @@ pub(crate) enum Refused {
 }
 
 pub(crate) struct StepLane<'run> {
+	pub leftover_list: RefCell<Vec<Leftover>>,
 	pub name: &'run str,
 	pub record_list: RefCell<Vec<StepRecord>>,
 	pub refused: RefCell<Option<Refused>>,
 	pub run: &'run CheckRun<'run>,
 	pub slot: Option<&'run SlotHolding>,
-	pub started: Cell<usize>,
 	pub stop: &'run StopSignal,
 	pub stopwatch: &'run Stopwatch<'run>,
-	pub tracer: Option<Tracer>,
+	pub trace_report: RefCell<TraceReport>,
+	pub tracer: Option<&'run Tracer>,
 	pub unit_set: RefCell<Option<BuiltUnitSet>>,
 }
 
 impl<'run> StepLane<'run> {
-	fn call_of(&self, call: Call) -> Call {
-		let Some(tracer) = &self.tracer else {
-			return call;
-		};
-		let number = self.started.get();
-		let output = tracer.folder.join(number.to_string());
-		let base = Call::new(tracer.program.clone(), call.directory())
-			.argument_list(tracer_argument_list(&output))
-			.argument_list(call.argv())
-			.with_stdin(call.stdin())
-			.env_clear();
-		call.env_list()
-			.iter()
-			.fold(base, |known, entry| match &entry.value {
-				Some(value) => known.env(&entry.name, value),
-				None => known,
-			})
+	fn bounded<'step>(
+		&'step self,
+		step: &'step Step<'step>,
+		limit: Duration,
+	) -> LocalFuture<'step, Option<BoundedRun>> {
+		Box::pin(async move {
+			let call = self.widened(step.call.clone());
+			let supervised = self.tracer.map(Tracer::expect);
+			let word_list = supervised
+				.as_ref()
+				.map_or_default(|known| known.word_list().to_vec());
+			let session_list = || supervised.as_ref().map_or_default(Supervised::session_list);
+			let line = |line: &ChildLine| {
+				if let Some(told) = step.line {
+					told(&String::from_utf8_lossy(line.as_bytes()));
+				}
+			};
+			let bound = RunBound {
+				ends_leftover: true,
+				hook: RunHook {
+					line: &line,
+					..RunHook::default()
+				},
+				limit: Some(limit),
+				session_list: Some(&session_list),
+				stopped: Some(Box::pin(self.stop.stopped())),
+				..RunBound::default()
+			};
+			let program = call_program(&call).tell_launcher(word_list);
+			let running = self.stopwatch.running();
+			let mut run = self
+				.run
+				.session
+				.run_bounded(self.label(step.label), None, program, bound)
+				.await
+				.ok()?;
+			drop(running);
+			self.leftover_list
+				.borrow_mut()
+				.append(&mut run.leftover_list);
+			if let Some(known) = supervised {
+				self.keep_report(known, run.stop.is_some()).await;
+			}
+			Some(run)
+		})
 	}
 
 	pub(crate) fn is_stopped(&self) -> bool {
 		self.stop.is_stopped()
 			|| self.run.is_failed_fast.get()
 			|| self.run.session.proceed().is_err()
+	}
+
+	fn keep_report(&self, supervised: Supervised, was_cut: bool) -> LocalFuture<'_, ()> {
+		Box::pin(async move {
+			if let Ok(report) = on_thread(move || supervised.report()).await {
+				self.trace_report.borrow_mut().add(report, was_cut);
+			}
+		})
 	}
 
 	fn keep_unit_set(&self, run: &BoundedRun) {
@@ -103,14 +136,15 @@ impl<'run> StepLane<'run> {
 		stopwatch: &'run Stopwatch<'run>,
 	) -> Self {
 		Self {
+			leftover_list: RefCell::default(),
 			name,
 			record_list: RefCell::default(),
 			refused: RefCell::default(),
 			run,
 			slot: None,
-			started: Cell::new(0),
 			stop,
 			stopwatch,
+			trace_report: RefCell::default(),
 			tracer: None,
 			unit_set: RefCell::default(),
 		}
@@ -168,32 +202,9 @@ impl<'run> StepLane<'run> {
 			if limit.is_zero() {
 				return StepEnd::TimedOut(Captured::default());
 			}
-			let running = self.stopwatch.running();
-			self.started.set(self.started.get().saturating_add(1));
-			let call = self.call_of(self.widened(step.call.clone()));
 			let clock = self.run.session.clock();
 			let begun = clock.elapsed();
-			let line = |line: &ChildLine| {
-				if let Some(told) = step.line {
-					told(&String::from_utf8_lossy(line.as_bytes()));
-				}
-			};
-			let bound = RunBound {
-				hook: RunHook {
-					line: &line,
-					..RunHook::default()
-				},
-				limit: Some(limit),
-				stopped: Some(Box::pin(self.stop.stopped())),
-				..RunBound::default()
-			};
-			let ended = self
-				.run
-				.session
-				.run_bounded(self.label(step.label), None, call_program(&call), bound)
-				.await;
-			drop(running);
-			let Ok(run) = ended else {
+			let Some(run) = self.bounded(&step, limit).await else {
 				return StepEnd::Stopped;
 			};
 			self.record(&step.call, clock.elapsed().saturating_sub(begun), &run);

@@ -85,7 +85,7 @@ impl SessionRun<'_> {
 			fixed_list: &judged.repaired.path_list,
 			opened: &judged.repaired.opened,
 			ref_name: judged.ref_name,
-			run_dir: Some(session.run_dir()),
+			run_dir: session.has_log().then(|| session.run_dir()),
 			shell_log: judged.shell_log,
 			warning_list: judged.warning_list,
 		}
@@ -172,12 +172,11 @@ impl SessionRun<'_> {
 	}
 
 	fn keep(&self, session: &Session<'_>, document: Document) {
-		let text = format!("{document}\n", document = document_value(&document));
-		if let Err(error) = fs::write(session.run_dir().join(REPORT_NAME), text) {
-			session.warn(
-				None,
-				prose!("cannot write the report: {}", resource::io_error(&error)),
-			);
+		if session.has_log() {
+			let text = format!("{document}\n", document = document_value(&document));
+			if let Err(error) = fs::write(session.run_dir().join(REPORT_NAME), text) {
+				session.log_failed(error);
+			}
 		}
 		*self.document.borrow_mut() = Some(document);
 	}

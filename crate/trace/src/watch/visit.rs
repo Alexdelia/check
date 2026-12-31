@@ -7,14 +7,24 @@ use listener::Listener;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::process::{Pid, PidfdFlags, pidfd_open};
 
+use crate::watch::book::Book;
+use crate::watch::journal::Journal;
 use crate::watch::memory::Memory;
 use crate::watch::report::Report;
+use crate::watch::session_set::SessionSet;
 use crate::watch::watcher::Watcher;
 
 const PAUSE: Timespec = Timespec {
 	tv_nsec: 10_000_000,
 	tv_sec: 0,
 };
+
+#[derive(Debug)]
+pub(crate) struct Expected {
+	pub journal: Journal,
+	pub sender: Sender<Tidings>,
+	pub session_set: SessionSet,
+}
 
 #[derive(Debug)]
 pub(crate) enum Tidings {
@@ -24,10 +34,10 @@ pub(crate) enum Tidings {
 
 #[derive(Debug)]
 pub(crate) struct Visit<'run> {
+	pub expected: Expected,
 	pub guest: Guest,
 	pub hello: Hello,
 	pub process: Pid,
-	pub sender: Sender<Tidings>,
 	pub stop: BorrowedFd<'run>,
 }
 
@@ -116,21 +126,27 @@ impl Visit<'_> {
 	}
 
 	fn tell(&self, tidings: Tidings) {
-		let _: Option<()> = self.sender.send(tidings).ok();
+		let _: Option<()> = self.expected.sender.send(tidings).ok();
 	}
 
 	fn watched(mut self, listener: Listener, command: &OwnedFd) {
 		let number = self.process.as_raw_pid().cast_unsigned();
-		let mut watcher = Watcher::new(listener, self.stop, number, self.hello.is_restricted);
+		let book = Book::new(
+			number,
+			self.hello.is_restricted,
+			self.expected.journal.clone(),
+			self.expected.session_set.clone(),
+		);
+		let watcher = Watcher::new(listener, self.stop, book);
 		watcher.run(command, &self.guest, |left_list| {
 			self.tell(Tidings::Left(left_list));
 		});
-		let (trace, changed_list) = watcher.into_trace();
+		let changed_list = watcher.into_changed_list();
 		let not_started = self.not_started();
 		self.tell(Tidings::Report(Report {
 			changed_list,
 			not_started,
-			trace: Ok(trace),
+			trace: Ok(()),
 		}));
 	}
 }

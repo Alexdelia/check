@@ -136,7 +136,11 @@ impl Comparison {
 			.filter(|path| self.written_set.contains(*path))
 			.cloned()
 			.collect();
-		[input_set, appeared_set, ignored_set]
+		let set_list = [input_set, appeared_set, ignored_set];
+		if self.planned.check.recorded {
+			return set_list.into_iter().flatten().collect();
+		}
+		set_list
 			.into_iter()
 			.find(|path_set| !path_set.is_empty())
 			.unwrap_or_default()

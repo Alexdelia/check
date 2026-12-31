@@ -2,6 +2,7 @@ use std::fs::Metadata;
 use std::os::unix::fs::MetadataExt as _;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use rustix::fs::{Statx, makedev};
 use serde::{Deserialize, Serialize};
 
 const OLD_AFTER: Duration = Duration::from_millis(100);
@@ -45,6 +46,11 @@ impl Stamp {
 	}
 
 	#[must_use]
+	pub const fn is_same_file(&self, other: &Self) -> bool {
+		self.device == other.device && self.inode == other.inode
+	}
+
+	#[must_use]
 	pub fn of(metadata: &Metadata) -> Self {
 		Self {
 			changed: (metadata.ctime(), metadata.ctime_nsec()),
@@ -53,6 +59,18 @@ impl Stamp {
 			mode: metadata.mode(),
 			modified: (metadata.mtime(), metadata.mtime_nsec()),
 			size: metadata.size(),
+		}
+	}
+
+	#[must_use]
+	pub fn of_statx(found: &Statx) -> Self {
+		Self {
+			changed: (found.stx_ctime.tv_sec, i64::from(found.stx_ctime.tv_nsec)),
+			device: makedev(found.stx_dev_major, found.stx_dev_minor),
+			inode: found.stx_ino,
+			mode: u32::from(found.stx_mode),
+			modified: (found.stx_mtime.tv_sec, i64::from(found.stx_mtime.tv_nsec)),
+			size: found.stx_size,
 		}
 	}
 }

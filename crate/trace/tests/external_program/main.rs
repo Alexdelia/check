@@ -1,7 +1,11 @@
 #[cfg(test)]
 mod attack;
 #[cfg(test)]
+mod closed_door;
+#[cfg(test)]
 mod disk_state;
+#[cfg(test)]
+mod first_use;
 #[cfg(test)]
 mod hard_way;
 #[cfg(test)]

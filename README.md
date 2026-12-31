@@ -80,7 +80,7 @@ After that, `check` is enough.
 | files a check reads without saying so | `check audit <name>` |
 | size and cleanup of what is stored | `check cache`, `check cache clean --older-than 7d` |
 
-Exit: `0` passed, `1` a check failed or `check init` did not understand a hook, `64` usage, `69` only programs are missing (git too, or it is too old), or `check report` finds no such run or 1 that has not ended, `71` git or the system failed, `73` file already there or no temporary folder to use, `74` cannot write, `78` bad or missing `check.toml`, `129` `130` `143` stopped by a signal. The same problem ends every command with the same code.
+Exit: `0` passed, `1` a check failed or `check init` did not understand a hook, `64` usage, `69` only programs are missing (git too, or it is too old), or `check report` finds no such run or 1 that has not ended, `71` git or the system failed, `73` file already there, or neither the temporary folder nor the cache can be written, `74` cannot write what was asked for (a log that cannot be written is a warning, the verdict stays), `78` bad or missing `check.toml`, `129` `130` `143` stopped by a signal. The same problem ends every command with the same code.
 
 ## check.toml
 
@@ -185,7 +185,7 @@ A result is reused only when all of this is the same: content of the inputs, con
 - the environment of a check is built, never the caller's: a variable it needs goes in `pass_env`
 - a file that moves during the run: judged again, 3 times at most, then `KO` with the names of the files that keep changing
 - a check that changes, removes or renames a file git tracks is `KO` and names it; only a formatter, a `fix`, or a file taken away from its input may change
-- a tracked file that changed beside a run is never blamed on a guess: once the check passed it runs 1 more time, watched by `strace`, 30 s at most, or alone in its own copy of the files. The watched run only tells who wrote the file, never whether the check passes. Somebody else wrote it: the result counts and is stored. Is the writer not known (the check read the file, the file changed in both runs, a run over 30 s, a cargo check, no `strace`), the result counts with a warning and is not stored
+- a tracked file that changed beside a run is never blamed on a guess: once the check passed it runs 1 more time, traced, 30 s at most, or alone in its own copy of the files. The watched run only tells who wrote the file, never whether the check passes. Somebody else wrote it: the result counts and is stored. A check with `input = "recorded"` is traced anyway and needs no second run. Is the writer not known (the check read the file, the file changed in both runs, a run over 30 s, a cargo check, no trace possible), the result counts with a warning and is not stored
 - a commit that is judged in a copy of the files, because the disk holds something else: what lies beside or above the repository (`../typos.toml`, a file named `../rule`) is not beside the copy. The result counts with a warning that names the file, and is not stored: the next run in the repository judges with it
 - a file that came and went in a folder that can hold inputs costs 1 more run, so an input that was there only for a moment gives no pass; a check that does this itself in each run costs it once. Cargo checks are left out of this
 - a check that writes its own inputs again with the same content is asked once more, then left alone; one that only opens them for writing is not stored
@@ -286,7 +286,10 @@ Not seen, so a stored result can be too old. `check audit <name>` finds most of 
 
 Also:
 
-- `input = "recorded"` costs 80 to 300 ms per traced command, and does not see permission bits other than execute, nor extended attributes
+- `check` traces by itself, no `strace` is needed: Linux 5.9 or later, x86_64 or aarch64. Where it cannot (an older kernel, a container that forbids `seccomp`, `check` inside of a traced `check`) the result counts, a check with `input = "recorded"` is not stored, and 1 warning, `check doctor` and `--plan` say why
+- a traced program gets no rights of another user (`sudo`, `ping` with file capabilities), no `io_uring`, and cannot trace or filter others. A check that needs one of these is run once more without a trace and that result counts; it is remembered and runs without a trace from then on, not stored, until `--force`
+- what a command leaves running is ended after it and named: `left running: postgres (pid 4711), ended`
+- `input = "recorded"` costs about 2 ms per process a check starts, up to 4 times the time of a parallel `make` of tiny files and up to 8 times that of a program that only opens files; it does not see permission bits other than execute, nor extended attributes
 - `input = "recorded"` is a record, no protection: a program that rewrites the text of a path, or changes the working folder, in one thread while another thread opens a file can hide that file
 - `--fix`: an edit made by an editor in the same microseconds can be lost; extended attributes of a repaired file are lost
 - a commit hook lists the index a last time right before it ends, and refuses the commit when it is no longer the judged one; a `git add` in the 2 to 20 ms between that and git reading the index is committed unjudged

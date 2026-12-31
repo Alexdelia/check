@@ -11,6 +11,7 @@ use verdict::{Judgment, Subject};
 
 use crate::check_end::CheckEnd;
 use crate::movement::Movement;
+use crate::trace_report::Change;
 use crate::workplace::PlaceKind;
 use crate::writer::Writer;
 
@@ -25,6 +26,7 @@ pub(crate) enum PlaceWish {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum TraceWish {
+	Again,
 	Never,
 	Proof,
 	Record,
@@ -32,6 +34,7 @@ pub(crate) enum TraceWish {
 
 #[derive(Clone, Debug)]
 pub(crate) struct Attempt {
+	pub change: Option<Change>,
 	pub changed_set: BTreeSet<PathBuf>,
 	pub has_failed: bool,
 	pub is_alone: bool,
@@ -75,7 +78,7 @@ impl Attempt {
 			number,
 			stirred_set: self.stirred_with(movement),
 			trace: match self.trace {
-				TraceWish::Never => TraceWish::Never,
+				TraceWish::Again | TraceWish::Never => self.trace,
 				TraceWish::Proof | TraceWish::Record
 					if kind != PlaceKind::Snapshot && self.needs_proof(movement, writer) =>
 				{
@@ -97,6 +100,7 @@ impl Attempt {
 
 	pub(crate) fn first(listed: Timestamp) -> Self {
 		Self {
+			change: None,
 			changed_set: BTreeSet::new(),
 			has_failed: false,
 			is_alone: false,
@@ -116,10 +120,15 @@ impl Attempt {
 
 	pub(crate) fn in_snapshot(&self) -> Self {
 		Self {
+			change: self.change.clone(),
 			has_failed: self.has_failed,
 			log_head: self.log_head.clone(),
 			settled_set: self.settled_set.clone(),
 			stirred_set: self.stirred_set.clone(),
+			trace: match self.trace {
+				TraceWish::Again | TraceWish::Never => self.trace,
+				TraceWish::Proof | TraceWish::Record => TraceWish::Record,
+			},
 			wish: PlaceWish::Snapshot,
 			..Self::first(self.listed)
 		}
@@ -153,8 +162,9 @@ impl Attempt {
 			.collect()
 	}
 
-	pub(crate) fn unwatched(&self) -> Self {
+	pub(crate) fn unwatched(&self, change: Option<Change>) -> Self {
 		Self {
+			change,
 			trace: TraceWish::Never,
 			..self.clone()
 		}

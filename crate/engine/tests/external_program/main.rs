@@ -47,6 +47,8 @@ mod other_encoding;
 #[cfg(test)]
 mod outcome;
 #[cfg(test)]
+mod outer;
+#[cfg(test)]
 mod outside_file;
 #[cfg(test)]
 mod own_copy;
@@ -87,6 +89,8 @@ mod store;
 #[cfg(test)]
 mod tool_behavior;
 #[cfg(test)]
+mod traced_run;
+#[cfg(test)]
 mod tracked_change;
 #[cfg(test)]
 mod unstored;
@@ -94,6 +98,8 @@ mod unstored;
 mod vanished_input;
 #[cfg(test)]
 mod watched_run;
+#[cfg(test)]
+mod when_watched;
 #[cfg(test)]
 mod widening;
 #[cfg(test)]

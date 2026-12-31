@@ -12,11 +12,19 @@ const SHORT_PATH: usize = 512;
 
 #[derive(Debug, Default)]
 pub(crate) struct Memory {
+	execution_count: u64,
 	open_list: VecDeque<(u32, File)>,
 }
 
 impl Memory {
-	pub(crate) fn forget(&mut self) {
+	pub(crate) fn follow(&mut self, execution_count: u64) {
+		if self.execution_count != execution_count {
+			self.execution_count = execution_count;
+			self.forget();
+		}
+	}
+
+	fn forget(&mut self) {
 		self.open_list.clear();
 	}
 

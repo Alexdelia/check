@@ -1,4 +1,3 @@
-use std::fs;
 use std::io;
 
 use launcher::Post;
@@ -10,6 +9,7 @@ use crate::watch::address::Address;
 use crate::watch::caller::{Caller, number};
 use crate::watch::doubt::{Doubt, Sign};
 use crate::watch::finding::Finding;
+use crate::watch::listening::{Door, is_in_own_network};
 use crate::watch::look_deed::looked_at;
 use crate::watch::sight::Sight;
 
@@ -23,7 +23,7 @@ const SOCKET_SEND_TO: u64 = 11;
 
 pub(crate) fn bound(caller: &mut Caller<'_>) -> io::Result<()> {
 	match address(caller, caller.argument(1), caller.argument(2))? {
-		Address::Abstract(name) if !is_taken(&name) => {
+		Address::Abstract(name) if is_free(caller, &Door::Abstract(name.clone())) => {
 			caller.tell(Finding::Socket { is_own: true, name });
 		}
 		Address::File(text) => {
@@ -37,17 +37,14 @@ pub(crate) fn bound(caller: &mut Caller<'_>) -> io::Result<()> {
 				}));
 			}
 		}
-		Address::Abstract(_) | Address::Internet(_) | Address::Local => {}
+		Address::Abstract(_) | Address::Internet(_) | Address::Local | Address::Other(_) => {}
 	}
 	Ok(())
 }
 
 pub(crate) fn called(caller: &mut Caller<'_>, at: u64, length: u64) -> io::Result<()> {
 	match address(caller, at, length)? {
-		Address::Abstract(name) => caller.tell(Finding::Socket {
-			is_own: false,
-			name,
-		}),
+		Address::Abstract(name) => knocked(caller, Door::Abstract(name)),
 		Address::File(text) => {
 			if let Some(target) = caller.target_named(&text)? {
 				if target.thing().is_some() || target.sight == Sight::Refused {
@@ -57,8 +54,11 @@ pub(crate) fn called(caller: &mut Caller<'_>, at: u64, length: u64) -> io::Resul
 				}
 			}
 		}
-		Address::Internet(name) => caller.tell(Finding::Unseen(Unseen::Network(name))),
+		Address::Internet(address) => knocked(caller, Door::Internet(address)),
 		Address::Local => {}
+		Address::Other(family) => caller.tell(Finding::Unseen(Unseen::Network(format!(
+			"address family {family}"
+		)))),
 	}
 	Ok(())
 }
@@ -107,11 +107,22 @@ fn address(caller: &mut Caller<'_>, at: u64, length: u64) -> io::Result<Address>
 	caller.byte_list(at, size).map(|found| Address::of(&found))
 }
 
-fn is_taken(name: &[u8]) -> bool {
-	fs::read("/proc/net/unix").is_ok_and(|text| {
-		text.split(|byte| *byte == b'\n')
-			.any(|line| line.ends_with(&[b" ", name].concat()))
-	})
+fn is_free(caller: &Caller<'_>, door: &Door) -> bool {
+	is_in_own_network(caller.thread) && door.has_nobody_behind()
+}
+
+fn knocked(caller: &mut Caller<'_>, door: Door) {
+	let name = door.name();
+	let reached = Action::new(ActionKind::Reach, name.clone());
+	if is_free(caller, &door) {
+		caller.tell(Finding::Doubt(Doubt {
+			done: vec![reached],
+			otherwise: vec![Action::new(ActionKind::Refuse, name)],
+			sign: Sign::Opened(door),
+		}));
+	} else {
+		caller.tell(Finding::Done(reached));
+	}
 }
 
 fn with_header(caller: &mut Caller<'_>, at: u64) -> io::Result<()> {

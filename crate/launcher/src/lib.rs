@@ -3,12 +3,12 @@ mod call;
 #[cfg(test)]
 mod call_test;
 mod change_call;
+mod command_line;
+#[cfg(test)]
+mod command_line_test;
 mod deed;
 mod filtered;
 mod handing_over;
-mod launch;
-#[cfg(test)]
-mod launch_test;
 mod letter_box;
 mod look_call;
 mod meeting;
@@ -28,15 +28,19 @@ mod probe;
 mod probe_test;
 mod reason;
 mod side_call;
+mod watch_step;
+#[cfg(test)]
+mod watch_step_test;
 mod witness;
 
 pub use architecture::Architecture;
 pub use call::Call;
+pub use command_line::{LAUNCHER, launcher_argument_list};
 pub use deed::{Deed, OpenFlag, Post};
-pub use launch::{NotStarted, launch};
 pub use meeting::{Guest, Meeting, News};
 pub use message::Hello;
 pub use order::Order;
 pub use place::{Follow, Place};
 pub use probe::probe;
 pub use reason::Reason;
+pub use watch_step::WatchStep;

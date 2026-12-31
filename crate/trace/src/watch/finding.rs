@@ -1,4 +1,7 @@
-use crate::action::Action;
+use tree::Stamp;
+
+use crate::action::{Action, ActionKind};
+use crate::path_use::Moment;
 use crate::unseen::Unseen;
 use crate::watch::changed::Changed;
 use crate::watch::doubt::Doubt;
@@ -11,6 +14,18 @@ pub(crate) enum Finding {
 	Folder(Vec<u8>),
 	NewSession(u32),
 	OtherView(&'static str),
+	Seen(Vec<u8>, Stamp),
 	Socket { is_own: bool, name: Vec<u8> },
 	Unseen(Unseen),
+}
+
+impl Finding {
+	pub(crate) fn has_moment(&self, moment: Moment) -> bool {
+		let Self::Done(action) = self else {
+			return false;
+		};
+		[false, true]
+			.map(|follows| ActionKind::Note { follows, moment })
+			.contains(&action.kind)
+	}
 }

@@ -21,7 +21,7 @@ pub(crate) enum Message {
 	Ended,
 	Go,
 	Hello(Hello),
-	Installed,
+	Installed { holds_calls: bool },
 	NotInstalled(i32),
 	NotStarted(i32),
 	Stay,
@@ -49,7 +49,9 @@ impl Message {
 			ENDED => Some(Self::Ended),
 			GO => Some(Self::Go),
 			HELLO => Hello::of(rest).map(Self::Hello),
-			INSTALLED => Some(Self::Installed),
+			INSTALLED => rest.first().map(|holds| Self::Installed {
+				holds_calls: *holds != 0,
+			}),
 			NOT_INSTALLED => error().map(Self::NotInstalled),
 			NOT_STARTED => error().map(Self::NotStarted),
 			STAY => Some(Self::Stay),
@@ -69,7 +71,7 @@ impl Message {
 				&hello.unit.to_le_bytes(),
 			]
 			.concat(),
-			Self::Installed => vec![INSTALLED],
+			Self::Installed { holds_calls } => vec![INSTALLED, u8::from(holds_calls)],
 			Self::NotInstalled(error) => with_error(NOT_INSTALLED, error),
 			Self::NotStarted(error) => with_error(NOT_STARTED, error),
 			Self::Stay => vec![STAY],

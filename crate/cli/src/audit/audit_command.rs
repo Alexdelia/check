@@ -1,6 +1,5 @@
 use std::cell::RefCell;
 use std::collections::BTreeSet;
-use std::env::split_paths;
 use std::ffi::OsString;
 use std::fs::canonicalize;
 use std::io;
@@ -15,6 +14,7 @@ use clock::{Clock as _, SystemClock};
 use plan::{Block, PlanOption, PlanRequest, PlanState, PlannedCheck, ReadyCheck, plan};
 use setting::{Kind, Stage};
 use tokio::runtime::Runtime;
+use trace::{Supervisor, probe};
 use verdict::{Subject, VerdictStore};
 use workspace::{Host, OpenRequest, Opening, Workspace, open};
 
@@ -30,7 +30,6 @@ use crate::unknown_name::{KnownName, unknown_name};
 
 const CARGO_LANE: &str = "cargo";
 const PAUSE: Duration = Duration::from_millis(100);
-const TRACER: &str = "strace";
 
 pub(crate) fn audit_command(
 	argument: &AuditArgument,
@@ -42,7 +41,12 @@ pub(crate) fn audit_command(
 	let name = argument.name.as_str();
 	let request = host.worktree_request(argument.config.path.as_deref());
 	verify_name(argument, host, &request)?;
-	let tracer = tracer(host)?;
+	probe().map_err(|reason| {
+		Failure::new(
+			Exit::Unavailable,
+			format!("cannot trace what {name} reads: {reason}"),
+		)
+	})?;
 	let workspace = opened(host, &request, clock, runtime, screen)?;
 	let planned = planned(name, host, clock, &workspace)?;
 	let ready = match &planned.state {
@@ -67,7 +71,9 @@ pub(crate) fn audit_command(
 		root: &root,
 		tree: &workspace.listing.tree,
 	};
-	let step = run.step(&tracer);
+	let supervisor =
+		Supervisor::open(folder.trace()).map_err(|error| Failure::at(folder.trace(), &error))?;
+	let step = run.step(&supervisor);
 	let judgment = runtime()
 		.and_then(|started| started.block_on(run.judged(&step)))
 		.map_err(|error| Failure::new(Exit::OsError, format!("cannot run {name}: {error}")))?;
@@ -214,21 +220,6 @@ fn planned(
 		.into_iter()
 		.find(|planned| planned.check.name == name)
 		.ok_or_else(|| Failure::usage(format!("no check is named '{name}'")))
-}
-
-fn tracer(host: &ProcessHost) -> Result<PathBuf, Failure> {
-	host.caller
-		.variable("PATH")
-		.into_iter()
-		.flat_map(split_paths)
-		.map(|folder| folder.join(TRACER))
-		.find(|program| program.is_file())
-		.ok_or_else(|| {
-			Failure::new(
-				Exit::Unavailable,
-				format!("{TRACER} is not on the PATH, an audit needs it"),
-			)
-		})
 }
 
 fn verify_name(

@@ -6,8 +6,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use capture::{Call, Capture as _, Captured, System};
+use launcher::launcher_argument_list;
 use tempfile::TempDir;
-use trace::{Place, RecordedInput, Report, Supervisor, Trace, tracer_argument_list};
+use trace::{
+	Journal, Place, RecordedInput, Report, Supervised, Supervisor, Trace, tracer_argument_list,
+};
 
 use crate::program::{launcher, program_on_path};
 
@@ -16,6 +19,7 @@ const NOTHING: &str = ":";
 
 pub(crate) struct Project {
 	_folder: TempDir,
+	journal: Mutex<Journal>,
 	report: Mutex<Option<Report>>,
 	root: PathBuf,
 	shell: PathBuf,
@@ -42,11 +46,19 @@ impl Project {
 			.map(|path| path.display().to_string())
 	}
 
+	pub(crate) fn expect(&self) -> Supervised {
+		let journal = Journal::default();
+		let supervised = self.supervisor().expect(&journal);
+		*self.journal.lock().unwrap() = journal;
+		supervised
+	}
+
 	fn new() -> Self {
 		let folder = TempDir::new().unwrap();
 		let top = folder.path().canonicalize().unwrap();
 		let project = Self {
 			_folder: folder,
+			journal: Mutex::new(Journal::default()),
 			report: Mutex::new(None),
 			root: top.join("project"),
 			shell: program_on_path("bash"),
@@ -68,8 +80,11 @@ impl Project {
 
 	pub(crate) fn read_trace(&self) -> io::Result<Trace> {
 		if self.supervisor.is_some() {
-			let report = self.report();
-			return report.trace.map_err(io::Error::other);
+			return self
+				.report()
+				.trace
+				.map(|()| self.watched_trace())
+				.map_err(io::Error::other);
 		}
 		let file = File::open(&self.trace_file)?;
 		Trace::read(BufReader::new(file), &self.root)
@@ -150,16 +165,20 @@ impl Project {
 		self.watched_under(&[], program, argument_list)
 	}
 
+	pub(crate) fn watched_trace(&self) -> Trace {
+		self.journal.lock().unwrap().take_trace()
+	}
+
 	pub(crate) fn watched_under(
 		&self,
 		outer_list: &[OsString],
 		program: &Path,
 		argument_list: &[&str],
 	) -> Captured {
-		let mut supervised = self.supervisor().expect(false);
+		let mut supervised = self.expect();
 		let mut word_list = outer_list.to_vec();
 		word_list.push(launcher().into_os_string());
-		word_list.extend_from_slice(supervised.word_list());
+		word_list.extend(launcher_argument_list(supervised.word_list()));
 		let call = self
 			.call(Path::new(&word_list[0]))
 			.argument_list(&word_list[1..])

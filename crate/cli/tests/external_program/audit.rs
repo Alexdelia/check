@@ -1,6 +1,9 @@
 use std::env;
 
-use crate::project::{Project, ended, program_on_path};
+use tempfile::TempDir;
+use trace::{Journal, Supervisor};
+
+use crate::project::{Project, check_program, ended, program_on_path};
 
 #[test]
 fn a_file_read_and_not_declared_is_named() {
@@ -94,17 +97,21 @@ fn an_audit_that_cannot_be_done_says_why() {
 	let empty = project.check(&["audit", "empty"]);
 	assert_eq!(empty.code, Some(0_i32), "{empty:?}");
 	assert!(empty.output.contains("no file matches"), "{empty:?}");
-	let git_only = env::split_paths(&env::var_os("PATH").expect("PATH is unset"))
-		.find(|folder| folder.join("git").is_file())
-		.expect("no git");
-	let untraced = ended(
-		project
-			.command(&project.root())
-			.args(["audit", "empty"])
-			.env("PATH", git_only),
-	);
+	let folder = TempDir::new().expect("no temporary folder");
+	let supervisor = Supervisor::open(folder.path()).expect("no supervisor");
+	let supervised = supervisor.expect(&Journal::default());
+	let program = check_program().display().to_string();
+	let mut line = vec!["launcher"];
+	for word in supervised.word_list() {
+		line.extend(["--word", word.to_str().expect("not text")]);
+	}
+	line.extend(["--", &program, "audit", "empty"]);
+	let untraced = project.check(&line);
 	assert_eq!(untraced.code, Some(69_i32), "{untraced:?}");
-	assert!(untraced.error.contains("strace"), "{untraced:?}");
+	assert!(
+		untraced.error.contains("another tracer already watches"),
+		"{untraced:?}"
+	);
 }
 
 #[test]

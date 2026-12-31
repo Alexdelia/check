@@ -28,14 +28,18 @@ pub(crate) struct Letter {
 }
 
 impl LetterBox {
-	pub(crate) fn hand_over(&self, descriptor: BorrowedFd<'_>) -> io::Result<()> {
+	pub(crate) fn hand_over(
+		&self,
+		descriptor: BorrowedFd<'_>,
+		holds_calls: bool,
+	) -> io::Result<()> {
 		let descriptor_list = [descriptor];
 		let mut space = [MaybeUninit::uninit(); cmsg_space!(ScmRights(1))];
 		let mut control = SendAncillaryBuffer::new(&mut space);
 		if !control.push(SendAncillaryMessage::ScmRights(&descriptor_list)) {
 			return Err(ErrorKind::InvalidInput.into());
 		}
-		let text = Message::Installed.text();
+		let text = Message::Installed { holds_calls }.text();
 		let _: usize = sendmsg(&self.0, &[IoSlice::new(&text)], &mut control, HANDING_OVER)?;
 		Ok(())
 	}

@@ -208,7 +208,7 @@ fn run_that_cannot_be_trusted_is_left_out() {
 	};
 	let started_before_the_edit = bench.now.checked_sub(Duration::from_secs(1)).unwrap();
 	for (trace, started, word) in [
-		(&unseen, LATER, "cannot be recorded"),
+		(&unseen, LATER, "it read the git state in"),
 		(
 			&modified(bench.disk.path("a.txt")),
 			LATER,

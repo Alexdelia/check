@@ -15,7 +15,7 @@ fn use_of_a_script_is_seen() {
 	let report = project.report();
 	assert_eq!(report.changed_list, Vec::<Changed>::new());
 	assert!(report.not_started.is_none());
-	let trace = report.trace.unwrap();
+	let trace = report.trace.map(|()| project.watched_trace()).unwrap();
 	assert_eq!(trace.unseen_list, Vec::<Unseen>::new());
 	for (name, access) in [("input", Access::Read), ("gone", Access::Absent)] {
 		assert_eq!(trace.access_map.get(&project.path(name)), Some(&access));
@@ -37,7 +37,7 @@ fn own_door_leads_to_the_file_behind_it() {
 		("exec 3<input; read -r line </dev/fd/3", Access::Read),
 	] {
 		assert!(project.watched(&["-c", script]).passed(), "{script}");
-		let trace = project.report().trace.unwrap();
+		let trace = project.read_trace().unwrap();
 		assert_eq!(trace.unseen_list, Vec::<Unseen>::new(), "{script}");
 		let found = trace.access_map.get(&project.path("input"));
 		assert_eq!(found, Some(&access), "{script}");

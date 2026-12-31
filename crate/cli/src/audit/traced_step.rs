@@ -1,34 +1,34 @@
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::fmt::{self, Debug, Formatter};
-use std::fs::{File, canonicalize};
-use std::io::{self, BufReader};
+use std::io;
 use std::path::{Component, Path, PathBuf};
 
-use capture::{Call, Capture, LocalFuture, Step, StepEnd, StepRunner, on_thread};
-use trace::{Access, Trace, tracer_argument_list};
+use capture::{Call, Capture, Captured, LocalFuture, Step, StepEnd, StepRunner, on_thread};
+use launcher::launcher_argument_list;
+use rustix::process::{Pid, Signal, kill_process};
+use trace::{Access, Journal, Report, Supervised, Supervisor, Trace};
 use tree::Tree;
 
 use super::declared_input::StepRead;
 
+const OWN_PROGRAM: &str = "/proc/self/exe";
+
 pub(crate) struct TracedStep<'run> {
 	pub capture: &'static dyn Capture,
-	pub count: Cell<usize>,
 	pub error: RefCell<Option<io::Error>>,
 	pub read_list: RefCell<Vec<StepRead>>,
 	pub root: &'run Path,
-	pub trace_folder: &'run Path,
-	pub tracer: PathBuf,
+	pub supervisor: &'run Supervisor,
 	pub tree: &'run Tree,
 }
 
 impl Debug for TracedStep<'_> {
 	fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
 		f.debug_struct("TracedStep")
-			.field("count", &self.count)
 			.field("root", &self.root)
-			.field("tracer", &self.tracer)
+			.field("supervisor", &self.supervisor)
 			.finish_non_exhaustive()
 	}
 }
@@ -36,19 +36,23 @@ impl Debug for TracedStep<'_> {
 impl StepRunner for TracedStep<'_> {
 	fn run<'run>(&'run self, step: Step<'run>) -> LocalFuture<'run, StepEnd> {
 		Box::pin(async move {
-			let number = self.count.get();
-			self.count.set(number.saturating_add(1));
-			let output = self.trace_folder.join(number.to_string());
-			let traced = self.traced(&step.call, &output);
+			let journal = Journal::default();
+			let supervised = self.supervisor.expect(&journal);
+			let traced = traced(&step.call, supervised.word_list());
 			let capture = self.capture;
-			let ended = on_thread(move || capture.run(&traced)).await.flatten();
+			let ended = on_thread(move || watched(capture, &traced, supervised))
+				.await
+				.flatten();
 			match ended {
-				Ok(captured) => {
-					match self.read_by(&step.call, &output) {
-						Ok(read) => self.read_list.borrow_mut().push(read),
-						Err(error) => drop(self.error.borrow_mut().get_or_insert(error)),
+				Ok((captured, report)) => {
+					if let Err(reason) = report.trace {
+						self.keep_error(io::Error::other(reason));
 					}
-					StepEnd::Ran(captured)
+					let read = self.read_by(&step.call, &journal.take_trace());
+					self.read_list.borrow_mut().push(read);
+					report.not_started.map_or(StepEnd::Ran(captured), |error| {
+						StepEnd::NotStarted(error.to_string())
+					})
 				}
 				Err(error) => StepEnd::NotStarted(error.to_string()),
 			}
@@ -62,6 +66,13 @@ impl TracedStep<'_> {
 		self.tree.contains(relative).then(|| relative.to_path_buf())
 	}
 
+	fn keep_error(&self, error: io::Error) {
+		let mut known = self.error.borrow_mut();
+		if known.is_none() {
+			*known = Some(error);
+		}
+	}
+
 	fn named_set(&self, call: &Call) -> BTreeSet<PathBuf> {
 		call.argv()
 			.into_iter()
@@ -72,38 +83,26 @@ impl TracedStep<'_> {
 			.collect()
 	}
 
-	fn read_by(&self, call: &Call, output: &Path) -> io::Result<StepRead> {
-		let directory = canonicalize(call.directory())?;
-		let trace = Trace::read(BufReader::new(File::open(output)?), &directory)?;
+	fn read_by(&self, call: &Call, trace: &Trace) -> StepRead {
 		let read_set = trace
 			.access_map
 			.iter()
 			.filter(|(_, access)| **access == Access::Read)
 			.filter_map(|(path, _)| self.in_project(path))
 			.collect();
-		Ok(StepRead {
+		StepRead {
 			named_set: self.named_set(call),
 			read_set,
-		})
+		}
 	}
+}
 
-	fn traced(&self, call: &Call, output: &Path) -> Call {
-		let mut argument_list: Vec<OsString> = tracer_argument_list(output);
-		argument_list.extend(call.argv().into_iter().map(OsStr::to_owned));
-		let base = Call::new(&self.tracer, call.directory())
-			.argument_list(argument_list)
-			.with_stdin(call.stdin());
-		let scoped = if call.inherits_env() {
-			base
-		} else {
-			base.env_clear()
-		};
-		call.env_list()
-			.iter()
-			.fold(scoped, |known, entry| match &entry.value {
-				Some(value) => known.env(&entry.name, value),
-				None => known.env_remove(&entry.name),
-			})
+fn end(process_list: &[u32]) {
+	for process in process_list {
+		let known = i32::try_from(*process).ok().and_then(Pid::from_raw);
+		if let Some(pid) = known {
+			let _: Option<()> = kill_process(pid, Signal::KILL).ok();
+		}
 	}
 }
 
@@ -111,6 +110,34 @@ fn plain_path(path: &Path) -> PathBuf {
 	path.components()
 		.filter(|component| *component != Component::CurDir)
 		.collect()
+}
+
+fn traced(call: &Call, word_list: &[OsString]) -> Call {
+	let base = Call::new(OWN_PROGRAM, call.directory())
+		.argument_list(launcher_argument_list(word_list))
+		.argument_list(call.argv())
+		.with_stdin(call.stdin());
+	let scoped = if call.inherits_env() {
+		base
+	} else {
+		base.env_clear()
+	};
+	call.env_list()
+		.iter()
+		.fold(scoped, |known, entry| match &entry.value {
+			Some(value) => known.env(&entry.name, value),
+			None => known.env_remove(&entry.name),
+		})
+}
+
+fn watched(
+	capture: &dyn Capture,
+	traced: &Call,
+	mut supervised: Supervised,
+) -> io::Result<(Captured, Report)> {
+	let captured = capture.run(traced)?;
+	end(&supervised.left_after_the_command());
+	Ok((captured, supervised.report()))
 }
 
 fn word_path(word: &OsStr) -> &Path {

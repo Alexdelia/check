@@ -1,11 +1,11 @@
-use std::env::{var_os, vars_os};
+use std::env::{args_os, var_os, vars_os};
 use std::ffi::OsString;
 use std::fs;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use app::{AppId, Context, DefaultRunSetting, Exit, unaugmented};
+use app::{AppId, Context, DefaultRunSetting, Exit, session_launcher_after, unaugmented};
 use capture::System;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use engine::{
@@ -14,6 +14,7 @@ use engine::{
 };
 use environment::Caller;
 use hook::HookEvent;
+use launcher::{LAUNCHER, WatchStep};
 use plan::PlanOption;
 use proc::UninheritedEnv;
 use setting::Stage;
@@ -151,6 +152,11 @@ impl RunArgument {
 }
 
 fn main() -> ExitCode {
+	let word_list: Vec<OsString> = args_os().collect();
+	let step = WatchStep::default();
+	if let Some(exit) = session_launcher_after(APP, SHOWN_THEME, LAUNCHER, &word_list, step) {
+		return ExitCode::from(exit);
+	}
 	app::main::<Cli, _>(
 		APP,
 		UninheritedEnv::NONE,

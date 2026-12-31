@@ -59,6 +59,7 @@ mod recorded_name_test;
 mod recorded_way_test;
 mod recorder;
 mod recording;
+mod refused;
 mod repository;
 #[cfg(test)]
 mod repository_test;
@@ -95,7 +96,8 @@ pub use access::Access;
 pub use launcher::{Reason, probe};
 pub use place::Place;
 pub use recorded_input::RecordedInput;
+pub use refused::Refused;
 pub use trace_text::Trace;
 pub use tracer::tracer_argument_list;
 pub use unseen::Unseen;
-pub use watch::{Changed, Report, Supervised, Supervisor};
+pub use watch::{Changed, Journal, Report, Supervised, Supervisor};

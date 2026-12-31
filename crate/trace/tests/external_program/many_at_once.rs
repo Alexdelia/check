@@ -2,7 +2,8 @@ use std::fs;
 use std::thread;
 
 use capture::{Capture as _, System};
-use trace::Access;
+use launcher::launcher_argument_list;
+use trace::{Access, Journal};
 
 use crate::program::{example, launcher};
 use crate::project::Project;
@@ -17,14 +18,16 @@ fn count(folder: &str) -> usize {
 }
 
 fn assert_watched(project: &Project, name: &str) {
-	let supervised = project.supervisor().expect(false);
+	let journal = Journal::default();
+	let supervised = project.supervisor().expect(&journal);
 	let call = project
 		.call(&launcher())
-		.argument_list(supervised.word_list().to_vec())
+		.argument_list(launcher_argument_list(supervised.word_list()))
 		.argument(project.shell().as_os_str())
 		.argument_list(["-c", "read -r line <\"$1\"", "shell", name]);
 	assert!(System.run(&call).unwrap().passed());
-	let trace = supervised.report().trace.unwrap();
+	supervised.report().trace.unwrap();
+	let trace = journal.take_trace();
 	assert_eq!(
 		trace.access_map.get(&project.path(name)),
 		Some(&Access::Read)

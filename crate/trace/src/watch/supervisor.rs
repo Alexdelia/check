@@ -3,7 +3,7 @@ use std::io;
 use std::os::fd::AsFd as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{Sender, channel};
+use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, Builder, JoinHandle, Scope};
 
@@ -12,8 +12,10 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::process::{getpid, set_child_subreaper};
 
 use crate::watch::bell::Bell;
+use crate::watch::journal::Journal;
+use crate::watch::session_set::SessionSet;
 use crate::watch::supervised::Supervised;
-use crate::watch::visit::{Tidings, Visit};
+use crate::watch::visit::{Expected, Visit};
 
 const MOST_FAILURES: usize = 100;
 const NOW: Timespec = Timespec {
@@ -29,7 +31,7 @@ const PAUSE: Timespec = Timespec {
 	tv_sec: 0,
 };
 
-type SenderMap = BTreeMap<u64, Sender<Tidings>>;
+type ExpectedMap = BTreeMap<u64, Expected>;
 
 #[derive(Debug)]
 pub struct Supervisor {
@@ -42,25 +44,31 @@ pub struct Supervisor {
 #[derive(Debug)]
 struct Room {
 	bell: Arc<Bell>,
+	expected_map: Mutex<ExpectedMap>,
 	meeting: Meeting,
-	sender_map: Mutex<SenderMap>,
 	stop: Bell,
 }
 
 impl Supervisor {
 	#[must_use]
-	pub fn expect(&self, takes_terminal: bool) -> Supervised {
+	pub fn expect(&self, journal: &Journal) -> Supervised {
 		let unit = self.next_unit.fetch_add(1, Ordering::Relaxed);
 		let (sender, receiver) = channel();
-		drop(self.room.expected().insert(unit, sender));
+		let session_set = SessionSet::default();
+		let expected = Expected {
+			journal: journal.clone(),
+			sender,
+			session_set: session_set.clone(),
+		};
+		drop(self.room.expected().insert(unit, expected));
 		let order = Order {
-			folder: Some(&self.folder),
-			takes_terminal,
+			folder: &self.folder,
 			unit,
 		};
 		Supervised::new(
 			Arc::clone(&self.room.bell),
 			receiver,
+			session_set,
 			unit,
 			order.word_list(),
 		)
@@ -70,8 +78,8 @@ impl Supervisor {
 		set_child_subreaper(Some(getpid()))?;
 		let room = Arc::new(Room {
 			bell: Arc::new(Bell::new()?),
+			expected_map: Mutex::new(ExpectedMap::new()),
 			meeting: Meeting::open(folder)?,
-			sender_map: Mutex::new(SenderMap::new()),
 			stop: Bell::new()?,
 		});
 		let shared = Arc::clone(&room);
@@ -95,8 +103,8 @@ impl Drop for Supervisor {
 }
 
 impl Room {
-	fn expected(&self) -> MutexGuard<'_, SenderMap> {
-		self.sender_map
+	fn expected(&self) -> MutexGuard<'_, ExpectedMap> {
+		self.expected_map
 			.lock()
 			.unwrap_or_else(PoisonError::into_inner)
 	}
@@ -178,12 +186,12 @@ impl Room {
 		let has_spoken = poll(&mut waited, Some(&PATIENCE)).is_ok_and(|count| count > 0);
 		let hello = has_spoken.then(|| guest.hello().ok()).flatten()?;
 		let process = guest.process().ok()?;
-		let sender = self.expected().remove(&hello.unit)?;
+		let expected = self.expected().remove(&hello.unit)?;
 		Some(Visit {
+			expected,
 			guest,
 			hello,
 			process,
-			sender,
 			stop: self.stop.as_fd(),
 		})
 	}

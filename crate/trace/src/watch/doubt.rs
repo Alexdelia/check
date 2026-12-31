@@ -1,9 +1,12 @@
 use std::mem;
 
+use tree::Stamp;
+
 use crate::action::Action;
 use crate::run_log::RunLog;
+use crate::watch::listening::Door;
 use crate::watch::process_state::is_alive;
-use crate::watch::thing::Identity;
+use crate::watch::thing::stamp_at;
 
 const FEW: usize = 4;
 
@@ -26,10 +29,11 @@ struct Open {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Sign {
-	Changed { before: Identity, path: Vec<u8> },
-	Gone { before: Identity, path: Vec<u8> },
+	Changed { before: Stamp, path: Vec<u8> },
+	Gone { before: Stamp, path: Vec<u8> },
 	Linked(Vec<u8>),
 	Made(Vec<u8>),
+	Opened(Door),
 }
 
 impl DoubtList {
@@ -91,11 +95,12 @@ impl DoubtList {
 impl Sign {
 	fn is_seen(&self) -> bool {
 		match self {
-			Self::Changed { before, path } => Identity::at(path).as_ref() != Some(before),
+			Self::Changed { before, path } => stamp_at(path).as_ref() != Some(before),
 			Self::Gone { before, path } => {
-				!Identity::at(path).is_some_and(|now| now.is_same_file(before))
+				!stamp_at(path).is_some_and(|now| now.is_same_file(before))
 			}
-			Self::Linked(path) | Self::Made(path) => Identity::at(path).is_some(),
+			Self::Linked(path) | Self::Made(path) => stamp_at(path).is_some(),
+			Self::Opened(door) => !door.has_nobody_behind(),
 		}
 	}
 }

@@ -16,7 +16,8 @@ fn message_comes_back_as_it_was_sent() {
 			is_restricted: false,
 			..hello
 		}),
-		Message::Installed,
+		Message::Installed { holds_calls: false },
+		Message::Installed { holds_calls: true },
 		Message::NotInstalled(16),
 		Message::NotStarted(-2),
 		Message::Stay,
@@ -32,6 +33,7 @@ fn cut_or_unknown_text_is_no_message() {
 		b"".as_slice(),
 		b"?",
 		b"h",
+		b"i",
 		b"h\x01\x00\x00",
 		b"n",
 		b"s\x01",

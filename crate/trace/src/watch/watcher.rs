@@ -1,91 +1,54 @@
-use std::io::{self, ErrorKind};
-use std::mem;
 use std::os::fd::{BorrowedFd, OwnedFd};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError, RwLock};
+use std::thread::{Builder, Scope, scope};
 
-use launcher::{Architecture, Call, Deed, Guest};
-use listener::{Listener, MARK, Notification};
+use launcher::Guest;
+use listener::Listener;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
-use crate::run_log::RunLog;
-use crate::trace_text::Trace;
-use crate::unseen::Unseen;
-use crate::watch::caller::Caller;
+use crate::watch::book::Book;
 use crate::watch::changed::Changed;
-use crate::watch::doubt::DoubtList;
 use crate::watch::effect::{Effect, effect_of};
 use crate::watch::finding::Finding;
-use crate::watch::left::Household;
+use crate::watch::known_look::{KnownLookSet, Look};
 use crate::watch::memory::Memory;
 use crate::watch::pace::Pace;
-use crate::watch::process_state::{Underway, is_alive};
-use crate::watch::tally::Tally;
-use crate::watch::understanding::understood;
-use crate::watch::underway::{Order, UnderwayMap};
+use crate::watch::process_state::is_alive;
+use crate::watch::question::Question;
+use crate::watch::queue::Queue;
 use crate::watch::wake::Wake;
+
+const MOST_HELPERS: usize = 3;
 
 #[derive(Debug)]
 pub(crate) struct Watcher<'visit> {
-	changed_list: Vec<Changed>,
-	doubt_list: DoubtList,
-	household: Household,
-	is_lost: bool,
-	is_restricted: bool,
-	line: u64,
+	book: Mutex<Book>,
+	execution_count: AtomicU64,
+	gate: RwLock<()>,
+	known_look_set: KnownLookSet,
 	listener: Listener,
-	memory: Memory,
-	pace: Pace,
-	run_log: RunLog,
+	pace: Mutex<Pace>,
+	queue: Queue,
 	stop: BorrowedFd<'visit>,
-	tally: Tally,
-	underway_map: UnderwayMap,
 }
 
 impl<'visit> Watcher<'visit> {
-	fn answered(&mut self, found: &Notification, finding_list: Vec<Finding>) {
-		let one = Underway {
-			number: found.number,
-			thread: found.thread,
+	fn answered(&self, question: &Question, book: &mut Book) -> bool {
+		let id = question.found().id;
+		let answered = if question.is_refused() {
+			self.listener.refuse(id)
+		} else {
+			self.listener.go_on(id)
 		};
-		self.underway_map.add(one, &finding_list);
-		for finding in finding_list {
-			self.apply(finding, found.thread);
+		if answered.is_err() && self.may_go_on(question) {
+			book.lose_call(id);
 		}
+		answered.is_ok()
 	}
 
-	fn apply(&mut self, finding: Finding, thread: u32) {
-		match finding {
-			Finding::Changed(Changed::AnyPrivilege | Changed::Privilege(_))
-				if self.is_restricted => {}
-			Finding::Changed(changed) => {
-				if !self.changed_list.contains(&changed) {
-					self.changed_list.push(changed);
-				}
-			}
-			Finding::Done(action) => self.run_log.done(action, self.line),
-			Finding::Doubt(doubt) => self.doubt_list.add(doubt, thread, self.line),
-			Finding::Folder(folder) => self.run_log.know_folder(&folder),
-			Finding::NewSession(session) => self.household.add_session(session),
-			Finding::OtherView(name) => {
-				self.lose(format!("`{name}` changed what a path means"));
-			}
-			Finding::Socket { is_own, name } => self.run_log.name_socket(is_own, name),
-			Finding::Unseen(unseen) => self.run_log.unseen(unseen),
-		}
-	}
-
-	fn await_others(&mut self, effect: Effect) {
-		let order = self
-			.underway_map
-			.await_before(effect, |thread| self.doubt_list.has_happened(thread));
-		match order {
-			Order::Kept(thread_list) => self
-				.doubt_list
-				.close_passed(&thread_list, &mut self.run_log),
-			Order::Lost => self.run_log.unseen(Unseen::NotFollowed(
-				"a path was changed and looked at in the same moment".to_owned(),
-			)),
-			Order::Untouched => {}
-		}
+	fn book(&self) -> MutexGuard<'_, Book> {
+		self.book.lock().unwrap_or_else(PoisonError::into_inner)
 	}
 
 	fn has_everybody_gone(&self) -> bool {
@@ -94,64 +57,173 @@ impl<'visit> Watcher<'visit> {
 			&& waited.iter().all(|one| one.revents() == PollFlags::HUP)
 	}
 
-	pub(crate) fn into_trace(mut self) -> (Trace, Vec<Changed>) {
-		self.doubt_list.close_all(&mut self.run_log);
-		if !self.tally.is_whole() {
-			self.changed_list.push(Changed::Signal);
+	fn help(&self) {
+		let mut memory = Memory::default();
+		while self.queue.wait() {
+			self.serve_waiting(&mut memory, || {});
 		}
-		(self.run_log.into_trace(), self.changed_list)
 	}
 
-	fn left_list(&mut self) -> Vec<u32> {
-		self.household.part_with_witness();
-		self.household.reap();
+	pub(crate) fn into_changed_list(self) -> Vec<Changed> {
+		self.book
+			.into_inner()
+			.unwrap_or_else(PoisonError::into_inner)
+			.into_changed_list()
+	}
+
+	fn is_help_there<'scope, 'watcher>(
+		&'watcher self,
+		scope: &'scope Scope<'scope, 'watcher>,
+	) -> bool {
+		Builder::new()
+			.name("watcher".to_owned())
+			.spawn_scoped(scope, || self.help())
+			.is_ok()
+	}
+
+	fn is_served_beside_others(&self, question: &Question, memory: &mut Memory) -> bool {
+		let _beside_others = self.gate.read().unwrap_or_else(PoisonError::into_inner);
+		let Some(line) = self.book().line_beside_others(question.found()) else {
+			return false;
+		};
+		let look = question.look(memory);
+		if look
+			.as_ref()
+			.is_some_and(|known| self.known_look_set.contains(known))
+		{
+			self.book().look_again(question.found());
+		} else {
+			self.look_first(question, look, line, memory);
+		}
+		let answered = self.listener.go_on(question.found().id);
+		if answered.is_err() && self.may_go_on(question) {
+			self.book().lose_call(question.found().id);
+		}
+		true
+	}
+
+	fn left_list(&self) -> Vec<u32> {
+		let mut book = self.book();
+		book.household().part_with_witness();
+		book.household().reap();
 		if self.has_everybody_gone() {
 			Vec::new()
 		} else {
-			self.household.left_list()
+			book.household().left_list()
 		}
 	}
 
-	fn lose(&mut self, reason: String) {
-		self.is_lost = true;
-		self.run_log.unseen(Unseen::NotFollowed(reason));
+	fn look_first(&self, question: &Question, look: Option<Look>, line: u64, memory: &mut Memory) {
+		let finding_list = question.finding_list(memory, false);
+		if question.is_execution() {
+			let _before = self.execution_count.fetch_add(1, Ordering::Release);
+		}
+		if let Some(first) = look {
+			self.known_look_set.add(first, &finding_list);
+		}
+		self.book().note(question.found(), finding_list, line);
 	}
 
-	pub(crate) fn new(
-		listener: Listener,
-		stop: BorrowedFd<'visit>,
-		command: u32,
-		is_restricted: bool,
-	) -> Self {
+	fn may_go_on(&self, question: &Question) -> bool {
+		!self.listener.holds_calls() && is_alive(question.found().thread)
+	}
+
+	pub(crate) fn new(listener: Listener, stop: BorrowedFd<'visit>, book: Book) -> Self {
 		Self {
-			changed_list: Vec::new(),
-			doubt_list: DoubtList::default(),
-			household: Household::new(command),
-			is_lost: false,
-			is_restricted,
-			line: 0,
+			book: Mutex::new(book),
+			execution_count: AtomicU64::new(0),
+			gate: RwLock::new(()),
+			known_look_set: KnownLookSet::default(),
 			listener,
-			memory: Memory::default(),
-			pace: Pace::new(),
-			run_log: RunLog::default(),
+			pace: Mutex::new(Pace::new()),
+			queue: Queue::default(),
 			stop,
-			tally: Tally::default(),
-			underway_map: UnderwayMap::default(),
 		}
 	}
 
-	pub(crate) fn run<Told>(&mut self, command: &OwnedFd, guest: &Guest, tell_left: Told)
+	pub(crate) fn run<Told>(&self, command: &OwnedFd, guest: &Guest, tell_left: Told)
 	where
+		Told: FnOnce(Vec<u32>),
+	{
+		scope(|scope| {
+			self.watch(scope, command, guest, tell_left);
+			self.queue.close();
+		});
+	}
+
+	fn serve(&self, question: &Question, memory: &mut Memory) {
+		self.pace
+			.lock()
+			.unwrap_or_else(PoisonError::into_inner)
+			.follow(question.found().thread, &self.listener);
+		memory.follow(self.execution_count.load(Ordering::Acquire));
+		if question.is_the_end() {
+			self.book().meet_the_end(question.found());
+			let _: Option<()> = self.listener.go_on(question.found().id).ok();
+			return;
+		}
+		if !question.is_only_a_look() || !self.is_served_beside_others(question, memory) {
+			self.serve_alone(question, memory);
+		}
+	}
+
+	fn serve_alone(&self, question: &Question, memory: &mut Memory) {
+		let _alone = self.gate.write().unwrap_or_else(PoisonError::into_inner);
+		let mut book = self.book();
+		self.known_look_set.forget();
+		let line = book.line_alone(question.found());
+		let finding_list = question.finding_list(memory, book.is_lost());
+		if question.is_execution() {
+			let _before = self.execution_count.fetch_add(1, Ordering::Release);
+		}
+		if effect_of(&finding_list) == Effect::Moves {
+			book.await_others(Effect::Moves);
+		}
+		if finding_list
+			.iter()
+			.any(|finding| matches!(finding, Finding::OtherView(_)))
+		{
+			book.close_every_doubt();
+		}
+		if self.answered(question, &mut book) {
+			book.note(question.found(), finding_list, line);
+		}
+	}
+
+	fn serve_waiting(&self, memory: &mut Memory, mut call_for_help: impl FnMut()) {
+		self.queue.take_all(&self.listener);
+		while let Some(found) = self.queue.next() {
+			if self.queue.is_too_long() {
+				call_for_help();
+			}
+			self.serve(&Question::from(found), memory);
+			self.queue.take_all_unless_somebody_does(&self.listener);
+		}
+	}
+
+	fn watch<'scope, 'watcher, Told>(
+		&'watcher self,
+		scope: &'scope Scope<'scope, 'watcher>,
+		command: &OwnedFd,
+		guest: &Guest,
+		tell_left: Told,
+	) where
 		Told: FnOnce(Vec<u32>),
 	{
 		let mut awaited_list = vec![
 			PollFd::new(guest, PollFlags::empty()),
 			PollFd::new(command, PollFlags::IN),
 		];
+		let mut helper_count = 0;
+		let mut memory = Memory::default();
 		let mut tell = Some(tell_left);
 		loop {
 			match Wake::next(&self.listener, self.stop, awaited_list.last()) {
-				Wake::Asked => self.serve(),
+				Wake::Asked => self.serve_waiting(&mut memory, || {
+					if helper_count < MOST_HELPERS && self.is_help_there(scope) {
+						helper_count = helper_count.saturating_add(1);
+					}
+				}),
 				Wake::Ended => {
 					let _: Option<PollFd<'_>> = awaited_list.pop();
 					if awaited_list.is_empty() {
@@ -162,96 +234,17 @@ impl<'visit> Watcher<'visit> {
 						let _: Option<()> = guest.say_that_the_command_has_ended().ok();
 					}
 				}
-				Wake::Nothing => self.household.reap(),
+				Wake::Nothing => self.book().household().reap(),
 				Wake::Over => {
-					self.household.part_with_witness();
-					return self.household.reap_last();
+					let mut book = self.book();
+					book.household().part_with_witness();
+					return book.household().reap_last();
 				}
 				Wake::Stopped => {
-					return self.lose("`check` stopped watching before the end".to_owned());
+					let reason = "`check` stopped watching before the end".to_owned();
+					return self.book().lose(reason);
 				}
 			}
 		}
 	}
-
-	fn serve(&mut self) {
-		let Ok(found) = self.listener.receive() else {
-			return;
-		};
-		self.line = self.line.saturating_add(1);
-		self.tally.count(found.id);
-		self.pace.follow(found.thread, &self.listener);
-		self.underway_map.forget(found.thread);
-		self.doubt_list
-			.close_before(found.thread, &mut self.run_log);
-		if is_the_end(&found) {
-			self.tally.end_at(found.id);
-			self.household.know_witness(found.thread);
-			let _: Option<()> = self.listener.go_on(found.id).ok();
-			return;
-		}
-		let call = Architecture::of(found.architecture).and_then(|known| known.call(found.number));
-		self.await_others(Effect::Looks);
-		self.doubt_list.postpone(self.line);
-		let finding_list = self.understand(&found, call);
-		if effect_of(&finding_list) == Effect::Moves {
-			self.await_others(Effect::Moves);
-		}
-		if finding_list
-			.iter()
-			.any(|finding| matches!(finding, Finding::OtherView(_)))
-		{
-			self.doubt_list.close_all(&mut self.run_log);
-		}
-		let answered = if call.map(Call::deed) == Some(Deed::AsyncRing) {
-			self.listener.refuse(found.id)
-		} else {
-			self.listener.go_on(found.id)
-		};
-		if answered.is_ok() {
-			return self.answered(&found, finding_list);
-		}
-		if is_alive(found.thread) {
-			self.tally.lose(found.id);
-		}
-	}
-
-	fn understand(&mut self, found: &Notification, call: Option<&'static Call>) -> Vec<Finding> {
-		let mut caller = Caller {
-			argument_list: found.argument_list,
-			finding_list: Vec::new(),
-			is_blind: self.is_lost,
-			is_short: Architecture::of(found.architecture) == Some(Architecture::I386),
-			memory: &mut self.memory,
-			thread: found.thread,
-		};
-		let answer = call.map_or_else(
-			|| Err(ErrorKind::Unsupported.into()),
-			|known| understood(&mut caller, known),
-		);
-		let mut finding_list = mem::take(&mut caller.finding_list);
-		if let Err(error) = answer {
-			finding_list.push(not_followed(call.map(Call::name), &error));
-		}
-		if call.is_some_and(|known| matches!(known.deed(), Deed::Execute(..))) {
-			self.memory.forget();
-		}
-		finding_list
-	}
-}
-
-fn is_the_end(found: &Notification) -> bool {
-	let [first, ..] = found.argument_list;
-	let is_filter = Architecture::of(found.architecture)
-		.and_then(|known| known.call(found.number))
-		.is_some_and(|call| call.deed() == Deed::Filter);
-	is_filter && first == u64::from(MARK)
-}
-
-fn not_followed(name: Option<&str>, error: &io::Error) -> Finding {
-	let text = name.map_or_else(
-		|| "a system call of another kind of processor".to_owned(),
-		|call| format!("a path of `{call}` could not be read: {error}"),
-	);
-	Finding::Unseen(Unseen::NotFollowed(text))
 }

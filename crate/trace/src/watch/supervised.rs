@@ -6,6 +6,7 @@ use launcher::Reason;
 
 use crate::watch::bell::Bell;
 use crate::watch::report::Report;
+use crate::watch::session_set::SessionSet;
 use crate::watch::visit::Tidings;
 
 #[derive(Debug)]
@@ -13,6 +14,7 @@ pub struct Supervised {
 	bell: Arc<Bell>,
 	receiver: Receiver<Tidings>,
 	report: Option<Report>,
+	session_set: SessionSet,
 	unit: u64,
 	word_list: Vec<OsString>,
 }
@@ -32,6 +34,7 @@ impl Supervised {
 	pub(crate) const fn new(
 		bell: Arc<Bell>,
 		receiver: Receiver<Tidings>,
+		session_set: SessionSet,
 		unit: u64,
 		word_list: Vec<OsString>,
 	) -> Self {
@@ -39,6 +42,7 @@ impl Supervised {
 			bell,
 			receiver,
 			report: None,
+			session_set,
 			unit,
 			word_list,
 		}
@@ -61,6 +65,11 @@ impl Supervised {
 				None => return Report::not_traced(Reason::Gone, None),
 			}
 		}
+	}
+
+	#[must_use]
+	pub fn session_list(&self) -> Vec<u32> {
+		self.session_set.list()
 	}
 
 	#[must_use]

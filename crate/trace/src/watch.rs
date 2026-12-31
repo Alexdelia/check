@@ -2,6 +2,7 @@ mod address;
 #[cfg(test)]
 mod address_test;
 mod bell;
+mod book;
 mod caller;
 mod change_deed;
 mod changed;
@@ -16,10 +17,17 @@ mod effect;
 mod effect_test;
 mod filter_deed;
 mod finding;
+mod journal;
+mod known_look;
+#[cfg(test)]
+mod known_look_test;
 mod landing;
 mod left;
 #[cfg(test)]
 mod left_test;
+mod listening;
+#[cfg(test)]
+mod listening_test;
 mod look_deed;
 #[cfg(test)]
 mod look_deed_test;
@@ -36,8 +44,11 @@ mod pace_test;
 mod process_state;
 #[cfg(test)]
 mod process_state_test;
+mod question;
+mod queue;
 mod report;
 mod right;
+mod session_set;
 mod side_deed;
 mod sight;
 #[cfg(test)]
@@ -61,6 +72,7 @@ mod wake;
 mod watcher;
 
 pub use changed::Changed;
+pub use journal::Journal;
 pub use report::Report;
 pub use supervised::Supervised;
 pub use supervisor::Supervisor;

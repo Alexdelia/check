@@ -6,7 +6,6 @@ use shell::ShellError;
 use ui::{ReportDetailBlock, ReportOutcome};
 use workspace::{ShellState, Workspace};
 
-use crate::check_end::Warning;
 use crate::check_run::CheckRun;
 use crate::message::message;
 use crate::row_end::{tell_tail, without_line};
@@ -15,14 +14,14 @@ use crate::run_error::RunError;
 const NAME: &str = "shell";
 
 fn log(run: &CheckRun<'_>, error: &ShellError) -> Option<PathBuf> {
-	if error.output.is_empty() {
+	if error.output.is_empty() || !run.session.has_log() {
 		return None;
 	}
 	let path = run.session.run_dir().join(run.ref_name.log(NAME));
 	match fs::write(&path, format!("{output}\n", output = error.output)) {
 		Ok(()) => Some(path),
 		Err(cause) => {
-			run.warn_once(&Warning::new(format!("cannot write a log: {cause}")));
+			run.session.log_failed(cause);
 			None
 		}
 	}

@@ -13,10 +13,9 @@ const TOLD_SKIP_LIST: [(SkipReason, &str); 4] = [
 	(SkipReason::Untouched, "untouched"),
 ];
 
-pub(crate) fn plan_text(hint: RunHint<'_>) -> String {
+pub(crate) fn plan_text(hint: RunHint<'_>, warning_list: &[String]) -> String {
 	let opened = hint.opened;
-	let mut line_list: Vec<String> = opened
-		.warning_list
+	let mut line_list: Vec<String> = warning_list
 		.iter()
 		.map(|warning| format!("warning: {warning}"))
 		.collect();

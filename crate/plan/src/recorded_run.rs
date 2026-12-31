@@ -71,7 +71,7 @@ impl RecordedRun<'_> {
 
 	fn recorded(&self, unrecorded: &UnrecordedPath) -> Result<RecordedInput, String> {
 		if let Some(unseen) = self.trace.unseen_list.first() {
-			return Err(format!("the run did what cannot be recorded: {unseen:?}"));
+			return Err(unseen.to_string());
 		}
 		let modified = self
 			.trace

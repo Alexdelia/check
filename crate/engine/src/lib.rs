@@ -69,6 +69,9 @@ mod leader_start;
 #[cfg(test)]
 mod leader_start_test;
 mod left_out;
+mod leftover_text;
+#[cfg(test)]
+mod leftover_text_test;
 mod line_end;
 #[cfg(test)]
 mod line_end_test;
@@ -146,6 +149,10 @@ mod stored;
 #[cfg(test)]
 mod test_support;
 mod theme;
+mod trace_report;
+#[cfg(test)]
+mod trace_report_test;
+mod tracing;
 mod unit_flow;
 mod unkeyed_input;
 mod unmatched_pattern;
@@ -154,6 +161,9 @@ mod unowned_change;
 mod unowned_change_test;
 mod untracked_input;
 mod verdict_end;
+mod watch_memory;
+#[cfg(test)]
+mod watch_memory_test;
 mod workplace;
 mod worse_exit;
 #[cfg(test)]

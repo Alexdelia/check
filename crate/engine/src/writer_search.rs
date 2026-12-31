@@ -10,7 +10,7 @@ use crate::cargo_folder::cargo_folder;
 use crate::check_job::CheckJob;
 use crate::execution::Execution;
 use crate::movement::Movement;
-use crate::recorded::RunTrace;
+use crate::tracing::{RunTrace, can_trace};
 use crate::workplace::PlaceKind;
 use crate::writer::{Suspicion, Witness, Writer};
 
@@ -20,7 +20,7 @@ pub(crate) struct WriterSearch<'run> {
 	pub job: &'run CheckJob<'run>,
 	pub known: &'run Writer,
 	pub movement: &'run Movement,
-	pub trace: &'run RunTrace,
+	pub trace: &'run io::Result<RunTrace>,
 }
 
 impl WriterSearch<'_> {
@@ -54,12 +54,14 @@ impl WriterSearch<'_> {
 			return Witness::OwnPlace;
 		}
 		match self.trace {
-			Ok(Some(known)) => Witness::Trace {
-				is_whole: does_all_again(self.job),
+			Ok(RunTrace::Traced(known)) => Witness::Trace {
+				is_whole: self.job.planned.check.recorded || does_all_again(self.job),
 				root: admission.place.root.clone(),
 				trace: Arc::clone(known),
 			},
-			Ok(None) | Err(_) => Witness::Nobody,
+			Ok(RunTrace::Refused | RunTrace::Unasked | RunTrace::Without(_)) | Err(_) => {
+				Witness::Nobody
+			}
 		}
 	}
 
@@ -79,11 +81,20 @@ impl WriterSearch<'_> {
 	}
 }
 
-pub(crate) fn can_prove(job: &CheckJob<'_>, kind: PlaceKind) -> bool {
-	kind == PlaceKind::Snapshot
-		|| (does_all_again(job)
+pub(crate) fn can_prove<'call>(
+	job: &'call CheckJob<'call>,
+	execution: &'call Execution<'call>,
+	movement: &'call Movement,
+) -> LocalFuture<'call, bool> {
+	Box::pin(async move {
+		let is_quiet = movement.changed_set.is_empty() && job.attempt.changed_set.is_empty();
+		if is_quiet || execution.admission.place.kind == PlaceKind::Snapshot {
+			return true;
+		}
+		does_all_again(job)
 			&& job.attempt.trace != TraceWish::Never
-			&& job.run.tracer().is_some())
+			&& can_trace(job, execution).await
+	})
 }
 
 fn does_all_again(job: &CheckJob<'_>) -> bool {

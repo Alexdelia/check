@@ -131,8 +131,10 @@ impl AsFd for Meeting {
 impl News {
 	fn of(letter: Letter) -> Self {
 		match (letter.message, letter.descriptor) {
-			(Message::Installed, Some(descriptor)) => Self::Watched(Listener::from(descriptor)),
-			(Message::Installed, None) => Self::NotArrived,
+			(Message::Installed { holds_calls }, descriptor) => descriptor
+				.map_or(Self::NotArrived, |known| {
+					Self::Watched(Listener::handed_over(known, holds_calls))
+				}),
 			(Message::NotInstalled(number), _) => Self::NotInstalled(Reason::of_number(number)),
 			(Message::NotStarted(number), _) => {
 				Self::NotStarted(io::Error::from_raw_os_error(number))

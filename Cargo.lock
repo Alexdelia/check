@@ -188,6 +188,7 @@ dependencies = [
  "cli-core-ui",
  "insta",
  "jiff",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",
@@ -215,6 +216,7 @@ dependencies = [
  "check-finding",
  "check-hook",
  "check-judge",
+ "check-launcher",
  "check-plan",
  "check-rewrite",
  "check-rust",
@@ -298,8 +300,9 @@ dependencies = [
 name = "check-launcher"
 version = "0.1.0"
 dependencies = [
- "check-capture",
  "check-listener",
+ "cli-core-proc",
+ "cli-core-ui",
  "libc",
  "rustix",
  "tempfile",
@@ -421,6 +424,7 @@ dependencies = [
  "check-capture",
  "check-launcher",
  "check-listener",
+ "check-tree",
  "cli-core-once",
  "proptest",
  "rustix",
@@ -437,6 +441,7 @@ dependencies = [
  "cli-core-lockfile",
  "ignore",
  "proptest",
+ "rustix",
  "serde",
  "serde_json",
  "sha1",
