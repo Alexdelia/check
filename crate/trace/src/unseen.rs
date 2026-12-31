@@ -5,5 +5,6 @@ pub enum Unseen {
 	AsyncRing,
 	Daemon(PathBuf),
 	Network(String),
+	NotFollowed(String),
 	Repository(PathBuf),
 }
