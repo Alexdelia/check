@@ -54,7 +54,8 @@ After that, `check` is enough.
 
 - its program is missing: the check is written all the same, and fails with the way to get the program
 - it cannot be translated (docker, `fail`, a pattern over several lines, a script that reads `PRE_COMMIT_*`, a hook of another repository whose command is not known here): 1 warning, and its name in a comment of `check.toml`
-- a part of the YAML that is not understood: the same, the other hooks are written, exit `1`
+- a hook of a wrong shape (`args` is a map): the same, the other hooks are written, exit `1`
+- a file that is no YAML: nothing is written, its line and column are told, exit `78`
 - its command writes files (`dart format`, `uv run black`, `sed -i`, `bash -c 'black .'`, codespell with `write-changes` in its configuration, ..): a `format` when it is given files, otherwise the same command that only judges; without one, 1 warning. A script that writes is not recognized
 - its `additional_dependencies` (plugins of flake8, types for mypy, ..): not installed, named in 1 warning and in a comment of `check.toml`; without them the tool judges less
 - its file type, `types: [shell]`: the names pre-commit knows for it; scripts without extension are named in 1 warning
