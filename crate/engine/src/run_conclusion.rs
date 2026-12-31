@@ -2,7 +2,7 @@ use capture::LocalFuture;
 use verdict::JudgeEnd;
 
 use crate::attempt::AttemptEnd;
-use crate::check_end::CheckEnd;
+use crate::check_end::{CheckEnd, Warning};
 use crate::check_job::CheckJob;
 use crate::conclusion::Conclusion;
 use crate::execution::Execution;
@@ -84,10 +84,10 @@ fn without_outcome<'call>(
 		}
 		kept_ended(job, execution).await;
 		match judge_end {
-			JudgeEnd::Broken(_) | JudgeEnd::Judged => share(job, &end, None).await,
+			JudgeEnd::Broken(_) | JudgeEnd::Judged => share(job, execution, &end, None).await,
 			JudgeEnd::Stopped => {}
 			JudgeEnd::TimedOut => {
-				share(job, &end, Some(execution.step.stopwatch.limit())).await;
+				share(job, execution, &end, Some(execution.step.stopwatch.limit())).await;
 			}
 		}
 		AttemptEnd::ended(end)
@@ -96,6 +96,8 @@ fn without_outcome<'call>(
 
 fn warned_end(job: &CheckJob<'_>, execution: &Execution<'_>, judged: &Judged) -> CheckEnd {
 	let mut end = verdict_end(job, execution, &judged.judgment);
+	end.warning_list
+		.extend(execution.prepared.blind_text.clone().map(Warning::new));
 	end.warning_list.extend(untracked_warning(
 		job.listing().get(),
 		job.planned,

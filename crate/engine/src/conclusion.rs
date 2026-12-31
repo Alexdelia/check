@@ -86,7 +86,7 @@ impl<'run> Conclusion<'run> {
 			remembered_change(self.job, &self.movement, &BTreeSet::new()).await;
 			if self.outcome == Outcome::Broken {
 				kept_ended(self.job, self.execution).await;
-				share(self.job, &self.end, None).await;
+				share(self.job, self.execution, &self.end, None).await;
 				return AttemptEnd::ended(self.end);
 			}
 			if self.outcome == Outcome::Passed {

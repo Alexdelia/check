@@ -172,6 +172,7 @@ impl ReadyDraft<'_> {
 			ignored_list: ignored_set.iter().cloned().collect(),
 			input_set,
 			outside: self.outside,
+			outward: self.identity.draft.outward.clone(),
 			passed_list: self.answer.passed_list,
 			reads_history: self.identity.draft.part_map.contains_key(HISTORY),
 			reason,

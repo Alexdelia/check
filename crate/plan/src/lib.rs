@@ -44,6 +44,9 @@ mod outside_package_test;
 mod outside_removed_test;
 #[cfg(test)]
 mod outside_scope_test;
+mod outward_input;
+#[cfg(test)]
+mod outward_input_test;
 mod own_change;
 mod parallel;
 mod part_draft;
@@ -99,6 +102,7 @@ mod work;
 
 pub use basis::Basis;
 pub use outside_memory::OutsideMemory;
+pub use outward_input::{OutwardDifference, OutwardInput};
 pub use plan::{Plan, plan};
 pub use plan_request::{PlanOption, PlanRequest};
 pub use plan_state::{Block, PlanState, SkipReason};

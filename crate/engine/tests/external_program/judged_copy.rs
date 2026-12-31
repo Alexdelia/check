@@ -1,13 +1,10 @@
 use std::fs;
 use std::os::unix::fs::symlink;
 
-use tempfile::TempDir;
-
 use crate::project::Project;
 
 const COMMAND: &str = "[check.a]\ncommand = [\"typos\"]\ninput = [\"*.txt\"]\n";
 const COMMIT: [&str; 6] = ["run", "full", "--jobs", "1", "--commit", "HEAD"];
-const PRESET: &str = "[check.typos]\n";
 
 fn assert_judged_once(project: &Project) {
 	for _ in 0..2_u8 {
@@ -23,17 +20,6 @@ fn project(setting: &str) -> Project {
 	project.tool("typos", "cat *.txt >>\"$top/tool.log\"");
 	project.write("a.txt", "a\n");
 	project
-}
-
-#[test]
-fn configuration_above_the_repository_is_no_moved_input_of_a_commit() {
-	let mut project = project(PRESET);
-	let cache = TempDir::new().unwrap();
-	project.set("CHECK_CACHE_DIR", cache.path());
-	fs::write(project.path("typos.toml"), "").unwrap();
-	project.commit("text");
-
-	assert_judged_once(&project);
 }
 
 #[test]
@@ -56,6 +42,7 @@ fn configuration_in_a_submodule_is_no_moved_input_of_a_commit() {
 		"sub",
 	]);
 	project.commit("text");
+	project.write("a.txt", "dirty\n");
 
 	assert_judged_once(&project);
 }
@@ -96,4 +83,15 @@ fn link_still_leads_into_the_copy_once_it_is_filled_again() {
 	assert!(shown.contains("KO spoiler"), "{shown}");
 	assert!(!shown.contains("KO innocent"), "{shown}");
 	assert_eq!(project.line_count("tool.log"), 2, "{shown}");
+}
+
+#[test]
+fn absolute_link_out_of_the_repository_is_no_moved_input_of_a_commit() {
+	let project = project(COMMAND);
+	fs::write(project.path("outside"), "").unwrap();
+	symlink(project.path("outside"), project.root().join("b.txt")).unwrap();
+	project.commit("text");
+	project.write("a.txt", "dirty\n");
+
+	assert_judged_once(&project);
 }

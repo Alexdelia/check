@@ -10,13 +10,13 @@ fn tagged_project() -> Project {
 	let project = Project::new(SETTING);
 	project.tool(
 		"first",
-		"echo go >\"$top/started\"; read -r _ <\"$top/gate\"",
+		"read -r number <n.txt; echo go >\"$top/started\"; read -r _ <\"$top/gate_$number\"",
 	);
 	project.tool("second", "echo run >>\"$top/second.log\"");
 	drop(project.fifo("started"));
-	drop(project.fifo("gate"));
 	project.write("k.txt", "k\n");
 	for number in 0..=COPY_COUNT {
+		drop(project.fifo(&format!("gate_{number}")));
 		project.write("n.txt", &format!("{number}\n"));
 		project.commit("n");
 		project.git(&["tag", &format!("c{number}")]);
@@ -35,12 +35,14 @@ fn run_that_waits_for_a_copy_of_the_files_holds_no_other_run_up() {
 		drop(fs::read(project.path("started")).unwrap());
 		started
 	};
-	let open = || fs::write(project.path("gate"), "go\n").unwrap();
+	let open = |number: usize| {
+		fs::write(project.path(&format!("gate_{number}")), "go\n").unwrap();
+	};
 	let known = opened(
 		"known",
 		&["run", "full", "--commit", &last, "--name", "first"],
 	);
-	open();
+	open(COPY_COUNT);
 	assert_eq!(known.end().code, Some(0_i32));
 
 	let commit_run =
@@ -58,8 +60,8 @@ fn run_that_waits_for_a_copy_of_the_files_holds_no_other_run_up() {
 		&commit_run(&last).each_ref().map(String::as_str),
 	);
 	drop(project.run("sleep", &["0.4"]));
-	for _ in &holder_list {
-		open();
+	for number in 0..COPY_COUNT {
+		open(number);
 	}
 
 	for holder in holder_list {

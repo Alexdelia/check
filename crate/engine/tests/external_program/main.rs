@@ -1,4 +1,6 @@
 #[cfg(test)]
+mod blind_copy;
+#[cfg(test)]
 mod cargo_project;
 #[cfg(test)]
 mod copy_wait;

@@ -21,11 +21,9 @@ use crate::unkeyed_input::unkeyed_message;
 use crate::writer::Writer;
 use crate::writer_memory::WriterMemory;
 
-const SNAPSHOT_HISTORY_MESSAGE: &str =
-	"it reads git history, which its copy of the files does not have: result not stored";
-
 enum Obstacle {
 	Note(String),
+	Told,
 	Warning(String),
 }
 
@@ -49,6 +47,7 @@ pub(crate) fn kept<'call>(
 	Box::pin(async move {
 		match obstacle(job, execution, &judged) {
 			Some(Obstacle::Note(text)) => end.note = Some(text),
+			Some(Obstacle::Told) => {}
 			Some(Obstacle::Warning(text)) => end.warning_list.push(Warning::new(text)),
 			None => {
 				let recorded = recorded(job, execution, &judged.judgment, trace).await;
@@ -62,7 +61,7 @@ pub(crate) fn kept<'call>(
 				}
 			}
 		}
-		share(job, &end, None).await;
+		share(job, execution, &end, None).await;
 		end
 	})
 }
@@ -109,8 +108,11 @@ fn standing_obstacle(job: &CheckJob<'_>, execution: &Execution<'_>) -> Option<Ob
 			link = link.display()
 		)));
 	}
-	(job.ready.reads_history && execution.admission.place.is_snapshot())
-		.then(|| Obstacle::Warning(SNAPSHOT_HISTORY_MESSAGE.to_owned()))
+	execution
+		.prepared
+		.blind_text
+		.as_ref()
+		.map(|_| Obstacle::Told)
 }
 
 fn recorded<'call>(
@@ -194,10 +196,14 @@ pub(crate) fn remembered_writer<'call>(
 
 pub(crate) fn share<'call>(
 	job: &'call CheckJob<'call>,
+	execution: &'call Execution<'call>,
 	end: &'call CheckEnd,
 	limit: Option<Duration>,
 ) -> LocalFuture<'call, ()> {
 	Box::pin(async move {
+		if execution.prepared.blind_text.is_some() {
+			return;
+		}
 		let state = match &end.verdict {
 			Verdict::Broken(breakage) => SharedState::Broken(breakage.message.clone()),
 			Verdict::Failed => SharedState::Failed,
