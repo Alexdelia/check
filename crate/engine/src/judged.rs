@@ -47,6 +47,7 @@ impl Judged {
 			failed_list: Vec::new(),
 			note: None,
 			passed_list: Vec::new(),
+			remark_list: Vec::new(),
 			text: String::new(),
 		})
 	}
@@ -133,6 +134,7 @@ fn command_judged<'call>(
 			permit: &job.run.permit,
 			permit_count: job.run.permit_count,
 			progress: &|progress| execution.progress.tell(progress),
+			project_file: &job.project_file(),
 			root: &execution.admission.place.root,
 			scratch: &execution.prepared.folder.scratch,
 			settled: &|end| execution.flow.add(end),

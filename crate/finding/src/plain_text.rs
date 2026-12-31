@@ -53,6 +53,10 @@ const fn is_intermediate(character: char) -> bool {
 	matches!(character, ' '..='/')
 }
 
+fn is_plain(text: &str) -> bool {
+	!text.contains(|character: char| character.is_control() && !matches!(character, '\n' | '\t'))
+}
+
 const fn is_parameter(character: char) -> bool {
 	matches!(character, '0'..='?')
 }
@@ -70,6 +74,20 @@ pub(crate) fn plain(text: &str) -> String {
 		}
 	}
 	screen.finish()
+}
+
+pub(crate) fn plain_owned(byte_list: Vec<u8>) -> String {
+	if let Some(note) = binary_note(&byte_list) {
+		return note;
+	}
+	match String::from_utf8(byte_list) {
+		Ok(mut text) if is_plain(&text) => {
+			text.truncate(text.trim_end().len());
+			text
+		}
+		Ok(text) => plain(&text),
+		Err(broken) => plain(&byte_text::decode(broken.as_bytes())),
+	}
 }
 
 pub(crate) fn plain_byte_list(byte_list: &[u8]) -> String {

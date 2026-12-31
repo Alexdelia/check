@@ -1,0 +1,10 @@
+ INFO zizmor: 🌈 zizmor v1.34.0
+ WARN collect_inputs: zizmor::registry::input: failed to validate file://.github/workflows/w.yml as workflow: input does not match expected validation schema
+fatal: no audit was performed
+error: no inputs collected
+ |
+ = help: collection yielded no auditable inputs
+ = help: at least one valid, auditable input must be given
+
+Caused by:
+    no inputs collected

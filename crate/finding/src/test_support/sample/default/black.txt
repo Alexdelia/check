@@ -1,0 +1,7 @@
+error: cannot parse: demo/broken.py:1:8
+    def one(:
+           ^
+ParseError: bad input
+
+Oh no! 💥 💔 💥
+1 file would fail to reformat.

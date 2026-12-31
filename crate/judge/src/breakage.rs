@@ -1,7 +1,6 @@
 use std::path::Path;
 
-use capture::Captured;
-use finding::{Parsed, bare_message, plain_text};
+use finding::{Parsed, bare_message};
 use verdict::Breakage;
 
 pub(crate) fn no_folder(program: &str, directory: &Path) -> Breakage {
@@ -22,15 +21,16 @@ pub(crate) fn refused(program: &str, refusal: &str) -> Breakage {
 	broken(format!("{program} gave no verdict: {refusal}"))
 }
 
-pub(crate) fn unexpected_end(program: &str, captured: &Captured, parsed: &Parsed) -> Breakage {
-	let end = captured.code.map_or_else(
+pub(crate) fn unexpected_end(program: &str, code: Option<i32>, parsed: &Parsed) -> Breakage {
+	let end = code.map_or_else(
 		|| "was killed by a signal".to_owned(),
-		|code| format!("ended with exit code {code}"),
+		|known| format!("ended with exit code {known}"),
 	);
 	let reason = parsed
 		.refusal
 		.clone()
-		.or_else(|| reason(captured, &parsed.text))
+		.or_else(|| parsed.error_line.clone())
+		.or_else(|| first_line(&parsed.text))
 		.map_or_else(String::new, |line| {
 			format!(": {message}", message = bare_message(&line))
 		});
@@ -49,15 +49,9 @@ pub(crate) const fn broken(message: String) -> Breakage {
 	}
 }
 
-fn line_list(text: &str) -> impl Iterator<Item = &str> {
-	text.lines().map(str::trim).filter(|line| !line.is_empty())
-}
-
-fn reason(captured: &Captured, shown: &str) -> Option<String> {
-	let error_text = plain_text(&captured.stderr);
-	line_list(&error_text)
-		.find(|line| bare_message(line) != *line && shown.contains(line))
-		.or_else(|| line_list(&error_text).find(|line| shown.contains(line)))
-		.or_else(|| line_list(shown).next())
+fn first_line(text: &str) -> Option<String> {
+	text.lines()
+		.map(str::trim)
+		.find(|line| !line.is_empty())
 		.map(str::to_owned)
 }

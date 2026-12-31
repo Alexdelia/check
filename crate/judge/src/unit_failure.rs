@@ -1,7 +1,8 @@
 use std::collections::{BTreeSet, HashSet};
+use std::mem;
 use std::sync::Arc;
 
-use finding::{Finding, Severity, bare_message};
+use finding::{Finding, Guess, LeftOut, Severity, bare_message};
 use verdict::{FailedUnit, Failure, Subject};
 
 use crate::answer::Answer;
@@ -14,6 +15,8 @@ pub(crate) struct UnitFailure {
 	pub code: i32,
 	pub finding_list: Vec<Finding>,
 	pub group: Arc<BTreeSet<Subject>>,
+	pub guess: Guess,
+	pub is_told_beside: bool,
 	pub text: String,
 }
 
@@ -24,6 +27,8 @@ impl UnitFailure {
 		}
 		self.group = joined(&self.group, other.group);
 		self.finding_list.extend(other.finding_list);
+		self.guess = joined_guess(mem::take(&mut self.guess), other.guess);
+		self.is_told_beside |= other.is_told_beside;
 		if other.text.is_empty() || other.text == self.text {
 			return;
 		}
@@ -38,22 +43,27 @@ impl UnitFailure {
 			code: answer.code,
 			finding_list: answer.finding_list.clone(),
 			group: Arc::default(),
+			guess: Guess::clone(&answer.guess),
+			is_told_beside: false,
 			text: answer.text.clone(),
 		}
 	}
 
 	pub(crate) fn unit(self, subject: Subject, rule: FindingRule) -> FailedUnit {
-		let mut seen_set = HashSet::new();
-		let unique_list: Vec<Finding> = self
-			.finding_list
-			.into_iter()
-			.filter(|finding| seen_set.insert(finding.clone()))
-			.collect();
-		let blamed_list = blamed(unique_list, rule);
+		let blamed_list = blamed(unique(self.finding_list), rule);
 		let is_proven = blamed_list.iter().any(|finding| rule.proves(finding));
 		let mut finding_list = ranked(blamed_list, rule);
-		if finding_list.is_empty() {
-			let finding = unexplained(&self.text, self.code);
+		let is_guessed = finding_list.is_empty() && !self.guess.finding_list.is_empty();
+		if is_guessed {
+			finding_list = blamed_guess(unique(self.guess.finding_list), rule);
+		}
+		let is_unexplained = if is_guessed {
+			!self.guess.is_whole
+		} else {
+			finding_list.is_empty() && !self.is_told_beside
+		};
+		if is_unexplained {
+			let finding = unexplained(&self.text, self.code, &finding_list);
 			finding_list.push(match subject.path() {
 				Some(path) if !path.as_os_str().is_empty() => finding.at(path),
 				_ => finding,
@@ -62,6 +72,11 @@ impl UnitFailure {
 		FailedUnit {
 			failure: Failure {
 				finding_list,
+				left_out: if is_guessed {
+					self.guess.left_out
+				} else {
+					LeftOut::default()
+				},
 				text: self.text,
 				..Failure::default()
 			},
@@ -90,6 +105,16 @@ fn blamed(finding_list: Vec<Finding>, rule: FindingRule) -> Vec<Finding> {
 		.collect()
 }
 
+fn blamed_guess(finding_list: Vec<Finding>, rule: FindingRule) -> Vec<Finding> {
+	let (told_list, blamable_list): (Vec<Finding>, Vec<Finding>) = finding_list
+		.into_iter()
+		.partition(|finding| finding.severity == Severity::Info);
+	blamed(blamable_list, rule)
+		.into_iter()
+		.chain(told_list)
+		.collect()
+}
+
 fn joined(known: &Arc<BTreeSet<Subject>>, next: Arc<BTreeSet<Subject>>) -> Arc<BTreeSet<Subject>> {
 	if next.is_empty() {
 		Arc::clone(known)
@@ -97,6 +122,20 @@ fn joined(known: &Arc<BTreeSet<Subject>>, next: Arc<BTreeSet<Subject>>) -> Arc<B
 		next
 	} else {
 		Arc::new(known.union(&next).cloned().collect())
+	}
+}
+
+fn joined_guess(known: Guess, other: Guess) -> Guess {
+	if known.finding_list.is_empty() {
+		return other;
+	}
+	if other.finding_list.is_empty() {
+		return known;
+	}
+	Guess {
+		finding_list: [known.finding_list, other.finding_list].concat(),
+		is_whole: known.is_whole && other.is_whole,
+		left_out: known.left_out.with(other.left_out),
 	}
 }
 
@@ -114,13 +153,18 @@ fn ranked(finding_list: Vec<Finding>, rule: FindingRule) -> Vec<Finding> {
 		.collect()
 }
 
-pub(crate) fn unexplained(text: &str, code: i32) -> Finding {
+pub(crate) fn unexplained(text: &str, code: i32, told_list: &[Finding]) -> Finding {
 	let line_list: Vec<&str> = text
 		.lines()
 		.map(str::trim_end)
 		.filter(|line| !line.is_empty())
 		.collect();
-	let is_error = |line: &&&str| bare_message(line) != line.trim();
+	let is_told = |line: &str| {
+		told_list
+			.iter()
+			.any(|finding| !finding.message.is_empty() && line.contains(&finding.message))
+	};
+	let is_error = |line: &&&str| bare_message(line) != line.trim() && !is_told(line);
 	let Some(head) = line_list.iter().find(is_error).or_else(|| line_list.last()) else {
 		return Finding::error(format!("exit code {code}"));
 	};
@@ -135,4 +179,12 @@ pub(crate) fn unexplained(text: &str, code: i32) -> Finding {
 	}
 	let start = rest_list.len().saturating_sub(DETAIL_LINE_COUNT);
 	finding.detailed(rest_list.get(start..).unwrap_or_default().join("\n"))
+}
+
+fn unique(finding_list: Vec<Finding>) -> Vec<Finding> {
+	let mut seen_set = HashSet::new();
+	finding_list
+		.into_iter()
+		.filter(|finding| seen_set.insert(finding.clone()))
+		.collect()
 }

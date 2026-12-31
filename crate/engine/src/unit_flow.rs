@@ -42,6 +42,7 @@ impl UnitFlow {
 				failed_list: Vec::new(),
 				note: None,
 				passed_list: Vec::new(),
+				remark_list: Vec::new(),
 				text: String::new(),
 			}),
 			kept_set: RefCell::default(),

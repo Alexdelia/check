@@ -1,3 +1,6 @@
+pub(crate) mod any_json;
+#[cfg(test)]
+mod any_json_test;
 pub(crate) mod biome;
 #[cfg(test)]
 mod biome_test;
@@ -29,6 +32,9 @@ mod doctest_test;
 pub(crate) mod gcc;
 #[cfg(test)]
 mod gcc_test;
+pub(crate) mod github;
+#[cfg(test)]
+mod github_test;
 pub(crate) mod gitleaks;
 #[cfg(test)]
 mod gitleaks_test;
@@ -36,6 +42,11 @@ pub(crate) mod hadolint;
 #[cfg(test)]
 mod hadolint_test;
 mod json;
+pub(crate) mod json_fact;
+mod json_key;
+#[cfg(test)]
+mod json_key_test;
+pub(crate) mod json_walk;
 mod network_failure;
 #[cfg(test)]
 mod network_failure_test;
@@ -46,7 +57,6 @@ mod path_list_test;
 pub(crate) mod pattern;
 #[cfg(test)]
 mod pattern_test;
-pub(crate) mod raw;
 #[cfg(test)]
 mod raw_test;
 mod redaction;
@@ -61,7 +71,7 @@ pub(crate) mod rustfmt;
 #[cfg(test)]
 mod rustfmt_test;
 pub(crate) mod sarif;
-mod sarif_document;
+pub(crate) mod sarif_document;
 mod sarif_location;
 #[cfg(test)]
 mod sarif_location_test;

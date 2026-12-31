@@ -1,0 +1,117 @@
+== actionlint
+error .github/workflows/w.yml:7:23 "github.event.issue.title" is potentially untrusted. avoid using it directly in inline scripts. instead, pass it through an environment variable. see https://docs.github.com/en/actions/reference/security/secure-use#good-practices-for-mitigating-script-injection-attacks for more details [expression]
+error .github/workflows/w.yml:8:9 step must run script with "run" section or run action with "uses" section [syntax-check]
+== bandit
+error demo/a.py:2 Issue: [B404:blacklist] Consider possible security implications associated with the subprocess module [-]
+error demo/a.py:6:4 Issue: [B607:start_process_with_partial_path] Starting a process with a partial executable path [-]
+Issue: [B602:subprocess_popen_with_shell_equals_true] subprocess call with shell=True seems safe, but may be changed in the future, consider rewriting without shell
+== bash
+error broken.sh:5 unexpected EOF while looking for matching `"' [-]
+== black
+error demo/broken.py:1:8 cannot parse [-]
+and the output
+== check-jsonschema
+error .github/workflows/w.yml $.jobs.a: {'runs-on': 'ubuntu-latest', 'steps': [{'run': 'echo ${{ github.event.issue.title }}'}, {'rum': 'echo'}]} is not valid under any of the given schemas [-]
+and the output
+== codespell
+error t.md:5 teh ==> the [-]
+== deadnix
+warning t.nix:1:16 Unused declarations were found [-]
+== flake8
+error demo/a.py:1:1 'os' imported but unused [F401]
+== hadolint-gnu
+warning Dockerfile:1 Always tag the version of an image explicitly [DL3006]
+warning Dockerfile:2 Use WORKDIR to switch to a directory [DL3003]
+Use 'cd ... || exit' or 'cd ... || return' in case cd fails.
+== hadolint
+warning Dockerfile:1 Always tag the version of an image explicitly [DL3006]
+warning Dockerfile:2 Use WORKDIR to switch to a directory [DL3003]
+Use 'cd ... || exit' or 'cd ... || return' in case cd fails.
+== isort
+error demo/a.py Imports are incorrectly sorted and/or formatted [-]
+== lychee
+error t.md:5:5 file:///repo/none.md | File not found. Check if file exists and path is correct [-]
+== make
+error Makefile:2 make: *** Error 1 [-]
+and the output
+== markdownlint-cli2
+error t.md:3 Multiple consecutive blank lines [Expected: 1; Actual: 2] [MD012/no-multiple-blanks]
+error t.md:4 Multiple consecutive blank lines [Expected: 1; Actual: 3] [MD012/no-multiple-blanks]
+== markdownlint
+error t.md:3 Multiple consecutive blank lines [Expected: 1; Actual: 2] [MD012/no-multiple-blanks]
+error t.md:4 Multiple consecutive blank lines [Expected: 1; Actual: 3] [MD012/no-multiple-blanks]
+== mdformat
+error t.md File is not formatted [-]
+== mypy
+error demo/a.py:7 Incompatible return value type (got "int", expected "str") [return-value]
+== nixfmt
+error t.nix not formatted [-]
+== py-compile
+error demo/broken.py:1 SyntaxError: invalid syntax [-]
+== pylint
+error demo/a.py:1 Missing module docstring [C0114]
+Unused import os
+error demo/a.py:5 Missing function or method docstring [C0116]
+== pyright-json
+error demo/a.py:7:12 Type "int" is not assignable to return type "str" "int" is not assignable to "str" [reportReturnType]
+error demo/broken.py:1:8 "(" was not closed [-]
+error demo/broken.py:1:9 Expected parameter name [-]
+Position-only parameter separator not allowed as first parameter
+error demo/broken.py:2:5 Expected expression [-]
+error demo/broken.py:3:1 Expected ":" [-]
+Expected expression
+Statements must be separated by newlines or semicolons
+== pyright
+error demo/a.py:7:12 Type "int" is not assignable to return type "str" [-]
+"int" is not assignable to "str" (reportReturnType)
+error demo/broken.py:1:8 "(" was not closed [-]
+error demo/broken.py:1:9 Expected parameter name [-]
+Position-only parameter separator not allowed as first parameter
+error demo/broken.py:2:5 Expected expression [-]
+error demo/broken.py:3:1 Expected ":" [-]
+Expected expression
+Statements must be separated by newlines or semicolons
+== python-yaml
+error t.yaml:4:1 expected the node content, but found '<stream end>' [-]
+and the output
+== ruff-format
+error demo/broken.py:1:9 invalid-syntax: Expected a parameter or the end of the parameter list [-]
+error test_b.py:3:1 unformatted: File would be reformatted [-]
+== ruff
+error demo/a.py:1:8 `os` imported but unused [F401]
+== rumdl
+error t.md:3:1 Multiple consecutive blank lines between content (3 found, 1 allowed) [*] [MD012]
+error t.md:5:9 Relative link 'none.md' does not exist [MD057]
+== shellcheck
+info run.sh:2 Double quote to prevent globbing and word splitting [SC2086]
+== shfmt
+== statix
+== taplo
+error t.toml:2:1 conflicting keys [-]
+and the output
+== tombi
+error t.toml:2:1 duplicate key: a [-]
+== ty
+error demo/a.py:7:12 Return type does not match returned value [invalid-explicit-return]
+== typos
+error t.md:5:1 `teh` should be `the` [-]
+== unittest
+error test_a.py:6 AssertionError: 1 != 2 [-]
+FAIL: test_a (test_a.A.test_a)
+== vulture
+error demo/a.py:1 unused import 'os' (90% confidence) [-]
+error demo/a.py:5 unused function 'one' (60% confidence) [-]
+error demo/broken.py:1 invalid syntax at "def one(:" [-]
+== xmllint
+error t.xml:3 parser error : Opening and ending tag mismatch: b line 2 and a [-]
+== yamlfmt
+error t.yaml:3 did not find expected node content [-]
+== yamllint
+warning t.yaml:1:1 missing document start "---" [document-start]
+error t.yaml:2:1 duplication of key "a" in mapping [key-duplicates]
+error t.yaml:4:1 syntax error: expected the node content, but found '<stream end>' [syntax]
+== zizmor-finding
+error .github/workflows/v.yml:8:23 code injection via template expansion [template-injection]
+== zizmor
+warning .github/workflows/w.yml as workflow: input does not match expected validation schema [-]
+and the output

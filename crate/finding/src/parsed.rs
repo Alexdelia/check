@@ -6,6 +6,7 @@ use crate::clean_path::clean_path;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Parsed {
+	pub error_line: Option<String>,
 	pub finding_list: Vec<Finding>,
 	pub refusal: Option<String>,
 	pub text: String,
@@ -17,6 +18,7 @@ impl Parsed {
 		let clean_root = clean_path(root);
 		let mut seen_set = HashSet::new();
 		Self {
+			error_line: self.error_line,
 			finding_list: self
 				.finding_list
 				.into_iter()
