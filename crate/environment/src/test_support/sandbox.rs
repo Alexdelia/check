@@ -46,6 +46,7 @@ impl Sandbox {
 			caller: Caller {
 				directory: root.clone(),
 				variable_map: BTreeMap::new(),
+				..Caller::default()
 			},
 			capture: ScriptedCapture::default(),
 			folder,
@@ -73,6 +74,12 @@ impl Sandbox {
 		let path = self.write(name, text);
 		fs::set_permissions(&path, Permissions::from_mode(0o755)).unwrap();
 		path
+	}
+
+	pub(crate) fn python(&self, name: &str) -> PathBuf {
+		drop(self.write(&format!("{name}/pyvenv.cfg"), ""));
+		drop(self.program(&format!("{name}/bin/python"), ""));
+		self.path(name)
 	}
 
 	pub(crate) fn search_in(&mut self, name_list: &[&str]) {
@@ -104,6 +111,7 @@ impl Sandbox {
 		EnvironmentSource {
 			caller: &self.caller,
 			capture: &self.capture,
+			is_tracked: &|_| false,
 			now: self.now,
 			root: &self.root,
 			shell: self.shell.as_ref(),

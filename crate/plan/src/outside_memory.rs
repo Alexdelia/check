@@ -51,6 +51,21 @@ impl OutsideMemory {
 		})
 	}
 
+	pub(crate) fn renewed(&self, current: &OutsideInput, is_same_tree: bool) -> Self {
+		let at_start = self.at_start.clone().with(current);
+		let after_pass = if is_same_tree && current.is_empty() {
+			self.after_pass.clone()
+		} else {
+			at_start.clone()
+		};
+		Self {
+			after_pass,
+			at_start,
+			known: self.known.clone(),
+			place: self.place,
+		}
+	}
+
 	pub fn settle(&self, store: &VerdictStore, now: Timestamp) -> io::Result<()> {
 		if self.after_pass == self.at_start {
 			return Ok(());

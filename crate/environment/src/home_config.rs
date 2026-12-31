@@ -11,37 +11,38 @@ const CARGO_CONFIG_LIST: [&str; 2] = ["config", "config.toml"];
 const CARGO_HOME: &str = "CARGO_HOME";
 const CONFIG_BELOW_HOME: &str = ".config";
 const CONFIG_HOME: &str = "XDG_CONFIG_HOME";
-const CONFIG_PLACEHOLDER: &str = "$XDG_CONFIG_HOME";
 const DOMAIN: &str = "cargo home";
+const PLACEHOLDER_START: char = '$';
 const VERSION: u32 = 1;
 
 #[derive(Clone, Copy)]
 pub(crate) struct HomeFolder<'map> {
-	config: Option<&'map Path>,
-	home: Option<&'map Path>,
+	variable_map: &'map BTreeMap<OsString, OsString>,
 }
 
 impl<'map> HomeFolder<'map> {
-	pub(crate) fn of(variable_map: &'map BTreeMap<OsString, OsString>) -> Self {
-		Self {
-			config: folder(variable_map, CONFIG_HOME),
-			home: folder(variable_map, HOME),
-		}
+	fn named(self, name: &str) -> Option<&'map Path> {
+		folder(self.variable_map, name)
+	}
+
+	pub(crate) const fn of(variable_map: &'map BTreeMap<OsString, OsString>) -> Self {
+		Self { variable_map }
 	}
 
 	pub(crate) fn path(self, entry: &str) -> Option<PathBuf> {
-		let below_home = |below: &str| self.home.map(|folder| folder.join(below));
-		Path::new(entry)
-			.strip_prefix(CONFIG_PLACEHOLDER)
-			.map_or_else(
-				|_| below_home(entry),
-				|below| {
-					self.config
-						.map(Path::to_path_buf)
-						.or_else(|| below_home(CONFIG_BELOW_HOME))
-						.map(|folder| folder.join(below))
-				},
-			)
+		let Some((name, below)) = entry
+			.strip_prefix(PLACEHOLDER_START)
+			.and_then(|named| named.split_once('/'))
+		else {
+			return Some(self.named(HOME)?.join(entry));
+		};
+		self.named(name)
+			.map(Path::to_path_buf)
+			.or_else(|| {
+				let home = self.named(HOME).filter(|_| name == CONFIG_HOME)?;
+				Some(home.join(CONFIG_BELOW_HOME))
+			})
+			.map(|folder| folder.join(below))
 	}
 }
 

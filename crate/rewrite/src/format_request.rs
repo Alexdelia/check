@@ -5,7 +5,7 @@ use std::path::Path;
 use capture::StepRunner;
 use setting::{Check, ToolFormat};
 use tokio::sync::Semaphore;
-use verdict::{JudgeProgress, Subject};
+use verdict::{JudgeProgress, Subject, UnitEnd};
 
 use crate::{Companion, Reader};
 
@@ -21,6 +21,7 @@ pub struct FormatRequest<'request> {
 	pub reader: &'request Reader,
 	pub root: &'request Path,
 	pub scratch: &'request Path,
+	pub settled: &'request dyn Fn(UnitEnd),
 	pub step: &'request dyn StepRunner,
 	pub subject_list: &'request [Subject],
 }

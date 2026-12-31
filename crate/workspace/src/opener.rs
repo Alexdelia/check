@@ -167,6 +167,7 @@ impl Opener<'_> {
 			commit: found.base.commit,
 			definition: base_project.definition,
 			name: found.base.name,
+			path_set_map: base_project.path_set_map,
 			tree: found.listing.tree,
 		});
 		judged
@@ -252,6 +253,7 @@ impl Opener<'_> {
 		Workspace {
 			base: judged.base,
 			cache: self.host.cache.clone(),
+			caller: self.host.caller.clone(),
 			git: self.place.git.clone(),
 			head: target.head,
 			is_default_branch: judged.is_default_branch,

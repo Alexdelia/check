@@ -83,9 +83,10 @@ mod yaml_name;
 #[cfg(test)]
 mod yaml_name_test;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use crate::{CacheRule, Kind, ProjectView, Stage, UnitRule};
 
@@ -138,6 +139,7 @@ pub struct PresetReach {
 	pub directory_list: Option<Vec<PathBuf>>,
 	pub input_list: Vec<String>,
 	pub named: bool,
+	pub path_set: Option<Arc<BTreeSet<PathBuf>>>,
 	pub whole: bool,
 }
 

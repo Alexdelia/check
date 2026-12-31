@@ -3,9 +3,9 @@ use std::ffi::{OsStr, OsString};
 
 use capture::{Call, Captured, LocalFuture, Step, StepEnd, StepRunner};
 
-use crate::TestRequest;
 use crate::target_runner::{PROFILE_FOLDER_VARIABLE, TEST_BINARY_VARIABLE};
 use crate::test_end::{Halted, TestEnd, broken, output_text};
+use crate::{TestRequest, UnfinishedTest};
 
 const FIXED_ENV_LIST: [(&str, &str); 2] = [("CARGO_TERM_COLOR", "never"), ("INSTA_UPDATE", "no")];
 const INSTA_ROOT_VARIABLE: &str = "INSTA_WORKSPACE_ROOT";
@@ -85,10 +85,11 @@ impl<'run> Toolbox<'run> {
 					"",
 				)),
 				StepEnd::Ran(captured) => Ok(captured),
-				StepEnd::Stopped => Err(Box::new(TestEnd::Stopped)),
-				StepEnd::TimedOut(captured) => Err(Box::new(TestEnd::TimedOut {
+				StepEnd::Stopped => Err(Box::new(TestEnd::Stopped(UnfinishedTest::default()))),
+				StepEnd::TimedOut(captured) => Err(Box::new(TestEnd::TimedOut(UnfinishedTest {
 					text: output_text(&captured),
-				})),
+					..UnfinishedTest::default()
+				}))),
 			}
 		})
 	}

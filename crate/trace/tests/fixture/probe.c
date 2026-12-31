@@ -2,6 +2,7 @@
 #include <fcntl.h>
 #include <linux/io_uring.h>
 #include <pthread.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -98,7 +99,7 @@ int main(int count, char **argument) {
 		return access(name, X_OK) == 0 ? 0 : 1;
 	}
 	if (strcmp(way, "many") == 0) {
-		return many(20000);
+		return many(atoi(argument[2]));
 	}
 	return 9;
 }

@@ -1,6 +1,6 @@
 use std::env;
 
-use crate::project::{Project, ended};
+use crate::project::{Project, ended, program_on_path};
 
 #[test]
 fn a_file_read_and_not_declared_is_named() {
@@ -105,4 +105,32 @@ fn an_audit_that_cannot_be_done_says_why() {
 	);
 	assert_eq!(untraced.code, Some(69_i32), "{untraced:?}");
 	assert!(untraced.error.contains("strace"), "{untraced:?}");
+}
+
+#[test]
+fn an_audit_says_that_it_builds_the_dev_shell() {
+	let project = Project::new(&[
+		(
+			"check.toml",
+			"[shell]\nnix = true\n\n[check.reads]\ncommand = [\"cat\", \"a.txt\"]\ninput = [\"a.txt\"]\n",
+		),
+		("a.txt", "a\n"),
+		("flake.lock", "{}\n"),
+		("flake.nix", "{ }\n"),
+	]);
+	let bash = program_on_path("bash");
+	project.write_script(
+		"bin/nix",
+		&format!("#!{bash}\nexit 1\n", bash = bash.display()),
+	);
+	let mut folder_list = vec![project.root().join("bin")];
+	folder_list.extend(env::split_paths(&env::var_os("PATH").unwrap()));
+	let ended = ended(
+		project
+			.command(&project.root())
+			.env("PATH", env::join_paths(folder_list).unwrap())
+			.args(["audit", "reads"]),
+	);
+
+	assert!(ended.error.contains("building the dev shell"), "{ended:?}");
 }

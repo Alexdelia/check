@@ -1,0 +1,7 @@
+---
+source: crate/engine/tests/external_program/tracked_change.rs
+expression: project.masked(&captured)
+---
+warning: note.txt changed while a ran: judged again
+OK 1|0/1 TIME
+exit Some(0)

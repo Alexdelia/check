@@ -1,0 +1,101 @@
+use std::io;
+
+use launcher::{Follow, Place};
+use rustix::fs::{Mode, StatVfsMountFlags, getxattr_query, statvfs};
+use rustix::process::{getegid, geteuid};
+
+use crate::byte_path::{is_absolute, path_buf};
+use crate::interpreter::interpreter_name;
+use crate::path_use::Moment;
+use crate::watch::caller::Caller;
+use crate::watch::changed::Changed;
+use crate::watch::finding::Finding;
+use crate::watch::target::Target;
+use crate::watch::thing::Thing;
+
+const CAPABILITY: &str = "security.capability";
+const LONGEST_CHAIN: usize = 6;
+
+pub(crate) fn entered(caller: &mut Caller<'_>, place: Place) -> io::Result<()> {
+	if let Some(mut target) = caller.target(place, true)? {
+		target.wants_folder = true;
+		if let Some(real) = target.usable_thing().and_then(|thing| thing.real.clone()) {
+			caller.tell(Finding::Folder(real));
+		}
+		looked_at(caller, &target, true);
+	}
+	Ok(())
+}
+
+pub(crate) fn executed(caller: &mut Caller<'_>, place: Place, follow: Follow) -> io::Result<()> {
+	let follows = follow.is_wanted(&caller.argument_list);
+	let Some(target) = caller.target_or_descriptor(place, follows)? else {
+		return Ok(());
+	};
+	if let Some(thing) = target.usable_thing() {
+		if has_privilege(thing) {
+			caller.tell(Finding::Changed(Changed::Privilege(path_buf(
+				target.name(),
+			))));
+		}
+		caller.note_target(&target, Moment::Read, follows);
+		return interpreted(caller, &target);
+	}
+	looked_at(caller, &target, follows);
+	Ok(())
+}
+
+pub(crate) fn has_privilege(thing: &Thing) -> bool {
+	let Some(program) = thing.real.clone().map(path_buf) else {
+		return false;
+	};
+	let changes_user = thing.mode.contains(Mode::SUID) && thing.owner != geteuid().as_raw();
+	let changes_group =
+		thing.mode.contains(Mode::SGID | Mode::XGRP) && thing.group != getegid().as_raw();
+	(changes_user || changes_group || getxattr_query(&program, CAPABILITY).is_ok())
+		&& !statvfs(&program).is_ok_and(|found| found.f_flag.contains(StatVfsMountFlags::NOSUID))
+}
+
+fn interpreted(caller: &mut Caller<'_>, script: &Target) -> io::Result<()> {
+	let mut program = script.file();
+	for _ in 0..LONGEST_CHAIN {
+		let Some(name) = program.map_or(Ok(None), |path| interpreter_name(&path_buf(path)))? else {
+			break;
+		};
+		let Some(target) = caller.target_named(&name)? else {
+			break;
+		};
+		if target.usable_thing().is_none() {
+			looked_at(caller, &target, true);
+			break;
+		}
+		caller.note_target(&target, Moment::Read, true);
+		program = target.file();
+	}
+	Ok(())
+}
+
+pub(crate) fn listed(caller: &mut Caller<'_>) -> io::Result<()> {
+	let place = Place {
+		folder: Some(0),
+		path: 0,
+	};
+	if let Some(folder) = caller.folder(place)?.filter(|path| is_absolute(path)) {
+		caller.note(folder, Moment::List, true);
+	}
+	Ok(())
+}
+
+pub(crate) fn looked(caller: &mut Caller<'_>, place: Place, follow: Follow) -> io::Result<()> {
+	let follows = follow.is_wanted(&caller.argument_list);
+	if let Some(target) = caller.target(place, follows)? {
+		looked_at(caller, &target, follows);
+	}
+	Ok(())
+}
+
+pub(crate) fn looked_at(caller: &mut Caller<'_>, target: &Target, follows: bool) {
+	if let Some(moment) = target.moment_without() {
+		caller.note_target(target, moment, follows);
+	}
+}

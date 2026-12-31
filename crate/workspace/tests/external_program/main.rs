@@ -38,3 +38,5 @@ mod snapshot;
 mod submodule_setting;
 #[cfg(test)]
 mod target;
+#[cfg(test)]
+mod terminal;

@@ -1,8 +1,10 @@
 use std::cell::RefCell;
+use std::future::ready;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use capture::LocalFuture;
 use jiff::Timestamp;
 use once::{Key, KeyEncoder, Store};
 use rust::TestMemory;
@@ -30,6 +32,10 @@ impl StoredTestMemory {
 impl TestMemory for StoredTestMemory {
 	fn memo(&self, name: &Key) -> Option<Vec<u8>> {
 		self.store.value(&memo_key(name), self.now).ok().flatten()
+	}
+
+	fn obstacle(&self) -> LocalFuture<'_, Option<String>> {
+		Box::pin(ready(None))
 	}
 
 	fn passed(&self, key: &Key) -> bool {

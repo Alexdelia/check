@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use crate::checkout_form::clean_id_list;
@@ -41,15 +41,38 @@ pub(crate) fn unmoved_map(
 	if path_list.is_empty() {
 		return Ok(BTreeMap::new());
 	}
-	let root = git.root().ok_or_else(|| GitError::WithoutWorktree {
-		git_dir: git.git_dir().to_path_buf(),
-	})?;
 	let index = git.index_tree(index_file)?;
-	let candidate_list: Vec<Candidate> = parallel::map(path_list, |path| {
+	let file_list = unmoved_list(git, path_list, |path| {
 		index
 			.get(path)
 			.filter(|entry| judged.get(path) == Some(*entry))
-			.map_or(Ok(None), |entry| Candidate::read(root, path, *entry))
+			.copied()
+	})?;
+	Ok(file_list
+		.into_iter()
+		.map(|file| (file.path, file.content))
+		.collect())
+}
+
+pub(crate) fn unmoved_set(
+	git: &Git<'_>,
+	judged: &Tree,
+	path_list: &[PathBuf],
+) -> Result<BTreeSet<PathBuf>, GitError> {
+	let file_list = unmoved_list(git, path_list, |path| judged.get(path).copied())?;
+	Ok(file_list.into_iter().map(|file| file.path).collect())
+}
+
+fn unmoved_list(
+	git: &Git<'_>,
+	path_list: &[PathBuf],
+	wanted: impl Fn(&Path) -> Option<Entry> + Sync,
+) -> Result<Vec<StagedFile>, GitError> {
+	let root = git.root().ok_or_else(|| GitError::WithoutWorktree {
+		git_dir: git.git_dir().to_path_buf(),
+	})?;
+	let candidate_list: Vec<Candidate> = parallel::map(path_list, |path| {
+		wanted(path).map_or(Ok(None), |entry| Candidate::read(root, path, entry))
 	})
 	.into_iter()
 	.filter_map(Result::transpose)
@@ -65,12 +88,11 @@ pub(crate) fn unmoved_map(
 		.into_iter()
 		.zip(wanted_list)
 		.zip(clean_list)
-		.filter(|((_, wanted), clean)| wanted == clean)
+		.filter(|((_, known), clean)| known == clean)
 		.map(|((file, _), _)| file);
 	Ok(same_list
 		.into_iter()
 		.map(|candidate| candidate.file)
 		.chain(filtered)
-		.map(|file| (file.path, file.content))
 		.collect())
 }

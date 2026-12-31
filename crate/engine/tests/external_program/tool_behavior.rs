@@ -37,8 +37,12 @@ fn flood_is_cut_and_never_passes() {
 		.split_inclusive('\n')
 		.skip_while(|line| line.starts_with("RUN a "))
 		.collect::<String>();
+	let head: String = shown.chars().take(600).collect();
 
-	assert!(shown.starts_with("KO a TIME\nerror: stopped after 64 MiB of output\n"));
+	assert!(
+		shown.starts_with("KO a TIME\nerror: stopped after 64 MiB of output\n"),
+		"{head}"
+	);
 	assert!(shown.ends_with("KO 0|1/1 TIME a\nexit Some(1)\n"));
 	assert!(shown.lines().count() < 30);
 	assert!(shown.lines().all(|line| line.len() < 320));

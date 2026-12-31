@@ -1,14 +1,17 @@
+use rustix::fs::OFlags;
+
 use crate::action::{Action, ActionKind};
 use crate::answer::Answer;
 use crate::call::{Call, Outcome};
 use crate::call_path::descriptor_path;
 use crate::change::failed_making;
+use crate::named_flag::opening_flag;
 use crate::never_input::is_never_input;
-use crate::opening::{is_creating, is_folder_only, moment_list};
+use crate::opening::moment_list;
 use crate::path_use::Moment;
 use crate::syscall::Event;
 
-const LOOK_AT_LINK_LIST: [&[u8]; 10] = [
+const LOOK_AT_LINK_LIST: [&[u8]; 21] = [
 	b"lchown",
 	b"lchown32",
 	b"lgetxattr",
@@ -17,11 +20,23 @@ const LOOK_AT_LINK_LIST: [&[u8]; 10] = [
 	b"lsetxattr",
 	b"lstat",
 	b"lstat64",
+	b"mkdir",
+	b"mkdirat",
+	b"mknod",
+	b"mknodat",
 	b"readlink",
 	b"readlinkat",
+	b"rename",
+	b"renameat",
+	b"renameat2",
+	b"rmdir",
+	b"symlink",
+	b"unlink",
+	b"unlinkat",
 ];
 
 const NOT_FOLLOWED: &[u8] = b"NOFOLLOW";
+const ONLY_NEW: OFlags = OFlags::CREATE.union(OFlags::EXCL);
 
 pub(crate) fn entered(call: &Call<'_>, first: Option<Vec<u8>>) -> Vec<Event> {
 	let Some(path) = first.or_else(|| descriptor_path(call)) else {
@@ -46,8 +61,9 @@ pub(crate) fn executed(call: &Call<'_>, first: Option<Vec<u8>>) -> Vec<Event> {
 }
 
 fn failed_look(call: &Call<'_>, answer: Answer, path: Vec<u8>) -> Vec<Event> {
-	let wants_folder =
-		path.ends_with(b"/") || is_folder_only(call) || matches!(call.name, b"chdir" | b"rmdir");
+	let wants_folder = path.ends_with(b"/")
+		|| opening_flag(call).contains(OFlags::DIRECTORY)
+		|| matches!(call.name, b"chdir" | b"rmdir");
 	match answer {
 		Answer::Missing => note(path, Moment::Absent, call),
 		Answer::NotFolder if !wants_folder => note(path, Moment::Absent, call),
@@ -86,7 +102,9 @@ pub(crate) fn note(path: Vec<u8>, moment: Moment, call: &Call<'_>) -> Vec<Event>
 	if is_never_input(&path) {
 		return Vec::new();
 	}
-	let follows = !LOOK_AT_LINK_LIST.contains(&call.name) && !call.mentions(NOT_FOLLOWED);
+	let follows = !LOOK_AT_LINK_LIST.contains(&call.name)
+		&& !call.mentions(NOT_FOLLOWED)
+		&& !opening_flag(call).contains(ONLY_NEW);
 	vec![Event::Done(Action::note(path, moment, follows))]
 }
 
@@ -96,7 +114,9 @@ pub(crate) fn opened(call: &Call<'_>, first: Option<Vec<u8>>) -> Vec<Event> {
 	};
 	match call.outcome {
 		Outcome::Done => opened_as(call, &path),
-		Outcome::Failed(answer) if is_creating(call) => failed_making(call, answer, path),
+		Outcome::Failed(answer) if opening_flag(call).contains(OFlags::CREATE) => {
+			failed_making(call, answer, path)
+		}
 		Outcome::Failed(answer) => failed_look(call, answer, path),
 		Outcome::Unknown => Vec::new(),
 	}
@@ -107,7 +127,7 @@ fn opened_as(call: &Call<'_>, path: &[u8]) -> Vec<Event> {
 	let alias = real.map(|name| {
 		Event::Done(Action::new(ActionKind::OpenAs, path.to_vec()).with_target(name.to_vec()))
 	});
-	let moment_list = moment_list(call);
+	let moment_list = moment_list(opening_flag(call));
 	[Some(path), real]
 		.into_iter()
 		.flatten()

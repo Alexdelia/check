@@ -4,7 +4,7 @@ use std::path::Path;
 
 use once::ContentHash;
 
-const ABSENT: &str = "absent";
+pub(crate) const ABSENT: &str = "absent";
 const UNREADABLE: &str = "unreadable";
 
 pub(crate) fn content_text(path: &Path) -> String {

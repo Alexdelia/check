@@ -59,4 +59,8 @@ impl<'run> Stopwatch<'run> {
 		self.active.set(self.active.get().saturating_add(1));
 		Running { watch: self }
 	}
+
+	pub(crate) fn spent(&self) -> Duration {
+		self.limit.saturating_sub(self.remaining())
+	}
 }

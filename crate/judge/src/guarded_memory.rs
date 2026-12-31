@@ -1,6 +1,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use capture::LocalFuture;
 use once::Key;
 use rust::TestMemory;
 
@@ -29,6 +30,10 @@ impl<'run> GuardedMemory<'run> {
 impl TestMemory for GuardedMemory<'_> {
 	fn memo(&self, name: &Key) -> Option<Vec<u8>> {
 		self.memory.memo(name)
+	}
+
+	fn obstacle(&self) -> LocalFuture<'_, Option<String>> {
+		self.memory.obstacle()
 	}
 
 	fn passed(&self, key: &Key) -> bool {

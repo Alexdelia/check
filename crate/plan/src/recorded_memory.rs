@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
 use once::{Key, KeyEncoder};
+use setting::Check;
 use trace::{Place, RecordedInput};
 use tree::EntryKind;
 use verdict::VerdictStore;
@@ -11,6 +12,7 @@ use workspace::{View, Workspace};
 
 use crate::answer::Trust;
 use crate::entry_text::entry_text;
+use crate::unread_store::UnreadStore;
 use crate::unrecorded_path::UnrecordedPath;
 
 const DOMAIN: &str = "check recorded input";
@@ -70,6 +72,24 @@ impl RecordedMemory {
 		store
 			.store()
 			.push_record(key, &serde_json::to_vec(recorded)?, KEPT, now)
+	}
+
+	pub(crate) fn of(
+		check: &Check,
+		identity: &Key,
+		store: Option<&VerdictStore>,
+	) -> io::Result<Option<Self>> {
+		if !check.recorded {
+			return Ok(None);
+		}
+		store
+			.map_or_else(
+				|| Ok(Self::default()),
+				|known| {
+					Self::read(known, identity).map_err(|error| UnreadStore::error(known, error))
+				},
+			)
+			.map(Some)
 	}
 
 	pub(crate) fn read(store: &VerdictStore, identity: &Key) -> io::Result<Self> {

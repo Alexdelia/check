@@ -2,10 +2,10 @@ use std::iter;
 use std::path::PathBuf;
 use std::sync::LazyLock;
 
-use crate::Finding;
 use crate::byte_text;
 use crate::diagnostic_block::{Block, is_snippet};
 use crate::matcher::{Matcher, group, number};
+use crate::{Finding, Severity};
 
 const CAUSE: &str = "Caused by:";
 const FAILED_PROCESS: &str = "process didn't exit successfully";
@@ -54,10 +54,14 @@ static SUMMARY: LazyLock<Matcher> = LazyLock::new(|| {
 });
 
 pub(crate) fn finding(block: &Block<'_>) -> Finding {
-	let base = block.finding();
+	let found = block.finding();
 	if block.is_located() {
-		return base;
+		return found;
 	}
+	let base = Finding {
+		is_machine: found.severity == Severity::Error,
+		..found
+	};
 	if let Some(captures) = MANIFEST_PREFIX.capture(block.message) {
 		return Finding {
 			message: group(&captures, "message").unwrap_or_default().to_owned(),

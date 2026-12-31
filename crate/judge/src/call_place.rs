@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::slice::from_ref;
 
 use capture::{LocalFuture, on_thread};
 use finding::Finding;
@@ -69,7 +70,10 @@ pub(crate) fn copied_list<'target>(
 		Target::FileList(file_list) if request.command.file_argument == FileArgument::Folder => {
 			Some(file_list)
 		}
-		Target::Directory(_) | Target::FileList(_) | Target::Project => None,
+		Target::Probe(file) if request.command.file_argument == FileArgument::Folder => {
+			Some(from_ref(file))
+		}
+		Target::Directory(_) | Target::FileList(_) | Target::Probe(_) | Target::Project => None,
 	}
 }
 
