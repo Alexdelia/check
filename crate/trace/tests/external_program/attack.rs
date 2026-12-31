@@ -55,27 +55,32 @@ impl Attack {
 
 pub(crate) fn assert_refused(list: &[(&str, &str)]) {
 	for (setup, script) in list {
-		let project = Project::with_tracer();
-		assert!(project.passes(setup), "{setup}");
-		let captured = project.traced(&["-c", script]);
-		assert!(captured.passed(), "{script}: {captured:?}");
-		let is_stored = project.read_trace().is_ok_and(|trace| {
-			trace.modified_set.is_empty()
-				&& trace.unseen_list.is_empty()
-				&& project.try_recorded(&trace).is_ok()
-		});
-		assert!(!is_stored, "{script}");
+		for project in Project::with_each_tracer() {
+			assert!(project.passes(setup), "{setup}");
+			let captured = project.traced(&["-c", script]);
+			assert!(captured.passed(), "{script}: {captured:?}");
+			let is_stored = project.read_trace().is_ok_and(|trace| {
+				trace.modified_set.is_empty()
+					&& trace.unseen_list.is_empty()
+					&& project.try_recorded(&trace).is_ok()
+			});
+			assert!(!is_stored, "{script}");
+		}
 	}
 }
 
 pub(crate) fn assert_seen(list: &[Attack]) {
 	for attack in list {
-		attack.assert_seen_in(&Project::with_tracer());
+		for project in Project::with_each_tracer() {
+			attack.assert_seen_in(&project);
+		}
 	}
 }
 
 pub(crate) fn assert_unmoved(list: &[Attack]) {
 	for attack in list {
-		attack.assert_unmoved_in(&Project::with_tracer());
+		for project in Project::with_each_tracer() {
+			attack.assert_unmoved_in(&project);
+		}
 	}
 }

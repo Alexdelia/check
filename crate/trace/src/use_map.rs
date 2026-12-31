@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Bound;
 
 use crate::Access;
@@ -11,6 +11,7 @@ use crate::unseen::Unseen;
 
 #[derive(Debug, Default)]
 pub(crate) struct UseMap {
+	other_name_set: BTreeSet<Vec<u8>>,
 	used: BTreeMap<Vec<u8>, PathUse>,
 }
 
@@ -47,7 +48,10 @@ impl UseMap {
 	fn judge(&self, name: &[u8], path_use: &PathUse, trace: &mut Trace) {
 		let path = path_buf(name.to_vec());
 		let listed_since = self.folder_listed_since(name);
-		let access = path_use.access();
+		let other_name = self.other_name_set.contains(name);
+		let access = path_use
+			.access()
+			.or_else(|| other_name.then_some(Access::Absent));
 		let is_written = path_use.is_written();
 		let is_new = path_use.new_since() != NEVER;
 		let is_own_answer = is_written && access == Some(Access::Absent);
@@ -109,6 +113,7 @@ impl UseMap {
 			return;
 		};
 		path_use.merge_change(&shared);
+		let _: bool = self.other_name_set.insert(name.to_vec());
 		if shared.listed_since() != NEVER {
 			path_use.note(Moment::List, line);
 		}

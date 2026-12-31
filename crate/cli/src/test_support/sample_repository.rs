@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use tempfile::TempDir;
 
-use crate::init::RepositoryView;
+use crate::init::{Draft, MissingCheck, RepositoryView, SourceFile, drafted};
 
 const EXECUTABLE: u32 = 0o755;
 
@@ -15,6 +15,11 @@ pub(crate) struct SampleRepository {
 }
 
 impl SampleRepository {
+	pub(crate) fn drafted(&self) -> (Draft, Vec<MissingCheck>) {
+		let source = SourceFile::found(&self.view).expect("the hook file is refused");
+		drafted(&self.view, source.as_ref())
+	}
+
 	pub(crate) fn new(file_list: &[(&str, &str)], program_list: &[&str]) -> Self {
 		let folder = tempfile::tempdir().expect("no temporary folder");
 		let root = folder.path().join("root");

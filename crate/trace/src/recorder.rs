@@ -1,32 +1,26 @@
-use std::collections::BTreeSet;
 use std::io;
 
-use crate::action::{Action, ActionKind};
+use crate::action::Action;
 use crate::argument::ArgumentKind;
-use crate::byte_path::{parent, path_buf};
+use crate::byte_path::parent;
 use crate::call::Call;
 use crate::cursor::Cursor;
 use crate::living_process::LivingProcess;
-use crate::path_log::PathLog;
 use crate::process_table::{Deed, ProcessTable};
-use crate::socket::is_harmless;
+use crate::run_log::RunLog;
 use crate::syscall::{Event, event_list};
 use crate::trace_text::{Trace, unusable};
-use crate::unseen::Unseen;
 
 const END_LIST: [&[u8]; 2] = [b"+++ exited with ", b"+++ killed by "];
 const REPLACED_BY_THREAD: &[u8] = b"+++ superseded by execve";
 
 #[derive(Debug)]
 pub(crate) struct Recorder<'folder> {
-	daemon_set: BTreeSet<Vec<u8>>,
 	folder: &'folder [u8],
 	line: u64,
 	living_process: LivingProcess,
-	own_socket_set: BTreeSet<Vec<u8>>,
-	path_log: PathLog,
 	process_table: ProcessTable,
-	unseen_set: BTreeSet<Unseen>,
+	run_log: RunLog,
 }
 
 impl<'folder> Recorder<'folder> {
@@ -43,30 +37,6 @@ impl<'folder> Recorder<'folder> {
 		Ok(())
 	}
 
-	fn deed(&mut self, deed: Deed) {
-		let line = deed.line;
-		let path = deed.action.path;
-		let target = deed.action.target;
-		match deed.action.kind {
-			ActionKind::Bind => {
-				let _: bool = self.own_socket_set.insert(path.clone());
-				self.path_log.bind(path, line);
-			}
-			ActionKind::Connect => {
-				let _: bool = self.daemon_set.insert(path);
-			}
-			ActionKind::Note { follows, moment } => {
-				self.path_log.note(path, moment, follows, line);
-			}
-			ActionKind::OpenAs => self.path_log.open_as(path, target, line),
-			ActionKind::Remove => self.path_log.remove(path, line),
-			ActionKind::Rename(landing) => {
-				self.path_log.rename(path, target, landing, line);
-			}
-			ActionKind::Symlink => self.path_log.symlink(path, target, line),
-		}
-	}
-
 	fn event(&mut self, process: u32, event: Event) {
 		match event {
 			Event::Born {
@@ -79,22 +49,14 @@ impl<'folder> Recorder<'folder> {
 			}
 			Event::Done(action) => self.placed(process, action),
 			Event::Enter(path) => self.process_table.enter(process, &path),
-			Event::NamedSocket { is_own, name } => {
-				let _: bool = if is_own {
-					self.own_socket_set.insert(name)
-				} else {
-					self.daemon_set.insert(name)
-				};
-			}
-			Event::Unseen(unseen) => {
-				let _: bool = self.unseen_set.insert(unseen);
-			}
+			Event::NamedSocket { is_own, name } => self.run_log.name_socket(is_own, name),
+			Event::Unseen(unseen) => self.run_log.unseen(unseen),
 		}
 	}
 
 	fn every_deed(&mut self, deed_list: Vec<Deed>) {
 		for deed in deed_list {
-			self.deed(deed);
+			self.run_log.done(deed.action, deed.line);
 		}
 	}
 
@@ -117,26 +79,16 @@ impl<'folder> Recorder<'folder> {
 				process.to_string().as_bytes(),
 			));
 		}
-		let mut unseen_set = self.unseen_set;
-		unseen_set.extend(
-			self.daemon_set
-				.into_iter()
-				.filter(|name| !is_harmless(name) && !self.own_socket_set.contains(name))
-				.map(|name| Unseen::Daemon(path_buf(name))),
-		);
-		let mut trace = self.path_log.into_trace();
-		unseen_set.extend(trace.unseen_list.drain(..));
-		trace.unseen_list.extend(unseen_set);
-		Ok(trace)
+		Ok(self.run_log.into_trace())
 	}
 
 	fn know_folder(&mut self, call: &Call<'_>) {
 		for argument in &call.argument_list {
 			if argument.is_descriptor() {
-				self.path_log.know_folder(&argument.value);
+				self.run_log.know_folder(&argument.value);
 			}
 		}
-		self.path_log.know_folder(parent(&call.real_path));
+		self.run_log.know_folder(parent(&call.real_path));
 	}
 
 	pub(crate) fn line(&mut self, line: &[u8]) -> io::Result<()> {
@@ -158,14 +110,11 @@ impl<'folder> Recorder<'folder> {
 
 	pub(crate) fn new(folder: &'folder [u8]) -> Self {
 		Self {
-			daemon_set: BTreeSet::new(),
 			folder,
 			line: 0,
 			living_process: LivingProcess::default(),
-			own_socket_set: BTreeSet::new(),
-			path_log: PathLog::default(),
 			process_table: ProcessTable::default(),
-			unseen_set: BTreeSet::new(),
+			run_log: RunLog::default(),
 		}
 	}
 
@@ -175,7 +124,7 @@ impl<'folder> Recorder<'folder> {
 			line: self.line,
 		};
 		if let Some(placed) = self.process_table.resolve(process, deed) {
-			self.deed(placed);
+			self.run_log.done(placed.action, placed.line);
 		}
 	}
 
