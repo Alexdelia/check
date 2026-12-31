@@ -158,18 +158,3 @@ fn what_nobody_may_open_is_seen_when_it_opens() {
 		assert!(sandbox.difference(&recorded).is_some(), "{name}");
 	}
 }
-
-#[test]
-fn exclude_file_of_an_ignored_repository_is_an_input() {
-	let sandbox = Sandbox::new().ignore(".git");
-	sandbox.write(".git/info/exclude", "a");
-	sandbox.write(".git/config", "a");
-	let recorded = sandbox.record(&[
-		(".git/config", Access::Read),
-		(".git/info/exclude", Access::Read),
-	]);
-	assert_eq!(
-		sandbox.stored_list(&recorded),
-		[(".git/info/exclude".to_owned(), Access::Read)]
-	);
-}

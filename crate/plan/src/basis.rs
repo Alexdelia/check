@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use environment::{CheckEnvironment, Place};
 use setting::PartialExclude;
+use trace::StampTable;
 use workspace::{Target, Workspace};
 
 use crate::named_file::named_under_root;
@@ -29,7 +30,11 @@ impl Basis {
 		self.message.as_deref()
 	}
 
-	pub(crate) fn new(workspace: &Workspace, environment: &CheckEnvironment) -> Self {
+	pub(crate) fn new(
+		workspace: &Workspace,
+		environment: &CheckEnvironment,
+		stamp_table: &Arc<StampTable>,
+	) -> Self {
 		let variable_list = environment.variable_list(&Place {
 			home: Path::new(PRIVATE_FOLDER),
 			link: Path::new(PRIVATE_FOLDER),
@@ -42,7 +47,7 @@ impl Basis {
 		Self {
 			exclude: Arc::clone(&workspace.project.exclude),
 			message: message(workspace),
-			unrecorded: UnrecordedPath::new(workspace, &variable_list),
+			unrecorded: UnrecordedPath::new(workspace, &variable_list, Arc::clone(stamp_table)),
 			variable_set: named
 				.chain(environment.project_program_list.iter().cloned())
 				.collect(),

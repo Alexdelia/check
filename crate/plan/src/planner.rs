@@ -1,9 +1,11 @@
 use std::fmt::{self, Debug, Formatter};
 use std::io;
+use std::sync::Arc;
 
 use environment::CheckEnvironment;
 use jiff::Timestamp;
 use setting::{CacheRule, Check, Kind};
+use trace::StampTable;
 use verdict::{CheckMemory, JudgedChange, VerdictStore};
 use workspace::{ShellState, Workspace};
 
@@ -28,6 +30,7 @@ use crate::unit::{Unit, unit_list};
 use crate::unit_key::UnitKey;
 use crate::unread_store::UnreadStore;
 use crate::work::Work;
+use crate::worktree_stamp::worktree_stamp;
 use crate::{Block, Plan, PlanOption, PlanState, PlannedCheck, Scope, SkipReason};
 
 pub(crate) type EnvironmentLookup<'plan> =
@@ -41,6 +44,7 @@ pub(crate) struct Planner<'plan> {
 	pub now: Timestamp,
 	pub option: &'plan PlanOption,
 	pub scope: Scope,
+	pub stamp_table: Arc<StampTable>,
 	pub store: &'plan VerdictStore,
 	pub survey: Survey<'plan>,
 	pub workspace: &'plan Workspace,
@@ -130,6 +134,7 @@ impl<'plan> Planner<'plan> {
 			now,
 			option,
 			scope,
+			stamp_table: Arc::new(worktree_stamp(workspace, now)),
 			store,
 			survey: Survey::new(workspace.view(), &workspace.project.exclude),
 			workspace,
@@ -149,6 +154,7 @@ impl<'plan> Planner<'plan> {
 				}
 			}
 		}
+		let _: Option<()> = self.stamp_table.keep().ok();
 		plan.scope = self.scope;
 		Ok(plan)
 	}
@@ -200,7 +206,7 @@ impl<'plan> Planner<'plan> {
 		} else {
 			(self.environment)(check)?
 		};
-		let basis = Basis::new(self.workspace, &environment);
+		let basis = Basis::new(self.workspace, &environment, &self.stamp_table);
 		let state = self.surveyed_state(&survey, environment, &basis, store)?;
 		Ok((state, basis, warning_list))
 	}
@@ -214,7 +220,7 @@ impl<'plan> Planner<'plan> {
 	) -> io::Result<PlanState> {
 		let check = survey.check;
 		let identity = Identity::of(survey, &environment.part_map, basis.variable_set())?;
-		let recorded = recorded_memory(check, &identity, store)?;
+		let recorded = RecordedMemory::of_check(check, &identity.key, store)?;
 		let work = Work::of(self.workspace, &check.name);
 		let outside = survey.outside().with(&identity.draft.outside);
 		let is_disk = self.survey.view.is_disk;
@@ -290,23 +296,4 @@ impl<'plan> Planner<'plan> {
 			|memory| memory.touches(self.workspace, basis.unrecorded(), &self.scope.touched_set),
 		)
 	}
-}
-
-fn recorded_memory(
-	check: &Check,
-	identity: &Identity<'_>,
-	store: Option<&VerdictStore>,
-) -> io::Result<Option<RecordedMemory>> {
-	if !check.recorded {
-		return Ok(None);
-	}
-	store
-		.map_or_else(
-			|| Ok(RecordedMemory::default()),
-			|known| {
-				RecordedMemory::read(known, &identity.key)
-					.map_err(|error| UnreadStore::error(known, error))
-			},
-		)
-		.map(Some)
 }
