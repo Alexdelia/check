@@ -80,7 +80,7 @@ impl<'call> PrivateTree<'call> {
 		Ok(())
 	}
 
-	pub(crate) fn stage(&self, index_file: Option<&Path>) -> Result<(), GitError> {
+	pub(crate) fn stage(&self, index_file: &Path) -> Result<(), GitError> {
 		self.answer(
 			&[
 				"-c",
@@ -89,7 +89,7 @@ impl<'call> PrivateTree<'call> {
 				"--pathspec-from-file=-",
 				"--pathspec-file-nul",
 			],
-			index_file,
+			Some(index_file),
 			self.name_input(),
 		)
 		.map(drop)

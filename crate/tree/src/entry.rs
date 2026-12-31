@@ -24,6 +24,15 @@ impl EntryKind {
 	pub const fn is_regular(self) -> bool {
 		matches!(self, Self::Executable | Self::File)
 	}
+
+	pub(crate) const fn mode(self) -> &'static str {
+		match self {
+			Self::Executable => "100755",
+			Self::File => "100644",
+			Self::Submodule => "160000",
+			Self::Symlink => "120000",
+		}
+	}
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
