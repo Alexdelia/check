@@ -468,6 +468,8 @@ dependencies = [
  "check-tree",
  "cli-core-lockfile",
  "cli-core-once",
+ "serde",
+ "serde_json",
  "tempfile",
 ]
 

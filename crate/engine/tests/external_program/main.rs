@@ -41,6 +41,8 @@ mod line_end;
 #[cfg(test)]
 mod moved_input;
 #[cfg(test)]
+mod moved_package;
+#[cfg(test)]
 mod moved_unit;
 #[cfg(test)]
 mod other_encoding;
@@ -84,6 +86,8 @@ mod slot;
 mod started;
 #[cfg(test)]
 mod store;
+#[cfg(test)]
+mod test_binary_package;
 #[cfg(test)]
 mod tool_behavior;
 #[cfg(test)]

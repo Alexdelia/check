@@ -38,6 +38,7 @@ fn caller(bench: &Bench) -> Caller {
 			("PATH".into(), bench.disk.path("../bin").into()),
 			("TERM".into(), "first".into()),
 		]),
+		..Caller::default()
 	}
 }
 

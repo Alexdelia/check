@@ -14,13 +14,15 @@ capture.workspace = true
 environment.workspace = true
 lockfile.workspace = true
 once.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 setting.workspace = true
 shell.workspace = true
+tempfile.workspace = true
 tree.workspace = true
 
 [dev-dependencies]
 capture = { workspace = true, features = ["test-util"] }
-tempfile.workspace = true
 
 [lints]
 workspace = true

@@ -59,6 +59,11 @@ impl RepositoryFolder {
 	pub fn temporary(&self) -> PathBuf {
 		self.path.join("temporary")
 	}
+
+	#[must_use]
+	pub fn terminal(&self) -> PathBuf {
+		self.path.join("terminal.json")
+	}
 }
 
 fn hashed(name: &str) -> String {

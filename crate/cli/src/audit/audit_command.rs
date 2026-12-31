@@ -163,6 +163,7 @@ fn opened(
 		cache: host.cache()?,
 		caller: &host.caller,
 		capture: host.capture,
+		has_terminal: host.has_terminal,
 		notice: &|text| {
 			let _: Option<()> = told.borrow_mut().notice(text).ok();
 		},
@@ -193,7 +194,7 @@ fn planned(
 		Arc::new(clock),
 	));
 	let found = plan(&PlanRequest {
-		caller: &host.caller,
+		caller: &workspace.caller,
 		capture: host.capture,
 		now: clock.now(),
 		option: &PlanOption {

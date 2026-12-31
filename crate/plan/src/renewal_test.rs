@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
+use environment::CheckEnvironment;
 use jiff::Timestamp;
 use tree::WorktreeListing;
 use verdict::Subject;
@@ -198,4 +199,22 @@ fn renewal_of_a_forced_run_trusts_only_what_it_judged_itself() {
 
 	assert_eq!(state(&check).passed_list, [run_list[0].key]);
 	assert_eq!(state(&check).run_list, run_list[1..]);
+}
+
+#[test]
+fn renewed_check_keeps_what_was_found_out_about_its_environment() {
+	let mut bench = Bench::new(PROJECT, &[("a.txt", "a")]);
+	bench.environment = CheckEnvironment {
+		guessed: Some("venv".to_owned()),
+		uncompared: Some("poetry keeps its environment elsewhere".to_owned()),
+		warning_list: vec!["2 environments".to_owned()],
+		..CheckEnvironment::default()
+	};
+	let plan = bench.plan();
+	let before = bench.listing();
+	bench.disk.write("a.txt", "2");
+	let check = renewed(&bench, &plan, &before, &BTreeSet::from([Subject::Project]));
+
+	assert!(plan.warning_list.contains(&"2 environments".to_owned()));
+	assert_eq!(state(&check).environment, bench.environment);
 }

@@ -8,6 +8,8 @@ use crate::selection::Choice;
 use crate::storage::{Storage, Stored};
 use crate::test_event::{TestGroup, TestLog};
 
+const PART_SIZE: usize = 64;
+
 type Arrival<'run> = &'run Choice<'run>;
 
 pub(crate) struct BinaryFlow<'run> {
@@ -61,15 +63,16 @@ impl<'run> BinaryFlow<'run> {
 
 pub(crate) fn stored_as_they_end<'call, 'run>(
 	storage: &'call Storage<'call>,
-	mut arrived: UnboundedReceiver<Arrival<'run>>,
+	arrived: UnboundedReceiver<Arrival<'run>>,
 ) -> LocalFuture<'call, Stored>
 where
 	'run: 'call,
 {
 	Box::pin(async move {
 		let mut stored = Stored::default();
-		while let Some(choice) = arrived.next().await {
-			if let Ok(part) = storage.stored(&[choice], &stored).await {
+		let mut arrived_list = arrived.ready_chunks(PART_SIZE);
+		while let Some(choice_list) = arrived_list.next().await {
+			if let Ok(part) = storage.stored(&choice_list, &stored).await {
 				stored = part;
 			}
 		}

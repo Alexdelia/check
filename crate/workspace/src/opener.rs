@@ -253,6 +253,7 @@ impl Opener<'_> {
 		Workspace {
 			base: judged.base,
 			cache: self.host.cache.clone(),
+			caller: self.host.caller.clone(),
 			git: self.place.git.clone(),
 			head: target.head,
 			is_default_branch: judged.is_default_branch,

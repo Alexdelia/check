@@ -1,10 +1,11 @@
 use std::env::{temp_dir, vars_os};
 use std::fmt::{self, Debug, Formatter};
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use app::{Context, Exit};
 use capture::{Capture, System};
-use environment::Caller;
+use environment::{Caller, account_home};
 use ui::prose;
 use ui::resource::env_name;
 use workspace::{
@@ -15,7 +16,9 @@ use crate::cache_place::{CACHE_VARIABLE, cache_place, nowhere};
 use crate::failure::Failure;
 use crate::snapshot_place::{snapshot_root_list, verify_snapshot};
 
+const ACCOUNT_LIST: &str = "/etc/passwd";
 const CONFIG_VARIABLE: &str = "CHECK_CONFIG";
+const HOME_VARIABLE: &str = "HOME";
 const WRAPPED_PROGRAM: &str = ".check-wrapped";
 const PROGRAM: &str = "check";
 const SYSTEM: System = System;
@@ -23,6 +26,7 @@ const SYSTEM: System = System;
 pub(crate) struct ProcessHost {
 	pub caller: Caller,
 	pub capture: &'static dyn Capture,
+	pub has_terminal: bool,
 	pub running: Option<PathBuf>,
 	pub snapshot_root_list: Vec<PathBuf>,
 	pub temporary: PathBuf,
@@ -53,8 +57,10 @@ impl ProcessHost {
 			caller: Caller {
 				directory,
 				variable_map: vars_os().collect(),
+				..Caller::default()
 			},
 			capture: &SYSTEM,
+			has_terminal: false,
 			running: None,
 			snapshot_root_list: Vec::new(),
 			temporary: temp_dir(),
@@ -81,11 +87,18 @@ impl ProcessHost {
 			)
 		})?;
 		let temporary = context.env.tmpdir.clone().unwrap_or_else(temp_dir);
+		let terminal = context.stdio.terminal();
+		let known = Self::found_in(directory.clone());
 		Ok(Self {
+			caller: Caller {
+				account_home: known_account_home(&known.caller, context.env.uid),
+				..known.caller
+			},
+			has_terminal: terminal.is_terminal || terminal.stderr_is_terminal,
 			running: (context.binary)().ok(),
 			snapshot_root_list: snapshot_root_list(&temporary, context.env.uid),
 			temporary,
-			..Self::found_in(directory.clone())
+			..known
 		})
 	}
 
@@ -130,6 +143,16 @@ impl Debug for ProcessHost {
 			.field("running", &self.running)
 			.finish_non_exhaustive()
 	}
+}
+
+fn known_account_home(caller: &Caller, user: u32) -> Option<PathBuf> {
+	let has_home = caller
+		.variable(HOME_VARIABLE)
+		.is_some_and(|home| Path::new(home).is_absolute());
+	if has_home {
+		return None;
+	}
+	account_home(&fs::read(ACCOUNT_LIST).ok()?, user)
 }
 
 pub(crate) fn unwrapped(running: &Path) -> PathBuf {

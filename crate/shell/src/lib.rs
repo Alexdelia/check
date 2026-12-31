@@ -104,6 +104,7 @@ pub use build_env::build_env;
 pub use cached_env::cached_env;
 pub use caller_env::has_nix;
 pub use inherited_env::inherited_env;
+pub use literal::Literal;
 pub use shell_env::ShellEnv;
 pub use shell_error::ShellError;
 pub use shell_place::ShellPlace;

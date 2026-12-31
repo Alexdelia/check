@@ -186,7 +186,7 @@ impl<'plan> Planner<'plan> {
 			return Ok((PlanState::Skipped(reason), Basis::default(), Vec::new()));
 		}
 		let message = message(self.workspace);
-		let warning_list = if message.is_some() {
+		let mut warning_list = if message.is_some() {
 			Vec::new()
 		} else {
 			idle_glob_list(check, &self.survey)?
@@ -201,6 +201,7 @@ impl<'plan> Planner<'plan> {
 		} else {
 			(self.environment)(check)?
 		};
+		warning_list.extend(environment.warning_list.iter().cloned());
 		let work = Work::of(self.workspace, &check.name);
 		let own_change_set = own_change_set(store, &work.anywhere, check, self.now)?;
 		let basis = Basis::new(self.workspace, &environment, own_change_set);

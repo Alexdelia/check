@@ -53,11 +53,8 @@ fn session_short_and_barred_names_are_not_told() {
 		"TERM",
 		"LANG",
 		"LC_ALL",
-		"DISPLAY",
-		"WAYLAND_DISPLAY",
 		"XDG_RUNTIME_DIR",
 		"SSH_AUTH_SOCK",
-		"DBUS_SESSION_BUS_ADDRESS",
 		"TMPDIR",
 		"ABC",
 		"version",
@@ -68,4 +65,19 @@ fn session_short_and_barred_names_are_not_told() {
 		withheld_list(&name_list, &name_list.join(" ")),
 		Vec::<String>::new()
 	);
+}
+
+#[test]
+fn variable_of_the_desktop_that_a_failure_names_is_told() {
+	for name in [
+		"DBUS_SESSION_BUS_ADDRESS",
+		"DISPLAY",
+		"WAYLAND_DISPLAY",
+		"XAUTHORITY",
+	] {
+		assert_eq!(
+			withheld_list(&[name], &format!("error: {name} is not set")),
+			[name]
+		);
+	}
 }

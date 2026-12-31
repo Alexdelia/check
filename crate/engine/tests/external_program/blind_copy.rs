@@ -2,6 +2,7 @@ use std::fs;
 
 use tempfile::TempDir;
 
+use crate::cargo_project::cargo_project;
 use crate::project::Project;
 use crate::started::{Started, wait_until};
 
@@ -9,6 +10,8 @@ const CLIMBING: &str = "echo run >>\"$top/tool.log\"; folder=$PWD; while test -n
 const COMMIT: [&str; 6] = ["run", "full", "--jobs", "1", "--commit", "HEAD"];
 const FULL: [&str; 2] = ["run", "full"];
 const NAMED: &str = "[check.a]\ncommand = [\"denied\", \"../deny\"]\ninput = [\"*.txt\"]\n";
+const PATIENT: [&str; 4] = ["run", "full", "--timeout", "20000"];
+const PATIENT_COMMIT: [&str; 6] = ["run", "full", "--timeout", "20000", "--commit", "HEAD"];
 const PRESET: &str = "[check.typos]\n";
 const READING: &str = "echo run >>\"$top/tool.log\"; test ! -e \"$1\" || ! grep --quiet --file \"$1\" a.txt || { echo found; exit 1; }";
 
@@ -85,6 +88,36 @@ fn file_named_beside_the_repository_is_missing_in_the_copy_of_a_commit() {
 	project.write("a.txt", "foo\n");
 
 	assert_eq!(project.code(&FULL), 1_i32);
+}
+
+#[test]
+fn binary_from_a_copy_that_misses_a_configuration_is_not_stored() {
+	let mut project = cargo_project("preset = [\"test\"]\n");
+	let elsewhere = TempDir::new().unwrap();
+	project.set("CHECK_CACHE_DIR", elsewhere.path().join("cache"));
+	project.set("HOME", elsewhere.path());
+	fs::create_dir_all(project.path(".cargo")).unwrap();
+	fs::write(
+		project.path(".cargo/config.toml"),
+		"[env]\nTOLD = \"wrong\"\n",
+	)
+	.unwrap();
+	project.write(
+		"tests/sample.rs",
+		"#[test]\nfn is_not_told() {\n\tassert_eq!(std::env::var_os(\"TOLD\"), None);\n}\n",
+	);
+	project.commit("told");
+	project.write("src/lib.rs", "");
+
+	let shown = project.shown(&PATIENT_COMMIT);
+	assert!(shown.ends_with("exit Some(0)\n"), "{shown}");
+	assert!(
+		shown.contains("its copy of the files does not see ../.cargo/config.toml"),
+		"{shown}"
+	);
+
+	project.git(&["checkout", "--quiet", "--", "src/lib.rs"]);
+	assert_eq!(project.code(&PATIENT), 1_i32);
 }
 
 #[test]

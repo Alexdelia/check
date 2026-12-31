@@ -1,5 +1,4 @@
 use std::cell::{Cell, RefCell};
-use std::ffi::OsStr;
 use std::io;
 use std::path::Path;
 
@@ -32,7 +31,7 @@ impl<'open> DevShell<'open> {
 		request: &ShellRequest<'_>,
 		current_key: &dyn Fn(&Path) -> Option<String>,
 	) -> Result<ShellEnv, ShellError> {
-		let caller = |name: &str| self.host.caller.variable(name).map(OsStr::to_owned);
+		let caller = |name: &str| self.host.caller.searched(name);
 		if has_nix(&caller) && !self.is_announced.replace(true) {
 			(self.host.notice)(NOTICE);
 		}

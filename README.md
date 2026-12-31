@@ -135,7 +135,7 @@ Top level: `base`, `check`, `exclude`, `extend`, `hook.fix`, `minimum_version`, 
 | `limit`, `pattern`, `lint`, `profile`, .. | options of 1 preset, named in `check list --preset` |
 | `directory` | where the command runs |
 | `stage` | `commit`, `push`, `manual`, `message` |
-| `env`, `pass_env` | variables set, variables let through from the caller |
+| `env`, `pass_env` | variables set (`{root}`, `{tmp}` are replaced), variables let through from the caller by name or pattern |
 | `cache` | `false`, or how long a pass is good: `"24h"` |
 | `network` | the result depends on the outside world |
 | `timeout`, `lane`, `after` | time limit, never at the same time, order |
@@ -182,24 +182,23 @@ Only the place changes: every path and pattern in the file still starts at the r
 
 A result is reused only when all of this is the same: content of the inputs, configuration files the tool finds, arguments, programs, variables, dev shell. Times and paths do not count.
 
-- the environment of a check is built, never the caller's: a variable it needs goes in `pass_env`
-- a file that moves during the run: judged again, 3 times at most, then `KO` with the names of the files that keep changing
+- the environment of a check is built from named parts, see [Environment of a check](doc/environment.md)
+- a file that moves during the run: judged again, 3 times at most, then `KO` with the names of the files that keep changing. What counts as moved, and who is blamed: [doc/verdict.md](doc/verdict.md)
 - a check that changes, removes or renames a file git tracks is `KO` and names it; only a formatter, a `fix`, or a file taken away from its input may change
-- a tracked file that changed beside a run is never blamed on a guess: once the check passed it runs 1 more time, watched by `strace`, 30 s at most, or alone in its own copy of the files. The watched run only tells who wrote the file, never whether the check passes. Somebody else wrote it: the result counts and is stored. Is the writer not known (the check read the file, the file changed in both runs, a run over 30 s, a cargo check, no `strace`), the result counts with a warning and is not stored
-- a commit that is judged in a copy of the files, because the disk holds something else: what lies beside or above the repository (`../typos.toml`, a file named `../rule`) is not beside the copy. The result counts with a warning that names the file, and is not stored: the next run in the repository judges with it
-- a file that came and went in a folder that can hold inputs costs 1 more run, so an input that was there only for a moment gives no pass; a check that does this itself in each run costs it once. Cargo checks are left out of this
-- a check that writes its own inputs again with the same content is asked once more, then left alone; one that only opens them for writing is not stored
-- when any file moves during the run, the files answered from the store are compared again too
 - each result is stored when it ends: a run that is stopped or out of time loses only what was not judged, its last lines name the failures known so far
 - a failure is stored only when a compiler, a linter or a test judged a source: a failed build script, a missing target, a linker or a download is told and tried again next time
 - a tool that fails the same way for each of 4 files tried alone is broken: its error is told once, no file is blamed
 - a file that failed together with others is judged again once any of them changes
-- a Rust file that nothing compiles is `KO`: `compiled by nothing: src/a.rs`
+- a Rust file that nothing compiles is `KO`: `compiled by nothing: src/a.rs`, see [doc/verdict.md](doc/verdict.md#a-rust-file-that-nothing-compiles)
 - Rust tests: 1 result per test binary, only binaries whose inputs changed run again
 - the same work asked twice at the same time runs once, the second waits for it, as long as the first one may take; a run that waits for another one says so after 10 s. A time out of the first is no answer for a run that may wait longer
 - results lie in `~/.cache/check` (`XDG_CACHE_HOME`, `CHECK_CACHE_DIR`); without a home that can be written, in the `.git` folder, and the copies of a commit that is judged in the temporary folder (`TMPDIR`, or `/tmp` and `/var/tmp` when that lies in a repository); without both, nothing is stored and 1 warning says so
 
-Which Rust file counts as compiled by nothing: git tracks it, it lies in `src/` or `tests/` of a package that a cargo check builds, and no cargo check of the project (clippy, tests, coverage, docs) read it. Examples, benches, build scripts, test fixtures (`tests/ui/x.rs`), packages no check builds, files a source takes with `include!`, and modules behind a `cfg` (`#[cfg(..)]` before it or `#![cfg(..)]` at the top of its file) of the platform or the compiler (`windows`, `target_os`, `loom`, ..: every name but `feature`, `test` and the like) or inside a macro (`cfg_windows! { mod a; }`) are left alone. Nothing is said while a cargo check did not run or did not pass. A touched file ends `check` with `1`; `check --full` lists all of them, `check doctor` those of the last whole run. To accept 1: `input = ["**", "!src/a.rs"]` in a cargo check, or the top level `exclude`.
+## Environment of a check
+
+A check finds what the same command finds in your terminal: `HOME`, your git config, the folders of your tools, and the environment of a Python or Flutter project, active or not. `check doctor` tells which one is used. A variable it needs beside them goes in `pass_env`. In a commit that differs from the worktree, a check that would judge the code of the worktree, or change an environment of yours, is not judged.
+
+All rules: [doc/environment.md](doc/environment.md)
 
 ## Repair
 
@@ -275,6 +274,10 @@ A Rust workspace of 22 test binaries, 27 checks with clippy and 100% coverage, 8
 Not seen, so a stored result can be too old. `check audit <name>` finds most of them, `input` closes them:
 
 - a file read by a custom command outside of its `input`
+- in the home, a configuration file of a tool `check` does not know, and what a git `include.path` leads to; the content of a folder of a tool (`PUB_CACHE`). The global version of pyenv, rbenv, asdf, mise, nvm, fvm and rustup is seen, the one of another version manager is not
+- a file edited by hand in an installed Python package; the source of an editable install outside of the repository
+- Hatch, tox or nox behind a `Makefile` or script beside a `.venv`: the packages they use are not compared
+- a Rust test that starts Python in a commit hook: an editable install shows it the code of the worktree
 - a file named only by a variable, or inside a shell string
 - a script or program behind the script a command names: what it starts, and the git history it reads; the word `git` in a `Makefile`, `justfile`, `Rakefile`, `package.json` that the command runs is seen
 - a dev shell that reads its flake as a whole: a bare `./.`, `self.rev`, `readDir ./.`; `[shell] input` closes it, and `--force` builds the shell again. A path joined to `self` or `./.` is seen; one joined to a value that is not understood takes every file, so the shell is built again after each edit: `[shell] input` closes that too

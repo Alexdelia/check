@@ -93,3 +93,17 @@ fn binary_that_ended_before_the_stop_is_stored_and_the_failure_is_named() {
 		assert_eq!(project.report(&step).binary_run, 2);
 	}
 }
+
+#[test]
+fn binary_that_met_an_obstacle_of_the_memory_is_not_stored() {
+	let project = Project::new();
+	project.memory.refuse("other packages");
+	let report = project.report(&project.tool_step(|_, _| None));
+	assert!(report.passed, "{text}", text = report.text);
+	assert!(
+		report.text.contains("other packages"),
+		"{text}",
+		text = report.text
+	);
+	assert_eq!(project.memory.pass_count(), 0);
+}
