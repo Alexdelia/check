@@ -22,6 +22,7 @@ environment = { package = "check-environment", path = "crate/environment", versi
 finding = { package = "check-finding", path = "crate/finding", version = "0.1.0" }
 futures = { version = "0.3", default-features = false, features = ["std"] }
 globset = { version = "0.4", default-features = false }
+granit-parser = { version = "3.1.1", default-features = false, features = ["error_messages", "std"] }
 hook = { package = "check-hook", path = "crate/hook", version = "0.1.0" }
 ignore = "0.4"
 insta = { version = "1", default-features = false }
@@ -53,6 +54,7 @@ tree = { package = "check-tree", path = "crate/tree", version = "0.1.0" }
 ui = { package = "cli-core-ui", git = "https://github.com/Alexdelia/cli-core", branch = "main", version = "0.1.0" }
 verdict = { package = "check-verdict", path = "crate/verdict", version = "0.1.0" }
 workspace = { package = "check-workspace", path = "crate/workspace", version = "0.1.0" }
+yaml = { package = "check-yaml", path = "crate/yaml", version = "0.1.0" }
 
 [workspace.lints.cargo]
 unused_dependencies = "deny"

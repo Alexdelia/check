@@ -1,6 +1,3 @@
-use std::fs;
-
-use super::init_command::drafted;
 use crate::test_support::sample_repository::SampleRepository;
 use crate::test_support::translated_hook::{SOURCE, Translated, translated};
 
@@ -51,7 +48,7 @@ fn suggestion_is_named_and_not_written() {
 		],
 		&[],
 	);
-	let (draft, unfit_list) = drafted(&sample.view);
+	let (draft, unfit_list) = sample.drafted();
 	let unfit_name_list: Vec<&str> = unfit_list
 		.iter()
 		.map(|missing| missing.name.as_str())
@@ -66,7 +63,7 @@ fn suggestion_is_named_and_not_written() {
 		],
 		&["black", "ruff"],
 	);
-	let (black, _) = drafted(&with_program.view);
+	let (black, _) = with_program.drafted();
 	let name_list: Vec<&str> = black
 		.check_list
 		.iter()
@@ -150,7 +147,7 @@ fn hook_that_cannot_be_kept_is_named_in_the_file_too() {
 }
 
 #[test]
-fn part_of_the_file_that_is_not_understood_is_said() {
+fn hook_of_a_wrong_shape_is_told_and_the_others_are_written() {
 	let source = "\
 repos:
 - repo: local
@@ -159,21 +156,21 @@ repos:
     language: system
     entry: lint
   - id: lost
-    entry: !odd lint
+    entry: {odd: lint}
   - {id: number, language: system, entry: lint, args: [1]}
   - {entry: lint}
-default_stages: !odd x
+default_stages: commit
 ";
 	let sample = SampleRepository::new(&[(SOURCE, source)], &["lint"]);
-	let (draft, _) = drafted(&sample.view);
+	let (draft, _) = sample.drafted();
 	let text = draft.text();
 	assert!(draft.is_unread, "{draft:?}");
 	for wanted in [
 		"[check.kept]\ncommand = [\"lint\"]",
-		"\n# lost: not translated, line 8 is not understood: entry: !odd lint\n",
-		"\n# number: not translated, invalid type",
+		"\n# lost: not translated, line 8: `entry`: invalid type: map, expected a string\n",
+		"\n# number: not translated, line 9: `args`: invalid type: integer `1`, expected a string\n",
 		"\n# .pre-commit-config.yaml: not translated, line 10 holds no `id`\n",
-		"\n# .pre-commit-config.yaml: not translated, line 11 is not understood",
+		"\n# .pre-commit-config.yaml: not translated, line 11: `default_stages`: invalid type",
 	] {
 		assert!(text.contains(wanted), "{wanted}: {text}");
 	}
@@ -191,7 +188,7 @@ repos:
     additional_dependencies: [other]
 ";
 	let sample = SampleRepository::new(&[(SOURCE, source), ("a.py", "")], &["flake8"]);
-	let (draft, _) = drafted(&sample.view);
+	let (draft, _) = sample.drafted();
 	let text = draft.text();
 	assert!(
 		text.contains(
@@ -204,14 +201,16 @@ repos:
 }
 
 #[test]
-fn hook_file_that_holds_no_hook_that_can_be_read_is_told() {
+fn hook_file_without_a_hook_is_told() {
 	for (text, cause) in [
 		("repo:\n- repo: local\n", "it holds no `repos`"),
 		("", "it holds no `repos`"),
-		("<<: word\n", "line 1 is not understood: <<: word"),
+		("word\n", "it holds no `repos`"),
+		("repos: word\n", "line 1: `repos`: expected a list"),
+		("repos:\n- repo: local\n", "line 2 holds no `hooks`"),
 	] {
 		let sample = SampleRepository::new(&[(SOURCE, text)], &[]);
-		let (draft, _) = drafted(&sample.view);
+		let (draft, _) = sample.drafted();
 		assert!(draft.is_unread, "{draft:?}");
 		assert!(
 			draft.text().contains(&format!(
@@ -220,12 +219,4 @@ fn hook_file_that_holds_no_hook_that_can_be_read_is_told() {
 			"{draft:?}"
 		);
 	}
-	let sample = SampleRepository::new(&[(SOURCE, "")], &[]);
-	fs::write(sample.view.root.join(SOURCE), b"repos: # caf\xe9\n").unwrap();
-	let (draft, _) = drafted(&sample.view);
-	assert!(draft.is_unread, "{draft:?}");
-	assert!(
-		draft.text().contains("it cannot be read as UTF-8"),
-		"{draft:?}"
-	);
 }
