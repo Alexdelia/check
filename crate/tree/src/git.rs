@@ -100,7 +100,7 @@ impl<'capture> Git<'capture> {
 		&self.common_dir
 	}
 
-	fn configured_call(&self, config_list: &[Config], argument_list: &[&str]) -> Call {
+	pub(crate) fn configured_call(&self, config_list: &[Config], argument_list: &[&str]) -> Call {
 		let place_list = [
 			Some(place("--git-dir=", &self.directory)),
 			self.root().map(|root| place("--work-tree=", root)),

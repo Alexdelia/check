@@ -314,6 +314,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "check-object"
+version = "0.1.0"
+dependencies = [
+ "check-capture",
+ "cli-core-once",
+ "tempfile",
+]
+
+[[package]]
 name = "check-plan"
 version = "0.1.0"
 dependencies = [
@@ -343,6 +352,16 @@ dependencies = [
  "serde",
  "serde_json",
  "toml",
+]
+
+[[package]]
+name = "check-reach"
+version = "0.1.0"
+dependencies = [
+ "check-capture",
+ "check-object",
+ "cli-core-once",
+ "tempfile",
 ]
 
 [[package]]
