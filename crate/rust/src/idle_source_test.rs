@@ -39,7 +39,7 @@ fn idle_list(library: &str, file_list: &[(&str, &str)]) -> Vec<String> {
 
 #[test]
 fn file_without_a_module_line_or_behind_a_feature_is_idle() {
-	let library = "#[cfg(feature = \"extra\")]\nmod gated;\n#[cfg(feature = \"extra\")]\n#[cfg_attr(test, allow(dead_code))]\n#[path = \"other.rs\"]\nmod moved;";
+	let library = "#[cfg(feature = \"extra\")]\nmod gated;\n#[cfg(feature = \"extra\")]\n#[cfg_attr(test, warn(dead_code))]\n#[path = \"other.rs\"]\nmod moved;";
 
 	assert_eq!(
 		idle_list(

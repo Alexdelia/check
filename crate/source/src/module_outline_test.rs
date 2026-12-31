@@ -49,7 +49,7 @@ fn module_items_are_the_ones_rustfmt_follows() {
 		("#[path = \"z.rs\"] use b; mod a;", &["a"]),
 		("#[path = \"x\"] mod a { mod b; }", &["<x>/b"]),
 		(
-			"mod a { //! doc\n#![allow(z)] #![path = \"x\"] mod b; } mod c;",
+			"mod a { //! doc\n#![warn(z)] #![path = \"x\"] mod b; } mod c;",
 			&["<x>/b", "c"],
 		),
 		(
@@ -156,7 +156,7 @@ fn file_tells_that_it_is_skipped() {
 	for (text, expected) in [
 		("#![rustfmt::skip]", true),
 		(
-			"//! doc\n#![allow(x)]\n#![cfg_attr(rustfmt, rustfmt_skip)]\nmod a;",
+			"//! doc\n#![warn(x)]\n#![cfg_attr(rustfmt, rustfmt_skip)]\nmod a;",
 			true,
 		),
 		("#!/usr/bin/env x\n#![rustfmt::skip]\nmod a;", true),
@@ -178,8 +178,8 @@ fn first_line_for_the_shell_is_no_code() {
 			&["a", "b"][..],
 		),
 		("#!/usr/bin/env x", &[]),
-		("#![allow(x)] mod a;", &["a"]),
-		("#! /* x */ [allow(x)] mod a;", &["a"]),
+		("#![warn(x)] mod a;", &["a"]),
+		("#! /* x */ [warn(x)] mod a;", &["a"]),
 		("mod a;\n#!/usr/bin/env mod b;", &["a", "b"]),
 	] {
 		assert_eq!(found(text), expected, "{text}");
