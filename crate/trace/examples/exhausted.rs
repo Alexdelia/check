@@ -12,8 +12,9 @@ use tempfile::TempDir;
 use trace::Supervisor;
 
 const HERE: &str = ".";
+const LAST_TO_CLOSE: &str = "\n";
 const WAIT_UNTIL_NOTHING_IS_LEFT: &str =
-	"echo >started; until [ -e exhausted ]; do sleep 0.01; done; exec \"$@\"";
+	"read -r -d '' _; echo >started; until [ -e exhausted ]; do sleep 0.01; done; exec \"$@\"";
 
 fn hold_all() -> Vec<File> {
 	iter::repeat_with(|| File::open(HERE))
@@ -33,7 +34,8 @@ fn main() -> io::Result<()> {
 		.argument_list(["-c", WAIT_UNTIL_NOTHING_IS_LEFT, "shell"])
 		.argument(env::current_exe()?)
 		.argument_list(supervised.word_list().to_vec())
-		.argument_list(argument_list.into_iter().skip(1));
+		.argument_list(argument_list.into_iter().skip(1))
+		.with_stdin(LAST_TO_CLOSE);
 	let running = thread::spawn(move || System.run(&call));
 	while !Path::new("started").exists() {
 		thread::yield_now();
