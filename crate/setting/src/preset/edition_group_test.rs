@@ -129,6 +129,7 @@ fn rustfmt_is_asked_about_a_file_when_a_config_can_leave_it_out() {
 	] {
 		let (whole, group) = asked(&request.clone().file(path, text));
 		assert_eq!(edition_of(&whole.unwrap()), "2024");
-		assert_eq!(edition_of(&group.unwrap()), "2018");
+		assert_eq!(edition_of(&group.clone().unwrap()), "2018");
+		assert!(group.unwrap().contains(&"skip_children=true".to_owned()));
 	}
 }

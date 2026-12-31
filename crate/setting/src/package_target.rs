@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use toml::{Table, Value};
 
 use crate::listed_source::ListedSource;
-use crate::relative_path::resolved;
+use crate::relative_path::{climbed, resolved};
 use crate::target_kind::KIND_LIST;
 
 const BUILD_KEY: &str = "build";
@@ -30,22 +30,23 @@ pub(crate) struct Target {
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct TargetSet {
+	pub has_target: bool,
 	pub is_refused: bool,
 	pub target_list: Vec<Target>,
 }
 
 impl Package<'_> {
-	fn build_script_list(&self) -> Vec<PathBuf> {
-		let named: Vec<&str> = match self.setting(BUILD_KEY) {
+	fn build_script_list(&self, tree: &ListedSource<'_, '_>) -> Vec<&str> {
+		match self.setting(BUILD_KEY) {
+			Some(Value::Boolean(true)) => vec![BUILD_SCRIPT],
 			Some(Value::Boolean(false)) => Vec::new(),
 			Some(Value::String(path)) => vec![path],
 			Some(Value::Array(path_list)) => path_list.iter().filter_map(Value::as_str).collect(),
-			_ => vec![BUILD_SCRIPT],
-		};
-		named
-			.into_iter()
-			.filter_map(|path| self.path(path))
-			.collect()
+			_ => Some(BUILD_SCRIPT)
+				.filter(|path| self.reaches(path, tree))
+				.into_iter()
+				.collect(),
+		}
 	}
 
 	pub(crate) fn discovers(&self, key: &str, has_given: bool) -> bool {
@@ -89,6 +90,10 @@ impl Package<'_> {
 		resolved(self.folder, Path::new(path))
 	}
 
+	fn reaches(&self, path: &str, tree: &ListedSource<'_, '_>) -> bool {
+		tree.reaches(&climbed(self.folder, Path::new(path)))
+	}
+
 	fn setting(&self, key: &str) -> Option<&Value> {
 		self.manifest.get("package")?.get(key)
 	}
@@ -96,6 +101,7 @@ impl Package<'_> {
 
 impl TargetSet {
 	pub(crate) fn add(&mut self, package: &Package<'_>, given: Option<&Table>, path: PathBuf) {
+		self.has_target = true;
 		self.target_list.push(Target {
 			edition: given
 				.and_then(|table| table.get("edition")?.as_str())
@@ -115,7 +121,7 @@ impl TargetSet {
 			return;
 		};
 		if let Some(path) = given.get(PATH_KEY).and_then(Value::as_str) {
-			self.add_named(package, given, package.path(path), tree);
+			self.add_named(package, Some(given), path, tree);
 			return;
 		}
 		match package
@@ -130,12 +136,14 @@ impl TargetSet {
 	pub(crate) fn add_named(
 		&mut self,
 		package: &Package<'_>,
-		given: &Table,
-		place: Option<PathBuf>,
+		given: Option<&Table>,
+		path: &str,
 		tree: &ListedSource<'_, '_>,
 	) {
-		if let Some(path) = place.filter(|path| tree.reaches(path)) {
-			self.add(package, Some(given), path);
+		match package.path(path).filter(|place| tree.reaches(place)) {
+			Some(place) => self.add(package, given, place),
+			None if package.reaches(path, tree) => self.has_target = true,
+			None => self.is_refused = true,
 		}
 	}
 }
@@ -143,15 +151,12 @@ impl TargetSet {
 pub(crate) fn target_set(package: &Package<'_>, tree: &ListedSource<'_, '_>) -> TargetSet {
 	let mut found = TargetSet::default();
 	found.add_library(package, tree);
-	for path in package
-		.build_script_list()
-		.into_iter()
-		.filter(|path| tree.reaches(path))
-	{
-		found.add(package, None, path);
-	}
 	for kind in KIND_LIST {
 		kind.add_target(package, tree, &mut found);
+	}
+	found.is_refused |= !found.has_target;
+	for path in package.build_script_list(tree) {
+		found.add_named(package, None, path, tree);
 	}
 	found
 }

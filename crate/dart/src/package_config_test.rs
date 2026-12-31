@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use crate::PackageConfig;
@@ -35,11 +36,9 @@ fn package_has_a_place_in_the_project_or_outside() {
 	}
 	assert_eq!(config.library("lost"), None);
 	assert_eq!(
-		config.folder_of(Path::new("tool/pkg/bare/a")),
-		Path::new("tool/pkg/bare")
+		config.project_folder_set(),
+		BTreeSet::from(["", "pkg/near", "tool", "tool/pkg/bare"].map(Path::new))
 	);
-	assert_eq!(config.folder_of(Path::new("tool/x")), Path::new("tool"));
-	assert_eq!(config.folder_of(Path::new("x")), Path::new(""));
 }
 
 #[test]

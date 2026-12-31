@@ -10,6 +10,7 @@ pub const RULE_TEXT: &str = concat!(
 	include_str!("literal.rs"),
 	include_str!("module_attribute.rs"),
 	include_str!("module_outline.rs"),
+	include_str!("module_place.rs"),
 	include_str!("module_walk.rs"),
 	include_str!("pubspec.rs"),
 	include_str!("token.rs"),

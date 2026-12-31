@@ -80,12 +80,7 @@ impl Sample {
 	}
 
 	pub(crate) fn shown(&self) -> String {
-		self.closure()
-			.path_set
-			.iter()
-			.map(|path| path.display().to_string())
-			.collect::<Vec<_>>()
-			.join(" ")
+		shown(&self.closure())
 	}
 
 	pub(crate) fn write(&self, path: &str, content: &[u8]) {
@@ -93,4 +88,13 @@ impl Sample {
 		fs::create_dir_all(whole.parent().unwrap()).unwrap();
 		fs::write(whole, content).unwrap();
 	}
+}
+
+pub(crate) fn shown(closure: &Closure) -> String {
+	closure
+		.path_set
+		.iter()
+		.map(|path| path.display().to_string())
+		.collect::<Vec<_>>()
+		.join(" ")
 }

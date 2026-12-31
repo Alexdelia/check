@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
@@ -30,15 +30,6 @@ pub struct PackageConfig {
 }
 
 impl PackageConfig {
-	pub(crate) fn folder_of(&self, path: &Path) -> &Path {
-		self.place_map
-			.values()
-			.map(|place| place.folder.as_path())
-			.filter(|folder| is_in_project(folder) && path.starts_with(folder))
-			.max_by_key(|folder| folder.components().count())
-			.unwrap_or_else(|| Path::new(""))
-	}
-
 	pub(crate) fn library(&self, name: &str) -> Option<&Path> {
 		self.place_map
 			.get(name)
@@ -82,6 +73,15 @@ impl PackageConfig {
 			graph: graph.and_then(PackageGraph::parse),
 			place_map,
 		})
+	}
+
+	pub(crate) fn project_folder_set(&self) -> BTreeSet<&Path> {
+		self.place_map
+			.values()
+			.map(|place| place.folder.as_path())
+			.filter(|folder| is_in_project(folder))
+			.chain([Path::new("")])
+			.collect()
 	}
 
 	pub(crate) fn project_library_list(&self, outside: &str) -> Vec<PathBuf> {

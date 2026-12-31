@@ -25,6 +25,7 @@ pub struct ImportGraph<'graph> {
 #[derive(Debug, Default)]
 struct Node {
 	content: Option<Key>,
+	has_unreadable: bool,
 	next_list: Vec<PathBuf>,
 	unknown_list: Vec<String>,
 }
@@ -47,24 +48,28 @@ impl<'graph> ImportGraph<'graph> {
 		let mut content_map = BTreeMap::new();
 		let mut unknown_set = BTreeSet::new();
 		let mut name_count: BTreeMap<Key, usize> = BTreeMap::new();
-		let mut whole_set = BTreeSet::new();
+		let mut is_whole = false;
 		while let Some(path) = waiting_list.pop() {
 			if content_map.contains_key(&path) {
 				continue;
 			}
 			let node = self.node(&path)?;
 			unknown_set.extend(node.unknown_list.iter().cloned());
-			if let Some(content) = node.content.filter(|_| !node.next_list.is_empty()) {
-				let count = name_count.entry(content).or_default();
-				*count = count.saturating_add(1);
-				if *count > MOST_NAME {
-					let folder = self.config.folder_of(&path);
-					if whole_set.insert(folder) {
-						waiting_list.extend(self.dart_file_list(folder)?.iter().cloned());
-					}
-					content_map.extend([(path, node.content)]);
-					continue;
-				}
+			let is_endless = node
+				.content
+				.filter(|_| !node.next_list.is_empty())
+				.is_some_and(|content| {
+					let count = name_count.entry(content).or_default();
+					*count = count.saturating_add(1);
+					*count > MOST_NAME
+				});
+			if !is_whole && (is_endless || node.has_unreadable) {
+				is_whole = true;
+				waiting_list.extend(self.project_file_list()?);
+			}
+			if is_endless {
+				content_map.extend([(path, node.content)]);
+				continue;
 			}
 			waiting_list.extend(
 				node.next_list
@@ -110,15 +115,11 @@ impl<'graph> ImportGraph<'graph> {
 		};
 		let mut node = Node {
 			content: Some(content),
+			has_unreadable: edge.has_unreadable,
 			..Node::default()
 		};
-		let Some(uri_list) = edge else {
-			let folder = self.config.folder_of(path);
-			node.next_list = self.dart_file_list(folder)?.to_vec();
-			return Ok(node);
-		};
 		let folder = path.parent().unwrap_or(path);
-		for uri in uri_list {
+		for uri in edge.uri_list {
 			match Uri::parse(&uri) {
 				Uri::Package { name, path: inside } => {
 					self.reach_package(&mut node, &uri, &name, &inside)?;
@@ -148,6 +149,14 @@ impl<'graph> ImportGraph<'graph> {
 		let node = Rc::new(self.new_node(path)?);
 		drop(self.node_map.insert(path.to_path_buf(), Rc::clone(&node)));
 		Ok(node)
+	}
+
+	fn project_file_list(&mut self) -> io::Result<Vec<PathBuf>> {
+		let mut found_list = Vec::new();
+		for folder in self.config.project_folder_set() {
+			found_list.extend(self.dart_file_list(folder)?.iter().cloned());
+		}
+		Ok(found_list)
 	}
 
 	fn reach_package(

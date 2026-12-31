@@ -106,6 +106,8 @@ mod reached_package;
 mod reached_package_test;
 #[cfg(test)]
 mod readme_test;
+#[cfg(test)]
+mod refused_source_test;
 mod relative_path;
 mod repeated_judge;
 #[cfg(test)]

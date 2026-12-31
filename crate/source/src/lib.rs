@@ -23,6 +23,9 @@ mod module_attribute;
 mod module_outline;
 #[cfg(test)]
 mod module_outline_test;
+mod module_place;
+#[cfg(test)]
+mod module_root_test;
 mod module_walk;
 #[cfg(test)]
 mod module_walk_test;
@@ -32,6 +35,8 @@ mod pubspec_test;
 mod rule_text;
 #[cfg(test)]
 mod rule_text_test;
+#[cfg(test)]
+mod test_support;
 mod token;
 mod token_group;
 mod token_stream;
@@ -44,6 +49,6 @@ pub use dart_directive::{Directive, DirectiveKind, directive_list};
 pub use file_access::FileAccess;
 pub use inclusion::Inclusion;
 pub use module_outline::{InlineModule, ModuleItem, ModuleOutline};
-pub use module_walk::{SourceTree, module_file_set};
+pub use module_walk::{ReachedModule, SourceTree, reached_module};
 pub use pubspec::{Pubspec, pubspec};
 pub use rule_text::RULE_TEXT;

@@ -9,6 +9,15 @@ use crate::preset::outline::{files, per_file};
 use crate::preset::tool_argv::{ToolArgv, config_path_list, owned};
 use crate::{ArgvGroup, Kind, Preset, PresetFile, PresetInput, PresetReach, ToolFormat};
 
+const ASK: &[&str] = &[
+	"rustfmt",
+	"--check",
+	"-l",
+	"--color",
+	"never",
+	"--config",
+	"skip_children=true",
+];
 const LEAVING_KEY_LIST: &[&str] = &["format_generated_files", "ignore"];
 const LIST: &[&str] = &["rustfmt", "--check", "-l", "--color", "never"];
 const RUST: PresetFile = files(&["*.rs"]);
@@ -72,7 +81,7 @@ fn rustfmt(input: &PresetInput<'_>) -> Result<Kind, String> {
 			.done()
 	};
 	let is_asked = leaves_a_file_out(input);
-	let asked = |edition: Option<String>| is_asked.then(|| argv(LIST, edition));
+	let asked = |edition: Option<String>| is_asked.then(|| argv(ASK, edition));
 	let (default, own) = edition_choice(input)?;
 	Ok(Kind::Format(ToolFormat {
 		argv: argv(STDIN, default.clone()),

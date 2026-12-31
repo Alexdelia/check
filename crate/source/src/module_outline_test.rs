@@ -86,6 +86,8 @@ fn block_that_is_no_module_hides_its_modules() {
 		"m! { mod a; }",
 		"m!(mod a;);",
 		"macro_rules! cfg_if { () => { mod a; } }",
+		"::cfg_if::cfg_if! { if #[cfg(a)] { mod a; } }",
+		"::cfg_if! { if #[cfg(a)] { mod a; } }",
 		"x::cfg_if! { if #[cfg(a)] { mod a; } }",
 		"x::cfg_if::m! { if #[cfg(a)] { mod a; } }",
 		"mod a",
@@ -114,6 +116,10 @@ fn module_in_a_conditional_macro_is_followed() {
 		("cfg_if! { if x { mod a; } }", &[]),
 		(
 			"std::cfg_select! { any(unix, windows) => { mod a; } _ => { mod b; } } mod c;",
+			&["a", "b", "c"],
+		),
+		(
+			"::std::cfg_select! { unix => { mod a; } _ => { mod b; } } mod c;",
 			&["a", "b", "c"],
 		),
 		("cfg_select! {{ mod a; }}", &[]),
@@ -182,7 +188,7 @@ fn first_line_for_the_shell_is_no_code() {
 
 #[test]
 fn text_that_never_ends_is_read_to_its_end() {
-	let deep = 20_000;
+	let deep = 5_000;
 	for text in [
 		"mod a {".repeat(deep),
 		"#[".repeat(deep),

@@ -1,6 +1,6 @@
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::ops::Bound;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -29,6 +29,10 @@ impl<'view, 'project> ListedSource<'view, 'project> {
 			.range::<Path, _>((Bound::Included(folder), Bound::Unbounded))
 			.copied()
 			.take_while(move |path| path.starts_with(folder))
+	}
+
+	pub(crate) fn disk_name_list(&self, folder: &Path) -> Vec<OsString> {
+		self.project.disk_name_list(&self.real_path(folder))
 	}
 
 	pub(crate) fn holds_manifest(&self, folder: &Path) -> bool {
@@ -116,6 +120,7 @@ impl SourceTree for ListedSource<'_, '_> {
 	fn holds_folder(&self, path: &Path) -> bool {
 		let real = self.real_path(path);
 		self.below(&real).any(|inside| inside != real)
+			|| !self.project.disk_name_list(&real).is_empty()
 	}
 
 	fn holds_ignored_file(&self, path: &Path) -> bool {

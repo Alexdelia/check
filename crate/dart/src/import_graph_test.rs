@@ -1,7 +1,7 @@
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
-use crate::test_support::sample::Sample;
+use crate::test_support::sample::{Sample, shown};
 use crate::{DiskTree, ImportGraph, PackageConfig};
 
 #[test]
@@ -58,7 +58,7 @@ fn outside_package_that_needs_the_project_reaches_its_library() {
 }
 
 #[test]
-fn file_that_cannot_be_read_reaches_its_whole_package() {
+fn file_that_cannot_be_read_reaches_the_whole_project() {
 	let file_list = [
 		("test/a_test.dart", "import 'package:near/n.dart';"),
 		("near/lib/n.dart", "import 'x.dart'"),
@@ -68,7 +68,8 @@ fn file_that_cannot_be_read_reaches_its_whole_package() {
 		("lib/a.dart", ""),
 		("lib/b.dart", ""),
 	];
-	let expected = "lib/a.dart near/lib/n.dart near/lib/x.dart near/tool/y.dart test/a_test.dart";
+	let expected =
+		"lib/a.dart lib/b.dart near/lib/n.dart near/lib/x.dart near/tool/y.dart test/a_test.dart";
 	let sample = Sample::new(&file_list);
 	assert_eq!(sample.shown(), expected);
 	sample.write("near/lib/n.dart", b"import '\xff.dart';");
@@ -117,12 +118,33 @@ fn climb_out_of_a_library_ends_at_its_folder() {
 }
 
 #[test]
-fn address_with_a_control_letter_reaches_the_whole_package() {
+fn address_with_a_control_letter_reaches_the_whole_project() {
 	let sample = Sample::new(&[
 		("test/a_test.dart", "import 'x\ty.dart';"),
 		("lib/b.dart", ""),
 	]);
 	assert_eq!(sample.shown(), "lib/b.dart test/a_test.dart");
+}
+
+#[test]
+fn addresses_beside_an_odd_one_are_followed() {
+	let sample = Sample::new(&[
+		(
+			"near/test/a_test.dart",
+			"import '''\\\nc1.dart''';\nimport 'package:app/b.dart';\nimport '../../tool/t.dart';\nimport '.dart_tool/made.dart';\nimport 'package:nobody/x.dart';",
+		),
+		("near/test/.dart_tool/made.dart", "import '../lost.dart';"),
+		("lib/b.dart", ""),
+		("tool/t.dart", ""),
+	]);
+	let start = ["near/test/a_test.dart"];
+	let whole = sample.closure_of(&start).unwrap();
+	assert_eq!(
+		shown(&whole),
+		"lib/b.dart near/test/.dart_tool/made.dart near/test/a_test.dart near/test/lost.dart tool/t.dart"
+	);
+	sample.write("lib/b.dart", b"var x;");
+	assert_ne!(sample.closure_of(&start).unwrap().key, whole.key);
 }
 
 #[test]
@@ -224,18 +246,21 @@ fn circles_end() {
 }
 
 #[test]
-fn links_without_an_end_give_up_for_the_whole_package() {
+fn links_without_an_end_give_up_for_the_whole_project() {
 	let sample = Sample::new(&[
 		("test/a_test.dart", "import '../lib/a.dart';"),
 		("lib/a.dart", "import 'x/a.dart';\nimport 'y/a.dart';"),
 		("lib/other.dart", ""),
+		("near/lib/n.dart", ""),
 	]);
 	for link in ["lib/x", "lib/y"] {
 		symlink("../lib", sample.root().join(link)).unwrap();
 	}
 	symlink("/", sample.root().join("lib/everything")).unwrap();
 	let path_set = sample.closure().path_set;
-	assert!(path_set.contains(Path::new("lib/other.dart")));
+	for path in ["lib/other.dart", "near/lib/n.dart"] {
+		assert!(path_set.contains(Path::new(path)), "{path}");
+	}
 	assert!(path_set.len() < 1000, "{size}", size = path_set.len());
 }
 

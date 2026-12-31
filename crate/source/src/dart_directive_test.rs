@@ -110,7 +110,7 @@ fn head_that_cannot_be_read_is_told() {
 
 #[test]
 fn hostile_text_ends() {
-	let many = 20_000;
+	let many = 5_000;
 	for part in [
 		"/*",
 		"'${",

@@ -6,6 +6,7 @@ use setting::{Listing, Project, ProjectView, SettingError, load_view};
 use tree::EntryKind;
 
 use crate::absent_file::absent_file;
+use crate::disk_name::disk_name_list;
 use crate::followed_link::{link_target, read_followed};
 use crate::own_path::own_path;
 use crate::shared_content::SharedContent;
@@ -77,6 +78,7 @@ impl ProjectReader<'_> {
 			ProjectView::new(&|path| setting_text(view, path), Some(listing))
 				.with_memory(&self.shared.scan_store(view))
 				.with_own_path(&|path| place_of(view, path))
+				.with_disk_name(&|folder| disk_name_list(view, folder))
 				.with_absence(&|path| absent_file(view, path)),
 		);
 		match failure.take() {

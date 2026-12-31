@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use crate::{Listing, ProjectView};
@@ -41,7 +42,10 @@ impl Sample {
 			path_list: &path_list,
 			read_list: &read_list,
 		};
-		let project = ProjectView::new(&read, Some(listing)).with_own_path(&own_path);
+		let disk_name = |folder: &Path| self.name_list(folder);
+		let project = ProjectView::new(&read, Some(listing))
+			.with_own_path(&own_path)
+			.with_disk_name(&disk_name);
 		let source_map = project.formatted_source(&self.directory)?;
 		let mut shown_list: Vec<String> = source_map
 			.iter()
@@ -55,6 +59,15 @@ impl Sample {
 			.collect();
 		shown_list.sort();
 		Some(shown_list)
+	}
+
+	fn name_list(&self, folder: &Path) -> Vec<OsString> {
+		self.file_map
+			.keys()
+			.chain(self.unlisted_map.keys())
+			.filter_map(|path| path.strip_prefix(folder).ok()?.components().next())
+			.map(|name| name.as_os_str().to_owned())
+			.collect()
 	}
 
 	pub(crate) fn shown(&self) -> String {

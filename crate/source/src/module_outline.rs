@@ -11,6 +11,7 @@ use crate::token_stream::TokenStream;
 const BRANCH_MACRO: &str = "cfg_if";
 const CHOICE_MACRO: &str = "cfg_select";
 const DEEPEST_BLOCK: usize = 256;
+const GLOBAL_ROOT: &str = "::";
 const KEYWORD: &str = "mod";
 const SKIP_SIGN: &str = "rustfmt";
 
@@ -186,11 +187,15 @@ impl<'text> Reader<'text> {
 			self.read_attribute();
 			return;
 		}
+		if first.is_sign(':') && self.token_stream.takes(":") {
+			self.read_rooted_path();
+			return;
+		}
 		if first.is_word(KEYWORD) && self.read_module() {
 			return;
 		}
 		match first.word() {
-			Some(word) => self.read_word(word),
+			Some(word) => self.read_path(word, word),
 			None => self.read_other(first),
 		}
 	}
@@ -246,14 +251,27 @@ impl<'text> Reader<'text> {
 		}
 	}
 
-	fn read_word(&mut self, word: &str) {
+	fn read_path(&mut self, root: &str, word: &str) {
 		let last = self.path_end(word);
 		let is_followed = !matches!(self.block_list.last(), Some(Block::Branch));
-		if is_followed && self.opens_macro() && self.holds_module(word, &last) {
+		if is_followed && self.opens_macro() && self.holds_module(root, &last) {
 			drop(self.token_stream.next());
 			drop(self.token_stream.next());
 			self.attribute = PathAttribute::default();
 			self.block_list.push(Block::Macro);
 		}
+	}
+
+	fn read_rooted_path(&mut self) {
+		let Some(word) = self
+			.token_stream
+			.peek(0)
+			.and_then(Token::word)
+			.map(str::to_owned)
+		else {
+			return;
+		};
+		drop(self.token_stream.next());
+		self.read_path(GLOBAL_ROOT, &word);
 	}
 }

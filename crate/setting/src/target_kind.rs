@@ -67,9 +67,8 @@ impl TargetKind {
 		for &given in &given_list {
 			match given.get(PATH_KEY).and_then(Value::as_str) {
 				Some(path) => {
-					let place = package.path(path);
-					taken_set.extend(place.clone());
-					found.add_named(package, given, place, tree);
+					taken_set.extend(package.path(path));
+					found.add_named(package, Some(given), path, tree);
 				}
 				None => match self.given_path(given, package, &found_map, tree) {
 					Some(path) => found.add(package, Some(given), path),
@@ -104,12 +103,13 @@ impl TargetKind {
 		let Some(folder) = package.path(self.folder) else {
 			return found_map;
 		};
-		let real = tree.real_path(&folder);
-		for (name, inside) in tree
-			.below(&real)
-			.filter_map(|path| named_target(path.strip_prefix(&real).ok()?))
-		{
-			found_map.entry(name).or_default().push(folder.join(inside));
+		for inside in inside_set(&folder, tree) {
+			if let Some(name) = target_name(&inside) {
+				found_map
+					.entry(name)
+					.or_default()
+					.push(folder.join(&inside));
+			}
 		}
 		found_map
 	}
@@ -152,7 +152,23 @@ impl TargetKind {
 	}
 }
 
-fn named_target(inside: &Path) -> Option<(String, &Path)> {
+fn inside_set(folder: &Path, tree: &ListedSource<'_, '_>) -> BTreeSet<PathBuf> {
+	let real = tree.real_path(folder);
+	let listed_iterator = tree
+		.below(&real)
+		.filter_map(|path| path.strip_prefix(&real).ok())
+		.filter(|inside| target_name(inside).is_some())
+		.map(Path::to_path_buf);
+	let disk_iterator = tree
+		.disk_name_list(&real)
+		.into_iter()
+		.map(PathBuf::from)
+		.flat_map(|name| [name.join(MAIN), name])
+		.filter(|inside| target_name(inside).is_some() && tree.reaches(&real.join(inside)));
+	listed_iterator.chain(disk_iterator).collect()
+}
+
+fn target_name(inside: &Path) -> Option<String> {
 	let mut part_iterator = inside.components().map(Component::as_os_str);
 	let first = Path::new(part_iterator.next()?);
 	let name = match (part_iterator.next(), part_iterator.next()) {
@@ -162,5 +178,5 @@ fn named_target(inside: &Path) -> Option<(String, &Path)> {
 	};
 	name.to_str()
 		.filter(|text| !text.starts_with('.'))
-		.map(|text| (text.to_owned(), inside))
+		.map(str::to_owned)
 }
