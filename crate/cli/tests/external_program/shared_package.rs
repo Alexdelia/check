@@ -146,8 +146,10 @@ fn commit_beside_an_edit_nothing_imports_is_judged() {
 	project.write("todo.txt", "later\n");
 	let judged = project.git_end_with(&short, &["commit", "--allow-empty", "--message", "next"]);
 	assert_eq!(judged.code, Some(0_i32), "{judged:?}");
+	project.write("data.txt", "two\n");
+	project.git(&["add", "data.txt"]);
 	project.write("src/new.py", "");
-	let refused = project.git_end_with(&short, &["commit", "--allow-empty", "--message", "next"]);
+	let refused = project.git_end_with(&short, &["commit", "--message", "next"]);
 	assert_ne!(refused.code, Some(0_i32), "{refused:?}");
 	let text = all_text(&refused);
 	assert!(
@@ -186,6 +188,12 @@ mkdir --parents \"$site\" && pwd >\"$site/own.pth\"\n",
 		text.contains(".local/lib from the copy of the commit"),
 		"{text}"
 	);
+	let again = project.git_end_with(Path::new(&short), &["commit", "--message", "next"]);
+	assert_ne!(again.code, Some(0_i32), "{again:?}");
+	assert!(
+		all_text(&again).contains(".local/lib imports the copy of the commit, not the worktree"),
+		"{again:?}"
+	);
 }
 
 #[test]
@@ -208,4 +216,20 @@ fn pass_with_packages_that_changed_on_the_way_is_not_stored() {
 	project.write(&record, "1\n");
 	let again = project.check(&["test"]);
 	assert_ne!(again.code, Some(0_i32), "{again:?}");
+}
+
+#[test]
+fn edit_of_imported_code_while_a_copy_is_judged_is_seen() {
+	let project = hooked("");
+	let edited = project.root().join("src/own.py");
+	drop(project.fake_program(
+		"own-tool",
+		&format!("echo 'one = 3' >'{edited}'\n", edited = edited.display()),
+	));
+	let short = short_path(&project);
+	imports_the_worktree(&project);
+	project.write("todo.txt", "later\n");
+	let refused = project.git_end_with(&short, &["commit", "--allow-empty", "--message", "next"]);
+	assert_ne!(refused.code, Some(0_i32), "{refused:?}");
+	assert!(all_text(&refused).contains(IMPORTED), "{refused:?}");
 }

@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::editable_source::EditableSource;
@@ -64,13 +65,36 @@ impl SharedPackage {
 			.find(|shared| changed.starts_with(&shared.library))?;
 		let inside = changed.strip_prefix(&shared.root).unwrap_or(changed);
 		Some(PackageChange {
-			help: format!("in the worktree: {command}", command = self.repair(shared)),
+			help: self.help(shared),
 			message: format!(
 				"changed {label} from the copy of the commit: {inside}",
 				inside = inside.display(),
 				label = shared.label
 			),
 		})
+	}
+
+	#[must_use]
+	pub fn copied(&self, snapshot: &Path) -> Option<PackageChange> {
+		let copy = fs::canonicalize(snapshot).ok()?;
+		let shared = self.library_list.iter().find(|shared| {
+			let source = EditableSource {
+				environment: &shared.root,
+				worktree: &copy,
+			};
+			!source.find_list(&shared.library).is_empty()
+		})?;
+		Some(PackageChange {
+			help: self.help(shared),
+			message: format!(
+				"{label} imports the copy of the commit, not the worktree",
+				label = shared.label
+			),
+		})
+	}
+
+	fn help(&self, shared: &SharedLibrary) -> String {
+		format!("in the worktree: {command}", command = self.repair(shared))
 	}
 
 	#[must_use]
@@ -105,9 +129,16 @@ impl SharedPackage {
 			.library_list
 			.iter()
 			.find(|shared| shared.is_environment)
-			.map(|shared| format!("into {label} of the worktree", label = shared.label))
+			.map(|shared| {
+				let owner = if shared.root.starts_with(&self.worktree) {
+					" of the worktree"
+				} else {
+					""
+				};
+				format!("into {label}{owner}", label = shared.label)
+			})
 			.or_else(|| {
-				(self.installation == Installation::Anywhere)
+				(self.installation == Installation::Anywhere && !self.library_list.is_empty())
 					.then(|| "outside of an environment".to_owned())
 			})?;
 		Some(format!(

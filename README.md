@@ -188,7 +188,7 @@ A result is reused only when all of this is the same: content of the inputs, con
 
 ## Environment of a check
 
-A check finds what the same command finds in your terminal: `HOME`, your git config, the folders of your tools, and the environment of a Python or Flutter project, active or not. `check doctor` tells which one is used. A variable it needs beside them goes in `pass_env`. In a commit that differs from the worktree, a check that would judge the code of the worktree, or change its environment, is not judged.
+A check finds what the same command finds in your terminal: `HOME`, your git config, the folders of your tools, and the environment of a Python or Flutter project, active or not. `check doctor` tells which one is used. A variable it needs beside them goes in `pass_env`. In a commit that differs from the worktree, a check that would judge the code of the worktree, or change an environment of yours, is not judged.
 
 All rules: [doc/environment.md](doc/environment.md)
 

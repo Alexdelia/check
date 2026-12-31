@@ -28,8 +28,38 @@ pub(crate) fn changed_package<'call>(
 			return Ok(None);
 		};
 		let shared = job.ready.environment.shared.clone();
-		let change = on_thread(move || shared.change(&before)).await?;
-		Ok(change.map(|found| broken(found.message, found.help)))
+		let snapshot = execution.admission.place.root.clone();
+		let change =
+			on_thread(move || shared.change(&before).or_else(|| shared.copied(&snapshot))).await?;
+		if let Some(found) = change {
+			return Ok(Some(broken(found.message, found.help)));
+		}
+		foreign_code(job).await
+	})
+}
+
+fn foreign_code<'call>(
+	job: &'call CheckJob<'call>,
+) -> LocalFuture<'call, io::Result<Option<CheckEnd>>> {
+	Box::pin(async move {
+		let ended = job.run.ticket();
+		let shared = job.ready.environment.shared.clone();
+		let imported_list = on_thread(move || shared.imported_list()).await?;
+		if imported_list.is_empty() {
+			return Ok(None);
+		}
+		let known = Arc::clone(&job.run.opened.workspace);
+		let disk = job
+			.run
+			.disk
+			.after(ended, move || known.disk().map_err(io::Error::other))
+			.await?;
+		let workspace = Arc::clone(&job.run.opened.workspace);
+		on_thread(move || {
+			ForeignCode::find(imported_list, &workspace.listing.tree, &disk)
+				.map(|foreign| broken(foreign.message(), foreign_help(&foreign, &workspace)))
+		})
+		.await
 	})
 }
 
@@ -65,28 +95,10 @@ pub(crate) fn refused_package<'call>(
 		if !place.is_snapshot {
 			return Ok(None);
 		}
-		let shared = job.ready.environment.shared.clone();
-		if let Some(message) = shared.installation() {
+		if let Some(message) = job.ready.environment.shared.installation() {
 			return Ok(Some(broken(message, installation_help(job))));
 		}
-		let imported_list = on_thread(move || shared.imported_list()).await?;
-		if imported_list.is_empty() {
-			return Ok(None);
-		}
-		let known = Arc::clone(&job.run.opened.workspace);
-		let disk = job
-			.run
-			.disk
-			.after(job.run.ticket(), move || {
-				known.disk().map_err(io::Error::other)
-			})
-			.await?;
-		let workspace = Arc::clone(&job.run.opened.workspace);
-		on_thread(move || {
-			ForeignCode::find(imported_list, &workspace.listing.tree, &disk)
-				.map(|foreign| broken(foreign.message(), foreign_help(&foreign, &workspace)))
-		})
-		.await
+		foreign_code(job).await
 	})
 }
 

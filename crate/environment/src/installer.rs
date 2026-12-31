@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use setting::Check;
 
 use crate::launcher::{Launcher, argument_list, program_word_list};
@@ -25,6 +27,7 @@ const OWN_PLACE_LIST: [&str; 8] = [
 ];
 const PIP: &str = "pip";
 const SETUP_FILE: &str = "setup.py";
+const UV: &str = "uv";
 const UV_MODE_LIST: [&str; 3] = [PIP, "run", "tool"];
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -59,11 +62,15 @@ impl Installation {
 }
 
 fn asks_uv_for_pip(argument_list: &[String]) -> bool {
-	argument_list
-		.iter()
-		.skip(1)
-		.find(|argument| UV_MODE_LIST.contains(&argument.as_str()))
-		.is_some_and(|mode| mode == PIP)
+	let is_uv = argument_list
+		.first()
+		.is_some_and(|program| Path::new(program).ends_with(UV));
+	is_uv
+		&& argument_list
+			.iter()
+			.skip(1)
+			.find(|argument| UV_MODE_LIST.contains(&argument.as_str()))
+			.is_some_and(|mode| mode == PIP)
 }
 
 fn is_plain_installer(name: &str) -> bool {

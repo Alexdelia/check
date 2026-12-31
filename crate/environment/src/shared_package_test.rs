@@ -65,6 +65,12 @@ fn install_into_the_environment_of_the_worktree_is_refused() {
 	] {
 		assert_eq!(shared(&sandbox, argv).installation(), None, "{argv:?}");
 	}
+	let mut far = Sandbox::new();
+	far.set("VIRTUAL_ENV", far.python("far"));
+	let told = shared(&far, &["pip", "install", "."])
+		.installation()
+		.unwrap();
+	assert!(told.ends_with("/far"), "{told}");
 }
 
 #[test]
@@ -87,6 +93,15 @@ fn install_without_an_environment_is_refused_when_it_reaches_the_home() {
 	] {
 		assert_eq!(shared(&sandbox, argv).installation(), None, "{argv:?}");
 	}
+}
+
+#[test]
+fn install_that_reaches_no_shared_folder_is_judged() {
+	let sandbox = Sandbox::new();
+	let mut own = command(&["pip", "install", "--user", "."]);
+	assert!(sandbox.environment(&own).shared.installation().is_some());
+	drop(own.env_map.insert("HOME".to_owned(), "{tmp}".to_owned()));
+	assert_eq!(sandbox.environment(&own).shared.installation(), None);
 }
 
 #[test]
