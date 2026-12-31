@@ -1,32 +1,12 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use finding::{Finding, Parser, Severity};
+use finding::{Finding, Parser};
 use setting::FileArgument;
-use verdict::{JudgeEnd, JudgeProgress, Judgment, Subject};
+use verdict::{JudgeEnd, JudgeProgress, Subject};
 
-use crate::test_support::{Bench, FakeTool, file_list_of, ran};
+use crate::test_support::{Bench, FakeTool, failed_name_list, file_list_of, passed_name_list, ran};
 
 const FOUR: [&str; 4] = ["a.sh", "b.sh", "c.sh", "d.sh"];
-
-fn failed_name_list(judgment: &Judgment) -> Vec<String> {
-	judgment
-		.failed_list
-		.iter()
-		.map(|unit| name(&unit.subject))
-		.collect()
-}
-
-fn name(subject: &Subject) -> String {
-	subject
-		.path()
-		.unwrap_or_else(|| Path::new("project"))
-		.to_string_lossy()
-		.into_owned()
-}
-
-fn passed_name_list(judgment: &Judgment) -> Vec<String> {
-	judgment.passed_list.iter().map(name).collect()
-}
 
 #[test]
 fn files_beside_a_failed_one_pass_only_from_a_run_of_their_own() {
@@ -153,46 +133,6 @@ fn finding_without_a_path_is_never_given_the_path_of_the_file() {
 	let unit = &judgment.failed_list[0];
 	assert_eq!(unit.failure.finding_list[0].path, None);
 	assert!(!unit.is_proven);
-}
-
-#[test]
-fn files_with_a_word_are_tried_apart_from_the_silent_ones() {
-	let bench = Bench::of_file(&["tool"], &FOUR);
-	let tool = FakeTool::new(|call| {
-		if file_list_of(call).contains(&"d.sh".to_owned()) {
-			ran(1, "d.sh:1: note: odd [N1]\n")
-		} else {
-			ran(0, "")
-		}
-	});
-	let judgment = bench.judge(&tool);
-	assert_eq!(
-		tool.argv_list(),
-		[
-			"tool a.sh b.sh c.sh d.sh",
-			"tool a.sh b.sh c.sh",
-			"tool d.sh"
-		]
-	);
-	assert_eq!(failed_name_list(&judgment), ["d.sh"]);
-	let unit = &judgment.failed_list[0];
-	assert_eq!(unit.failure.finding_list[0].severity, Severity::Error);
-	assert!(unit.is_proven);
-}
-
-#[test]
-fn finding_that_did_not_fail_the_check_keeps_its_severity() {
-	let bench = Bench::of_file(&["tool"], &["a.sh"]);
-	let judgment = bench.judge(&FakeTool::new(|_| {
-		ran(1, "a.sh:1: error: bad\na.sh:2: warning: odd\n")
-	}));
-	let severity_list: Vec<Severity> = judgment.failed_list[0]
-		.failure
-		.finding_list
-		.iter()
-		.map(|finding| finding.severity)
-		.collect();
-	assert_eq!(severity_list, [Severity::Error, Severity::Warning]);
 }
 
 #[test]

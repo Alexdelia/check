@@ -23,11 +23,12 @@ pub struct ReadyCheck {
 	pub ignored_list: Vec<PathBuf>,
 	pub input_set: BTreeSet<PathBuf>,
 	pub outside: OutsideMemory,
-	pub passed_count: usize,
+	pub passed_list: Vec<Key>,
 	pub reads_history: bool,
 	pub reason: Option<Reason>,
 	pub record: RunRecord,
 	pub run_list: Vec<PlannedUnit>,
+	pub shared_set: BTreeSet<PathBuf>,
 	pub unkeyed: Option<PathBuf>,
 	pub work: Key,
 }
@@ -41,6 +42,7 @@ pub struct PlannedUnit {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StoredFailure {
 	pub failure: Failure,
+	pub key: Key,
 	pub subject: Subject,
 }
 
@@ -61,7 +63,7 @@ impl ReadyCheck {
 	pub const fn unit_count(&self) -> usize {
 		self.failed_list
 			.len()
-			.saturating_add(self.passed_count)
+			.saturating_add(self.passed_list.len())
 			.saturating_add(self.run_list.len())
 	}
 }

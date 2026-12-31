@@ -22,7 +22,7 @@ const STASH: &str = "git stash push --include-untracked, then git stash pop --in
 pub(crate) fn changed_package<'call>(
 	job: &'call CheckJob<'call>,
 	execution: &'call Execution<'call>,
-) -> LocalFuture<'call, io::Result<Option<CheckEnd>>> {
+) -> LocalFuture<'call, io::Result<Option<Breakage>>> {
 	Box::pin(async move {
 		let Some(before) = execution.prepared.package_state.clone() else {
 			return Ok(None);
@@ -32,7 +32,7 @@ pub(crate) fn changed_package<'call>(
 		let change =
 			on_thread(move || shared.change(&before).or_else(|| shared.copied(&snapshot))).await?;
 		if let Some(found) = change {
-			return Ok(Some(broken(found.message, found.help)));
+			return Ok(Some(breakage(found.message, found.help)));
 		}
 		foreign_code(job).await
 	})
@@ -40,7 +40,7 @@ pub(crate) fn changed_package<'call>(
 
 fn foreign_code<'call>(
 	job: &'call CheckJob<'call>,
-) -> LocalFuture<'call, io::Result<Option<CheckEnd>>> {
+) -> LocalFuture<'call, io::Result<Option<Breakage>>> {
 	Box::pin(async move {
 		let ended = job.run.ticket();
 		let shared = job.ready.environment.shared.clone();
@@ -57,13 +57,13 @@ fn foreign_code<'call>(
 		let workspace = Arc::clone(&job.run.opened.workspace);
 		on_thread(move || {
 			ForeignCode::find(imported_list, &workspace.listing.tree, &disk)
-				.map(|foreign| broken(foreign.message(), foreign_help(&foreign, &workspace)))
+				.map(|foreign| breakage(foreign.message(), foreign_help(&foreign, &workspace)))
 		})
 		.await
 	})
 }
 
-pub(crate) fn moved_package<'call>(
+fn moved_package<'call>(
 	job: &'call CheckJob<'call>,
 ) -> LocalFuture<'call, io::Result<Option<String>>> {
 	Box::pin(async move {
@@ -74,12 +74,42 @@ pub(crate) fn moved_package<'call>(
 	})
 }
 
+pub(crate) fn moved_refusal<'call>(
+	job: &'call CheckJob<'call>,
+	execution: &'call Execution<'call>,
+) -> LocalFuture<'call, Option<String>> {
+	Box::pin(async move {
+		if execution.flow.refusal().is_none() {
+			let found = moved_package(job).await.map(|moved| {
+				moved.map(|label| format!("packages of {label} changed during the run"))
+			});
+			refuse(execution, found);
+		}
+		execution.flow.refusal()
+	})
+}
+
+pub(crate) fn package_refusal<'call>(
+	job: &'call CheckJob<'call>,
+	execution: &'call Execution<'call>,
+) -> LocalFuture<'call, Option<String>> {
+	Box::pin(async move {
+		if execution.flow.refusal().is_none() {
+			let found = changed_package(job, execution)
+				.await
+				.map(|found| found.map(|breakage| breakage.message));
+			refuse(execution, found);
+		}
+		moved_refusal(job, execution).await
+	})
+}
+
 pub(crate) fn package_state<'call>(
 	job: &'call CheckJob<'call>,
 	place: &'call Workplace,
 ) -> LocalFuture<'call, io::Result<Option<PackageState>>> {
 	Box::pin(async move {
-		if !place.is_snapshot {
+		if !place.is_snapshot() {
 			return Ok(None);
 		}
 		let shared = job.ready.environment.shared.clone();
@@ -87,27 +117,39 @@ pub(crate) fn package_state<'call>(
 	})
 }
 
+fn refuse(execution: &Execution<'_>, found: io::Result<Option<String>>) {
+	let refusal =
+		found.unwrap_or_else(|error| Some(format!("the packages it used cannot be read: {error}")));
+	if let Some(text) = refusal {
+		execution.flow.refuse(text);
+	}
+}
+
 pub(crate) fn refused_package<'call>(
 	job: &'call CheckJob<'call>,
 	place: &'call Workplace,
 ) -> LocalFuture<'call, io::Result<Option<CheckEnd>>> {
 	Box::pin(async move {
-		if !place.is_snapshot {
+		if !place.is_snapshot() {
 			return Ok(None);
 		}
 		if let Some(message) = job.ready.environment.shared.installation() {
-			return Ok(Some(broken(message, installation_help(job))));
+			return Ok(Some(broken_end(breakage(message, installation_help(job)))));
 		}
-		foreign_code(job).await
+		Ok(foreign_code(job).await?.map(broken_end))
 	})
 }
 
-const fn broken(message: String, help: String) -> CheckEnd {
-	CheckEnd::new(Verdict::Broken(Breakage {
+const fn breakage(message: String, help: String) -> Breakage {
+	Breakage {
 		help: Some(help),
 		message,
 		missing_program: None,
-	}))
+	}
+}
+
+pub(crate) const fn broken_end(breakage: Breakage) -> CheckEnd {
+	CheckEnd::new(Verdict::Broken(breakage))
 }
 
 fn foreign_help(foreign: &ForeignCode, workspace: &Workspace) -> String {

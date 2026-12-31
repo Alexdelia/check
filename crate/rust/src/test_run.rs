@@ -2,13 +2,17 @@ use std::fs;
 use std::path::PathBuf;
 
 use capture::{LocalFuture, StepRunner};
+use futures::FutureExt as _;
+use futures::future::join;
 
+use crate::binary_flow::{BinaryFlow, stored_as_they_end};
 use crate::binary_key::{KeyMaker, setting_key};
 use crate::compiled_source::compiled_source_set;
 use crate::coverage_verdict::{CoverageJudge, CoverageVerdict};
 use crate::disk_input::DiskInput;
+use crate::failure_cause::FailureCauseMap;
 use crate::failure_finding::ProjectFolder;
-use crate::failure_list::failure_list;
+use crate::failure_list::{failed_test_list, failure_list};
 use crate::finished_report::{ReportPart, finished_report};
 use crate::input_digest::{InputDigest, InputSource};
 use crate::instrumentation::instrumented_env;
@@ -85,28 +89,25 @@ impl TestRun<'_> {
 		})
 	}
 
-	fn execute<'run>(
+	fn execute<'run, 'choice>(
 		&'run self,
 		prepared: &'run Prepared<'run>,
-		selected_list: &'run [&'run Choice<'run>],
-	) -> LocalFuture<'run, Halted<Option<TestExecution>>> {
+		flow: &'run BinaryFlow<'choice>,
+	) -> LocalFuture<'run, Halted<Option<TestExecution>>>
+	where
+		'choice: 'run,
+	{
 		Box::pin(async move {
-			if selected_list.is_empty() {
+			if flow.selected_list.is_empty() {
 				return Ok(None);
 			}
 			let read = match prepared.metadata.clone() {
 				Some(metadata) => metadata,
 				None => read_metadata(&self.toolbox).await?,
 			};
-			execute(
-				&self.toolbox,
-				prepared.build,
-				&read,
-				selected_list,
-				self.progress,
-			)
-			.await
-			.map(Some)
+			execute(&self.toolbox, prepared.build, &read, flow, self.progress)
+				.await
+				.map(Some)
 		})
 	}
 
@@ -121,15 +122,24 @@ impl TestRun<'_> {
 				root: self.request.root,
 				workspace: &prepared.workspace.root,
 			};
-			let execution = self.execute(&prepared, &selected_list).await?;
 			let storage = Storage {
 				unkeyed_input_list: &prepared.unkeyed_input_list,
 				memory: self.memory,
-				moved_input: prepared.disk.moved(self.request.root, prepared.input_list),
+				disk: prepared.disk,
+				input_list: prepared.input_list,
 				tool: prepared.tool.as_ref(),
 				toolbox: &self.toolbox,
 			};
-			let stored = storage.store(execution.as_ref(), &selected_list).await?;
+			let (flow, arrived) = BinaryFlow::new(&selected_list);
+			let (executed, known) = join(
+				self.execute(&prepared, &flow).inspect(|_| flow.close()),
+				stored_as_they_end(&storage, arrived),
+			)
+			.await;
+			let execution = executed.map_err(|end| unfinished(*end, &flow, folder))?;
+			let stored = storage
+				.store(execution.as_ref(), &selected_list, known)
+				.await?;
 			let has_passed = execution.as_ref().is_none_or(|done| done.passed);
 			let coverage = if has_passed {
 				self.coverage(&prepared, &stored, folder).await?
@@ -206,6 +216,13 @@ fn llvm_tool(request: &TestRequest<'_>, build: &TestBuild) -> Halted<Option<Llvm
 		.coverage
 		.map(|_| LlvmTool::find(request, build.binary_list.library_directory.as_deref()))
 		.transpose()
+}
+
+fn unfinished(end: TestEnd, flow: &BinaryFlow<'_>, folder: ProjectFolder<'_>) -> Box<TestEnd> {
+	let log = flow.log.borrow();
+	let cause_map = FailureCauseMap::default();
+	let finding_list = failed_test_list(&log, &cause_map, flow.selected_list, folder);
+	Box::new(end.with_finding_list(finding_list))
 }
 
 pub fn run_test<'run>(

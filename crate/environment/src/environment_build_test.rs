@@ -252,6 +252,7 @@ fn user_and_folders_of_the_user_are_keyed() {
 		"XDG_CACHE_HOME",
 		"XDG_CONFIG_HOME",
 		"XDG_DATA_HOME",
+		"XDG_RUNTIME_DIR",
 		"XDG_STATE_HOME",
 	] {
 		let mut sandbox = Sandbox::new();

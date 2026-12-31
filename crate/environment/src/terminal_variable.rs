@@ -5,7 +5,7 @@ use std::path::Path;
 use crate::environment_survey::UV_VARIABLE;
 use crate::found_environment::ACTIVE_ENVIRONMENT_LIST;
 use crate::tool_folder::named_list;
-use crate::variable_name::{CERTIFICATE_LIST, HOME_FOLDER_LIST};
+use crate::variable_name::{CERTIFICATE_LIST, USER_FOLDER_LIST};
 use crate::{Caller, FoundEnvironment};
 
 fn is_given(value: Option<&OsStr>) -> bool {
@@ -25,7 +25,7 @@ pub fn terminal_variable_map(caller: &Caller) -> BTreeMap<OsString, OsString> {
 		.map(|value| (UV_VARIABLE.into(), value.to_owned()));
 	named_list(caller)
 		.chain(
-			HOME_FOLDER_LIST
+			USER_FOLDER_LIST
 				.iter()
 				.filter_map(|name| known(name, Path::is_dir)),
 		)

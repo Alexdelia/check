@@ -29,6 +29,7 @@ fn only_folders_are_kept_for_a_run_without_a_terminal() {
 		("UV_PROJECT_ENVIRONMENT", ".venv-linux".into()),
 		("XDG_CONFIG_HOME", sandbox.path("home")),
 		("XDG_DATA_HOME", "/nowhere/at/all".into()),
+		("XDG_RUNTIME_DIR", sandbox.path("work")),
 	] {
 		sandbox.set(name, value);
 	}
@@ -40,6 +41,7 @@ fn only_folders_are_kept_for_a_run_without_a_terminal() {
 			"GDAL_DATA",
 			"UV_PROJECT_ENVIRONMENT",
 			"XDG_CONFIG_HOME",
+			"XDG_RUNTIME_DIR",
 		]
 	);
 }

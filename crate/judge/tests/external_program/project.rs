@@ -86,6 +86,7 @@ impl Project {
 			progress: &|_| {},
 			root: &self.root(),
 			scratch: &self.path("scratch"),
+			settled: &|_| {},
 			step,
 			subject_list,
 		}))

@@ -7,12 +7,13 @@ use shell::{ShellEnv, ShellError, ShellRequest, build_env, cached_env, has_nix, 
 use tree::{GitError, ObjectId, Snapshot};
 
 use crate::disk_listing::disk_listing;
-use crate::free_snapshot::free_snapshot;
+use crate::free_snapshot::awaited_snapshot;
 use crate::open_error::OpenErrorKind;
 use crate::shell_source::shell_key;
 use crate::{Host, OpenError, ProjectPlace, RepositoryFolder, ShellState, View};
 
 const NOTICE: &str = "building the dev shell";
+const SNAPSHOT_NOTICE: &str = "waiting for a free copy of the files, other runs use them all";
 const SHELL_VARIABLE: &str = "CHECK_SHELL";
 
 pub(crate) struct DevShell<'open> {
@@ -141,7 +142,13 @@ impl<'open> DevShell<'open> {
 			.ok_or_else(|| GitError::WithoutWorktree {
 				git_dir: self.place.root.clone(),
 			})?;
-		free_snapshot(git, tree_id, &self.repository.snapshot())
+		let is_told = Cell::new(false);
+		awaited_snapshot(git, tree_id, &self.repository.snapshot(), &|| {
+			if !is_told.replace(true) {
+				(self.host.notice)(SNAPSHOT_NOTICE);
+			}
+			(self.host.pause)()
+		})
 	}
 
 	pub(crate) fn state(

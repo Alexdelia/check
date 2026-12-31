@@ -70,6 +70,7 @@ impl PlainFolder {
 				capture: &NoGit,
 				has_terminal: false,
 				notice: &|_| {},
+				pause: &|| Ok(()),
 				running: None,
 				shell_built_after: None,
 			},

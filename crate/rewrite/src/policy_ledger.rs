@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use finding::Finding;
@@ -36,7 +37,9 @@ impl PolicyLedger {
 				failure: Failure {
 					text: finding_text(&sight.finding_list),
 					finding_list: sight.finding_list,
+					..Failure::default()
 				},
+				group: Arc::default(),
 				is_proven: sight.is_proven,
 				subject,
 			});

@@ -21,10 +21,11 @@ const GIT_LOCAL_LIST: [&str; 15] = [
 ];
 const GIVEN_LATER_LIST: [&str; 3] = ["CARGO_BUILD_JOBS", "CARGO_TARGET_DIR", "CHECK_WRAPPER_PATH"];
 pub(crate) const HOME: &str = "HOME";
-pub(crate) const HOME_FOLDER_LIST: [&str; 4] = [
+pub(crate) const USER_FOLDER_LIST: [&str; 5] = [
 	"XDG_CACHE_HOME",
 	"XDG_CONFIG_HOME",
 	"XDG_DATA_HOME",
+	"XDG_RUNTIME_DIR",
 	"XDG_STATE_HOME",
 ];
 const OWN_START: &[u8] = b"CHECK_";

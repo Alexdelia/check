@@ -24,7 +24,14 @@ pub(crate) fn report_command(
 		return document(&chosen, option, &mut context);
 	}
 	let setting = engine::report_setting(&context, selector.report.verbose);
-	show_run_with(View::Report, &chosen, setting, option, context)
+	let shown = show_run_with(View::Report, &chosen, setting, option, context.reborrowed());
+	if chosen.run.is_none() || shown != Exit::Ok {
+		return shown;
+	}
+	match document_text(&chosen, option, &mut context) {
+		Ok(_) => shown,
+		Err(failure) => Screen::new(&mut context, option, false).failed(&failure),
+	}
 }
 
 fn document(selector: &RunSelector, option: OutputOption, context: &mut Context<'_>) -> Exit {
@@ -61,7 +68,7 @@ fn document_text(
 	fs::read_to_string(run.dir.join(DOCUMENT_NAME)).map_err(|error| {
 		let name = run.dir.file_name().unwrap_or_default().to_string_lossy();
 		let cause = if error.kind() == ErrorKind::NotFound {
-			"it has not ended".to_owned()
+			"it was stopped or still runs".to_owned()
 		} else {
 			error.to_string()
 		};

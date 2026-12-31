@@ -80,7 +80,7 @@ After that, `check` is enough.
 | files a check reads without saying so | `check audit <name>` |
 | size and cleanup of what is stored | `check cache`, `check cache clean --older-than 7d` |
 
-Exit: `0` passed, `1` a check failed or `check init` did not understand a hook, `64` usage, `69` only programs are missing (git too, or it is too old) or unknown run in `check report`, `71` git or the system failed, `73` file already there or no temporary folder to use, `74` cannot write, `78` bad or missing `check.toml`, `129` `130` `143` stopped by a signal. The same problem ends every command with the same code.
+Exit: `0` passed, `1` a check failed or `check init` did not understand a hook, `64` usage, `69` only programs are missing (git too, or it is too old), or `check report` finds no such run or 1 that has not ended, `71` git or the system failed, `73` file already there or no temporary folder to use, `74` cannot write, `78` bad or missing `check.toml`, `129` `130` `143` stopped by a signal. The same problem ends every command with the same code.
 
 ## check.toml
 
@@ -181,10 +181,15 @@ Only the place changes: every path and pattern in the file still starts at the r
 A result is reused only when all of this is the same: content of the inputs, configuration files the tool finds, arguments, programs, variables, dev shell. Times and paths do not count.
 
 - the environment of a check is built from named parts, see [Environment of a check](doc/environment.md)
-- a file that moves during the run: the result is told, not stored
-- a failure is stored only when it names a place in an input
+- a file that moves during the run: judged again, 3 times at most, then `KO` with the names of the files that keep changing. What counts as moved, and who is blamed: [doc/verdict.md](doc/verdict.md)
+- a check that changes, removes or renames a file git tracks is `KO` and names it; only a formatter, a `fix`, or a file taken away from its input may change
+- each result is stored when it ends: a run that is stopped or out of time loses only what was not judged, its last lines name the failures known so far
+- a failure is stored only when a compiler, a linter or a test judged a source: a failed build script, a missing target, a linker or a download is told and tried again next time
+- a tool that fails the same way for each of 4 files tried alone is broken: its error is told once, no file is blamed
+- a file that failed together with others is judged again once any of them changes
+- a Rust file that nothing compiles is `KO`: `compiled by nothing: src/a.rs`, see [doc/verdict.md](doc/verdict.md#a-rust-file-that-nothing-compiles)
 - Rust tests: 1 result per test binary, only binaries whose inputs changed run again
-- the same work asked twice at the same time runs once, the second waits for it
+- the same work asked twice at the same time runs once, the second waits for it, as long as the first one may take; a run that waits for another one says so after 10 s. A time out of the first is no answer for a run that may wait longer
 - results lie in `~/.cache/check` (`XDG_CACHE_HOME`, `CHECK_CACHE_DIR`); without a home that can be written, in the `.git` folder, and the copies of a commit that is judged in the temporary folder (`TMPDIR`, or `/tmp` and `/var/tmp` when that lies in a repository); without both, nothing is stored and 1 warning says so
 
 ## Environment of a check

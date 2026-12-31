@@ -140,7 +140,7 @@ impl<'run> ToolRun<'run> {
 			copied_list: copied_list(self.request, target).unwrap_or_default(),
 			folder: match target {
 				Target::Directory(directory) => Some(directory),
-				Target::FileList(_) | Target::Project => None,
+				Target::FileList(_) | Target::Probe(_) | Target::Project => None,
 			},
 			output: &outcome.output,
 			remark: outcome.remark.as_deref(),

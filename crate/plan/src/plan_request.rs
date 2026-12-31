@@ -29,6 +29,12 @@ pub struct PlanOption {
 	pub stage: Stage,
 }
 
+impl PlanOption {
+	pub(crate) const fn is_narrowed(&self) -> bool {
+		!self.path_list.is_empty()
+	}
+}
+
 impl Debug for PlanRequest<'_> {
 	fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
 		f.debug_struct("PlanRequest")

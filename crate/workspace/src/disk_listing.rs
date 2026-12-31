@@ -7,25 +7,33 @@ use tree::{DraftLedger, Git, GitError, Tree, WorktreeListing, is_draft_name, pla
 
 use crate::file_failure::at;
 
+pub const OWN_TARGET_FOLDER: &str = "target/check";
+
 pub(crate) fn disk_listing(
 	git: Option<&Git<'static>>,
 	root: &Path,
 	ledger: &DraftLedger,
 ) -> Result<WorktreeListing, GitError> {
 	let listing = plain_listing(git, root)?;
-	let named_list = if git.is_some() {
-		draft_named(listing.untracked_set.iter().map(PathBuf::as_path))
+	let own_list = if git.is_some() {
+		own_file_list(listing.untracked_set.iter().map(PathBuf::as_path))
 	} else {
-		draft_named(listing.tree.iter().map(|(path, _)| path))
+		own_file_list(listing.tree.iter().map(|(path, _)| path))
 	};
-	Ok(without_draft(listing, &named_list, root, ledger))
+	Ok(without_own_file(listing, &own_list, root, ledger))
 }
 
-fn draft_named<'path>(path_list: impl Iterator<Item = &'path Path>) -> Vec<PathBuf> {
+fn is_built(path: &Path) -> bool {
+	path.starts_with(OWN_TARGET_FOLDER)
+}
+
+fn own_file_list<'path>(path_list: impl Iterator<Item = &'path Path>) -> Vec<PathBuf> {
 	path_list
 		.filter(|path| {
-			path.file_name()
-				.is_some_and(|name| is_draft_name(name.as_bytes()))
+			is_built(path)
+				|| path
+					.file_name()
+					.is_some_and(|name| is_draft_name(name.as_bytes()))
 		})
 		.map(Path::to_path_buf)
 		.collect()
@@ -44,21 +52,21 @@ pub(crate) fn plain_listing(
 	})
 }
 
-fn without_draft(
+fn without_own_file(
 	listing: WorktreeListing,
-	named_list: &[PathBuf],
+	own_list: &[PathBuf],
 	root: &Path,
 	ledger: &DraftLedger,
 ) -> WorktreeListing {
-	if named_list.is_empty() {
+	if own_list.is_empty() {
 		return listing;
 	}
 	let living_set = ledger.living_set();
-	let gone_set: BTreeSet<&Path> = named_list
+	let gone_set: BTreeSet<&Path> = own_list
 		.iter()
 		.filter(|path| {
 			let place = root.join(path);
-			living_set.contains(&place) || fs::symlink_metadata(place).is_err()
+			is_built(path) || living_set.contains(&place) || fs::symlink_metadata(place).is_err()
 		})
 		.map(PathBuf::as_path)
 		.collect();

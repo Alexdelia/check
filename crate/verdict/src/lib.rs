@@ -1,6 +1,9 @@
 mod check_memory;
 #[cfg(test)]
 mod check_memory_test;
+mod failed_group;
+#[cfg(test)]
+mod failed_group_test;
 mod failure;
 mod judge_progress;
 mod judgment;
@@ -22,12 +25,14 @@ mod subject;
 mod subject_test;
 #[cfg(test)]
 mod test_support;
+mod unit_end;
 mod unit_key;
 mod verdict_store;
 #[cfg(test)]
 mod verdict_store_test;
 
 pub use check_memory::CheckMemory;
+pub use failed_group::FailedGroup;
 pub use failure::Failure;
 pub use judge_progress::JudgeProgress;
 pub use judgment::{Breakage, FailedUnit, JudgeEnd, Judgment};
@@ -37,4 +42,5 @@ pub use recall::Recall;
 pub use run_record::RunRecord;
 pub use shared_end::{SharedEnd, SharedState};
 pub use subject::Subject;
+pub use unit_end::UnitEnd;
 pub use verdict_store::VerdictStore;

@@ -5,7 +5,7 @@ use std::path::Path;
 use capture::StepRunner;
 use setting::{Check, ToolCommand};
 use tokio::sync::Semaphore;
-use verdict::{JudgeProgress, Subject};
+use verdict::{JudgeProgress, Subject, UnitEnd};
 
 #[derive(Clone, Copy)]
 pub struct CommandRequest<'request> {
@@ -17,6 +17,7 @@ pub struct CommandRequest<'request> {
 	pub progress: &'request dyn Fn(JudgeProgress),
 	pub root: &'request Path,
 	pub scratch: &'request Path,
+	pub settled: &'request dyn Fn(UnitEnd),
 	pub step: &'request dyn StepRunner,
 	pub subject_list: &'request [Subject],
 }

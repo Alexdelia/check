@@ -1,10 +1,10 @@
 # Environment of a check
 
-A check finds what the same command finds in your terminal. In a hook, and in a commit made by an editor, a program the short `PATH` has itself is taken from there, and only a missing one from the last run in a terminal: an environment of the project or `[shell]` pins the version. It gets these variables of the caller and no other; one it needs beside them goes in `pass_env`.
+A check finds what the same command finds in your terminal. In a hook, and in a commit made by an editor, a program the short `PATH` has itself is taken from there, and only a missing one from the last run in a terminal: an environment of the project or `[shell]` pins the version. It gets these variables of the caller and no other; one it needs beside them goes in `pass_env`. A check that fails and names a withheld one, such as `DISPLAY` or `DBUS_SESSION_BUS_ADDRESS`, is told so.
 
 | variables | given to |
 |---|---|
-| `HOME`, `USER`, `LOGNAME`, `XDG_CACHE_HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `SSL_CERT_FILE`, `NIX_SSL_CERT_FILE`, `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`, `GIT_CONFIG_NOSYSTEM` | every check |
+| `HOME`, `USER`, `LOGNAME`, `XDG_CACHE_HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_RUNTIME_DIR`, `SSL_CERT_FILE`, `NIX_SSL_CERT_FILE`, `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`, `GIT_CONFIG_NOSYSTEM` | every check |
 | `*_HOME`, `*_ROOT`, `*_CACHE`, `*_CACHE_DIR`, `*_DATA_DIR`, `*_INSTALL_DIR` that name a folder (`CARGO_HOME`, `PUB_CACHE`, `JAVA_HOME`) | every check |
 | `UV_*`, `POETRY_*`, `PIPENV_*`, `PDM_*`, `HATCH_*`, `TOX_*`, `NOX_*` | the check that starts the tool |
 | `VIRTUAL_ENV` and `UV_PROJECT_ENVIRONMENT`, or `CONDA_PREFIX`, `CONDA_DEFAULT_ENV` and what names a folder below the prefix | tests, own commands, checks that import the packages of the project |
@@ -38,4 +38,4 @@ A commit that differs from the worktree is judged in a copy, and the copy uses t
 - `uv` is not told of an active environment there, of conda neither
 - Poetry and Pipenv with their environment in the home start with an empty one there, so such a check fails until the rest is put aside or the environment is `.venv`
 
-A run by hand in a terminal, and `check hook install`, keep the folders of `PATH`, the folders of tools, the certificates and the active environment (its folder, its conda name) in `terminal.json` of the cache folder, no other variable. A run without a terminal, such as the hook of an editor, takes from there what it lacks.
+A run by hand in a terminal, and `check hook install`, keep the folders of `PATH`, the folders of tools and of the user (`XDG_*`), the certificates and the active environment (its folder, its conda name) in `terminal.json` of the cache folder, no other variable. A run without a terminal, such as the hook of an editor, takes from there what it lacks.

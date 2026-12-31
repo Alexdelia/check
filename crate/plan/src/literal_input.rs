@@ -9,8 +9,8 @@ use crate::repo_path::inside;
 use crate::submodule_text::submodule_text;
 use crate::survey::Survey;
 
-const GLOB_SIGN_LIST: [char; 5] = ['*', '?', '[', '\\', '{'];
-const NEGATION: char = '!';
+pub(crate) const GLOB_SIGN_LIST: [char; 5] = ['*', '?', '[', '\\', '{'];
+pub(crate) const NEGATION: char = '!';
 
 pub(crate) fn literal_map(
 	rule: &FileRule,
@@ -43,7 +43,7 @@ pub(crate) fn literal_path(pattern: &str) -> Option<PathBuf> {
 	inside(Path::new(""), Path::new(relative)).filter(|path| !path.as_os_str().is_empty())
 }
 
-fn pattern_iter(rule: &FileRule) -> impl Iterator<Item = &str> {
+pub(crate) fn pattern_iter(rule: &FileRule) -> impl Iterator<Item = &str> {
 	iter::successors(Some(rule), |layer| layer.addition.as_deref())
 		.flat_map(|layer| layer.pattern_list.iter().map(String::as_str))
 }

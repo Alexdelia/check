@@ -8,7 +8,7 @@ use crate::caller_base::CallerBase;
 use crate::launcher::Launcher;
 use crate::name_pattern::{is_exact, matches};
 use crate::program_need::ProgramNeed;
-use crate::variable_name::{CERTIFICATE_LIST, HOME, HOME_FOLDER_LIST, is_barred};
+use crate::variable_name::{CERTIFICATE_LIST, HOME, USER_FOLDER_LIST, is_barred};
 
 const ABSENT_CERTIFICATE: &str = "/no-cert-file.crt";
 const COMPILER_LIST: [&str; 11] = [
@@ -158,10 +158,10 @@ impl CallerLayer<'_> {
 	}
 
 	pub(crate) fn user_map(&self) -> BTreeMap<OsString, OsString> {
-		let home_folder_list = if self.chooses_home() {
+		let user_folder_list = if self.chooses_home() {
 			&[]
 		} else {
-			HOME_FOLDER_LIST.as_slice()
+			USER_FOLDER_LIST.as_slice()
 		};
 		let home = self.own_home();
 		let git_list = if home.is_some() {
@@ -176,7 +176,7 @@ impl CallerLayer<'_> {
 			.chain(self.launcher.given_map(&self.base.caller))
 			.chain(self.given(&IDENTITY_LIST))
 			.chain(self.given(&CERTIFICATE_LIST))
-			.chain(self.given(home_folder_list))
+			.chain(self.given(user_folder_list))
 			.chain(self.given(git_list))
 			.chain(home.map(|folder| (HOME.into(), folder.into())))
 			.collect()

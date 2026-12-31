@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use verdict::{FailedUnit, JudgeProgress, Subject};
+use verdict::{FailedUnit, JudgeProgress, Subject, UnitEnd};
 
 use crate::finding_rule::FindingRule;
 use crate::unit_failure::UnitFailure;
@@ -8,6 +8,7 @@ use crate::unit_failure::UnitFailure;
 #[derive(Debug)]
 pub(crate) struct Tally {
 	decided: usize,
+	decided_map: BTreeMap<Subject, usize>,
 	failure_map: BTreeMap<Subject, UnitFailure>,
 	pass_map: BTreeMap<Subject, usize>,
 	total: usize,
@@ -15,8 +16,14 @@ pub(crate) struct Tally {
 }
 
 impl Tally {
-	pub(crate) fn fail(&mut self, subject: Subject, failure: UnitFailure) {
+	fn decide(&mut self, subject: &Subject) {
 		self.decided = self.decided.saturating_add(1);
+		let count = self.decided_map.entry(subject.clone()).or_default();
+		*count = count.saturating_add(1);
+	}
+
+	pub(crate) fn fail(&mut self, subject: Subject, failure: UnitFailure) {
+		self.decide(&subject);
 		self.failure_map.entry(subject).or_default().join(failure);
 	}
 
@@ -40,6 +47,7 @@ impl Tally {
 	pub(crate) fn new(subject_set: &BTreeSet<Subject>, variant_count: usize) -> Self {
 		Self {
 			decided: 0,
+			decided_map: BTreeMap::new(),
 			failure_map: BTreeMap::new(),
 			pass_map: BTreeMap::new(),
 			total: subject_set.len(),
@@ -48,7 +56,7 @@ impl Tally {
 	}
 
 	pub(crate) fn pass(&mut self, subject: Subject) {
-		self.decided = self.decided.saturating_add(1);
+		self.decide(&subject);
 		let count = self.pass_map.entry(subject).or_default();
 		*count = count.saturating_add(1);
 	}
@@ -64,6 +72,16 @@ impl Tally {
 			failed: wide(failed),
 			total: wide(self.total),
 		}
+	}
+
+	pub(crate) fn settled(&self, subject: &Subject, rule: FindingRule) -> Option<UnitEnd> {
+		if self.decided_map.get(subject) != Some(&self.variant_count) {
+			return None;
+		}
+		Some(self.failure_map.get(subject).map_or_else(
+			|| UnitEnd::Passed(subject.clone()),
+			|failure| UnitEnd::Failed(failure.clone().unit(subject.clone(), rule)),
+		))
 	}
 }
 

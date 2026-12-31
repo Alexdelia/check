@@ -102,7 +102,7 @@ impl Sandbox {
 							.collect();
 						format!(
 							"{name} passed {passed} run [{run}]",
-							passed = ready.passed_count,
+							passed = ready.passed_list.len(),
 							run = run.join(" ")
 						)
 					}
@@ -196,6 +196,7 @@ impl Sandbox {
 				capture: self.capture,
 				has_terminal: false,
 				notice: &|text| panic!("{text}"),
+				pause: &|| Ok(()),
 				running: None,
 				shell_built_after: None,
 			},

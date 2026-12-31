@@ -124,7 +124,7 @@ fn binary_file_is_not_given_to_a_tool_that_reads_text() {
 	let plan = bench.plan();
 	assert_eq!(run_list(&plan, "typos"), ["a.txt", "check.toml"]);
 	let planned = ready(&plan, "typos");
-	assert_eq!(planned.passed_count, 1);
+	assert_eq!(planned.passed_list.len(), 1);
 	assert_eq!(planned.binary_list.len(), 1);
 	assert!(!planned.input_set.contains(&PathBuf::from("b.bin")));
 

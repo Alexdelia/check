@@ -34,7 +34,7 @@ impl Project {
 				continue;
 			};
 			let line = match self.bad_list[position] {
-				None if position.is_multiple_of(3) => format!("{name}:2: warning: only a word\n"),
+				None if position.is_multiple_of(3) => format!("{name}:2: note: only a word\n"),
 				None => continue,
 				Some(NAMED) => format!("{name}:1: error: broken\n"),
 				Some(NAMED_ELSEWHERE) => "shared/library:1: error: broken\n".to_owned(),

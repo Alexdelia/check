@@ -85,6 +85,63 @@ fn follower_gives_up_at_its_timeout_and_names_the_run_it_waited_for() {
 }
 
 #[test]
+fn time_out_of_the_leader_is_no_answer_for_a_run_that_may_wait_longer() {
+	let project = gated_project();
+	let leader = Started::new(&project, "leader", &["run", "full", "--timeout", "500"]);
+	drop(tool_pid(&project));
+	let follower = Started::new(&project, "follower", &["run", "full", "--timeout", "4000"]);
+	wait_for_flight(&project, &follower);
+	assert_eq!(leader.end().code, Some(1_i32));
+	drop(tool_pid(&project));
+	open(&project, "0");
+
+	assert_eq!(follower.end().code, Some(0_i32));
+	assert_eq!(project.line_count("gated.log"), 2);
+}
+
+#[test]
+fn time_out_of_the_leader_answers_a_run_with_the_same_limit() {
+	let project = gated_project();
+	let argument_list = ["run", "full", "--timeout", "500"];
+	let leader = Started::new(&project, "leader", &argument_list);
+	drop(tool_pid(&project));
+	let follower = Started::new(&project, "follower", &argument_list);
+	wait_for_flight(&project, &follower);
+
+	assert_eq!(leader.end().code, Some(1_i32));
+	assert_eq!(follower.end().code, Some(1_i32));
+	assert_eq!(project.line_count("gated.log"), 1);
+}
+
+#[test]
+fn follower_waits_as_long_as_the_leader_waits_for_a_lane() {
+	let setting = "[check.a]\ncommand = [\"gated\"]\ninput = [\"**\"]\nlane = \"x\"\n\n[check.b]\ncommand = [\"quick\"]\ninput = [\"**\"]\nlane = \"x\"\n";
+	let project = Project::new(setting);
+	project.tool("gated", TOOL);
+	project.tool("quick", "echo run >>\"$top/quick.log\"");
+	drop(project.fifo("started"));
+	drop(project.fifo("gate"));
+	let holder = Started::new(
+		&project,
+		"holder",
+		&["run", "full", "--name", "a", "--timeout", "60000"],
+	);
+	drop(tool_pid(&project));
+	let argument_list = ["run", "full", "--name", "b", "--timeout", "400"];
+	let leader = Started::new(&project, "leader", &argument_list);
+	wait_until(&|| leader.has_flight(&project));
+	let follower = Started::new(&project, "follower", &argument_list);
+	wait_for_flight(&project, &follower);
+	drop(project.run("sleep", &["0.8"]));
+	open(&project, "0");
+
+	assert_eq!(holder.end().code, Some(0_i32));
+	assert_eq!(leader.end().code, Some(0_i32));
+	assert_eq!(follower.end().code, Some(0_i32));
+	assert_eq!(project.line_count("quick.log"), 1);
+}
+
+#[test]
 fn interrupted_run_leaves_nothing_behind_and_stores_nothing() {
 	let project = gated_project();
 	let run = Started::new(&project, "run", &["run", "full"]);

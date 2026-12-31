@@ -44,6 +44,7 @@ mod outside_package_test;
 mod outside_removed_test;
 #[cfg(test)]
 mod outside_scope_test;
+mod own_change;
 mod parallel;
 mod part_draft;
 mod path_text;
@@ -69,6 +70,9 @@ mod recorded_outside_test;
 mod recorded_run;
 #[cfg(test)]
 mod recorded_test;
+mod renewal_request;
+#[cfg(test)]
+mod renewal_test;
 mod repo_path;
 mod run_folder;
 mod scope;
@@ -87,6 +91,9 @@ mod unit;
 mod unit_key;
 mod unread_store;
 mod unrecorded_path;
+mod watched_folder;
+#[cfg(test)]
+mod watched_folder_test;
 mod why;
 mod work;
 
@@ -100,4 +107,5 @@ pub use ready_check::{PlannedUnit, ReadyCheck, StoredFailure};
 pub use reason::Reason;
 pub use recorded_memory::RecordedOutcome;
 pub use recorded_run::{RecordEnd, RecordedRun};
+pub use renewal_request::RenewalRequest;
 pub use scope::{Scope, Whole};

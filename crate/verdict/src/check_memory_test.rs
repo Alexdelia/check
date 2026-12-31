@@ -151,3 +151,18 @@ fn a_pass_without_age_limit_says_nothing_to_a_dated_check() {
 		Recall::Unknown
 	);
 }
+
+#[test]
+fn failure_of_the_machine_is_no_verdict() {
+	let scratch = Scratch::new();
+	let unit = key("a");
+	scratch.memory().keep_pass(&[unit], NOW).unwrap();
+	scratch
+		.memory()
+		.keep_failure(&unit, &failure("can't find crate for `std`"))
+		.unwrap();
+	assert_eq!(
+		scratch.memory().recall(&unit, NOW).unwrap(),
+		Recall::Unknown
+	);
+}
