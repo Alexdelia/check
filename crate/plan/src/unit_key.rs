@@ -80,7 +80,7 @@ impl UnitKey {
 	}
 }
 
-const fn kind_number(kind: EntryKind) -> usize {
+pub(crate) const fn kind_number(kind: EntryKind) -> usize {
 	match kind {
 		EntryKind::Executable => 0,
 		EntryKind::File => 1,

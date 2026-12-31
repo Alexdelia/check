@@ -11,6 +11,7 @@ mod command;
 mod command_test;
 mod core_command;
 mod dispatch;
+mod doctor_listing;
 mod doctor_probe;
 mod duration_argument;
 #[cfg(test)]

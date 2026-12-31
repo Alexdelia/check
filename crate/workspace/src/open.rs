@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use crate::dev_shell::DevShell;
 use crate::opener::Opener;
-use crate::{Host, OpenError, OpenRequest, ProjectPlace, Workspace};
+use crate::{Host, ListingSource, OpenError, OpenRequest, ProjectPlace, Workspace};
 
 #[derive(Debug)]
 pub enum Opening {
@@ -22,6 +22,7 @@ pub fn open(host: &Host<'_>, request: &OpenRequest) -> Result<Opening, OpenError
 	Opener {
 		dev_shell: DevShell::new(host, &place, &repository),
 		host,
+		listing_source: ListingSource::new(&repository, &place.root, host.caller),
 		place: &place,
 		repository: &repository,
 		request,

@@ -12,6 +12,7 @@ use workspace::View;
 use crate::config_name_index::ConfigNameIndex;
 use crate::disk_file::DiskFile;
 use crate::linked_value::{LinkText, LinkedValue, link_text};
+use crate::selection_memory::{Chosen, SelectionMemory};
 
 const AFTER_FOLDER_SEPARATOR: u8 = b'0';
 const FIRST_LINE_LIMIT: usize = 4096;
@@ -30,6 +31,7 @@ pub(crate) struct Survey<'view> {
 	pub link_text: OnceLock<LinkText>,
 	pub linked_value: OnceLock<io::Result<LinkedValue>>,
 	pub name_index: OnceLock<ConfigNameIndex>,
+	pub selection: Option<SelectionMemory>,
 	pub view: View<'view>,
 }
 
@@ -99,10 +101,12 @@ impl<'view> Survey<'view> {
 	}
 
 	pub(crate) fn input_list(&self, rule: &FileRule) -> Vec<usize> {
-		self.inside(rule)
-			.filter(|&(position, file)| self.selects(rule, position, file))
-			.map(|(position, _)| position)
-			.collect()
+		self.remembered(Chosen::Input, rule, || {
+			self.inside(rule)
+				.filter(|&(position, file)| self.selects(rule, position, file))
+				.map(|(position, _)| position)
+				.collect()
+		})
 	}
 
 	pub(crate) fn inside(
@@ -119,6 +123,18 @@ impl<'view> Survey<'view> {
 			.take(range.len())
 	}
 
+	pub(crate) fn is_any_kept(&self, rule: &FileRule) -> bool {
+		!self
+			.remembered(Chosen::First, rule, || {
+				self.inside(rule)
+					.find(|(_, file)| rule.selects_kept(file.path))
+					.map(|(position, _)| position)
+					.into_iter()
+					.collect()
+			})
+			.is_empty()
+	}
+
 	fn is_kept(&self, position: usize) -> bool {
 		self.kept_list
 			.get_or_init(|| {
@@ -133,6 +149,16 @@ impl<'view> Survey<'view> {
 
 	pub(crate) fn is_worktree(&self) -> bool {
 		self.view.is_disk && self.view.place == self.view.worktree
+	}
+
+	pub(crate) fn keep_selection(&self) {
+		let is_sound = self
+			.first_line_map
+			.get()
+			.is_none_or(|line_map| line_map.values().all(Option::is_some));
+		if let Some(memory) = self.selection.as_ref().filter(|_| is_sound) {
+			memory.keep();
+		}
 	}
 
 	pub(crate) fn link_content(&self, link: &Path) -> io::Result<&[u8]> {
@@ -167,11 +193,17 @@ impl<'view> Survey<'view> {
 			link_text: OnceLock::new(),
 			linked_value: OnceLock::new(),
 			name_index: OnceLock::new(),
+			selection: None,
 			view,
 		};
-		let _: usize = survey.add_folder(Path::new(""));
+		let mut parent = Path::new("");
+		let mut folder = survey.add_folder(parent);
 		for (path, entry) in view.listing.tree.iter() {
-			let folder = survey.add_folder(path.parent().unwrap_or_else(|| Path::new("")));
+			let next = path.parent().unwrap_or_else(|| Path::new(""));
+			if next.as_os_str() != parent.as_os_str() {
+				parent = next;
+				folder = survey.add_folder(parent);
+			}
 			survey.file_list.push(SurveyedFile {
 				entry,
 				folder,
@@ -196,6 +228,18 @@ impl<'view> Survey<'view> {
 		place_of(FOLDER_SEPARATOR)..place_of(AFTER_FOLDER_SEPARATOR)
 	}
 
+	fn remembered(
+		&self,
+		chosen: Chosen<'_>,
+		rule: &FileRule,
+		selected: impl FnOnce() -> Vec<usize>,
+	) -> Vec<usize> {
+		match &self.selection {
+			Some(memory) => memory.position_list(chosen, rule, selected),
+			None => selected(),
+		}
+	}
+
 	fn selects(&self, rule: &FileRule, position: usize, file: &SurveyedFile<'_>) -> bool {
 		rule.selects_kept(file.path)
 			|| (rule.needs_shebang(file.path, file.entry.kind == EntryKind::Executable)
@@ -206,14 +250,23 @@ impl<'view> Survey<'view> {
 	}
 
 	pub(crate) fn unit_file_list(&self, rule: &FileRule) -> Vec<usize> {
-		self.inside(rule)
-			.filter(|&(position, file)| {
-				file.entry.kind.is_regular()
-					&& self.is_kept(position)
-					&& self.selects(rule, position, file)
-			})
-			.map(|(position, _)| position)
-			.collect()
+		self.remembered(Chosen::Unit(self.exclude), rule, || {
+			self.inside(rule)
+				.filter(|&(position, file)| {
+					file.entry.kind.is_regular()
+						&& self.is_kept(position)
+						&& self.selects(rule, position, file)
+				})
+				.map(|(position, _)| position)
+				.collect()
+		})
+	}
+
+	pub(crate) fn with_memory(self, folder: &Path) -> Self {
+		Self {
+			selection: Some(SelectionMemory::of(folder, &self.file_list)),
+			..self
+		}
 	}
 
 	pub(crate) fn worktree_value(&self, path: &Path) -> io::Result<Option<String>> {

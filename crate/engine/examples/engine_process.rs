@@ -107,6 +107,7 @@ impl RunArgument {
 					None if self.has(Flag::Staged) => BaseRule::Head,
 					None => BaseRule::Configured,
 				},
+				is_forced: false,
 				setting: SettingRequest {
 					is_hook: false,
 					typed: self.config.clone(),

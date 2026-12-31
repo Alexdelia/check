@@ -1,6 +1,7 @@
 mod check_memory;
 #[cfg(test)]
 mod check_memory_test;
+mod dated_pass;
 mod failed_group;
 #[cfg(test)]
 mod failed_group_test;

@@ -34,7 +34,12 @@ mod draft_page;
 mod entry;
 #[cfg(test)]
 mod entry_test;
+mod folder_content;
+mod folder_memory;
+mod folder_survey;
 mod git;
+mod git_answer;
+mod git_call;
 mod git_env;
 #[cfg(test)]
 mod git_env_test;
@@ -50,9 +55,41 @@ mod git_test;
 mod git_version;
 #[cfg(test)]
 mod git_version_test;
+mod ignore_source;
+mod index_file;
+#[cfg(test)]
+mod index_file_test;
+mod index_reader;
+mod index_stamp;
+mod kept_file;
+#[cfg(test)]
+mod kept_file_test;
+mod kept_tree;
+#[cfg(test)]
+mod known_config_test;
+#[cfg(test)]
+mod known_folder_test;
+#[cfg(test)]
+mod known_index_test;
+mod known_listing;
+#[cfg(test)]
+mod known_listing_test;
+#[cfg(test)]
+mod known_random_test;
+#[cfg(test)]
+mod known_repository_test;
+#[cfg(test)]
+mod known_rule_test;
 mod last_change;
 #[cfg(test)]
 mod last_change_test;
+mod listed_file;
+mod listing_draft;
+mod listing_end;
+mod listing_memory;
+mod local_file_system;
+#[cfg(test)]
+mod local_file_system_test;
 mod object_id;
 #[cfg(test)]
 mod object_id_test;
@@ -80,6 +117,7 @@ mod revision_test;
 mod shown_file;
 #[cfg(test)]
 mod shown_file_test;
+mod sight;
 mod snapshot;
 #[cfg(test)]
 mod snapshot_attribute_test;
@@ -128,6 +166,7 @@ mod submodule_test;
 #[cfg(test)]
 mod test_support;
 mod tracked_file;
+mod tracked_folder;
 mod tree;
 #[cfg(test)]
 mod tree_test;
@@ -161,6 +200,8 @@ pub use git::Git;
 pub use git_error::GitError;
 pub use git_error_kind::GitErrorKind;
 pub use git_version::{GitVersion, OLDEST_GIT};
+pub use kept_file::{KeptReader, KeptWriter};
+pub use listing_memory::ListingMemory;
 pub use object_id::{ObjectFormat, ObjectId};
 pub use plain_tree::plain_tree;
 pub use resolved_tree::ResolvedTree;

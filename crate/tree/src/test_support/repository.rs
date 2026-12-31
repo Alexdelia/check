@@ -142,6 +142,12 @@ impl Repository {
 		repository
 	}
 
+	pub(crate) fn with_user_config() -> Self {
+		let mut repository = Self::new();
+		repository.capture = repository.fresh_capture().with_user_config();
+		repository
+	}
+
 	pub(crate) fn worktree_tree(&self) -> Tree {
 		self.git().worktree_tree().unwrap().tree
 	}

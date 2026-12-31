@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 const OLD_AFTER: Duration = Duration::from_millis(100);
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 pub struct Stamp {
 	changed: (i64, i64),
 	device: u64,

@@ -26,6 +26,10 @@ mod ignore_rule;
 #[cfg(test)]
 mod ignore_rule_test;
 mod install_help;
+mod listing_check;
+#[cfg(test)]
+mod listing_check_test;
+mod listing_source;
 mod named_file;
 mod nested_setting;
 mod nix_base;
@@ -109,6 +113,7 @@ pub use cache_folder::CacheFolder;
 pub use disk_listing::OWN_TARGET_FOLDER;
 pub use found_setting::FoundSetting;
 pub use host::Host;
+pub use listing_source::ListingSource;
 pub use nix_store::is_in_store;
 pub use open::{Opening, PinnedOpening, open};
 pub use open_error::{OpenError, OpenErrorKind};

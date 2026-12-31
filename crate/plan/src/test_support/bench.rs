@@ -13,8 +13,8 @@ use tempfile::TempDir;
 use tree::{Entry, ObjectId, WorktreeListing, plain_tree};
 use verdict::{Failure, VerdictStore};
 use workspace::{
-	BaseDefinition, BaseTree, CacheFolder, RepositoryFolder, SettingFile, ShellState, Target, View,
-	Workspace,
+	BaseDefinition, BaseTree, CacheFolder, ListingSource, RepositoryFolder, SettingFile,
+	ShellState, Target, View, Workspace,
 };
 
 use crate::planner::Planner;
@@ -114,10 +114,10 @@ impl Bench {
 			.filter(|(path, _)| !self.ignored_set.contains(*path))
 			.map(|(path, entry)| (path.to_path_buf(), *entry))
 			.collect();
-		WorktreeListing {
-			tree: tree::Tree::from_entry_list(entry_list),
-			untracked_set: self.untracked_set.clone(),
-		}
+		WorktreeListing::new(
+			tree::Tree::from_entry_list(entry_list),
+			self.untracked_set.clone(),
+		)
 	}
 
 	pub(crate) fn new(setting: &str, file_list: &[(&str, &str)]) -> Self {
@@ -238,6 +238,7 @@ impl Bench {
 			is_default_branch: false,
 			project: self.project(&listing),
 			listing,
+			listing_source: ListingSource::default(),
 			repository: RepositoryFolder {
 				id: KeyEncoder::new("repository", 1).key(),
 				path: top.join("cache/repository"),

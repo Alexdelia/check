@@ -6,7 +6,7 @@ use tree::{DraftLedger, Git, GitError, ObjectId, ResolvedTree, Tree, WorktreeLis
 
 use crate::disk_listing::disk_listing;
 use crate::repository_error::without_repository;
-use crate::{OpenError, ProjectPlace, Target};
+use crate::{ListingSource, OpenError, ProjectPlace, Target};
 
 #[derive(Debug)]
 pub(crate) struct TargetTree {
@@ -41,6 +41,7 @@ impl TargetTree {
 		place: &ProjectPlace,
 		target: &Target,
 		ledger: &DraftLedger,
+		source: &ListingSource,
 	) -> Result<Self, OpenError> {
 		let git = place.git.as_ref();
 		match target {
@@ -52,7 +53,7 @@ impl TargetTree {
 			Target::Message(_) | Target::Worktree => Self::standing(git, || {
 				Ok(Listed {
 					absent_list: Vec::new(),
-					listing: disk_listing(git, &place.root, ledger)?,
+					listing: disk_listing(git.map(|found| (found, source)), &place.root, ledger)?,
 					tree_id: None,
 				})
 			}),
@@ -112,8 +113,5 @@ fn staged(git: &Git<'static>, index_file: Option<&Path>) -> Result<Listed, GitEr
 }
 
 pub(crate) const fn tracked(tree: Tree) -> WorktreeListing {
-	WorktreeListing {
-		tree,
-		untracked_set: BTreeSet::new(),
-	}
+	WorktreeListing::new(tree, BTreeSet::new())
 }

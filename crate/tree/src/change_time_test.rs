@@ -1,5 +1,6 @@
 use std::fs::{self, File};
 use std::os::unix::fs::symlink;
+use std::path::Path;
 use std::time::UNIX_EPOCH;
 
 use tempfile::TempDir;
@@ -20,6 +21,12 @@ fn stage_and_replace_with_the_same_size_and_time(repository: &Repository) {
 			repository.run(&["add", "file"]);
 		}
 	}
+}
+
+fn seen(path: &Path) -> Option<ChangeTime> {
+	fs::symlink_metadata(path)
+		.ok()
+		.map(|metadata| ChangeTime::of(&metadata))
 }
 
 #[test]
@@ -53,10 +60,10 @@ fn time_of_a_link_is_its_own_and_an_unreachable_file_has_none() {
 	fs::write(path("file"), "1").unwrap();
 	symlink("nowhere", path("link")).unwrap();
 	symlink("loop", path("loop")).unwrap();
-	assert!(ChangeTime::of(&path("file")).is_some());
-	assert!(ChangeTime::of(&path("link")).is_some());
-	assert_eq!(ChangeTime::of(&path("absent")), None);
-	assert_eq!(ChangeTime::of(&path("loop/file")), None);
+	assert!(seen(&path("file")).is_some());
+	assert!(seen(&path("link")).is_some());
+	assert_eq!(seen(&path("absent")), None);
+	assert_eq!(seen(&path("loop/file")), None);
 }
 
 #[test]

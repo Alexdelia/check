@@ -15,10 +15,12 @@ use crate::folder_content::{byte_count, entry_list, newest_change, removed};
 
 const DRAFT_FOLDER: &str = "draft";
 const LANE_FOLDER: &str = "lane";
+const LISTING_FOLDER: &str = "listing";
 const LOCK_EXTENSION: &str = "lock";
 const LOCK_NAME: &str = "lock";
 const PROFILE_FOLDER: &str = "profile";
 const SCAN_FOLDER: &str = "scan";
+const SELECTION_FOLDER: &str = "selection";
 const SHELL_ENVIRONMENT: &str = "json";
 const SHELL_FOLDER: &str = "shell";
 const SNAPSHOT_FOLDER: &str = "snapshot";
@@ -27,6 +29,7 @@ const SNAPSHOT_TURN: &str = "turn";
 const TARGET_FOLDER: &str = "target";
 const TEMPORARY_AGE: Duration = Duration::from_hours(24);
 const TEMPORARY_FOLDER: &str = "temporary";
+const TREE_FOLDER: &str = "tree";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Swept {
@@ -69,7 +72,13 @@ pub(crate) fn sweep(
 		sweep_shell(&repository.folder.join(SHELL_FOLDER), age, &mut swept)?;
 		sweep_temporary(&repository.folder.join(TEMPORARY_FOLDER), age, &mut swept)?;
 		sweep_lane(&repository.folder.join(LANE_FOLDER), age)?;
-		for name in [SCAN_FOLDER, TARGET_FOLDER] {
+		for name in [
+			LISTING_FOLDER,
+			SCAN_FOLDER,
+			SELECTION_FOLDER,
+			TARGET_FOLDER,
+			TREE_FOLDER,
+		] {
 			sweep_note(&repository.folder.join(name), age, &mut swept)?;
 		}
 		sweep_coverage(&repository.folder.join(PROFILE_FOLDER), age, &mut swept);

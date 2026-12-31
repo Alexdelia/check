@@ -132,7 +132,8 @@ impl<'plan> Planner<'plan> {
 			option,
 			scope,
 			store,
-			survey: Survey::new(workspace.view(), &workspace.project.exclude),
+			survey: Survey::new(workspace.view(), &workspace.project.exclude)
+				.with_memory(&workspace.repository.selection()),
 			workspace,
 		})
 	}
@@ -150,6 +151,7 @@ impl<'plan> Planner<'plan> {
 				}
 			}
 		}
+		self.survey.keep_selection();
 		plan.scope = self.scope;
 		Ok(plan)
 	}

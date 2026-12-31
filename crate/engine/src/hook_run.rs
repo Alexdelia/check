@@ -94,6 +94,7 @@ impl HookRun<'_> {
 	pub(crate) fn open_request(&self, base: BaseRule, target: Target) -> OpenRequest {
 		OpenRequest {
 			base,
+			is_forced: false,
 			setting: SettingRequest {
 				is_hook: true,
 				..self.request.setting.clone()

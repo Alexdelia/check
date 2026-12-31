@@ -45,7 +45,7 @@ impl ObjectId {
 		}
 	}
 
-	fn from_digest(digest: &[u8]) -> Self {
+	pub(crate) fn from_digest(digest: &[u8]) -> Self {
 		let mut byte_list = [0; SHA256_SIZE];
 		for (slot, byte) in byte_list.iter_mut().zip(digest) {
 			*slot = *byte;

@@ -88,9 +88,9 @@ fn forced_run_recalls_nothing() {
 fn verdict_with_an_age_expires() {
 	let mut bench = Bench::new(&format!("{PROJECT}cache = \"24h\"\n"), &[("a.txt", "a")]);
 	bench.pass();
-	bench.now = bench.now.checked_add(Duration::from_hours(24)).unwrap();
+	bench.now = bench.now.checked_add(Duration::from_hours(22)).unwrap();
 	assert_eq!(bench.outcome(), ["a passed 1"]);
-	bench.now = bench.now.checked_add(Duration::from_secs(1)).unwrap();
+	bench.now = bench.now.checked_add(Duration::from_hours(2)).unwrap();
 	assert_eq!(bench.outcome(), ["a run project: expired"]);
 	assert_eq!(
 		ready(&bench.plan(), "a").age_limit,

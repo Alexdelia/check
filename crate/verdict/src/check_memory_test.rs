@@ -105,21 +105,82 @@ fn a_revoked_failure_is_unknown() {
 }
 
 #[test]
-fn a_dated_pass_is_good_until_its_limit() {
+fn a_dated_pass_is_never_older_than_its_limit() {
+	let step = DAY / 16;
+	for late in [Duration::ZERO, Duration::from_nanos(1), step / 2, step] {
+		let scratch = Scratch::new();
+		let passed = NOW + late;
+		scratch
+			.memory_for(DAY)
+			.keep_pass(&[key("a")], passed)
+			.unwrap();
+		let memory = scratch.memory_for(DAY);
+		let recalled = |age: Duration| memory.recall(&key("a"), passed + age).unwrap();
+		assert_eq!(recalled(Duration::ZERO), Recall::Passed);
+		assert_eq!(recalled(step * 15), Recall::Passed);
+		assert_eq!(recalled(DAY), Recall::Expired);
+		let mut again = scratch.memory_for(DAY);
+		again.keep_pass(&[key("a")], passed + DAY).unwrap();
+		assert_eq!(
+			again.recall(&key("a"), passed + DAY).unwrap(),
+			Recall::Passed
+		);
+	}
+}
+
+#[test]
+fn a_dated_failure_ends_the_passes_of_every_time() {
 	let scratch = Scratch::new();
 	let mut memory = scratch.memory_for(DAY);
+	let later = NOW + 20_i32.hours();
 	memory.keep_pass(&[key("a")], NOW).unwrap();
-	let at_limit = NOW + 24_i32.hours();
-	let past_limit = at_limit + 1_i32.second();
-	assert_eq!(memory.recall(&key("a"), at_limit).unwrap(), Recall::Passed);
+	memory.keep_pass(&[key("a")], later).unwrap();
+	scratch
+		.memory_for(DAY)
+		.keep_failure(&key("a"), &failure("clock was set back"))
+		.unwrap();
+	let next = scratch.memory_for(DAY);
+	assert_eq!(next.recall(&key("a"), NOW).unwrap(), Recall::Unknown);
+	assert_eq!(next.recall(&key("a"), later).unwrap(), Recall::Unknown);
+}
+
+#[test]
+fn a_failure_ends_the_pass_another_run_stored_meanwhile() {
+	for limit in [None, Some(DAY)] {
+		let scratch = Scratch::new();
+		let opened = || scratch.store().memory(&key("identity"), limit).unwrap();
+		let mut slow = opened();
+		opened().keep_pass(&[key("a")], NOW).unwrap();
+		slow.keep_failure(&key("a"), &failure("late")).unwrap();
+		assert_ne!(opened().recall(&key("a"), NOW).unwrap(), Recall::Passed);
+	}
+}
+
+#[test]
+fn a_thousand_passes_are_1_file() {
+	for limit in [None, Some(DAY)] {
+		let scratch = Scratch::new();
+		let unit_list: Vec<_> = (0_i32..1_000_i32)
+			.map(|unit| key(&unit.to_string()))
+			.collect();
+		let mut memory = scratch.store().memory(&key("identity"), limit).unwrap();
+		memory.keep_pass(&unit_list, NOW).unwrap();
+		assert_eq!(scratch.file_count(), 1, "{limit:?}");
+	}
+}
+
+#[test]
+fn file_of_a_failure_is_looked_for_only_when_the_ledger_names_it() {
+	let scratch = Scratch::new();
+	let place = unit_key::failure(&key("a"));
+	let stored = serde_json::to_vec(&failure("nobody told")).unwrap();
+	scratch.store().store().put_value(&place, &stored).unwrap();
+	let mut memory = scratch.memory();
+	assert_eq!(memory.recall(&key("a"), NOW).unwrap(), Recall::Unknown);
+	memory.keep_pass(&[key("a")], NOW).unwrap();
 	assert_eq!(
-		memory.recall(&key("a"), past_limit).unwrap(),
-		Recall::Expired
-	);
-	memory.keep_pass(&[key("a")], past_limit).unwrap();
-	assert_eq!(
-		memory.recall(&key("a"), past_limit).unwrap(),
-		Recall::Passed
+		scratch.store().store().value(&place, NOW).unwrap(),
+		Some(stored)
 	);
 }
 

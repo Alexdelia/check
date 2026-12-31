@@ -11,7 +11,7 @@ use crate::disk_listing::disk_listing;
 use crate::free_snapshot::awaited_snapshot;
 use crate::open_error::OpenErrorKind;
 use crate::shell_source::shell_key;
-use crate::{Host, OpenError, ProjectPlace, RepositoryFolder, ShellState, View};
+use crate::{Host, ListingSource, OpenError, ProjectPlace, RepositoryFolder, ShellState, View};
 
 const NOTICE: &str = "building the dev shell";
 const SNAPSHOT_NOTICE: &str = "waiting for a free copy of the files, other runs use them all";
@@ -22,6 +22,7 @@ pub(crate) struct DevShell<'open> {
 	has_built: Cell<bool>,
 	host: &'open Host<'open>,
 	is_announced: Cell<bool>,
+	listing_source: ListingSource,
 	place: &'open ProjectPlace,
 	repository: &'open RepositoryFolder,
 }
@@ -87,13 +88,17 @@ impl<'open> DevShell<'open> {
 	}
 
 	fn disk_key(&self, setting: &ShellSetting) -> Option<String> {
-		let git = self.place.git.as_ref();
+		let git = self
+			.place
+			.git
+			.as_ref()
+			.map(|git| (git, &self.listing_source));
 		let root = &self.place.root;
 		let listing = disk_listing(git, root, &self.repository.draft()).ok()?;
 		shell_key(&View::of(self.place, &listing, true), setting).ok()
 	}
 
-	pub(crate) const fn new(
+	pub(crate) fn new(
 		host: &'open Host<'open>,
 		place: &'open ProjectPlace,
 		repository: &'open RepositoryFolder,
@@ -103,6 +108,7 @@ impl<'open> DevShell<'open> {
 			has_built: Cell::new(false),
 			host,
 			is_announced: Cell::new(false),
+			listing_source: ListingSource::new(repository, &place.root, host.caller),
 			place,
 			repository,
 		}

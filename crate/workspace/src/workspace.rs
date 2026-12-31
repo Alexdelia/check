@@ -10,7 +10,9 @@ use crate::file_failure::at;
 use crate::free_snapshot::free_snapshot;
 use crate::own_link::led_link_map;
 use crate::project_path::project_path;
-use crate::{BaseTree, CacheFolder, RepositoryFolder, SettingFile, ShellState, Target, View};
+use crate::{
+	BaseTree, CacheFolder, ListingSource, RepositoryFolder, SettingFile, ShellState, Target, View,
+};
 
 #[derive(Debug)]
 pub struct Workspace {
@@ -20,6 +22,7 @@ pub struct Workspace {
 	pub head: Option<ObjectId>,
 	pub is_default_branch: bool,
 	pub listing: WorktreeListing,
+	pub listing_source: ListingSource,
 	pub project: Project,
 	pub repository: RepositoryFolder,
 	pub root: PathBuf,
@@ -33,7 +36,11 @@ pub struct Workspace {
 
 impl Workspace {
 	pub fn disk(&self) -> Result<WorktreeListing, GitError> {
-		disk_listing(self.git.as_ref(), &self.root, &self.repository.draft())
+		disk_listing(
+			self.git.as_ref().map(|git| (git, &self.listing_source)),
+			&self.root,
+			&self.repository.draft(),
+		)
 	}
 
 	fn is_in_the_tree(&self, path: &Path) -> bool {
