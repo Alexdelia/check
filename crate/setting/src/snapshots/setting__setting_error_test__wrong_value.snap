@@ -71,12 +71,6 @@ file = []
 
 [check.x]
 command = ["x"]
-input = ["!a"]
-=> check.toml:3:9: key 'input' only holds patterns starting with '!', which take away from the others
-  help: add the pattern they take away from, '**' for every file
-
-[check.x]
-command = ["x"]
 slot = 0
 => check.toml:3:8: key 'slot' must be 1 or more
 

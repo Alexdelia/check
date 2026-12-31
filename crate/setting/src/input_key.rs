@@ -5,9 +5,7 @@ use crate::check_value::CheckValue;
 use crate::entry::Entry;
 use crate::input_value::InputValue;
 use crate::origin::Origin;
-use crate::preset_scope::reads_every_file;
 use crate::project_view::ProjectView;
-use crate::value_reader::{only_negated, only_negated_error};
 use crate::{SettingError, UnitRule};
 
 const EVERY_FILE: &str = "not sure: input = ['**'], every file counts";
@@ -29,10 +27,7 @@ pub(crate) fn verify_input(
 	match (table.entry_map.get("input"), value.input.as_ref()) {
 		(Some(entry), Some(InputValue::Recorded)) => verify_recorded(entry, table, origin, unit),
 		(Some(entry), Some(InputValue::Pattern(pattern_list))) => {
-			let adds = origin
-				.preset()
-				.is_some_and(|preset| !judges_file && !reads_every_file(preset.file));
-			verify_pattern_list(entry, pattern_list, judges_file, adds)
+			verify_pattern_list(entry, pattern_list, judges_file)
 		}
 		_ => match own_argv {
 			Some((key, argv)) if judges_file => Err(missing(table, key, argv, project)),
@@ -91,15 +86,11 @@ fn verify_pattern_list(
 	entry: &Entry<'_>,
 	pattern_list: &[String],
 	judges_file: bool,
-	adds: bool,
 ) -> Result<(), SettingError> {
 	if pattern_list.is_empty() && !judges_file {
 		return Err(entry
 			.error(format!("key '{key}' must not be empty", key = entry.key))
 			.with_help("write '**' for every file"));
-	}
-	if only_negated(pattern_list) && !adds {
-		return Err(only_negated_error(entry));
 	}
 	Ok(())
 }

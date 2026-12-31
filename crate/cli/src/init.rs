@@ -1,4 +1,5 @@
 mod cargo_tool;
+mod check_name;
 mod command_line;
 #[cfg(test)]
 mod command_line_test;
@@ -6,9 +7,9 @@ mod config_file;
 #[cfg(test)]
 mod config_file_test;
 mod draft;
-mod file_pattern;
+mod file_choice;
 #[cfg(test)]
-mod file_pattern_test;
+mod file_choice_test;
 mod file_tag;
 #[cfg(test)]
 mod file_tag_test;

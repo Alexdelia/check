@@ -29,12 +29,7 @@ const UNKNOWN_CAUSE: &str =
 	"no preset does its work and its command is not in this file: write a check with `command`";
 
 pub(crate) fn translate_file(source: &SourceFile, view: &RepositoryView, draft: &mut Draft) {
-	if let Some(pattern) = &source.file {
-		draft.note(
-			"files",
-			format!("the pattern {pattern} for every hook is not kept"),
-		);
-	}
+	draft.exclude.clone_from(&source.exclude);
 	if source.is_bare_list {
 		draft.note(SOURCE_NAME, BARE_LIST_CAUSE);
 	}
@@ -164,9 +159,11 @@ fn translate_hook(
 ) -> Result<(), String> {
 	let file = HookFile::of(hook, source, view)?;
 	let mut tool = ToolUse {
+		condition_list: file.condition_list,
 		exclude_list: file.exclude_list,
+		exclude_regex_list: file.exclude_regex_list,
 		file_list: file.file_list,
-		is_by_type: file.is_by_type,
+		origin: file.origin,
 		script_list: file.script_list,
 		stage: stage(hook)?,
 		subject: hook.id.clone(),

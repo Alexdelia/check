@@ -1,9 +1,10 @@
 use std::sync::Arc;
 
 use crate::check_table::CheckTable;
+use crate::check_value::CheckValue;
 use crate::entry::Entry;
 use crate::glob_cache::GlobCache;
-use crate::{FileRule, OwnGlob, SettingError};
+use crate::{FileRule, OwnGlob, PathRegex, SettingError};
 
 pub const FILE_KEY: &str = "file";
 const KEY_LIST: [&str; 2] = [FILE_KEY, "input"];
@@ -12,8 +13,10 @@ const NEGATION: char = '!';
 pub(crate) fn own_glob_list(
 	cache: &GlobCache,
 	table: &CheckTable<'_>,
+	value: &CheckValue,
 ) -> Result<Vec<OwnGlob>, SettingError> {
 	let mut glob_list = Vec::new();
+	let mut regex_iter = value.file.iter().flat_map(|file| &file.regex_list);
 	for key in KEY_LIST {
 		let Some(entry) = table
 			.entry_map
@@ -23,7 +26,15 @@ pub(crate) fn own_glob_list(
 			continue;
 		};
 		for element in entry.element_list("a list of patterns")? {
-			glob_list.push(own_glob(cache, key, &element)?);
+			if element.value.get_ref().is_table() {
+				glob_list.extend(
+					regex_iter
+						.next()
+						.map(|regex| own_regex(key, &element, regex)),
+				);
+			} else {
+				glob_list.push(own_glob(cache, key, &element)?);
+			}
 		}
 	}
 	Ok(glob_list)
@@ -48,4 +59,15 @@ fn own_glob(
 		pattern,
 		source: place.source.path.clone(),
 	})
+}
+
+fn own_regex(key: &'static str, element: &Entry<'_>, regex: &PathRegex) -> OwnGlob {
+	let place = element.place();
+	OwnGlob {
+		key,
+		line: place.line(),
+		pattern: regex.text().to_owned(),
+		rule: FileRule::of_regex(regex.clone()),
+		source: place.source.path.clone(),
+	}
 }

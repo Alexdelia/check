@@ -19,6 +19,7 @@ cli_core = { package = "cli-core", git = "https://github.com/Alexdelia/cli-core"
 clock = { package = "cli-core-clock", git = "https://github.com/Alexdelia/cli-core", branch = "main", version = "0.1.0" }
 engine = { package = "check-engine", path = "crate/engine", version = "0.1.0" }
 environment = { package = "check-environment", path = "crate/environment", version = "0.1.0" }
+fancy-regex = { version = "0.22", default-features = false, features = ["perf", "std", "unicode"] }
 finding = { package = "check-finding", path = "crate/finding", version = "0.1.0" }
 futures = { version = "0.3", default-features = false, features = ["std"] }
 globset = { version = "0.4", default-features = false }

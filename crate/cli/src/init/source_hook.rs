@@ -1,3 +1,4 @@
+use setting::PathRegex;
 use yaml::Yaml;
 
 use super::yaml_key::{missing, value_of};
@@ -65,7 +66,14 @@ impl SourceHook {
 }
 
 pub(super) fn pattern_of(map: &Yaml, name: &str) -> Result<Option<String>, String> {
-	value_of(map, name).map(|found: Option<String>| {
-		found.filter(|pattern| !NO_PATTERN_LIST.contains(&pattern.as_str()))
-	})
+	let found: Option<String> = value_of(map, name)?;
+	let Some(pattern) = found.filter(|pattern| !NO_PATTERN_LIST.contains(&pattern.as_str())) else {
+		return Ok(None);
+	};
+	PathRegex::read(&pattern)
+		.map(|_| Some(pattern))
+		.map_err(|cause| {
+			let line = map.get(name).map_or(map.line, |place| place.line);
+			format!("line {line}: `{name}`: the regex {cause}")
+		})
 }

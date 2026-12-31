@@ -8,7 +8,7 @@ use toml::de::Error as ParseError;
 
 use super::command_line::{is_store_path, program_name};
 use super::repository_view::RepositoryView;
-use super::tool_use::ToolUse;
+use super::tool_use::{ToolOrigin, ToolUse};
 
 const CONFIG_FLAG: &str = "--config-file";
 const DEFAULT_EXCLUDE_LIST: [&str; 10] = [
@@ -164,14 +164,16 @@ fn read(tool: &ToolUse, config: Config, view: &RepositoryView) -> Result<Vec<Too
 				.chain(tool.exclude_list.iter().cloned().map(Ok))
 				.collect::<Result<Vec<_>, _>>()?;
 			Ok(ToolUse {
+				condition_list: tool.condition_list.clone(),
 				env_list: tool.env_list.clone(),
 				exclude_list,
+				exclude_regex_list: tool.exclude_regex_list.clone(),
 				file_list: include_list,
-				is_by_type: false,
 				rewrites: true,
 				script_list: Vec::new(),
 				stage: tool.stage,
 				subject: name,
+				origin: ToolOrigin::Formatter,
 				takes_file: true,
 				word_list: [vec![formatter.command], formatter.option_list].concat(),
 			})

@@ -28,7 +28,7 @@ pub(crate) fn unit_rule(
 	})
 }
 
-fn without(exclude: &[String]) -> Vec<String> {
+pub(crate) fn without(exclude: &[String]) -> Vec<String> {
 	exclude
 		.iter()
 		.map(|text| {
@@ -86,7 +86,12 @@ fn verify_project(
 		let every_file = (!reads_part).then(|| "**".to_owned());
 		let pattern_list: Vec<String> = every_file
 			.into_iter()
-			.chain(without(value.exclude.as_deref().unwrap_or_default()))
+			.chain(without(
+				value
+					.exclude
+					.as_ref()
+					.map_or(&[], |exclude| exclude.glob_list.as_slice()),
+			))
 			.collect();
 		return Err(entry
 			.key_error(format!(

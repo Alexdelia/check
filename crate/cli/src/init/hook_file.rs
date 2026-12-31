@@ -1,20 +1,21 @@
-use std::collections::BTreeSet;
 use std::path::Path;
 
-use setting::FileRule;
+use setting::PathRegex;
 
-use super::file_pattern::glob_list;
 use super::file_tag::{script_list, tag_glob_list};
 use super::known_hook::KnownHook;
 use super::repository_view::RepositoryView;
 use super::source_file::SourceFile;
 use super::source_hook::SourceHook;
+use super::tool_use::ToolOrigin;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct HookFile {
+	pub condition_list: Vec<String>,
 	pub exclude_list: Vec<String>,
+	pub exclude_regex_list: Vec<String>,
 	pub file_list: Vec<String>,
-	pub is_by_type: bool,
+	pub origin: ToolOrigin,
 	pub script_list: Vec<String>,
 }
 
@@ -25,18 +26,23 @@ impl HookFile {
 		view: &RepositoryView,
 	) -> Result<Self, String> {
 		let either_list = either_list(hook);
-		let exclude_list = exclude_list(hook, source, view)?;
-		let file_list = file_list(hook, &either_list, view)?;
+		let exclude_list = tagged(&[], &hook.excluded_type_list, view)?;
+		let file_list = tagged(&hook.type_list, &either_list, view)?;
 		let tag_list = [hook.type_list.as_slice(), &either_list].concat();
+		let condition_list = [&source.file, &hook.file].into_iter().flatten();
+		let taken_list = [&source.exclude, &hook.exclude].into_iter().flatten();
+		let is_judged = |path: &String| {
+			condition_list.clone().all(|regex| finds(regex, path))
+				&& !taken_list.clone().any(|regex| finds(regex, path))
+		};
 		let mut script_list = script_list(&tag_list, &exclude_list, view);
-		if let Some(pattern) = &hook.file {
-			let named = FileRule::new(&globs(pattern)?, &[])?;
-			script_list.retain(|path| named.selects(Path::new(path)));
-		}
+		script_list.retain(is_judged);
 		Ok(Self {
+			condition_list: condition_list.cloned().collect(),
 			exclude_list,
+			exclude_regex_list: hook.exclude.iter().cloned().collect(),
 			file_list,
-			is_by_type: hook.file.is_none(),
+			origin: origin(hook),
 			script_list,
 		})
 	}
@@ -50,55 +56,8 @@ fn either_list(hook: &SourceHook) -> Vec<String> {
 	)
 }
 
-fn exclude_list(
-	hook: &SourceHook,
-	source: &SourceFile,
-	view: &RepositoryView,
-) -> Result<Vec<String>, String> {
-	let mut found: Vec<String> = Vec::new();
-	for pattern in [&source.exclude, &hook.exclude].into_iter().flatten() {
-		found.extend(globs(pattern)?);
-	}
-	found.extend(tagged(&[], &hook.excluded_type_list, view)?);
-	let mut seen_set = BTreeSet::new();
-	found.retain(|glob| seen_set.insert(glob.clone()));
-	Ok(found)
-}
-
-fn file_list(
-	hook: &SourceHook,
-	either_list: &[String],
-	view: &RepositoryView,
-) -> Result<Vec<String>, String> {
-	let tagged = tagged(&hook.type_list, either_list, view)?;
-	let Some(pattern) = &hook.file else {
-		return Ok(tagged);
-	};
-	let named = globs(pattern)?;
-	let is_inside = |glob: &String| {
-		tagged
-			.iter()
-			.any(|tag| glob.ends_with(tag.trim_start_matches('*')))
-	};
-	if tagged.is_empty() || named.iter().all(is_inside) {
-		return Ok(named);
-	}
-	named
-		.iter()
-		.map(|glob| glob.strip_suffix("/**"))
-		.collect::<Option<Vec<_>>>()
-		.map(|folder_list| {
-			folder_list
-				.iter()
-				.flat_map(|folder| tagged.iter().map(move |tag| format!("{folder}/**/{tag}")))
-				.collect()
-		})
-		.ok_or_else(|| format!("its pattern {pattern} and its file type do not fit in 1 list"))
-}
-
-fn globs(pattern: &str) -> Result<Vec<String>, String> {
-	glob_list(pattern)
-		.ok_or_else(|| format!("its pattern {pattern} is not understood, write the globs by hand"))
+fn finds(regex: &str, path: &str) -> bool {
+	PathRegex::read(regex).is_ok_and(|found| found.finds(Path::new(path)) == Some(true))
 }
 
 fn tagged(
@@ -108,4 +67,13 @@ fn tagged(
 ) -> Result<Vec<String>, String> {
 	tag_glob_list(every_list, either_list, view)
 		.map_err(|tag| format!("its file type {name} has no pattern", name = tag.0))
+}
+
+fn origin(hook: &SourceHook) -> ToolOrigin {
+	let names_type = !(hook.type_list.is_empty() && hook.type_or_list.is_empty());
+	if names_type || hook.is_local || KnownHook::find(&hook.id).is_none() {
+		ToolOrigin::Hook
+	} else {
+		ToolOrigin::KnownHook
+	}
 }

@@ -42,7 +42,13 @@ fn script_without_extension_that_is_not_judged_is_named() {
 		&file_list,
 		&["shellcheck"],
 	);
-	assert_eq!(narrow.note_list, [format!("shellcheck: {note}")]);
+	assert_eq!(narrow.note_list, [""; 0]);
+	assert!(
+		narrow
+			.text
+			.contains("[check.shellcheck]\nfile = [{ regex = '^bin/' }]\n"),
+		"{narrow:?}"
+	);
 	let preset = translated(
 		"  - id: shellcheck\n    types: [shell]\n",
 		&file_list,
@@ -113,4 +119,25 @@ repos:
 		text.contains("[check.named]\ncommand = [\"lint\"]\n"),
 		"{text}"
 	);
+}
+
+#[test]
+fn hook_without_a_type_gives_a_preset_every_file_its_pattern_finds() {
+	for (hook_text, wanted) in [
+		(
+			"  - id: own\n    language: system\n    entry: shellcheck\n    files: \\.inc$\n",
+			"[check.shellcheck]\nfile = [\"**\", { regex = '\\.inc$' }]\n",
+		),
+		(
+			"  - id: own\n    language: system\n    entry: typos\n    files: ^doc/\n",
+			"[check.typos]\nfile = [{ regex = '^doc/' }]\n",
+		),
+	] {
+		let found = translated(
+			hook_text,
+			&[("a.inc", "a=1\n"), ("doc/a", "a\n")],
+			&["shellcheck", "typos"],
+		);
+		assert!(found.text.contains(wanted), "{wanted}: {found:?}");
+	}
 }
