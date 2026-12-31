@@ -18,11 +18,14 @@ fn plain(path: impl Into<PathBuf>, content: &str) -> StagedFile {
 }
 
 fn set_modified(repository: &Repository, path: &str, millisecond: u64) {
+	let moment = SystemTime::UNIX_EPOCH
+		.checked_add(Duration::from_millis(millisecond))
+		.unwrap();
 	File::options()
 		.write(true)
 		.open(repository.path(path))
 		.unwrap()
-		.set_modified(SystemTime::UNIX_EPOCH + Duration::from_millis(millisecond))
+		.set_modified(moment)
 		.unwrap();
 }
 
