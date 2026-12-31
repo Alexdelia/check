@@ -168,6 +168,7 @@ dependencies = [
  "check-environment",
  "check-hook",
  "check-judge",
+ "check-launcher",
  "check-plan",
  "check-rewrite",
  "check-rust",
@@ -177,6 +178,7 @@ dependencies = [
  "check-tree",
  "check-verdict",
  "check-workspace",
+ "check-yaml",
  "clap",
  "clap_complete",
  "cli-core",
@@ -293,6 +295,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "check-launcher"
+version = "0.1.0"
+dependencies = [
+ "check-capture",
+ "check-listener",
+ "libc",
+ "rustix",
+ "tempfile",
+]
+
+[[package]]
+name = "check-listener"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "rustix",
+]
+
+[[package]]
 name = "check-plan"
 version = "0.1.0"
 dependencies = [
@@ -398,8 +419,11 @@ name = "check-trace"
 version = "0.1.0"
 dependencies = [
  "check-capture",
+ "check-launcher",
+ "check-listener",
  "cli-core-once",
  "proptest",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",
@@ -413,6 +437,8 @@ dependencies = [
  "cli-core-lockfile",
  "ignore",
  "proptest",
+ "serde",
+ "serde_json",
  "sha1",
  "sha2",
  "tempfile",
@@ -443,6 +469,15 @@ dependencies = [
  "cli-core-lockfile",
  "cli-core-once",
  "tempfile",
+]
+
+[[package]]
+name = "check-yaml"
+version = "0.1.0"
+dependencies = [
+ "granit-parser",
+ "proptest",
+ "serde_json",
 ]
 
 [[package]]
@@ -942,6 +977,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "granit-parser"
+version = "3.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0c0c9c8d86604ffb2ea33fd74af1c56902afeabd6570996f27088cd56cbcdaec"
+dependencies = [
+ "smallvec",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1410,6 +1454,12 @@ name = "slab"
 version = "0.4.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
+
+[[package]]
+name = "smallvec"
+version = "1.16.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b6aa7f1a21ff270100763253ce249fb77ec7838eb9cf1607f9ce5c900478484e"
 
 [[package]]
 name = "socket2"

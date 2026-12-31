@@ -26,8 +26,7 @@ const SOURCE_LIST: [(&str, &str); 5] = [
 	("run", SCRIPT),
 ];
 
-fn recorded_run() -> (Project, RecordedInput) {
-	let project = Project::with_tracer();
+fn recorded_run(project: Project) -> (Project, RecordedInput) {
 	for (name, text) in SOURCE_LIST {
 		project.write(name, text);
 	}
@@ -47,56 +46,62 @@ fn recorded_run() -> (Project, RecordedInput) {
 
 #[test]
 fn every_use_is_recorded_with_its_kind() {
-	let (_project, recorded) = recorded_run();
-	let inside: Vec<_> = recorded
-		.path_list()
-		.filter(|entry| entry.0.is_relative())
-		.collect();
-	for expected in [
-		("folder name", Access::Stat),
-		("folder name/deep", Access::Read),
-		("folder name/missing", Access::Absent),
-		("listed", Access::List),
-		("looked_at", Access::Stat),
-		("read_file", Access::Read),
-		("run", Access::Read),
-	] {
-		assert!(
-			inside.contains(&(Path::new(expected.0), expected.1)),
-			"{expected:?} {inside:?}"
-		);
+	for traced in Project::with_each_tracer() {
+		let (_project, recorded) = recorded_run(traced);
+		let inside: Vec<_> = recorded
+			.path_list()
+			.filter(|entry| entry.0.is_relative())
+			.collect();
+		for expected in [
+			("folder name", Access::Stat),
+			("folder name/deep", Access::Read),
+			("folder name/missing", Access::Absent),
+			("listed", Access::List),
+			("looked_at", Access::Stat),
+			("read_file", Access::Read),
+			("run", Access::Read),
+		] {
+			assert!(
+				inside.contains(&(Path::new(expected.0), expected.1)),
+				"{expected:?} {inside:?}"
+			);
+		}
+		assert!(!recorded.touches(Path::new("unrelated")));
 	}
-	assert!(!recorded.touches(Path::new("unrelated")));
 }
 
 #[test]
 fn change_of_any_input_is_seen_and_undone() {
-	let (project, recorded) = recorded_run();
-	for name in ["folder name/deep", "looked_at", "read_file", "run"] {
-		let text = fs::read_to_string(project.path(name)).unwrap();
-		project.write(name, "changed\n");
-		assert_eq!(project.difference(&recorded).as_deref(), Some(name));
-		project.write(name, &text);
-		assert_eq!(project.difference(&recorded), None, "{name}");
-	}
-	for (name, input) in [
-		("folder name/missing", "folder name/missing"),
-		("listed/two", "listed"),
-	] {
-		project.write(name, "");
-		assert_eq!(project.difference(&recorded).as_deref(), Some(input));
-		project.remove(name);
-		assert_eq!(project.difference(&recorded), None, "{name}");
+	for traced in Project::with_each_tracer() {
+		let (project, recorded) = recorded_run(traced);
+		for name in ["folder name/deep", "looked_at", "read_file", "run"] {
+			let text = fs::read_to_string(project.path(name)).unwrap();
+			project.write(name, "changed\n");
+			assert_eq!(project.difference(&recorded).as_deref(), Some(name));
+			project.write(name, &text);
+			assert_eq!(project.difference(&recorded), None, "{name}");
+		}
+		for (name, input) in [
+			("folder name/missing", "folder name/missing"),
+			("listed/two", "listed"),
+		] {
+			project.write(name, "");
+			assert_eq!(project.difference(&recorded).as_deref(), Some(input));
+			project.remove(name);
+			assert_eq!(project.difference(&recorded), None, "{name}");
+		}
 	}
 }
 
 #[test]
 fn change_of_anything_else_leaves_the_record_valid() {
-	let (project, recorded) = recorded_run();
-	for name in ["listed/one", "listing", "new", "unrelated"] {
-		project.write(name, "changed\n");
-		assert_eq!(project.difference(&recorded), None, "{name}");
+	for traced in Project::with_each_tracer() {
+		let (project, recorded) = recorded_run(traced);
+		for name in ["listed/one", "listing", "new", "unrelated"] {
+			project.write(name, "changed\n");
+			assert_eq!(project.difference(&recorded), None, "{name}");
+		}
+		project.remove("listed/output");
+		assert_eq!(project.difference(&recorded), None);
 	}
-	project.remove("listed/output");
-	assert_eq!(project.difference(&recorded), None);
 }

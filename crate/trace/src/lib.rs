@@ -29,6 +29,7 @@ mod loader_test;
 mod lookup;
 #[cfg(test)]
 mod lookup_test;
+mod named_flag;
 mod never_input;
 mod opening;
 mod other_root;
@@ -61,6 +62,7 @@ mod recording;
 mod repository;
 #[cfg(test)]
 mod repository_test;
+mod run_log;
 #[cfg(test)]
 mod side_call_test;
 mod socket;
@@ -86,11 +88,14 @@ mod unseen;
 #[cfg(test)]
 mod unusable_test;
 mod use_map;
+mod watch;
 mod way;
 
 pub use access::Access;
+pub use launcher::{Reason, probe};
 pub use place::Place;
 pub use recorded_input::RecordedInput;
 pub use trace_text::Trace;
 pub use tracer::tracer_argument_list;
 pub use unseen::Unseen;
+pub use watch::{Changed, Report, Supervised, Supervisor};
