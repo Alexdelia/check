@@ -17,6 +17,7 @@ pub(crate) fn of_kind(kind: Kind) -> Check {
 		description: None,
 		directory: PathBuf::new(),
 		env_map: BTreeMap::new(),
+		exclude_list: Vec::new(),
 		file: FileRule::default(),
 		glob_list: Vec::new(),
 		hint: None,

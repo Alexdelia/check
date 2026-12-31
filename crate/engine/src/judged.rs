@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::PathBuf;
 
@@ -49,6 +49,13 @@ impl Judged {
 			passed_list: Vec::new(),
 			text: String::new(),
 		})
+	}
+
+	pub(crate) fn without(self, subject_set: &BTreeSet<Subject>) -> Self {
+		Self {
+			judgment: self.judgment.without(subject_set),
+			..self
+		}
 	}
 }
 
@@ -128,6 +135,7 @@ fn command_judged<'call>(
 			progress: &|progress| execution.progress.tell(progress),
 			root: &execution.admission.place.root,
 			scratch: &execution.prepared.folder.scratch,
+			settled: &|end| execution.flow.add(end),
 			step: execution.step,
 			subject_list: &subject_list,
 		})
@@ -164,6 +172,7 @@ fn format_judged<'call>(
 			reader: &place_reader(root),
 			root,
 			scratch: &execution.prepared.folder.scratch,
+			settled: &|end| execution.flow.add(end),
 			step: execution.step,
 			subject_list: &subject_list,
 		})
@@ -177,11 +186,17 @@ fn is_guarded(job: &CheckJob<'_>) -> bool {
 }
 
 fn input_map(job: &CheckJob<'_>) -> BTreeMap<PathBuf, ObjectId> {
-	let tree = &job.run.opened.workspace.listing.tree;
+	let listing = job.listing();
 	job.ready
 		.input_set
 		.iter()
-		.filter_map(|path| tree.get(path).map(|entry| (path.clone(), entry.id)))
+		.filter_map(|path| {
+			listing
+				.get()
+				.tree
+				.get(path)
+				.map(|entry| (path.clone(), entry.id))
+		})
 		.collect()
 }
 
@@ -249,7 +264,7 @@ fn test_judged<'call>(
 			slot: &|| execution.admission.widened(job.run),
 			step: execution.step,
 			target_dir,
-			tree: &job.run.opened.workspace.listing.tree,
+			tree: &job.listing().get().tree,
 		})
 		.await;
 		Judged {

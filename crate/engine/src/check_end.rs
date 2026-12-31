@@ -53,10 +53,6 @@ impl CheckEnd {
 		}))
 	}
 
-	pub(crate) const fn is_broken(&self) -> bool {
-		matches!(self.verdict, Verdict::Broken(_))
-	}
-
 	pub(crate) const fn is_failure(&self) -> bool {
 		matches!(self.verdict, Verdict::Broken(_) | Verdict::Failed)
 	}

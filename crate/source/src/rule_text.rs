@@ -8,6 +8,7 @@ pub const RULE_TEXT: &str = concat!(
 	include_str!("inclusion.rs"),
 	include_str!("lexer.rs"),
 	include_str!("literal.rs"),
+	include_str!("module.rs"),
 	include_str!("module_attribute.rs"),
 	include_str!("module_outline.rs"),
 	include_str!("module_place.rs"),

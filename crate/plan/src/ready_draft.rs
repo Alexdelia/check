@@ -40,6 +40,15 @@ impl ReadyDraft<'_> {
 			.filter_map(|failed| failed.subject.path())
 	}
 
+	fn ignored_set(&self) -> BTreeSet<PathBuf> {
+		self.survey
+			.literal_map
+			.keys()
+			.chain(&self.identity.draft.ignored_set)
+			.cloned()
+			.collect()
+	}
+
 	fn input_map(&self) -> BTreeMap<String, String> {
 		let survey = self.survey;
 		if survey.is_file_unit() || self.answer.run_list.is_empty() {
@@ -146,12 +155,7 @@ impl ReadyDraft<'_> {
 			run_list: &run_list,
 		}
 		.reason();
-		let ignored_set: BTreeSet<&PathBuf> = self
-			.survey
-			.literal_map
-			.keys()
-			.chain(&self.identity.draft.ignored_set)
-			.collect();
+		let ignored_set = self.ignored_set();
 		let unkeyed = self.unkeyed();
 		Ok(ReadyCheck {
 			age_limit: age_limit(self.survey.check.cache),
@@ -165,14 +169,19 @@ impl ReadyDraft<'_> {
 			failed_list: self.answer.failed_list,
 			held_map: self.held_map,
 			identity: self.identity.key,
-			ignored_list: ignored_set.into_iter().cloned().collect(),
+			ignored_list: ignored_set.iter().cloned().collect(),
 			input_set,
 			outside: self.outside,
-			passed_count: self.answer.passed_count,
+			outward: self.identity.draft.outward.clone(),
+			passed_list: self.answer.passed_list,
 			reads_history: self.identity.draft.part_map.contains_key(HISTORY),
 			reason,
 			record,
 			run_list,
+			shared_set: ignored_set
+				.union(&self.identity.draft.path_set)
+				.cloned()
+				.collect(),
 			unkeyed,
 			work: self.work,
 		})

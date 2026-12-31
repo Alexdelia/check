@@ -1,10 +1,11 @@
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
+use std::sync::Arc;
 
 use finding::{Finding, Severity, bare_message};
 use verdict::{FailedUnit, Failure, Subject};
 
 use crate::answer::Answer;
-use crate::finding_rule::FindingRule;
+use crate::finding_rule::{FindingRule, strongest};
 
 const DETAIL_LINE_COUNT: usize = 6;
 
@@ -12,6 +13,7 @@ const DETAIL_LINE_COUNT: usize = 6;
 pub(crate) struct UnitFailure {
 	pub code: i32,
 	pub finding_list: Vec<Finding>,
+	pub group: Arc<BTreeSet<Subject>>,
 	pub text: String,
 }
 
@@ -20,6 +22,7 @@ impl UnitFailure {
 		if self.code == 0_i32 {
 			self.code = other.code;
 		}
+		self.group = joined(&self.group, other.group);
 		self.finding_list.extend(other.finding_list);
 		if other.text.is_empty() || other.text == self.text {
 			return;
@@ -34,6 +37,7 @@ impl UnitFailure {
 		Self {
 			code: answer.code,
 			finding_list: answer.finding_list.clone(),
+			group: Arc::default(),
 			text: answer.text.clone(),
 		}
 	}
@@ -59,7 +63,9 @@ impl UnitFailure {
 			failure: Failure {
 				finding_list,
 				text: self.text,
+				..Failure::default()
 			},
+			group: self.group,
 			is_proven,
 			subject,
 		}
@@ -67,11 +73,14 @@ impl UnitFailure {
 }
 
 fn blamed(finding_list: Vec<Finding>, rule: FindingRule) -> Vec<Finding> {
+	let highest = strongest(&finding_list);
 	let fails_by_exit = !finding_list.iter().any(|finding| rule.fails(finding));
 	finding_list
 		.into_iter()
 		.map(|finding| Finding {
-			severity: if fails_by_exit || rule.fails(&finding) {
+			severity: if rule.fails(&finding)
+				|| (fails_by_exit && Some(finding.severity) == highest)
+			{
 				Severity::Error
 			} else {
 				finding.severity
@@ -79,6 +88,16 @@ fn blamed(finding_list: Vec<Finding>, rule: FindingRule) -> Vec<Finding> {
 			..finding
 		})
 		.collect()
+}
+
+fn joined(known: &Arc<BTreeSet<Subject>>, next: Arc<BTreeSet<Subject>>) -> Arc<BTreeSet<Subject>> {
+	if next.is_empty() {
+		Arc::clone(known)
+	} else if known.is_empty() {
+		next
+	} else {
+		Arc::new(known.union(&next).cloned().collect())
+	}
 }
 
 fn ranked(finding_list: Vec<Finding>, rule: FindingRule) -> Vec<Finding> {

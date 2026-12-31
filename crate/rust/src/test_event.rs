@@ -84,32 +84,32 @@ impl TestGroup {
 }
 
 impl TestLog {
-	pub(crate) fn add_line(&mut self, line: &str) {
-		let Ok(event) = serde_json::from_str::<Event>(line) else {
-			return;
-		};
+	pub(crate) fn add_line(&mut self, line: &str) -> Option<String> {
+		let event: Event = serde_json::from_str(line).ok()?;
 		match event.topic.as_str() {
 			"suite" => self.add_suite(event),
-			"test" => self.add_test(event),
-			_ => {}
+			"test" => {
+				self.add_test(event);
+				None
+			}
+			_ => None,
 		}
 	}
 
-	fn add_suite(&mut self, event: Event) {
-		let Some(suite) = event.nextest else {
-			return;
-		};
+	fn add_suite(&mut self, event: Event) -> Option<String> {
+		let suite = event.nextest?;
 		let name = format!(
 			"{package}::{name}",
 			package = suite.package,
 			name = suite.test_binary
 		);
-		let group = self.group_map.entry(name).or_default();
-		let _: Option<u64> = if event.action == "started" {
-			group.expected_map.insert(suite.kind, event.test_count)
-		} else {
-			group.ignored_map.insert(suite.kind, event.ignored)
-		};
+		let group = self.group_map.entry(name.clone()).or_default();
+		if event.action == "started" {
+			let _: Option<u64> = group.expected_map.insert(suite.kind, event.test_count);
+			return None;
+		}
+		let _: Option<u64> = group.ignored_map.insert(suite.kind, event.ignored);
+		Some(name)
 	}
 
 	fn add_test(&mut self, event: Event) {
@@ -146,7 +146,7 @@ impl TestLog {
 	pub(crate) fn read(stdout: &[u8]) -> Self {
 		let mut log = Self::default();
 		for line in String::from_utf8_lossy(stdout).lines() {
-			log.add_line(line);
+			drop(log.add_line(line));
 		}
 		log
 	}

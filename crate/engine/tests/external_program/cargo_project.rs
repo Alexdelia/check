@@ -83,3 +83,23 @@ fn staged_content_is_built_and_not_the_worktree() {
 	assert_eq!(project.code(&["run", "full", "staged"]), 1_i32);
 	assert_eq!(project.code(&["run", "full"]), 0_i32);
 }
+
+#[test]
+fn build_script_that_is_repaired_outside_of_the_repository_is_judged_again() {
+	for preset in ["clippy", "test"] {
+		let project = cargo_project(&format!("preset = [\"{preset}\"]\n"));
+		project.write(
+			"build.rs",
+			"fn main() {\n\tassert!(std::fs::exists(\"../tool\").unwrap(), \"no tool\");\n}\n",
+		);
+		let shown = project.shown(&["run", "full"]);
+		assert!(
+			shown.contains("failed to run custom build command"),
+			"{shown}"
+		);
+		assert_eq!(project.code(&["run", "full"]), 1_i32);
+		fs::write(project.path("tool"), "").unwrap();
+
+		assert_eq!(project.code(&["run", "full"]), 0_i32, "{preset}");
+	}
+}

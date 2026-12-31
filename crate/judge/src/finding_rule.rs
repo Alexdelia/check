@@ -31,3 +31,14 @@ fn is_inside(path: &Path) -> bool {
 		Some(Component::CurDir | Component::Normal(_))
 	)
 }
+
+pub(crate) fn strongest(finding_list: &[Finding]) -> Option<Severity> {
+	let has = |severity| {
+		finding_list
+			.iter()
+			.any(|finding| finding.severity == severity)
+	};
+	[Severity::Error, Severity::Warning, Severity::Info]
+		.into_iter()
+		.find(|severity| has(*severity))
+}

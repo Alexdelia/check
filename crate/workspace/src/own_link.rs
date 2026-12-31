@@ -1,9 +1,8 @@
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
-use std::fs;
 use std::io;
 use std::iter;
 use std::os::unix::ffi::OsStrExt as _;
-use std::os::unix::fs::symlink;
 use std::path::{Component, Path, PathBuf};
 
 use tree::EntryKind;
@@ -13,7 +12,7 @@ use crate::followed_link::followed;
 use crate::own_path::own_path;
 use crate::project_path::project_path;
 
-pub(crate) fn lead_into_snapshot(view: &View<'_>, snapshot: &Path) -> io::Result<()> {
+pub(crate) fn led_link_map(view: &View<'_>) -> io::Result<BTreeMap<PathBuf, PathBuf>> {
 	let link_list: Vec<&Path> = view
 		.listing
 		.tree
@@ -21,15 +20,14 @@ pub(crate) fn lead_into_snapshot(view: &View<'_>, snapshot: &Path) -> io::Result
 		.filter(|located| located.1.kind == EntryKind::Symlink)
 		.map(|located| located.0)
 		.collect();
+	let mut led_map = BTreeMap::new();
 	for (link, content) in link_list.iter().zip(view.read_list(&link_list)) {
 		let text = content?.unwrap_or_default();
 		if let Some(target) = relative_target(view, link, Path::new(OsStr::from_bytes(&text))) {
-			let place = snapshot.join(link);
-			fs::remove_file(&place)?;
-			symlink(target, place)?;
+			drop(led_map.insert(link.to_path_buf(), target));
 		}
 	}
-	Ok(())
+	Ok(led_map)
 }
 
 fn is_lost_in_a_snapshot(view: &View<'_>, own: &Path) -> bool {

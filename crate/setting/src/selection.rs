@@ -14,9 +14,11 @@ use crate::unit_rule::unit_rule;
 use crate::{FileRule, OwnGlob, PartialExclude, Preset, PresetReach, SettingError, UnitRule};
 
 const EVERY_FILE: &str = "**";
+const NEGATION: char = '!';
 
 #[derive(Clone, Debug)]
 pub(crate) struct Selection {
+	pub exclude_list: Vec<PartialExclude>,
 	pub file: FileRule,
 	pub glob_list: Vec<OwnGlob>,
 	pub input: Option<FileRule>,
@@ -35,6 +37,26 @@ pub(crate) struct SelectionSource<'text> {
 }
 
 impl SelectionSource<'_> {
+	fn exclude_list(self) -> Result<Vec<PartialExclude>, String> {
+		let taken: Vec<String> = self
+			.value
+			.file
+			.iter()
+			.flatten()
+			.chain(self.given())
+			.filter_map(|text| text.strip_prefix(NEGATION))
+			.map(str::to_owned)
+			.collect();
+		[
+			taken.as_slice(),
+			self.value.exclude.as_deref().unwrap_or_default(),
+		]
+		.into_iter()
+		.filter(|text_list| !text_list.is_empty())
+		.map(|text_list| PartialExclude::build(self.cache, text_list))
+		.collect()
+	}
+
 	fn file(self) -> Result<FileRule, String> {
 		let global_exclude = self.global_exclude;
 		match (self.value.file.as_deref(), self.origin.preset()) {
@@ -81,6 +103,9 @@ impl SelectionSource<'_> {
 		}
 		.map_err(|cause| table.place.error(cause))?;
 		Ok(Selection {
+			exclude_list: self
+				.exclude_list()
+				.map_err(|cause| table.place.error(cause))?,
 			file,
 			glob_list: own_glob_list(self.cache, table)?,
 			input,

@@ -31,6 +31,8 @@ mod duration_text;
 #[cfg(test)]
 mod duration_text_test;
 mod entry;
+#[cfg(test)]
+mod exclusion_test;
 mod file_rule;
 #[cfg(test)]
 mod file_rule_test;

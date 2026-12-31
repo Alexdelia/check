@@ -1,5 +1,5 @@
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::io;
 use std::path::PathBuf;
@@ -14,6 +14,8 @@ use tree::WorktreeListing;
 use ui::{Notice, prose};
 
 use crate::check_end::Warning;
+use crate::company::Company;
+use crate::compiled_source::CompiledSource;
 use crate::message::message;
 use crate::open_file::OpenFileShare;
 use crate::opened::Opened;
@@ -21,7 +23,8 @@ use crate::private_folder::{CheckFolder, PrivateFolder};
 use crate::ref_name::RefName;
 use crate::relisting::{Relisting, Turn};
 use crate::slot_budget::SlotBudget;
-use crate::workplace::PlaceChoice;
+use crate::unowned_change::UnownedChange;
+use crate::workplace::{PlaceChoice, PlaceKind};
 use crate::{EngineHost, RunOption};
 
 pub const TARGET_RUNNER: &str = "target-runner";
@@ -29,6 +32,8 @@ const TRACER: &str = "strace";
 
 pub(crate) struct CheckRun<'run> {
 	pub check_count: usize,
+	pub company: Company,
+	pub compiled: RefCell<BTreeMap<String, CompiledSource>>,
 	pub disk: Relisting<WorktreeListing>,
 	pub executing: Cell<usize>,
 	pub folder: OnceCell<Arc<PrivateFolder>>,
@@ -47,8 +52,10 @@ pub(crate) struct CheckRun<'run> {
 	pub runner: Vec<String>,
 	pub session: &'run Session<'run>,
 	pub slot: SlotBudget,
-	pub snapshot_change: Relisting<Vec<PathBuf>>,
+	pub snapshot_company: Company,
+	pub snapshot_listing: Relisting<WorktreeListing>,
 	pub turn: Rc<Turn>,
+	pub unowned: RefCell<UnownedChange>,
 	pub warned: RefCell<BTreeSet<String>>,
 	pub warning_list: RefCell<Vec<String>>,
 }
@@ -65,6 +72,13 @@ impl<'run> CheckRun<'run> {
 			let known = link_list.to_vec();
 			on_thread(move || CheckFolder::create(folder.path(), number, &known)).await?
 		})
+	}
+
+	pub(crate) const fn company(&self, kind: PlaceKind) -> &Company {
+		match kind {
+			PlaceKind::Snapshot => &self.snapshot_company,
+			PlaceKind::StandIn | PlaceKind::Worktree => &self.company,
+		}
 	}
 
 	pub(crate) fn finish(self) -> LocalFuture<'run, ()> {
@@ -101,6 +115,8 @@ impl<'run> CheckRun<'run> {
 		let turn = Rc::new(Turn::default());
 		Self {
 			check_count,
+			company: Company::default(),
+			compiled: RefCell::default(),
 			disk: Relisting::new(&turn),
 			executing: Cell::new(0),
 			folder: OnceCell::new(),
@@ -121,8 +137,10 @@ impl<'run> CheckRun<'run> {
 			}),
 			session,
 			slot: SlotBudget::new(&opened.workspace.cache.slot(), job_count, session.clock()),
-			snapshot_change: Relisting::new(&turn),
+			snapshot_company: Company::default(),
+			snapshot_listing: Relisting::new(&turn),
 			turn,
+			unowned: RefCell::default(),
 			warned: RefCell::default(),
 			warning_list: RefCell::default(),
 		}
@@ -137,6 +155,13 @@ impl<'run> CheckRun<'run> {
 
 	pub(crate) fn private_path(&self) -> Option<PathBuf> {
 		self.folder.get().map(|folder| folder.path().to_path_buf())
+	}
+
+	pub(crate) fn tell_unowned(&self) {
+		let message_list = self.unowned.borrow().message_list();
+		for text in message_list {
+			self.warn_once(&Warning::new(text));
+		}
 	}
 
 	pub(crate) fn ticket(&self) -> u64 {

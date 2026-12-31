@@ -102,7 +102,10 @@ fn build_failure_without_a_compiler_message_is_still_a_finding() {
 	};
 	assert_eq!(
 		report.finding_list,
-		[Finding::error("could not compile `one`")]
+		[Finding {
+			is_machine: true,
+			..Finding::error("could not compile `one`")
+		}]
 	);
 }
 

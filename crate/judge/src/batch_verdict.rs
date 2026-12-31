@@ -1,10 +1,12 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use finding::Finding;
+use verdict::Subject;
 
 use crate::answer::Answer;
-use crate::finding_rule::FindingRule;
+use crate::finding_rule::{FindingRule, strongest};
 use crate::finding_text::finding_list_text;
 use crate::unit_failure::UnitFailure;
 
@@ -28,6 +30,7 @@ struct NamedFinding<'answer> {
 	failing_set: HashSet<&'answer Path>,
 	finding_map: HashMap<&'answer Path, Vec<Finding>>,
 	is_explained: bool,
+	suspect_set: HashSet<&'answer Path>,
 }
 
 impl BatchRule {
@@ -71,10 +74,17 @@ impl BatchRule {
 
 impl BatchVerdict {
 	fn whole(file_list: Vec<PathBuf>, answer: &Answer) -> Self {
+		let group = group(&file_list);
 		Self {
 			failed_list: file_list
 				.into_iter()
-				.map(|file| (file, UnitFailure::of(answer)))
+				.map(|file| {
+					let failure = UnitFailure {
+						group: Arc::clone(&group),
+						..UnitFailure::of(answer)
+					};
+					(file, failure)
+				})
 				.collect(),
 			..Self::default()
 		}
@@ -83,6 +93,7 @@ impl BatchVerdict {
 
 impl<'answer> NamedFinding<'answer> {
 	fn failed_list(&self, file_list: Vec<PathBuf>) -> Vec<(PathBuf, UnitFailure)> {
+		let group = group(&file_list);
 		file_list
 			.into_iter()
 			.map(|file| {
@@ -95,6 +106,7 @@ impl<'answer> NamedFinding<'answer> {
 					code: self.answer.code,
 					text: self.text(&finding_list),
 					finding_list,
+					group: Arc::clone(&group),
 				};
 				(file, failure)
 			})
@@ -104,7 +116,7 @@ impl<'answer> NamedFinding<'answer> {
 	fn half_list(&self, batch: Vec<PathBuf>) -> Vec<Vec<PathBuf>> {
 		let (mut suspect_list, mut rest): (Vec<PathBuf>, Vec<PathBuf>) = batch
 			.into_iter()
-			.partition(|file| self.finding_map.contains_key(file.as_path()));
+			.partition(|file| self.suspect_set.contains(file.as_path()));
 		if suspect_list.is_empty() || rest.is_empty() {
 			rest.append(&mut suspect_list);
 			suspect_list = rest.split_off(rest.len().div_ceil(2));
@@ -119,6 +131,7 @@ impl<'answer> NamedFinding<'answer> {
 			failing_set: HashSet::new(),
 			finding_map: HashMap::new(),
 			is_explained: true,
+			suspect_set: HashSet::new(),
 		};
 		for finding in &answer.finding_list {
 			let owner = finding
@@ -137,7 +150,27 @@ impl<'answer> NamedFinding<'answer> {
 				named.failing_set.extend(owner);
 			}
 		}
+		if named.is_explained && named.failing_set.is_empty() && !answer.passed {
+			named.suspect_whole(batch);
+		} else {
+			named.suspect_set = named.finding_map.keys().copied().collect();
+		}
 		named
+	}
+
+	fn suspect_whole(&mut self, batch: &[PathBuf]) {
+		let highest = strongest(&self.answer.finding_list);
+		self.suspect_set = self
+			.answer
+			.finding_list
+			.iter()
+			.filter(|finding| Some(finding.severity) == highest)
+			.filter_map(|finding| finding.path.as_deref())
+			.filter(|path| self.finding_map.contains_key(path))
+			.collect();
+		if self.suspect_set.len() == batch.len() {
+			self.failing_set.clone_from(&self.suspect_set);
+		}
 	}
 
 	fn text(&self, finding_list: &[Finding]) -> String {
@@ -147,4 +180,11 @@ impl<'answer> NamedFinding<'answer> {
 			self.answer.text.clone()
 		}
 	}
+}
+
+fn group(file_list: &[PathBuf]) -> Arc<BTreeSet<Subject>> {
+	if file_list.len() < 2 {
+		return Arc::default();
+	}
+	Arc::new(file_list.iter().cloned().map(Subject::File).collect())
 }

@@ -52,6 +52,13 @@ impl<'screen> Screen<'screen> {
 		Self::on(&mut *context.stdio, mode, json)
 	}
 
+	pub(crate) fn notice(&mut self, text: &str) -> Result<(), Failure> {
+		self.stdio
+			.machine()
+			.err(&format!("{text}\n"))
+			.map_err(|error| Failure::unwritten(&error))
+	}
+
 	pub(crate) const fn on(stdio: &'screen mut Stdio, mode: Mode, json: bool) -> Self {
 		Self { json, mode, stdio }
 	}

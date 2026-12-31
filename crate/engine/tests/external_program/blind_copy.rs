@@ -1,0 +1,113 @@
+use std::fs;
+
+use tempfile::TempDir;
+
+use crate::project::Project;
+use crate::started::{Started, wait_until};
+
+const CLIMBING: &str = "echo run >>\"$top/tool.log\"; folder=$PWD; while test -n \"$folder\"; do if test -e \"$folder/typos.toml\"; then ! grep --quiet --file \"$folder/typos.toml\" a.txt || { echo found; exit 2; }; fi; folder=${folder%/*}; done";
+const COMMIT: [&str; 6] = ["run", "full", "--jobs", "1", "--commit", "HEAD"];
+const FULL: [&str; 2] = ["run", "full"];
+const NAMED: &str = "[check.a]\ncommand = [\"denied\", \"../deny\"]\ninput = [\"*.txt\"]\n";
+const PRESET: &str = "[check.typos]\n";
+const READING: &str = "echo run >>\"$top/tool.log\"; test ! -e \"$1\" || ! grep --quiet --file \"$1\" a.txt || { echo found; exit 1; }";
+
+fn committed(setting: &str, tool: (&str, &str)) -> Project {
+	let project = Project::new(setting);
+	project.tool(tool.0, tool.1);
+	project.write("a.txt", "foo\n");
+	project.commit("text");
+	project.write("a.txt", "dirty\n");
+	project
+}
+
+fn assert_never_stored(project: &Project, told: &str) {
+	for _ in 0..2_u8 {
+		let known = project.line_count("tool.log");
+		let shown = project.shown(&COMMIT);
+		assert!(shown.contains(told), "{shown}");
+		assert!(!shown.contains("keeps changing"), "{shown}");
+		assert!(project.line_count("tool.log") > known, "{shown}");
+	}
+}
+
+#[test]
+fn configuration_above_the_repository_is_missing_in_the_copy_of_a_commit() {
+	let mut project = committed(PRESET, ("typos", CLIMBING));
+	let cache = TempDir::new().unwrap();
+	project.set("CHECK_CACHE_DIR", cache.path());
+	fs::write(project.path("typos.toml"), "foo\n").unwrap();
+
+	assert_never_stored(
+		&project,
+		"its copy of the files does not see ../typos.toml: result not stored",
+	);
+	project.write("a.txt", "foo\n");
+
+	assert_ne!(project.code(&FULL), 0_i32);
+}
+
+#[test]
+fn configuration_above_the_cache_alone_is_seen_by_the_copy_of_a_commit() {
+	let mut project = committed(PRESET, ("typos", CLIMBING));
+	let above = TempDir::new().unwrap();
+	project.set("CHECK_CACHE_DIR", above.path().join("cache"));
+	fs::write(above.path().join("typos.toml"), "foo\n").unwrap();
+
+	assert_never_stored(&project, "its copy of the files sees ");
+	project.write("a.txt", "foo\n");
+
+	assert_eq!(project.code(&FULL), 0_i32);
+}
+
+#[test]
+fn configuration_above_both_counts_for_the_commit_and_is_stored() {
+	let project = committed(PRESET, ("typos", CLIMBING));
+	fs::write(project.path("typos.toml"), "bar\n").unwrap();
+
+	for _ in 0..2_u8 {
+		let shown = project.shown(&COMMIT);
+		assert!(shown.ends_with("exit Some(0)\n"), "{shown}");
+		assert!(!shown.contains("warning"), "{shown}");
+		assert_eq!(project.line_count("tool.log"), 1, "{shown}");
+	}
+}
+
+#[test]
+fn file_named_beside_the_repository_is_missing_in_the_copy_of_a_commit() {
+	let project = committed(NAMED, ("denied", READING));
+	fs::write(project.path("deny"), "foo\n").unwrap();
+
+	assert_never_stored(
+		&project,
+		"its copy of the files does not see ../deny: result not stored",
+	);
+	project.write("a.txt", "foo\n");
+
+	assert_eq!(project.code(&FULL), 1_i32);
+}
+
+#[test]
+fn run_that_waited_for_a_blind_copy_judges_itself() {
+	let project = committed(
+		NAMED,
+		(
+			"denied",
+			&format!(
+				"if mkdir \"$top/first\"; then echo go >\"$top/started\"; read -r _ <\"$top/gate\"; fi 2>/dev/null; {READING}"
+			),
+		),
+	);
+	fs::write(project.path("deny"), "foo\n").unwrap();
+	drop(project.fifo("started"));
+	drop(project.fifo("gate"));
+	let blind = Started::new(&project, "blind", &COMMIT);
+	drop(fs::read(project.path("started")).unwrap());
+	project.write("a.txt", "foo\n");
+	let waiting = Started::new(&project, "waiting", &FULL);
+	wait_until(&|| waiting.is_waiting(&project));
+	fs::write(project.path("gate"), "go\n").unwrap();
+
+	assert_eq!(blind.end().code, Some(0_i32));
+	assert_eq!(waiting.end().code, Some(1_i32));
+}

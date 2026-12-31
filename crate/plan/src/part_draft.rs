@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use once::{ContentHash, Key, KeyEncoder};
 use verdict::OutsideInput;
 
+use crate::outward_input::OutwardInput;
 use crate::path_text::path_text;
 use crate::project_value::ProjectValue;
 
@@ -16,6 +17,7 @@ pub(crate) struct PartDraft {
 	pub ignored_set: BTreeSet<PathBuf>,
 	pub missing_file: Option<String>,
 	pub outside: OutsideInput,
+	pub outward: OutwardInput,
 	pub part_map: BTreeMap<String, String>,
 	pub path_set: BTreeSet<PathBuf>,
 	pub unkeyed: Option<PathBuf>,

@@ -106,6 +106,7 @@ mod workspace;
 
 pub use base_tree::{BaseDefinition, BaseTree};
 pub use cache_folder::CacheFolder;
+pub use disk_listing::OWN_TARGET_FOLDER;
 pub use found_setting::FoundSetting;
 pub use host::Host;
 pub use nix_store::is_in_store;
