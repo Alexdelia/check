@@ -11,6 +11,7 @@ use proc::Session;
 use ui::{prose, resource};
 
 use crate::EngineHost;
+use crate::absent_tool::absent_tool_text;
 use crate::check_end::{CheckEnd, Warning};
 use crate::check_graph::CheckGraph;
 use crate::check_run::CheckRun;
@@ -153,6 +154,7 @@ impl SessionRun<'_> {
 				outcome.exit(),
 				idle.as_ref().map_or(Exit::Ok, |error| error.exit),
 			);
+			tell_absent_tool(&run, told);
 			let warning_list = document_warning_list(&run, &end_map);
 			run.finish().await;
 			let change = self.index_change(session, exit, repaired).await;
@@ -274,6 +276,14 @@ fn refused(session: &Session<'_>, request: &crate::RunRequest, error: &RunError)
 	Ended {
 		document: failure_document(error, Some(request)),
 		exit: error.exit,
+	}
+}
+
+fn tell_absent_tool(run: &CheckRun<'_>, told: &RefCell<BTreeSet<String>>) {
+	if let Some(text) = absent_tool_text(run.opened)
+		&& told.borrow_mut().insert(text.clone())
+	{
+		run.warn_once(&Warning::new(text));
 	}
 }
 

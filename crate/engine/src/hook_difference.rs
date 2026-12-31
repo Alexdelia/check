@@ -5,7 +5,7 @@ use hook::HookSetting;
 use setting::FILE_NAME;
 use workspace::{SettingFile, SettingOrigin, Target, Workspace, shown_word};
 
-const HOOK_FOLDER: &str = "hooks";
+pub(crate) const HOOK_FOLDER: &str = "hooks";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HookDifference {

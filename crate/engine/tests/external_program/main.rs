@@ -15,6 +15,8 @@ mod finished_unit;
 #[cfg(test)]
 mod foreign_change;
 #[cfg(test)]
+mod format_only;
+#[cfg(test)]
 mod full_disk;
 #[cfg(test)]
 mod gate;
@@ -78,6 +80,8 @@ mod scope_hint;
 mod setting_file;
 #[cfg(test)]
 mod shared_work;
+#[cfg(test)]
+mod shell_command;
 #[cfg(test)]
 mod shown;
 #[cfg(test)]

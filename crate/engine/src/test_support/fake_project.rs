@@ -6,7 +6,7 @@ use std::time::Duration;
 use app::test_support::sandbox::Sandbox;
 use app::{Context, Exit};
 use environment::Caller;
-use plan::PlanOption;
+use plan::{CheckChoice, PlanOption};
 use proc::test_support::scripted_runner::ScriptedRunner;
 use setting::Stage;
 use ui::OutputOption;
@@ -110,6 +110,7 @@ pub(crate) fn request() -> RunRequest {
 		fix: false,
 		open: OpenRequest::default(),
 		option: PlanOption {
+			choice: CheckChoice::Every,
 			force: false,
 			full: false,
 			name_list: Vec::new(),

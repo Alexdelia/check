@@ -27,6 +27,8 @@ mod launcher;
 #[cfg(test)]
 mod list;
 #[cfg(test)]
+mod lost_hook;
+#[cfg(test)]
 mod odd_name;
 #[cfg(test)]
 mod old_git;

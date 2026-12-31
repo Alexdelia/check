@@ -76,7 +76,7 @@ pub(crate) enum CacheCommand {
 #[derive(Clone, Debug, Subcommand)]
 pub(crate) enum HookCommand {
 	#[command(about = "write the git hooks, a hook already there runs first")]
-	Install(ConfigArgument),
+	Install(InstallArgument),
 	#[command(about = "run the checks of a git hook, called by the hook itself")]
 	Run {
 		#[command(flatten)]
@@ -111,6 +111,19 @@ pub(crate) struct InitArgument {
 	pub config: Option<PathBuf>,
 	#[arg(long, help = "print the file, write nothing")]
 	pub print: bool,
+}
+
+#[derive(Args, Clone, Debug)]
+pub(crate) struct InstallArgument {
+	#[command(flatten)]
+	pub config: ConfigArgument,
+	#[arg(
+		long = "for",
+		value_name = "FILE",
+		hide = true,
+		help = "only when this file lies here, the dev shell of a flake gives it"
+	)]
+	pub shell_file: Option<PathBuf>,
 }
 
 #[derive(Args, Clone, Debug)]

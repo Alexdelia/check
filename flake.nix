@@ -41,7 +41,8 @@
       toolchainFor =
         pkgs: (rust-overlay.lib.mkRustBin { } pkgs).fromRustupToolchainFile ./dx/rust/rust-toolchain.toml;
       craneFor = pkgs: (crane.mkLib pkgs).overrideToolchain (_: toolchainFor pkgs);
-      sandboxCheck = import ./nix/check.nix { inherit nixpkgs packageFor; };
+      checkFor = system: (self.packages.${system} or { default = null; }).default;
+      build = import ./nix/build.nix { inherit checkFor; };
     in
     {
       packages = eachSystem (pkgs: {
@@ -59,15 +60,21 @@
       });
 
       checks = eachSystem (pkgs: {
-        default = sandboxCheck {
-          shell = self.devShells.${pkgs.stdenv.hostPlatform.system}.default;
-          src = ./.;
+        build = import ./nix/build-check.nix {
+          inherit build pkgs;
+          module = self.flakeModules.default;
+        };
+        default =
+          (build {
+            inherit pkgs;
+            shell = self.devShells.${pkgs.stdenv.hostPlatform.system}.default;
+            src = ./.;
           vendor = (craneFor pkgs).vendorCargoDeps { src = ./.; };
           argumentList = [
             "--skip"
             "nix-flake"
           ];
-        };
+          }).sandbox;
         home-module = import ./nix/home-module-check.nix {
           inherit pkgs home-manager;
           module = self.homeModules.default;
@@ -78,9 +85,11 @@
 
       homeModules.default = import ./nix/home-module.nix { inherit packageFor; };
 
-      lib = {
-        check = sandboxCheck;
-        package = import ./nix/preset-package.nix;
+      flakeModules.default = import ./nix/flake-module.nix { inherit build; };
+
+      lib = import ./nix/former-library.nix { inherit nixpkgs packageFor; } // {
+        inherit build;
+        evalModule = import ./nix/eval-module.nix { inherit build; };
       };
     };
 }

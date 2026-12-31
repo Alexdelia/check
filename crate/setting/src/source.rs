@@ -5,11 +5,12 @@ use std::path::PathBuf;
 use toml::Spanned;
 use toml::de::DeTable;
 
-use crate::SettingError;
 use crate::place::Place;
+use crate::{NixSetting, SettingError};
 
 #[derive(Debug)]
 pub(crate) struct Source {
+	pub is_from_nix: bool,
 	pub line_start_list: OnceCell<Vec<usize>>,
 	pub path: PathBuf,
 	pub rank: usize,
@@ -27,6 +28,13 @@ impl Source {
 			})
 	}
 
+	pub(crate) fn from_nix(setting: &NixSetting, rank: usize) -> Self {
+		Self {
+			is_from_nix: true,
+			..Self::new(setting.path.clone(), rank, setting.text.clone())
+		}
+	}
+
 	fn line_start_list(&self) -> &[usize] {
 		self.line_start_list.get_or_init(|| {
 			let after_end = self
@@ -39,6 +47,7 @@ impl Source {
 
 	pub(crate) const fn new(path: PathBuf, rank: usize, text: String) -> Self {
 		Self {
+			is_from_nix: false,
 			line_start_list: OnceCell::new(),
 			path,
 			rank,

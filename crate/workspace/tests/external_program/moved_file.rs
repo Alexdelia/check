@@ -1,7 +1,8 @@
 use std::fs;
+use std::path::Path;
 use std::thread::scope;
 
-use workspace::{Host, Opening, ShellState, open};
+use workspace::{Host, Opening, STORE_FOLDER, ShellState, open};
 
 use crate::sandbox::{PLAIN, Sandbox, variable, worktree};
 
@@ -75,6 +76,7 @@ fn shell_built_for_another_opening_is_waited_for() {
 	let cache = sandbox.host();
 	let caller = &sandbox.caller;
 	let capture = sandbox.capture;
+	let running = &sandbox.running;
 
 	scope(|threads| {
 		for _ in 0_i32..3_i32 {
@@ -87,8 +89,9 @@ fn shell_built_for_another_opening_is_waited_for() {
 					has_terminal: false,
 					notice: &|_| {},
 					pause: &|| Ok(()),
-					running: None,
+					running: running.clone(),
 					shell_built_after: None,
+					store: Path::new(STORE_FOLDER),
 				};
 				let Opening::Ready(ready) = open(&host, &worktree()).unwrap() else {
 					panic!("pinned");

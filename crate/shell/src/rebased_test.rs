@@ -7,6 +7,7 @@ fn env(path_list: &[&str], variable_list: &[(&str, &str)]) -> ShellEnv {
 	ShellEnv {
 		path_list: path_list.iter().map(PathBuf::from).collect(),
 		variable_map: environment(variable_list),
+		..ShellEnv::default()
 	}
 }
 

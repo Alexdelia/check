@@ -17,6 +17,7 @@ fn non_utf8_names_values_and_paths_survive() {
 	let env = ShellEnv {
 		path_list: vec![PathBuf::from(non_utf8())],
 		variable_map: [(non_utf8(), non_utf8())].into(),
+		..ShellEnv::default()
 	};
 	sandbox.write(&env, &sandbox.request("key"));
 	assert_eq!(cached_env(&sandbox.request("key")), Some(env));

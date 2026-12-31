@@ -26,4 +26,4 @@ pub use captured::Captured;
 pub use on_thread::on_thread;
 pub use parallel::{both, parallel_map};
 pub use step::{LocalFuture, Step, StepEnd, StepRunner};
-pub use system::{System, replaced_by};
+pub use system::{System, replaced_by, replaced_into};

@@ -1,16 +1,18 @@
 use plan::{Block, PlanState, PlannedCheck, ReadyCheck, SkipReason};
 use setting::UnitRule;
 
+use crate::absent_tool::absent_tool_text;
 use crate::disabled_row::DISABLED;
 use crate::opened::Opened;
 use crate::run_hint::RunHint;
 use crate::shell_row::shell_error;
 
-const TOLD_SKIP_LIST: [(SkipReason, &str); 4] = [
+const TOLD_SKIP_LIST: [(SkipReason, &str); 5] = [
 	(SkipReason::NoFile, "no file"),
 	(SkipReason::Offline, "offline"),
 	(SkipReason::Skipped, "skipped"),
 	(SkipReason::Untouched, "untouched"),
+	(SkipReason::WithoutNix, "nix not found:"),
 ];
 
 pub(crate) fn plan_text(hint: RunHint<'_>) -> String {
@@ -38,6 +40,9 @@ pub(crate) fn plan_text(hint: RunHint<'_>) -> String {
 	let rest = rest_line(opened, &hint.manual_list());
 	if !rest.is_empty() {
 		line_list.push(rest);
+	}
+	if let Some(text) = absent_tool_text(opened) {
+		line_list.push(format!("warning: {text}"));
 	}
 	if line_list.is_empty() {
 		line_list.push("no check".to_owned());
@@ -103,7 +108,10 @@ fn rest_line(opened: &Opened, manual_list: &[&str]) -> String {
 			)
 			.map(|planned| planned.check.name.as_str())
 			.collect();
-		let is_named = matches!(wanted, SkipReason::Offline | SkipReason::Skipped);
+		let is_named = matches!(
+			wanted,
+			SkipReason::Offline | SkipReason::Skipped | SkipReason::WithoutNix
+		);
 		(!name_list.is_empty()).then(|| {
 			if is_named {
 				format!("{word} {names}", names = name_list.join(" "))

@@ -9,7 +9,8 @@ use crate::graph::{Graph, Node};
 use crate::merged::Merged;
 use crate::project_view::ProjectView;
 use crate::repeated_judge::repeated_judge_list;
-use crate::value_reader::{extra_glob_list, only_negated, only_negated_error};
+use crate::shell_table::ShellTable;
+use crate::value_reader::{only_negated, only_negated_error};
 use crate::{Check, HookSetting, PartialExclude, Preset, Project, SettingError, ShellSetting};
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_mins(9);
@@ -22,6 +23,7 @@ pub(crate) fn project(
 	view: ProjectView<'_>,
 	source_list: Vec<PathBuf>,
 ) -> Result<Project, SettingError> {
+	let shell = shell(merged, &view)?;
 	let cache = GlobCache::default();
 	let exclude = Arc::new(exclude(&cache, &merged.exclude_list)?);
 	let builder = CheckBuilder {
@@ -29,9 +31,7 @@ pub(crate) fn project(
 		exclude: Arc::clone(&exclude),
 		preset_list,
 		project: view,
-		timeout: merged
-			.timeout
-			.map_or(Ok(DEFAULT_TIMEOUT), |entry| entry.duration())?,
+		timeout: timeout(merged)?,
 	};
 	let mut check_list = Vec::new();
 	let mut disabled_list = Vec::new();
@@ -62,7 +62,7 @@ pub(crate) fn project(
 		base: merged.base.map(|entry| base(&entry)).transpose()?,
 		exclude,
 		hook: hook(merged)?,
-		shell: shell(merged)?,
+		shell,
 		source_list,
 		warning_list: empty_warning(&check_list, &disabled_list)
 			.into_iter()
@@ -116,24 +116,16 @@ fn hook(merged: &Merged<'_>) -> Result<HookSetting, SettingError> {
 	})
 }
 
-fn shell(merged: &Merged<'_>) -> Result<ShellSetting, SettingError> {
-	let shell_map = &merged.shell_map;
-	let attribute = shell_map.get("attribute").map(Entry::text).transpose()?;
-	let input_list = shell_map
-		.get("input")
-		.map_or(Ok(Vec::new()), extra_glob_list)?;
-	let nix = shell_map.get("nix").map(Entry::boolean).transpose()?;
-	match shell_map.values().next() {
-		Some(entry) if nix.is_none() => Err(entry
-			.key_error(format!(
-				"key '{key}' of [shell] needs the key 'nix'",
-				key = entry.key
-			))
-			.with_help("add nix = true")),
-		_ => Ok(ShellSetting {
-			attribute,
-			input_list,
-			nix: nix.unwrap_or_default(),
-		}),
+fn shell(merged: &Merged<'_>, view: &ProjectView<'_>) -> Result<ShellSetting, SettingError> {
+	ShellTable {
+		entry_map: &merged.shell_map,
+		view,
 	}
+	.setting()
+}
+
+fn timeout(merged: &Merged<'_>) -> Result<Duration, SettingError> {
+	merged
+		.timeout
+		.map_or(Ok(DEFAULT_TIMEOUT), |entry| entry.duration())
 }

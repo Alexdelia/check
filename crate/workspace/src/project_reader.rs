@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use setting::{Listing, Project, ProjectView, SettingError, load_view};
+use setting::{Listing, NixSetting, Project, ProjectView, SettingError, load_view};
 use tree::EntryKind;
 
 use crate::absent_file::absent_file;
@@ -21,12 +21,19 @@ pub(crate) struct ProjectReader<'reader> {
 }
 
 impl ProjectReader<'_> {
-	pub(crate) fn configured_base(&self, view: &View<'_>) -> Option<String> {
-		let text = setting_text(view, self.file).ok()??;
+	pub(crate) fn configured_base(
+		&self,
+		view: &View<'_>,
+		nix_setting: Option<&NixSetting>,
+	) -> Option<String> {
+		let text = match nix_setting {
+			None => setting_text(view, self.file).ok()??,
+			Some(from_nix) => from_nix.text.clone(),
+		};
 		if !BASE_SOURCE_LIST.iter().any(|key| text.contains(key)) {
 			return None;
 		}
-		unlisted_project(view, self.file).ok()?.base
+		unlisted_project(view, self.file, nix_setting).ok()?.base
 	}
 
 	fn content_list(
@@ -48,7 +55,11 @@ impl ProjectReader<'_> {
 			.collect()
 	}
 
-	pub(crate) fn project(&self, view: &View<'_>) -> Result<Project, OpenError> {
+	pub(crate) fn project(
+		&self,
+		view: &View<'_>,
+		nix_setting: Option<&NixSetting>,
+	) -> Result<Project, OpenError> {
 		let path_list: Vec<&Path> = view
 			.listing
 			.tree
@@ -79,7 +90,8 @@ impl ProjectReader<'_> {
 				.with_memory(&self.shared.scan_store(view))
 				.with_own_path(&|path| place_of(view, path))
 				.with_disk_name(&|folder| disk_name_list(view, folder))
-				.with_absence(&|path| absent_file(view, path)),
+				.with_absence(&|path| absent_file(view, path))
+				.with_nix_setting(nix_setting),
 		);
 		match failure.take() {
 			Some(error) => Err(error),
@@ -118,11 +130,16 @@ pub(crate) fn setting_text(view: &View<'_>, path: &Path) -> io::Result<Option<St
 		.transpose()
 }
 
-pub(crate) fn unlisted_project(view: &View<'_>, file: &Path) -> Result<Project, SettingError> {
+pub(crate) fn unlisted_project(
+	view: &View<'_>,
+	file: &Path,
+	nix_setting: Option<&NixSetting>,
+) -> Result<Project, SettingError> {
 	load_view(
 		file,
 		ProjectView::new(&|path| setting_text(view, path), None)
 			.with_own_path(&|path| place_of(view, path))
-			.with_absence(&|path| absent_file(view, path)),
+			.with_absence(&|path| absent_file(view, path))
+			.with_nix_setting(nix_setting),
 	)
 }

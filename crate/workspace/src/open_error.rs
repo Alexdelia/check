@@ -21,6 +21,7 @@ pub enum OpenErrorKind {
 	Missing,
 	Program,
 	Setting,
+	Shell,
 	System,
 	Usage,
 }

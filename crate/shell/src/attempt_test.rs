@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use crate::attempt::Arrival;
 use crate::build_failure::BuildFailure;
 use crate::test_support::ShellSandbox;
-use crate::{ShellError, ShellPlace, ShellRequest};
+use crate::{ShellError, ShellOrigin, ShellPlace, ShellRequest};
 
 fn sandbox() -> ShellSandbox {
 	let sandbox = ShellSandbox::new();
@@ -14,6 +14,8 @@ fn sandbox() -> ShellSandbox {
 
 fn bad() -> ShellError {
 	ShellError {
+		help: Some("mend it".into()),
+		is_absent: false,
 		message: String::from("bad"),
 		output: String::from("tail"),
 		place: Some(ShellPlace {
@@ -73,7 +75,7 @@ fn failure_of_1_process_or_of_another_folder_is_not_shared() {
 	);
 	for waiting in [
 		ShellRequest {
-			attribute: Some("ci"),
+			origin: ShellOrigin::Flake(Some("ci")),
 			..request
 		},
 		ShellRequest {

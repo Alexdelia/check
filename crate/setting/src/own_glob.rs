@@ -39,13 +39,11 @@ fn own_glob(
 		.strip_prefix(NEGATION)
 		.unwrap_or(&pattern)
 		.to_owned();
-	let place = element.place();
 	Ok(OwnGlob {
 		key,
-		line: place.line(),
+		pattern,
+		place: element.place().line_text(),
 		rule: FileRule::layered(cache, &[wanted], &[], &Arc::default())
 			.map_err(|cause| element.error(cause))?,
-		pattern,
-		source: place.source.path.clone(),
 	})
 }

@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use crate::ShellEnv;
 use crate::known_path::KnownPath;
 use crate::place::Place;
+use crate::shell_env::{CONFIG_VARIABLE, config_path};
 use crate::spelling::tidy_path;
 use crate::template::Template;
 
@@ -18,6 +19,7 @@ impl ShellEnv {
 		let target = tidy_path(to);
 		let moved = |value: &OsStr| Template::of(value, &known_list).filled(&|_| target.as_path());
 		Self {
+			config: self.config.clone(),
 			path_list: self
 				.path_list
 				.iter()
@@ -28,6 +30,13 @@ impl ShellEnv {
 				.iter()
 				.map(|(name, value)| (name.clone(), moved(value)))
 				.collect(),
+			said: self.said.clone(),
 		}
+	}
+
+	pub(crate) fn with_config_apart(mut self) -> Self {
+		self.config = config_path(&self.variable_map);
+		drop(self.variable_map.remove(OsStr::new(CONFIG_VARIABLE)));
+		self
 	}
 }

@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 use std::io::{self, ErrorKind};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -14,10 +14,11 @@ use proc::Interrupt;
 use setting::Stage;
 use tokio::runtime::Runtime;
 use verdict::VerdictStore;
-use workspace::{CacheFolder, Host, PinnedOpening, Workspace, open};
+use workspace::{CacheFolder, Host, PinnedOpening, STORE_FOLDER, Workspace, open};
 
 use crate::hook_difference::HookDifference;
 use crate::long_capture::LongCapture;
+use crate::lost_hook_warning::lost_hook_warning;
 use crate::pinned::PINNED_VARIABLE;
 use crate::run_error::RunError;
 use crate::{EngineHost, RunRequest};
@@ -54,6 +55,17 @@ pub(crate) struct ProjectSource {
 }
 
 impl ProjectSource {
+	fn by_hand(&self, request: &RunRequest, workspace: &Workspace) -> Vec<String> {
+		if request.open.setting.is_hook {
+			return Vec::new();
+		}
+		let difference = HookDifference::of(workspace).map(|difference| difference.warning());
+		lost_hook_warning(self.capture.base(), workspace)
+			.or(difference)
+			.into_iter()
+			.collect()
+	}
+
 	pub(crate) fn interrupt(&self) -> Option<Interrupt> {
 		self.capture.interrupt()
 	}
@@ -89,6 +101,7 @@ impl ProjectSource {
 			pause: &|| self.pause(),
 			running: self.running.clone(),
 			shell_built_after: self.shell_built_after(request),
+			store: Path::new(STORE_FOLDER),
 		};
 		let workspace: Arc<Workspace> = match open(&host, &request.open)? {
 			workspace::Opening::Pinned(pinned) => return Ok(Opening::Pinned(pinned)),
@@ -111,7 +124,7 @@ impl ProjectSource {
 		let warning_list = [
 			workspace.warning_list.as_slice(),
 			&plan.warning_list,
-			by_hand(request, &workspace).as_slice(),
+			self.by_hand(request, &workspace).as_slice(),
 		]
 		.concat();
 		Ok(Opening::Ready(Box::new(Opened {
@@ -157,14 +170,6 @@ impl ProjectSource {
 		(request.option.force && !is_built_by_parent)
 			.then(|| SystemTime::try_from(self.clock.now()).ok())
 			.flatten()
-	}
-}
-
-fn by_hand(request: &RunRequest, workspace: &Workspace) -> Option<String> {
-	if request.open.setting.is_hook {
-		None
-	} else {
-		HookDifference::of(workspace).map(|difference| difference.warning())
 	}
 }
 

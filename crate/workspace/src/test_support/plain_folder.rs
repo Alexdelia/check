@@ -73,6 +73,7 @@ impl PlainFolder {
 				pause: &|| Ok(()),
 				running: None,
 				shell_built_after: None,
+				store: Path::new(crate::STORE_FOLDER),
 			},
 			request,
 		)

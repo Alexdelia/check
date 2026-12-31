@@ -135,6 +135,7 @@ pub(crate) const fn skip_text(reason: SkipReason) -> &'static str {
 		SkipReason::Offline => "offline",
 		SkipReason::Skipped => "skipped",
 		SkipReason::Untouched => "untouched",
+		SkipReason::WithoutNix => "nix not found",
 	}
 }
 

@@ -4,10 +4,13 @@ use std::path::{Path, PathBuf};
 use capture::Capture;
 
 use crate::git_query::{GitQuery, RepositorySource};
+use crate::hook_file::known_program;
 use crate::hook_status::status_list;
 use crate::hooks_path_error::{not_a_directory, outside_setting, relative_setting};
 use crate::install::install;
 use crate::legacy_file::runnable_legacy;
+use crate::lost_hook::lost_hook;
+use crate::own_hooks_path::own_folder_taken_out;
 use crate::uninstall::uninstall;
 use crate::{HookChange, HookError, HookEvent, HookSetting, HookStatus};
 
@@ -20,6 +23,14 @@ pub struct HookDirectory {
 impl HookDirectory {
 	pub fn find(capture: &dyn Capture, start: &Path) -> Result<Self, HookError> {
 		Self::found_by(&GitQuery::new(capture, start, RepositorySource::Start))
+	}
+
+	pub fn find_own(capture: &dyn Capture, start: &Path) -> Result<Self, HookError> {
+		let git = GitQuery::new(capture, start, RepositorySource::Start);
+		Ok(Self {
+			outside_setting: None,
+			path: git.default_hook_directory()?,
+		})
 	}
 
 	pub fn find_running(
@@ -64,6 +75,14 @@ impl HookDirectory {
 		runnable_legacy(&self.path, event)
 	}
 
+	pub fn lost(
+		capture: &dyn Capture,
+		start: &Path,
+		own: &Path,
+	) -> Result<Option<HookError>, HookError> {
+		lost_hook(capture, start, own)
+	}
+
 	#[must_use]
 	pub const fn outside_setting(&self) -> Option<&HookError> {
 		self.outside_setting.as_ref()
@@ -72,6 +91,13 @@ impl HookDirectory {
 	#[must_use]
 	pub fn path(&self) -> &Path {
 		&self.path
+	}
+
+	#[must_use]
+	pub fn program(&self) -> Option<PathBuf> {
+		HookEvent::list()
+			.into_iter()
+			.find_map(|event| known_program(&event.hook_path(&self.path)))
 	}
 
 	#[must_use]
@@ -85,6 +111,13 @@ impl HookDirectory {
 		setting: Option<&Path>,
 	) -> Result<Vec<HookStatus>, HookError> {
 		status_list(&self.path, program, setting)
+	}
+
+	pub fn take_out_own_folder(
+		capture: &dyn Capture,
+		start: &Path,
+	) -> Result<Option<PathBuf>, HookError> {
+		own_folder_taken_out(&GitQuery::new(capture, start, RepositorySource::Start))
 	}
 
 	pub fn uninstall(&self) -> Result<Vec<HookChange>, HookError> {

@@ -9,9 +9,9 @@ use std::process;
 use capture::Captured;
 
 use crate::ShellRequest;
-use crate::develop::TEMPORARY_VARIABLE;
 use crate::git_folder::{GitFolder, is_git};
 use crate::key_file::KeyFile;
+use crate::shell_call::TEMPORARY_VARIABLE;
 use crate::spelling::path_spelling_list;
 
 const PRIVATE_FOLDER_MODE: u32 = 0o700;

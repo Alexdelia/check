@@ -48,8 +48,8 @@ impl Capture for FakeNix<'_> {
 			.unwrap_or_else(PoisonError::into_inner)
 			.push(call.clone());
 		let argv: Vec<PathBuf> = call.argv().into_iter().map(PathBuf::from).collect();
-		fs::write(&argv[4], "hook noise\n")?;
-		fs::write(&argv[5], self.error)?;
+		fs::write(&argv[2], "hook noise\n")?;
+		fs::write(&argv[3], self.error)?;
 		if self.starts_shell {
 			for profile in argv
 				.iter()

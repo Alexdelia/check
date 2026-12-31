@@ -1,7 +1,6 @@
 use setting::ShellSetting;
 
 use crate::dev_shell::DevShell;
-use crate::shell_source::shell_key;
 use crate::{ShellState, View};
 
 #[derive(Clone, Copy)]
@@ -16,26 +15,24 @@ pub(crate) fn is_shell_changed(
 	target: ShellSide<'_>,
 	present: &ShellState,
 ) -> bool {
-	if *present == ShellState::None && target.setting.nix
-		|| base.view.listing == target.view.listing
-	{
+	let is_left_out = matches!(present, ShellState::Absent(_) | ShellState::None);
+	if is_left_out && target.setting.source.is_some() || base.view.listing == target.view.listing {
 		return false;
 	}
-	if !(base.setting.nix && target.setting.nix) {
-		return base.setting.nix != target.setting.nix;
-	}
-	let (Ok(base_key), Ok(target_key)) = (
-		shell_key(&base.view, base.setting),
-		shell_key(&target.view, target.setting),
+	let (Ok(base_wanted), Ok(target_wanted)) = (
+		dev_shell.wanted(&base.view, base.setting),
+		dev_shell.wanted(&target.view, target.setting),
 	) else {
 		return true;
 	};
-	if base_key == target_key {
+	let (Some(before), Some(after)) = (&base_wanted, &target_wanted) else {
+		return base_wanted.is_some() != target_wanted.is_some();
+	};
+	if before.key == after.key {
 		return false;
 	}
-	let base_env = dev_shell.cached(base.setting, &base_key);
 	match present {
-		ShellState::Ready(env) => base_env.as_ref() != Some(env),
-		ShellState::Failed(_) | ShellState::None => true,
+		ShellState::Ready(env) => dev_shell.cached(before).as_ref() != Some(env),
+		ShellState::Absent(_) | ShellState::Failed(_) | ShellState::None => true,
 	}
 }

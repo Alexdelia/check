@@ -1,14 +1,18 @@
 use std::path::Path;
 
-use setting::Project;
+use setting::{Project, ShellSetting, lenient_shell};
 use tree::WorktreeListing;
 
 use crate::absent_setting::AbsentSetting;
 use crate::disk_listing::plain_listing;
+use crate::pinned_opening::PINNED_VARIABLE;
 use crate::project_reader::{setting_text, unlisted_project};
 use crate::setting_choice::SettingChoice;
 use crate::target_tree::{known_commit, needed, tracked};
-use crate::{OpenError, OpenRequest, ProjectPlace, SettingFile, SettingRequest, Target, View};
+use crate::{
+	Host, OpenError, OpenRequest, Opening, ProjectPlace, SettingFile, SettingRequest, Target, View,
+	open,
+};
 
 #[derive(Debug)]
 pub struct FoundSetting {
@@ -43,6 +47,34 @@ impl FoundSetting {
 		.map(|chosen| chosen.file)
 	}
 
+	pub fn opened(host: &Host<'_>, request: &OpenRequest) -> Result<Self, OpenError> {
+		let directory = &host.caller.directory;
+		let place = ProjectPlace::find(host.capture, directory, &request.setting)?;
+		if !Self::shell(&place, directory, request)?.has_config {
+			return Self::read(&place, directory, request);
+		}
+		let mut caller = host.caller.clone();
+		drop(
+			caller
+				.variable_map
+				.insert(PINNED_VARIABLE.into(), "1".into()),
+		);
+		let known = Host {
+			caller: &caller,
+			..host.clone()
+		};
+		match open(&known, request)? {
+			Opening::Pinned(pinned) => Err(OpenError::usage(&format!(
+				"{program} reads this setting",
+				program = pinned.program.display()
+			))),
+			Opening::Ready(workspace) => Ok(Self {
+				file: workspace.setting,
+				project: workspace.project,
+			}),
+		}
+	}
+
 	pub fn read(
 		place: &ProjectPlace,
 		directory: &Path,
@@ -52,9 +84,20 @@ impl FoundSetting {
 		let file = file_in(&listing, place, directory, request)?;
 		let view = View::of(place, &listing, is_disk(&request.target));
 		Ok(Self {
-			project: unlisted_project(&view, &file.path)?,
+			project: unlisted_project(&view, &file.path, None)?,
 			file,
 		})
+	}
+
+	pub fn shell(
+		place: &ProjectPlace,
+		directory: &Path,
+		request: &OpenRequest,
+	) -> Result<ShellSetting, OpenError> {
+		let listing = stored_listing(place, &request.target)?;
+		let file = file_in(&listing, place, directory, request)?;
+		let view = View::of(place, &listing, is_disk(&request.target));
+		Ok(lenient_shell(&file.path, &|path| setting_text(&view, path)))
 	}
 }
 

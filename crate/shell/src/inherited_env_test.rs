@@ -34,6 +34,7 @@ fn search_path_is_split_and_noise_is_left_out() {
 				("DX_DIR", "/r/dx"),
 				("NIX_CFLAGS_COMPILE", " -O1"),
 			]),
+			..ShellEnv::default()
 		}
 	);
 }
@@ -48,10 +49,15 @@ fn a_variable_of_check_itself_is_no_part_of_the_environment() {
 	let variable_map = environment(&[
 		("CHECKER", "x"),
 		("CHECK_PINNED", "1"),
+		("CHECK_SHELL_CONFIG", "/s/check.toml"),
 		("CHECK_SKIP", "typos"),
 	]);
 	assert_eq!(
-		inherited_env(&variable_map).variable_map,
-		environment(&[("CHECKER", "x")])
+		inherited_env(&variable_map),
+		ShellEnv {
+			config: Some(PathBuf::from("/s/check.toml")),
+			variable_map: environment(&[("CHECKER", "x")]),
+			..ShellEnv::default()
+		}
 	);
 }

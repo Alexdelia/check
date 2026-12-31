@@ -9,7 +9,7 @@ pub(crate) const NO_CERTIFICATE: &str = "/no-cert-file.crt";
 pub(crate) const SEARCH_PATH: &str = "PATH";
 
 const IDENTITY_LIST: [&str; 4] = ["HOME", "LOGNAME", "TERM", "USER"];
-const NEEDED_PROGRAM_LIST: [&str; 3] = ["nix", "git", "bash"];
+const NEEDED_PROGRAM_LIST: [&str; 2] = ["nix", "git"];
 
 const SETTING_LIST: [&str; 32] = [
 	"ALL_PROXY",
@@ -66,14 +66,29 @@ pub(crate) fn caller_env(
 	identity.chain(setting).chain(search_path).collect()
 }
 
+pub(crate) fn command_env(
+	caller: &dyn Fn(&str) -> Option<OsString>,
+) -> BTreeMap<OsString, OsString> {
+	let search_path = caller(SEARCH_PATH).map(|path| {
+		(
+			OsString::from(SEARCH_PATH),
+			other_folder_list(entry_list(&path).into_iter()),
+		)
+	});
+	IDENTITY_LIST
+		.iter()
+		.chain(&SETTING_LIST)
+		.filter_map(|name| Some((OsString::from(name), caller(name)?)))
+		.chain(search_path)
+		.collect()
+}
+
 fn handed_search_path(search_path: &OsStr, store: &Path) -> OsString {
-	entry_list(search_path)
-		.into_iter()
-		.filter(|entry| Path::new(entry).is_absolute())
-		.filter(|entry| !Path::new(entry).starts_with(store) || holds_needed_program(entry))
-		.map(|entry| other_spelling(SEARCH_PATH, entry))
-		.collect::<Vec<_>>()
-		.join(OsStr::new(":"))
+	other_folder_list(
+		entry_list(search_path)
+			.into_iter()
+			.filter(|entry| !Path::new(entry).starts_with(store) || holds_needed_program(entry)),
+	)
 }
 
 fn holds_needed_program(entry: &OsStr) -> bool {
@@ -85,6 +100,14 @@ fn holds_needed_program(entry: &OsStr) -> bool {
 #[must_use]
 pub fn has_nix(caller: &dyn Fn(&str) -> Option<OsString>) -> bool {
 	caller(SEARCH_PATH).is_some_and(|path| finds_program(&path, "nix"))
+}
+
+fn other_folder_list<'path>(folder_list: impl Iterator<Item = &'path OsStr>) -> OsString {
+	folder_list
+		.filter(|entry| Path::new(entry).is_absolute())
+		.map(|entry| other_spelling(SEARCH_PATH, entry))
+		.collect::<Vec<_>>()
+		.join(OsStr::new(":"))
 }
 
 pub(crate) fn missing_program(search_path: &OsStr) -> Option<&'static str> {

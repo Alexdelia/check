@@ -38,7 +38,7 @@ impl VariableLayer {
 		}
 		let shell = ShellEnv {
 			path_list: self.shell.env.path_list.clone(),
-			variable_map: BTreeMap::new(),
+			..ShellEnv::default()
 		};
 		shell.rebased(&self.root, root).path_list
 	}

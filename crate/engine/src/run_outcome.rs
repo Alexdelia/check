@@ -5,6 +5,7 @@ use app::Exit;
 use plan::{Scope, SkipReason};
 use ui::{Notice, Prose, prose};
 
+use crate::absent_tool::left_out_list;
 use crate::check_end::{CheckEnd, Verdict};
 use crate::check_run::CheckRun;
 use crate::finding_view::counted;
@@ -29,8 +30,8 @@ impl RunOutcome<'_> {
 			.values()
 			.filter(|end| end.is_failure() || matches!(end.verdict, Verdict::NotRun(_)))
 			.collect();
-		let is_shell_ready = shell_error(&self.hint.opened.workspace).is_none();
-		if failed_list.is_empty() && is_shell_ready {
+		let shell_error = shell_error(&self.hint.opened.workspace);
+		if failed_list.is_empty() && shell_error.is_none() {
 			return Exit::Ok;
 		}
 		let is_only = |is_cause: fn(&CheckEnd) -> bool| {
@@ -39,8 +40,16 @@ impl RunOutcome<'_> {
 					|| matches!(&end.verdict, Verdict::NotRun(reason) if reason.starts_with("after "))
 			}) && failed_list.iter().any(|end| is_cause(end))
 		};
-		if !is_shell_ready {
-			FAILED
+		if let Some(error) = shell_error {
+			if error.is_absent
+				&& failed_list
+					.iter()
+					.all(|end| matches!(end.verdict, Verdict::NotRun(_)))
+			{
+				Exit::Unavailable
+			} else {
+				FAILED
+			}
 		} else if is_only(CheckEnd::is_missing_program) {
 			Exit::Unavailable
 		} else if is_only(|end| end.is_refused) {
@@ -83,7 +92,9 @@ impl RunOutcome<'_> {
 			tell_kept(run, &format!("not run: {manual_list} (manual)"), None);
 		}
 		if self.judged_count() == 0 {
-			self.tell_unjudged(run, !not_run_list.is_empty());
+			let is_left_out =
+				!not_run_list.is_empty() || !left_out_list(self.hint.opened).is_empty();
+			self.tell_unjudged(run, is_left_out);
 		}
 		if self.hidden > 0 {
 			run.session.warn_with_help(

@@ -66,10 +66,9 @@ fn warning(check: &Check, first: &OwnGlob, idle_list: &[&OwnGlob]) -> String {
 		"match"
 	};
 	format!(
-		"{source}:{line}: check.{name}: {shown}{more} {verb} no file",
-		line = first.line,
+		"{place}: check.{name}: {shown}{more} {verb} no file",
 		name = check.name,
+		place = first.place,
 		shown = shown_list.join(", "),
-		source = first.source.display(),
 	)
 }

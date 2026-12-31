@@ -12,12 +12,14 @@ use crate::known_path::known_path_list;
 use crate::shell_build::ShellBuild;
 use crate::stored_env::StoredEnv;
 use crate::test_support::FakeNix;
-use crate::{ShellEnv, ShellError, ShellRequest};
+use crate::{ShellEnv, ShellError, ShellOrigin, ShellRequest};
+
+pub(crate) const PROGRAM: &str = "/bin/check";
 
 pub(crate) struct ShellSandbox {
-	attribute: Option<&'static str>,
 	directory: PathBuf,
 	folder: TempDir,
+	origin: ShellOrigin<'static>,
 	root: PathBuf,
 	store: PathBuf,
 	temporary: PathBuf,
@@ -106,7 +108,7 @@ impl ShellSandbox {
 		let folder = TempDir::new().unwrap();
 		let real = fs::canonicalize(folder.path()).unwrap();
 		let sandbox = Self {
-			attribute: None,
+			origin: ShellOrigin::Flake(None),
 			directory: real.join("shell"),
 			folder,
 			root: real.join("repo"),
@@ -116,7 +118,7 @@ impl ShellSandbox {
 		drop(sandbox.add_root("repo"));
 		fs::create_dir_all(&sandbox.store).unwrap();
 		fs::create_dir_all(sandbox.program_folder()).unwrap();
-		for program in ["bash", "git", "nix"] {
+		for program in ["git", "nix"] {
 			fs::write(sandbox.program_folder().join(program), "").unwrap();
 		}
 		sandbox
@@ -142,16 +144,18 @@ impl ShellSandbox {
 		FakeNix::printing(Some(text))
 	}
 
-	fn program_folder(&self) -> PathBuf {
+	pub(crate) fn program_folder(&self) -> PathBuf {
 		self.directory.with_file_name("bin")
 	}
 
 	pub(crate) fn request<'request>(&'request self, key: &'request str) -> ShellRequest<'request> {
 		ShellRequest {
-			attribute: self.attribute,
 			built_after: None,
 			directory: &self.directory,
+			given_list: &[],
 			key,
+			origin: self.origin,
+			program: Some(Path::new(PROGRAM)),
 			root: &self.root,
 			temporary: &self.temporary,
 		}
@@ -162,7 +166,11 @@ impl ShellSandbox {
 	}
 
 	pub(crate) const fn set_attribute(&mut self, attribute: Option<&'static str>) {
-		self.attribute = attribute;
+		self.origin = ShellOrigin::Flake(attribute);
+	}
+
+	pub(crate) const fn set_origin(&mut self, origin: ShellOrigin<'static>) {
+		self.origin = origin;
 	}
 
 	pub(crate) fn store(&self) -> &Path {

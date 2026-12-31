@@ -6,12 +6,13 @@ use ui::prose;
 use ui::resource::{diagnostic, hinted_command, path, value};
 use workspace::{ProjectPlace, TerminalFile, repository_error};
 
+use crate::command::InstallArgument;
 use crate::failure::Failure;
 use crate::hook_config::{HookedFile, install_command, other_file, unread_setting};
 use crate::prek_leftover::prek_leftover_list;
 use crate::process_host::ProcessHost;
-use crate::run_argument::ConfigArgument;
 use crate::screen::Screen;
+use crate::shell_project::is_of_this_project;
 use crate::table::Cell;
 
 pub(crate) fn hook_directory(host: &ProcessHost) -> Result<HookDirectory, Failure> {
@@ -23,16 +24,45 @@ pub(crate) fn hook_directory(host: &ProcessHost) -> Result<HookDirectory, Failur
 }
 
 pub(crate) fn hook_install(
-	config: &ConfigArgument,
+	argument: &InstallArgument,
 	host: &ProcessHost,
 	screen: &mut Screen<'_>,
 ) -> Result<Exit, Failure> {
+	if argument
+		.shell_file
+		.as_deref()
+		.is_some_and(|file| !is_of_this_project(file, host))
+	{
+		screen.info(&[diagnostic(
+			None,
+			None,
+			"the dev shell is the one of another project, no git hook was written",
+		)])?;
+		return Ok(Exit::Ok);
+	}
+	let start = &host.caller.directory;
+	if let Some(error) = repository_error(host.capture, start) {
+		return Err(error.into());
+	}
+	if let Some(taken_out) = HookDirectory::take_out_own_folder(host.capture, start)? {
+		screen.info(&[
+			diagnostic(
+				None,
+				None,
+				"removed core.hooksPath, it named the hook folder of git:",
+			),
+			path::file(&taken_out),
+		])?;
+	}
 	let directory = hook_directory(host)?;
 	if let Some(refusal) = directory.outside_setting() {
 		return Err(Failure::from(refusal.clone()));
 	}
-	let chosen = HookedFile::chosen(config.path.as_deref(), host, directory.setting())?;
-	let change_list = directory.install(&host.installed_program()?, chosen.path.as_deref())?;
+	let chosen = HookedFile::chosen(argument.config.path.as_deref(), host, directory.setting())?;
+	let change_list = directory.install(
+		&host.installed_program(directory.program())?,
+		chosen.path.as_deref(),
+	)?;
 	let _: Option<()> = keep_terminal(host).ok();
 	shown_change(&change_list, screen)?;
 	if let Some(failure) = chosen.warning {
@@ -62,7 +92,10 @@ pub(crate) fn hook_status(host: &ProcessHost, screen: &mut Screen<'_>) -> Result
 	let directory = hook_directory(host)?;
 	let known = directory.setting();
 	let given = known.clone().given();
-	let status_list = directory.status(&host.installed_program()?, given.as_deref())?;
+	let status_list = directory.status(
+		&host.installed_program(directory.program())?,
+		given.as_deref(),
+	)?;
 	let row_list: Vec<Vec<Cell>> = status_list
 		.iter()
 		.map(|status| {
@@ -112,8 +145,17 @@ pub(crate) fn hook_status(host: &ProcessHost, screen: &mut Screen<'_>) -> Result
 }
 
 pub(crate) fn hook_uninstall(host: &ProcessHost, screen: &mut Screen<'_>) -> Result<Exit, Failure> {
-	let directory = hook_directory(host)?;
-	shown_change(&directory.uninstall()?, screen)?;
+	let start = &host.caller.directory;
+	if let Some(error) = repository_error(host.capture, start) {
+		return Err(error.into());
+	}
+	let own = HookDirectory::find_own(host.capture, start)?;
+	let used = HookDirectory::find(host.capture, start)
+		.ok()
+		.filter(|used| used.path() != own.path());
+	for directory in used.iter().chain([&own]) {
+		shown_change(&directory.uninstall()?, screen)?;
+	}
 	Ok(Exit::Ok)
 }
 

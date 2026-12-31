@@ -25,6 +25,7 @@ fn dx_env(sandbox: &ShellSandbox) -> ShellEnv {
 	ShellEnv {
 		path_list: vec![PathBuf::from("/tool")],
 		variable_map: environment(&[("DX_DIR", folder.to_str().unwrap())]),
+		..ShellEnv::default()
 	}
 }
 
@@ -194,7 +195,7 @@ fn nix_that_cannot_run_is_said() {
 	}
 	let sandbox = ShellSandbox::new();
 	let error = sandbox.build(&Broken, &sandbox.request("key")).unwrap_err();
-	assert_eq!(error.message, "cannot run `nix`: out of memory");
+	assert_eq!(error.message, "cannot start the shell: out of memory");
 	assert_eq!(sandbox.name_list(), Vec::<String>::new());
 }
 
@@ -208,12 +209,11 @@ fn missing_program_is_said_before_anything_starts() {
 	let error_of = |found: &dyn Fn(&str) -> Option<OsString>| {
 		build_env(&capture, &sandbox.request("key"), found, &|_| None).unwrap_err()
 	};
-	assert_eq!(error_of(&|_| None).message, "`nix` is not on the PATH");
-	assert!(error_of(&|_| None).is_without_nix());
+	assert_eq!(error_of(&|_| None).message, "nix not found");
 	assert!(!has_nix(&caller) && !has_nix(&|_| None));
-	for program in ["nix", "git", "bash"] {
+	for program in ["nix", "git"] {
 		let error = error_of(&caller);
-		assert_eq!(error.message, format!("`{program}` is not on the PATH"));
+		assert_eq!(error.message, format!("{program} not found"));
 		assert_eq!(error.output, "");
 		fs::write(folder.join(program), "").unwrap();
 	}

@@ -9,6 +9,7 @@ use crate::merged::Merged;
 use crate::project_builder::project;
 use crate::project_view::ProjectView;
 use crate::required_version::verify_version;
+use crate::root_setting::{verify_config_place, verify_only_setting};
 use crate::running_version::RUNNING_VERSION;
 use crate::source::Source;
 use crate::{Listing, Preset, Project, SettingError, preset_list};
@@ -41,14 +42,26 @@ pub(crate) fn load_with(
 	view: ProjectView<'_>,
 	preset_list: &[Preset],
 ) -> Result<Project, SettingError> {
-	let main = main_source(file, &view)?;
-	let main_table = main.document()?;
-	let read = extended_list(&main, &main_table, &view);
+	let root = main_source(file, &view)?;
+	let root_table = root.document()?;
+	let from_nix = view
+		.nix_setting()
+		.map(|setting| Source::from_nix(setting, MAIN_RANK));
+	let nix_table = from_nix.as_ref().map(Source::document).transpose()?;
+	let given = from_nix.as_ref().zip(nix_table.as_ref());
+	if let Some(found) = given {
+		verify_only_setting((&root, &root_table), found)?;
+	}
+	let (main, main_table) = given.unwrap_or((&root, &root_table));
+	let read = extended_list(main, main_table, &view);
 	verify_version(
-		(&main, &main_table),
+		(main, main_table),
 		read.as_deref().unwrap_or_default(),
 		RUNNING_VERSION,
 	)?;
+	if given.is_some() {
+		verify_version((&root, &root_table), &[], RUNNING_VERSION)?;
+	}
 	let extended = read?;
 	let table_list = extended
 		.iter()
@@ -66,10 +79,14 @@ pub(crate) fn load_with(
 		}
 		merged.add(source, table)?;
 	}
-	merged.add(&main, &main_table)?;
+	merged.add(main, main_table)?;
+	if given.is_some() {
+		merged.add(&root, &root_table)?;
+	}
+	verify_config_place(&merged, &root, given.is_some())?;
 	let source_list: Vec<_> = extended
 		.iter()
-		.chain([&main])
+		.chain([&root])
 		.map(|source| source.path.clone())
 		.collect();
 	let known = view.with_setting_file_list(&source_list);

@@ -4,4 +4,4 @@ mod shell_sandbox;
 
 pub(crate) use environment::environment;
 pub(crate) use fake_nix::FakeNix;
-pub(crate) use shell_sandbox::ShellSandbox;
+pub(crate) use shell_sandbox::{PROGRAM, ShellSandbox};

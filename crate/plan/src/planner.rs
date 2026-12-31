@@ -11,6 +11,7 @@ use crate::age_limit::age_limit;
 use crate::answer::{Answer, Trust};
 use crate::basis::{Basis, message};
 use crate::binary_file::BinaryFile;
+use crate::blocked_state::blocked_state;
 use crate::check_scope::CheckScope;
 use crate::check_survey::CheckSurvey;
 use crate::choice::{chosen_list, early_skip};
@@ -238,7 +239,7 @@ impl<'plan> Planner<'plan> {
 			return Ok(PlanState::Skipped(SkipReason::Untouched));
 		}
 		if let Some(block) = self.block(&environment, &identity) {
-			return Ok(PlanState::Blocked(block));
+			return Ok(blocked_state(check, block, self.workspace));
 		}
 		let whole_change = self
 			.change

@@ -31,7 +31,7 @@ fn log(run: &CheckRun<'_>, error: &ShellError) -> Option<PathBuf> {
 pub(crate) const fn shell_error(workspace: &Workspace) -> Option<&ShellError> {
 	match &workspace.shell {
 		ShellState::Failed(error) => Some(error),
-		ShellState::None | ShellState::Ready(_) => None,
+		ShellState::Absent(_) | ShellState::None | ShellState::Ready(_) => None,
 	}
 }
 

@@ -54,6 +54,9 @@ mod input_key;
 #[cfg(test)]
 mod input_key_test;
 mod input_value;
+mod key_path;
+#[cfg(test)]
+mod key_path_test;
 mod kind;
 mod lenient_shell;
 #[cfg(test)]
@@ -70,6 +73,9 @@ mod name_pattern;
 mod named_path;
 #[cfg(test)]
 mod named_path_test;
+mod nix_setting;
+#[cfg(test)]
+mod nix_setting_test;
 mod origin;
 mod origin_conflict;
 #[cfg(test)]
@@ -120,6 +126,7 @@ mod repo_path_test;
 mod required_version;
 #[cfg(test)]
 mod required_version_test;
+mod root_setting;
 mod running_version;
 #[cfg(test)]
 mod sample_config_test;
@@ -135,6 +142,10 @@ mod setting_error_test;
 #[cfg(test)]
 mod setting_file_test;
 mod shebang;
+mod shell_setting;
+mod shell_table;
+#[cfg(test)]
+mod shell_table_test;
 mod source;
 mod source_sign;
 #[cfg(test)]
@@ -163,6 +174,7 @@ pub use lenient_shell::lenient_shell;
 pub use letter_set::LetterSet;
 pub use listing::Listing;
 pub use load::{FILE_NAME, load, load_listed, load_view};
+pub use nix_setting::NixSetting;
 pub use own_glob::FILE_KEY;
 pub use partial_exclude::PartialExclude;
 pub use pattern_set::PatternSet;
@@ -170,8 +182,9 @@ pub use preset::{
 	FILE_PLACEHOLDER, Preset, PresetFile, PresetInput, PresetReach, PresetUnit, ROOT_PLACEHOLDER,
 	VARIANT_PLACEHOLDER, cargo_code, preset, preset_list,
 };
-pub use project::{HookSetting, Project, ShellSetting};
+pub use project::{HookSetting, Project};
 pub use project_view::ProjectView;
 pub use scan_memory::{ScanMemory, ScanQuestion, SourceQuestion};
 pub use setting_error::SettingError;
+pub use shell_setting::{NixSource, ShellSetting, ShellSource};
 pub use stage::Stage;

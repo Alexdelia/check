@@ -1,8 +1,13 @@
+#[cfg(test)]
+mod asked_env_test;
 mod attempt;
 #[cfg(test)]
 mod attempt_test;
 #[cfg(test)]
 mod blocked_folder_test;
+mod bookkeeping;
+#[cfg(test)]
+mod bookkeeping_test;
 mod build_env;
 #[cfg(test)]
 mod build_env_test;
@@ -18,15 +23,28 @@ mod cached_env_test;
 mod caller_env;
 #[cfg(test)]
 mod caller_env_test;
-mod develop;
+mod command_change;
 #[cfg(test)]
-mod develop_test;
+mod command_change_test;
+mod command_error;
+#[cfg(test)]
+mod command_error_test;
+mod command_variable;
+#[cfg(test)]
+mod command_variable_test;
+mod environment_word;
+#[cfg(test)]
+mod environment_word_test;
+mod flake_attribute;
+#[cfg(test)]
+mod flake_attribute_test;
 mod git_folder;
 #[cfg(test)]
 mod git_folder_test;
 mod git_setting;
 #[cfg(test)]
 mod git_setting_test;
+mod handed_env;
 mod handed_path;
 #[cfg(test)]
 mod handed_path_test;
@@ -71,6 +89,9 @@ mod search_path;
 #[cfg(test)]
 mod search_path_test;
 mod shell_build;
+mod shell_call;
+#[cfg(test)]
+mod shell_call_test;
 mod shell_change;
 #[cfg(test)]
 mod shell_change_test;
@@ -103,9 +124,12 @@ mod work_folder_test;
 pub use build_env::build_env;
 pub use cached_env::cached_env;
 pub use caller_env::has_nix;
+pub use command_error::command_name;
+pub use command_variable::is_of_program;
+pub use environment_word::environment_word;
 pub use inherited_env::inherited_env;
 pub use literal::Literal;
 pub use shell_env::ShellEnv;
 pub use shell_error::ShellError;
 pub use shell_place::ShellPlace;
-pub use shell_request::ShellRequest;
+pub use shell_request::{ShellOrigin, ShellRequest};

@@ -8,6 +8,7 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use capture::test_support::environment_program;
 use capture::{Call, Capture as _, Captured};
 use environment::Caller;
 use tempfile::TempDir;
@@ -119,22 +120,7 @@ impl Sandbox {
 	}
 
 	pub(crate) fn open(&self, request: &OpenRequest) -> Result<Opening, OpenError> {
-		open(
-			&Host {
-				cache: self.host(),
-				caller: &self.caller,
-				capture: self.capture,
-				has_terminal: self.has_terminal,
-				notice: &|text| self.notice_list.borrow_mut().push(text.to_owned()),
-				pause: &|| {
-					drop(self.held_list.borrow_mut().pop());
-					Ok(())
-				},
-				running: self.running.clone(),
-				shell_built_after: self.shell_built_after,
-			},
-			request,
-		)
+		self.with_host(|host| open(host, request))
 	}
 
 	pub(crate) fn path(&self, name: &str) -> PathBuf {
@@ -158,6 +144,23 @@ impl Sandbox {
 		drop(self.caller.variable_map.insert(name.into(), value.into()));
 	}
 
+	pub(crate) fn with_host<Output>(&self, work: impl FnOnce(&Host<'_>) -> Output) -> Output {
+		work(&Host {
+			cache: self.host(),
+			caller: &self.caller,
+			capture: self.capture,
+			has_terminal: self.has_terminal,
+			notice: &|text| self.notice_list.borrow_mut().push(text.to_owned()),
+			pause: &|| {
+				drop(self.held_list.borrow_mut().pop());
+				Ok(())
+			},
+			running: self.running.clone(),
+			shell_built_after: self.shell_built_after,
+			store: &self.path("store"),
+		})
+	}
+
 	pub(crate) fn with_shell(behavior: &str) -> Self {
 		let sandbox = Self::new();
 		sandbox.write("check.toml", SHELL);
@@ -177,6 +180,8 @@ impl Sandbox {
 			once(real.join("bin")).chain(env::split_paths(&env::var_os("PATH").unwrap())),
 		)
 		.unwrap();
+		let running =
+			environment_program(&real.join("running"), &env::var_os("PATH").unwrap()).unwrap();
 		Self {
 			caller: Caller {
 				directory: root.clone(),
@@ -192,7 +197,7 @@ impl Sandbox {
 			held_list: RefCell::default(),
 			notice_list: RefCell::default(),
 			root,
-			running: None,
+			running: Some(running),
 			shell_built_after: None,
 		}
 	}
@@ -261,7 +266,7 @@ pub(crate) fn variable(workspace: &Workspace, name: &str) -> Option<String> {
 			.get(&OsString::from(name))
 			.map(|value| value.to_str().unwrap().to_owned()),
 		ShellState::Failed(error) => panic!("{error}: {output}", output = error.output),
-		ShellState::None => None,
+		ShellState::Absent(_) | ShellState::None => None,
 	}
 }
 

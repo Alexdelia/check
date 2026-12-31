@@ -17,7 +17,7 @@ zzzzzz = 1
 [shell]
 nixx = true
 => check.toml:2:1: unknown key 'nixx'
-  help: did you mean 'nix'? keys: attribute, input, nix
+  help: did you mean 'nix'? keys: attribute, command, config, input, nix, pass_env
 
 [shell]
 nix = true

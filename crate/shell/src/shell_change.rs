@@ -4,6 +4,7 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::path::PathBuf;
 
 use crate::ShellEnv;
+use crate::bookkeeping::is_bookkeeping;
 use crate::builder_noise::{is_builder_noise, output_name_list};
 use crate::caller_env::{NO_CERTIFICATE, SEARCH_PATH};
 use crate::handed_path::HandedPath;
@@ -36,6 +37,7 @@ pub(crate) fn shell_change(
 				name.as_os_str() != SEARCH_PATH
 					&& handed.get(name) != Some(value)
 					&& !is_builder_noise(name)
+					&& !is_bookkeeping(name)
 					&& !output_list.contains(&name.as_os_str())
 					&& value.as_os_str() != NO_CERTIFICATE
 			})
@@ -44,10 +46,11 @@ pub(crate) fn shell_change(
 				Some((name.clone(), kept))
 			})
 			.collect(),
+		..ShellEnv::default()
 	}
 }
 
-fn search_path(env: &BTreeMap<OsString, OsString>) -> &OsStr {
+pub(crate) fn search_path(env: &BTreeMap<OsString, OsString>) -> &OsStr {
 	env.get(OsStr::new(SEARCH_PATH))
 		.map_or_default(OsString::as_os_str)
 }

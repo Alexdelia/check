@@ -139,13 +139,17 @@ const HOOK_AND_PHASE_LIST: [&str; 34] = [
 const SWITCH_PREFIX_LIST: [&str; 2] = ["do", "dont"];
 
 pub(crate) fn is_builder_noise(name: &OsStr) -> bool {
-	name.to_str().is_some_and(|text| {
-		SESSION_LIST.contains(&text)
-			|| BUILDER_LIST.contains(&text)
-			|| HOOK_AND_PHASE_LIST.contains(&text)
-			|| is_builder_switch(text)
-			|| is_git_setting(text)
-	})
+	is_session_noise(name)
+		|| name.to_str().is_some_and(|text| {
+			BUILDER_LIST.contains(&text)
+				|| HOOK_AND_PHASE_LIST.contains(&text)
+				|| is_builder_switch(text)
+		})
+}
+
+pub(crate) fn is_session_noise(name: &OsStr) -> bool {
+	name.to_str()
+		.is_some_and(|text| SESSION_LIST.contains(&text) || is_git_setting(text))
 }
 
 pub(crate) fn output_name_list(env: &BTreeMap<OsString, OsString>) -> Vec<&OsStr> {

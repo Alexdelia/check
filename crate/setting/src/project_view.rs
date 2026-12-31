@@ -13,7 +13,7 @@ use crate::glob_text::literal_glob;
 use crate::manifest::{MANIFEST, parsed};
 use crate::named_path::SourceScan;
 use crate::scan_memory::remembered_scan;
-use crate::{AbsentFile, FILE_NAME, FileRule, Listing, ScanMemory};
+use crate::{AbsentFile, FILE_NAME, FileRule, Listing, NixSetting, ScanMemory};
 
 const EVERY_FILE: &str = "**";
 const ROOT_SIGN: char = '/';
@@ -37,6 +37,7 @@ pub struct ProjectView<'project> {
 	listing: Option<Listing<'project>>,
 	manifest_map: OnceCell<BTreeMap<PathBuf, Table>>,
 	memory: Option<&'project dyn ScanMemory>,
+	nix_setting: Option<&'project NixSetting>,
 	own_path: Option<OwnPath<'project>>,
 	read: Read<'project>,
 	scan_map: RefCell<BTreeMap<NameScope, Rc<SourceScan>>>,
@@ -140,11 +141,16 @@ impl<'project> ProjectView<'project> {
 			listing,
 			manifest_map: OnceCell::new(),
 			memory: None,
+			nix_setting: None,
 			own_path: None,
 			read,
 			scan_map: RefCell::new(BTreeMap::new()),
 			setting_file_set: BTreeSet::new(),
 		}
+	}
+
+	pub(crate) const fn nix_setting(&self) -> Option<&'project NixSetting> {
+		self.nix_setting
 	}
 
 	pub(crate) fn own_path(&self, path: &Path) -> Option<PathBuf> {
@@ -216,6 +222,14 @@ impl<'project> ProjectView<'project> {
 	pub fn with_memory(self, memory: &'project dyn ScanMemory) -> Self {
 		Self {
 			memory: Some(memory),
+			..self
+		}
+	}
+
+	#[must_use]
+	pub fn with_nix_setting(self, nix_setting: Option<&'project NixSetting>) -> Self {
+		Self {
+			nix_setting,
 			..self
 		}
 	}

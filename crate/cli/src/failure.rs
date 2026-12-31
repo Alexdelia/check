@@ -104,7 +104,12 @@ impl From<GitError> for Failure {
 
 impl From<HookError> for Failure {
 	fn from(error: HookError) -> Self {
-		Self::new(Exit::Usage, error.message).with_plain_help(error.help.as_deref())
+		let exit = if error.is_of_setting {
+			Exit::Config
+		} else {
+			Exit::Usage
+		};
+		Self::new(exit, error.message).with_plain_help(error.help.as_deref())
 	}
 }
 

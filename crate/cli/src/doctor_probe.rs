@@ -12,9 +12,9 @@ use tempfile::tempfile_in;
 use tree::{GitVersion, OLDEST_GIT};
 use ui::resource::{diagnostic, env_name, hinted_command, value};
 use ui::{Label, Prose, label, prose};
-use workspace::{FoundSetting, OpenErrorKind, ProjectPlace};
+use workspace::{OpenErrorKind, ProjectPlace};
 
-use crate::cache_place::CACHE_VARIABLE;
+use crate::cache_place::{CACHE_VARIABLE, nowhere};
 use crate::environment_status::environment_status_list;
 use crate::failure::Failure;
 use crate::hook_command::{hook_directory, state_name};
@@ -72,13 +72,12 @@ impl Probe for Optional {
 pub(crate) fn probe_list(host: &ProcessHost) -> Vec<Box<dyn Probe>> {
 	let mut list: Vec<Box<dyn Probe>> = vec![
 		answer(label!("git"), git_status(host)),
-		needed(label!("bash"), prose!("the dev shell is read with bash")),
 		needed(
 			label!("setsid"),
 			prose!("install util-linux: a check is stopped with its children through setsid"),
 		),
 	];
-	if uses_nix(host) {
+	if host.shell_setting().uses_nix() {
 		list.push(needed(
 			label!("nix"),
 			prose!("[shell] nix = true builds the dev shell with nix"),
@@ -125,8 +124,8 @@ fn cache_status(host: &ProcessHost) -> Status {
 
 fn config_status(host: &ProcessHost) -> Status {
 	let request = host.worktree_request(None);
-	let read = ProjectPlace::find(host.capture, &host.caller.directory, &request.setting)
-		.and_then(|place| FoundSetting::read(&place, &host.caller.directory, &request));
+	let cache = host.cache_or_nowhere().unwrap_or_else(|_| nowhere());
+	let read = host.opened_setting(cache, &request);
 	match read {
 		Ok(_) => Status::Ok,
 		Err(error) if error.kind == OpenErrorKind::Missing => {
@@ -173,7 +172,10 @@ fn hook_status(host: &ProcessHost) -> Status {
 		}
 		let known = found.setting();
 		let wrong = found
-			.status(&host.installed_program()?, known.clone().given().as_deref())?
+			.status(
+				&host.installed_program(found.program())?,
+				known.clone().given().as_deref(),
+			)?
 			.into_iter()
 			.find(|status| status.state != HookState::Current);
 		if let Some(status) = wrong {
@@ -233,11 +235,6 @@ fn needed(name: Label, help: Prose) -> Box<dyn Probe> {
 
 fn optional(name: Label, loss: Prose) -> Box<dyn Probe> {
 	Box::new(Optional { loss, name })
-}
-
-fn uses_nix(host: &ProcessHost) -> bool {
-	host.found_setting(&host.worktree_request(None))
-		.is_ok_and(|found| found.project.shell.nix)
 }
 
 fn warned(failure: &Failure) -> Status {

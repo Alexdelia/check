@@ -121,6 +121,8 @@ pub(crate) struct SelectionArgument {
 		help = "run again even when the result is stored"
 	)]
 	pub force: bool,
+	#[arg(long = "format", hide = true, help = "only checks that format")]
+	pub formats: bool,
 	#[arg(
 		long,
 		conflicts_with = "base",

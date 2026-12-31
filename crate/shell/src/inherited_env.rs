@@ -4,6 +4,7 @@ use std::os::unix::ffi::OsStrExt as _;
 
 use crate::ShellEnv;
 use crate::shell_change::shell_change;
+use crate::shell_env::config_path;
 
 const OWN_PREFIX: &[u8] = b"CHECK_";
 
@@ -18,5 +19,8 @@ pub fn inherited_env(variable_map: &BTreeMap<OsString, OsString>) -> ShellEnv {
 		.filter(|(name, _)| !is_own(name))
 		.map(|(name, value)| (name.clone(), value.clone()))
 		.collect();
-	shell_change(&foreign_map, &BTreeMap::new())
+	ShellEnv {
+		config: config_path(variable_map),
+		..shell_change(&foreign_map, &BTreeMap::new())
+	}
 }
