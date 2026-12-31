@@ -63,3 +63,20 @@ fn tests_are_found_in_an_object_that_holds_the_harness_too() {
 	assert_eq!(before.main, longer.main);
 	assert_eq!(before.root, longer.root);
 }
+
+#[test]
+fn all_that_the_harness_uses_counts_for_the_start() {
+	let extra = |value: u32| {
+		let call = "call extra\n call _RNvCs2_4test18test_main_env_args";
+		let body =
+			format!(".section .text.extra,\"ax\",@progbits\nextra: mov ${value}, %eax\n ret\n");
+		let source = HARNESS
+			.replace("call _RNvCs2_4test18test_main_env_args", call)
+			.replace("TEST_COUNT", "0");
+		let table = ".section .data.rel.ro.table,\"aw\",@progbits\ntable: .quad 0\n";
+		reach(&[&Workshop::new().assembled("part", &format!("{source}{body}{table}"))]).main
+	};
+
+	assert_eq!(extra(1), extra(1));
+	assert_ne!(extra(1), extra(2));
+}

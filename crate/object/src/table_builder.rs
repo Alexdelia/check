@@ -1,4 +1,4 @@
-use crate::atom_table::{Atom, AtomTable, Definition, Part, Sample, Target};
+use crate::atom_table::{Atom, AtomTable, Definition, Member, Part, Sample, Target};
 use crate::digest_map::DigestMap;
 use crate::number::small;
 use crate::{Digest, Unreadable};
@@ -19,19 +19,7 @@ impl TableBuilder {
 		Ok(index)
 	}
 
-	pub(crate) fn add_name(&mut self, id: Digest, text: &[u8]) -> Result<u32, Unreadable> {
-		if let Some(known) = self.name_map.get(&id) {
-			return Ok(*known);
-		}
-		let index = small(self.table.name_list.len())?;
-		self.table.name_list.push(id);
-		self.table.text.extend_from_slice(text);
-		self.table.text_end_list.push(small(self.table.text.len())?);
-		let _: Option<u32> = self.name_map.insert(id, index);
-		Ok(index)
-	}
-
-	pub(crate) fn add_table(&mut self, table: &AtomTable) -> Result<(), Unreadable> {
+	pub(crate) fn add_member(&mut self, table: &AtomTable) -> Result<(), Unreadable> {
 		let first = small(self.table.atom_list.len())?;
 		let name_list = (0..small(table.name_list.len())?)
 			.zip(&table.name_list)
@@ -74,6 +62,25 @@ impl TableBuilder {
 				..sample.clone()
 			});
 		}
+		for name in &table.wanted_list {
+			self.table.wanted_list.push(moved_name(*name)?);
+		}
+		self.table.member_list.push(Member {
+			atom_end: small(self.table.atom_list.len())?,
+			wanted_end: small(self.table.wanted_list.len())?,
+		});
 		Ok(())
+	}
+
+	pub(crate) fn add_name(&mut self, id: Digest, text: &[u8]) -> Result<u32, Unreadable> {
+		if let Some(known) = self.name_map.get(&id) {
+			return Ok(*known);
+		}
+		let index = small(self.table.name_list.len())?;
+		self.table.name_list.push(id);
+		self.table.text.extend_from_slice(text);
+		self.table.text_end_list.push(small(self.table.text.len())?);
+		let _: Option<u32> = self.name_map.insert(id, index);
+		Ok(index)
 	}
 }

@@ -16,6 +16,18 @@ pub(crate) struct Workshop {
 }
 
 impl Workshop {
+	pub(crate) fn archive(&self, name: &str, member_list: &[(&str, &str)]) -> Arc<AtomTable> {
+		let file = format!("lib{name}.a");
+		let mut argument_list = vec!["rcs".to_owned(), file.clone()];
+		for (member, source) in member_list {
+			drop(self.compiled_c(member, source));
+			argument_list.push(format!("{member}.o"));
+		}
+		let known_list: Vec<&str> = argument_list.iter().map(String::as_str).collect();
+		self.run("ar", &known_list);
+		Arc::new(archive_table(&fs::read(self.path(&file)).unwrap()).unwrap())
+	}
+
 	pub(crate) fn assembled(&self, name: &str, source: &str) -> Arc<AtomTable> {
 		self.write(&format!("{name}.s"), source);
 		self.run("as", &[&format!("{name}.s"), "-o", &format!("{name}.o")]);
@@ -65,7 +77,13 @@ impl Workshop {
 
 	pub(crate) fn tests(&self, source: &str, option_list: &[&str]) -> Arc<AtomTable> {
 		self.write("case.rs", source);
-		let fixed = ["--test", "--edition=2024", "--emit=obj", "case.rs"];
+		let fixed = [
+			"--test",
+			"--edition=2024",
+			"--emit=obj",
+			"case.rs",
+			"-ocase.o",
+		];
 		self.run("rustc", &[&fixed, option_list].concat());
 		self.object("case.o")
 	}

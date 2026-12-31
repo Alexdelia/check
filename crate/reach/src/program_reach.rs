@@ -12,13 +12,12 @@ use crate::key::{VERSION, key};
 use crate::label::{LabelMap, label_digest};
 use crate::number::index;
 use crate::root::root_key;
+use crate::start_name::{MAIN, START};
 use crate::{EarlierProgram, FlagMap, Link, Undecided};
 
 const ENTRY_DOMAIN: &str = "check-reach-entry";
 const LABEL_SEPARATOR: &str = ", ";
-const MAIN: &[u8] = b"main";
 const REACH_DOMAIN: &str = "check-reach";
-const START: &[u8] = b"_start";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Entry {

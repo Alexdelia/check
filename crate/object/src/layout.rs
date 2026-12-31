@@ -67,7 +67,8 @@ impl Layout {
 		match section.role() {
 			SectionRole::Uncounted => return Ok(SectionPlace::Uncounted),
 			SectionRole::Unread | SectionRole::Unwind => return Ok(SectionPlace::Unread),
-			SectionRole::Listed | SectionRole::Normal | SectionRole::Start => {}
+			SectionRole::Listed | SectionRole::Loose | SectionRole::Normal | SectionRole::Start => {
+			}
 		}
 		let Some(list) = piece_list else {
 			return Ok(SectionPlace::Whole(self.add(Extent::Section(Span {

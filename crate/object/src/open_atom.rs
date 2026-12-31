@@ -1,20 +1,73 @@
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use crate::elf::Elf;
+use crate::harness_name::{has_harness_path, is_harness_call};
 use crate::layout::{Extent, Layout};
 use crate::number::index;
 use crate::reference::{Reference, ReferenceTable, ReferenceTarget};
-use crate::screen_path;
 use crate::section::Section;
 use crate::symbol_atom::SymbolAtom;
-
-const HARNESS_MARK: &[u8] = b"test_main";
-const HARNESS_CRATE: &str = "test::";
-const HARNESS_PATH: &str = "test::test_main";
 
 pub(crate) struct OpenAtom {
 	pub harness_list: Vec<bool>,
 	pub open_list: Vec<bool>,
+}
+
+struct Caller<'elf> {
+	elf: &'elf Elf<'elf>,
+	entry_map: BTreeMap<u32, usize>,
+	is_entry_list: Vec<bool>,
+	told_list: &'elf [SymbolAtom],
+}
+
+impl<'elf> Caller<'elf> {
+	fn is_harness(&self, atom: usize, reference: &Reference) -> bool {
+		let entry = match reference.target {
+			ReferenceTarget::Atom(target) => self.entry_map.get(&target).copied(),
+			ReferenceTarget::Name(symbol) | ReferenceTarget::WeakName(symbol) => {
+				Some(index(symbol)).filter(|place| self.is_entry_list.get(*place) == Some(&true))
+			}
+			ReferenceTarget::Absolute(_) | ReferenceTarget::Uncounted | ReferenceTarget::Unread => {
+				None
+			}
+		};
+		entry
+			.and_then(|symbol| self.elf.symbol_list.get(symbol))
+			.is_some_and(|called| {
+				self.name_list(atom)
+					.any(|name| is_harness_call(name, called.name, called.is_defined()))
+			})
+	}
+
+	fn name_list(&self, atom: usize) -> impl Iterator<Item = &'elf [u8]> {
+		let first = self
+			.told_list
+			.partition_point(|found| index(found.atom) < atom);
+		self.told_list
+			.iter()
+			.skip(first)
+			.take_while(move |found| index(found.atom) == atom)
+			.filter_map(|found| Some(self.elf.symbol_list.get(found.symbol)?.name))
+	}
+
+	fn new(elf: &'elf Elf<'elf>, told_list: &'elf [SymbolAtom]) -> Self {
+		let is_entry_list: Vec<bool> = elf
+			.symbol_list
+			.iter()
+			.map(|symbol| has_harness_path(symbol.name))
+			.collect();
+		let entry_map = told_list
+			.iter()
+			.filter(|found| is_entry_list.get(found.symbol) == Some(&true))
+			.map(|found| (found.atom, found.symbol))
+			.collect();
+		Self {
+			elf,
+			entry_map,
+			is_entry_list,
+			told_list,
+		}
+	}
 }
 
 pub(crate) fn is_code(elf: &Elf<'_>, extent: Option<&Extent>) -> bool {
@@ -26,40 +79,6 @@ pub(crate) fn is_code(elf: &Elf<'_>, extent: Option<&Extent>) -> bool {
 		.is_some_and(Section::is_code)
 }
 
-fn harness_crate_set(
-	elf: &Elf<'_>,
-	harness_symbol: &[bool],
-	told_list: &[SymbolAtom],
-) -> BTreeSet<usize> {
-	if !harness_symbol.contains(&true) {
-		return BTreeSet::new();
-	}
-	told_list
-		.iter()
-		.filter(|found| {
-			elf.symbol_list
-				.get(found.symbol)
-				.and_then(|symbol| screen_path(symbol.name))
-				.is_some_and(|path| path.starts_with(HARNESS_CRATE))
-		})
-		.map(|found| index(found.atom))
-		.collect()
-}
-
-fn harness_entry_set(harness_symbol: &[bool], told_list: &[SymbolAtom]) -> BTreeSet<u32> {
-	told_list
-		.iter()
-		.filter(|found| harness_symbol.get(found.symbol) == Some(&true))
-		.map(|found| found.atom)
-		.collect()
-}
-
-fn is_harness_name(name: &[u8]) -> bool {
-	name.windows(HARNESS_MARK.len())
-		.any(|part| part == HARNESS_MARK)
-		&& screen_path(name).is_some_and(|path| path.starts_with(HARNESS_PATH))
-}
-
 pub(crate) fn open_atom(
 	elf: &Elf<'_>,
 	layout: &Layout,
@@ -67,29 +86,16 @@ pub(crate) fn open_atom(
 	told_list: &[SymbolAtom],
 	is_told_list: &[bool],
 ) -> OpenAtom {
-	let harness_symbol: Vec<bool> = elf
-		.symbol_list
-		.iter()
-		.map(|symbol| is_harness_name(symbol.name))
-		.collect();
-	let entry_set = harness_entry_set(&harness_symbol, told_list);
-	let is_harness = |reference: &Reference| match reference.target {
-		ReferenceTarget::Atom(atom) => entry_set.contains(&atom),
-		ReferenceTarget::Name(symbol) | ReferenceTarget::WeakName(symbol) => {
-			harness_symbol.get(index(symbol)) == Some(&true)
-		}
-		ReferenceTarget::Absolute(_) | ReferenceTarget::Uncounted | ReferenceTarget::Unread => {
-			false
-		}
-	};
-	let count = layout.extent_list.len();
-	let inner_set = harness_crate_set(elf, &harness_symbol, told_list);
-	let harness_list: Vec<bool> = (0..count)
+	let caller = Caller::new(elf, told_list);
+	let has_entry = caller.is_entry_list.contains(&true);
+	let harness_list: Vec<bool> = (0..layout.extent_list.len())
 		.map(|atom| {
-			is_code(elf, layout.extent_list.get(atom))
-				&& harness_symbol.contains(&true)
-				&& table.list(atom).iter().any(is_harness)
-				&& !inner_set.contains(&atom)
+			has_entry
+				&& is_code(elf, layout.extent_list.get(atom))
+				&& table
+					.list(atom)
+					.iter()
+					.any(|reference| caller.is_harness(atom, reference))
 		})
 		.collect();
 	let mut open_list = harness_list.clone();

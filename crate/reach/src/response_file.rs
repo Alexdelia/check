@@ -5,8 +5,10 @@ use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 use std::path::Path;
 
 const DEEPEST: usize = 16;
+const DRIVER_PREFIX: &[u8] = b"-Wl,";
 const ESCAPE: u8 = b'\\';
 const MARK: u8 = b'@';
+const NEXT_OPTION: &str = "-Xlinker";
 
 pub fn expanded(
 	argument_list: &[OsString],
@@ -15,6 +17,24 @@ pub fn expanded(
 	let mut found = Vec::new();
 	push_expanded(argument_list, read, 0, &mut found)?;
 	Ok(found)
+}
+
+fn option_list_with_a_file(argument: &OsStr) -> Option<Vec<OsString>> {
+	let option_list = argument.as_bytes().strip_prefix(DRIVER_PREFIX)?;
+	let part_list = option_list.split(|byte| *byte == b',');
+	part_list
+		.clone()
+		.any(|option| option.starts_with(&[MARK]))
+		.then(|| {
+			part_list
+				.flat_map(|option| {
+					[
+						OsString::from(NEXT_OPTION),
+						OsStr::from_bytes(option).to_owned(),
+					]
+				})
+				.collect()
+		})
 }
 
 fn push_expanded(
@@ -27,6 +47,10 @@ fn push_expanded(
 		return Err(io::Error::other("a response file names itself"));
 	}
 	for argument in argument_list {
+		if let Some(option_list) = option_list_with_a_file(argument) {
+			push_expanded(&option_list, read, depth.saturating_add(1), found)?;
+			continue;
+		}
 		let content = argument
 			.as_bytes()
 			.strip_prefix(&[MARK])

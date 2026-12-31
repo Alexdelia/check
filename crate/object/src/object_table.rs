@@ -1,9 +1,9 @@
 use crate::atom_content::AtomContent;
-use crate::atom_table::{Atom, AtomTable, Binding, Definition, Part, Sample, Target};
+use crate::atom_table::{Atom, AtomKind, AtomTable, Binding, Definition, Part, Sample, Target};
 use crate::closed_order::closed_order;
 use crate::elf::Elf;
 use crate::identity::identity_list;
-use crate::layout::Layout;
+use crate::layout::{Extent, Layout};
 use crate::number::{index, small};
 use crate::object_part::{ObjectPart, part_list};
 use crate::open_atom::{OpenAtom, is_code, open_atom};
@@ -13,6 +13,7 @@ use crate::symbol::Symbol;
 use crate::symbol_atom::{SymbolAtom, flag_list, is_told, symbol_atom_list};
 use crate::table_builder::TableBuilder;
 use crate::unwind::{Unwind, unwind_list};
+use crate::wanted_name::add_wanted_list;
 use crate::{Digest, Encoder, Unreadable, is_mangled};
 
 struct Writer<'elf> {
@@ -72,12 +73,17 @@ impl Writer<'_> {
 			let found = self.target(target)?;
 			self.builder.table.target_list.push(found);
 		}
-		let is_code = is_code(self.content.elf, self.content.layout.extent_list.get(atom));
+		let extent = self.content.layout.extent_list.get(atom);
+		let is_code = is_code(self.content.elf, extent);
 		let is_harness = self.open.harness_list.get(atom) == Some(&true);
 		let written = self.builder.add_atom(Atom {
-			is_code,
 			is_flagged: is_code && self.flag_list.get(atom) == Some(&true),
 			is_harness,
+			kind: match extent {
+				Some(Extent::Record(_)) => AtomKind::Unwind,
+				_ if is_code => AtomKind::Code,
+				_ => AtomKind::Data,
+			},
 			own,
 		})?;
 		if !is_code
@@ -202,6 +208,7 @@ pub fn object_table(content: &[u8]) -> Result<AtomTable, Unreadable> {
 	part_list
 		.iter()
 		.try_for_each(|part| writer.write_part(part))?;
+	add_wanted_list(&elf, &mut writer.builder)?;
 	Ok(writer.builder.table)
 }
 

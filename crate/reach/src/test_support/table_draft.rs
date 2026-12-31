@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use object::{Atom, AtomTable, Binding, Definition, Digest, Target};
+use object::{Atom, AtomKind, AtomTable, Binding, Definition, Digest, Member, Target};
 
 #[derive(Clone, Copy)]
 pub(crate) struct Row {
@@ -31,16 +31,34 @@ pub(crate) fn digest(text: &str) -> Digest {
 	Digest::of(text.as_bytes())
 }
 
+pub(crate) fn archive(member_list: &[&[Row]]) -> Arc<AtomTable> {
+	let mut found = AtomTable::default();
+	for row_list in member_list {
+		add_row_list(&mut found, row_list);
+		found.member_list.push(Member {
+			atom_end: u32::try_from(found.atom_list.len()).unwrap(),
+			wanted_end: u32::try_from(found.wanted_list.len()).unwrap(),
+		});
+	}
+	Arc::new(found)
+}
+
 pub(crate) fn table(row_list: &[Row]) -> Arc<AtomTable> {
 	let mut found = AtomTable::default();
-	for (atom, row) in (0..).zip(row_list) {
+	add_row_list(&mut found, row_list);
+	Arc::new(found)
+}
+
+fn add_row_list(found: &mut AtomTable, row_list: &[Row]) {
+	for row in row_list {
+		let atom = u32::try_from(found.atom_list.len()).unwrap();
 		found.atom_list.push(Atom {
-			is_code: true,
+			kind: AtomKind::Code,
 			is_flagged: row.is_flagged,
 			is_harness: false,
 			own: digest(row.content),
 		});
-		let name = add_name(&mut found, row.name);
+		let name = add_name(found, row.name);
 		found.definition_list.push(Definition {
 			atom,
 			binding: row.binding,
@@ -49,16 +67,18 @@ pub(crate) fn table(row_list: &[Row]) -> Arc<AtomTable> {
 			offset: 0,
 		});
 		for target in row.target_list {
-			let next = match target.strip_prefix('?') {
-				Some(weak) => Target::WeakName(add_name(&mut found, weak)),
-				None => Target::Name(add_name(&mut found, target)),
+			let next = if let Some(weak) = target.strip_prefix('?') {
+				Target::WeakName(add_name(found, weak))
+			} else {
+				let wanted = add_name(found, target);
+				found.wanted_list.push(wanted);
+				Target::Name(wanted)
 			};
 			found.target_list.push(next);
 		}
 		let end = u32::try_from(found.target_list.len()).unwrap();
 		found.target_end_list.push(end);
 	}
-	Arc::new(found)
 }
 
 fn add_name(table: &mut AtomTable, name: &str) -> u32 {

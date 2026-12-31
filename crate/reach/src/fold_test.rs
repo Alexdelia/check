@@ -4,13 +4,21 @@ use object::{Atom, AtomTable, Binding, Digest, Target};
 
 use crate::atom_graph::AtomGraph;
 use crate::fold::Fold;
-use crate::test_support::{Row, digest, table};
+use crate::test_support::{Row, archive, digest, table};
 
 fn reach(row_list: &[Row], name: &str) -> Digest {
 	let table_list: Vec<_> = row_list.iter().map(|row| table(&[*row])).collect();
-	let graph = AtomGraph::new(&table_list).unwrap();
+	reach_from(&table_list, name)
+}
+
+fn reach_from(table_list: &[Arc<AtomTable>], name: &str) -> Digest {
+	let graph = AtomGraph::new(table_list).unwrap();
 	let start = graph.defined(digest(name)).unwrap();
 	Fold::new(&graph, Vec::new()).unwrap().reach(start).unwrap()
+}
+
+fn reach_of(table_list: &[Arc<AtomTable>]) -> Digest {
+	reach_from(table_list, "start")
 }
 
 #[test]
@@ -168,16 +176,58 @@ fn every_definition_of_a_name_counts() {
 }
 
 #[test]
-fn weak_reference_counts_who_else_wants_the_name() {
+fn weak_reference_counts_whether_its_member_is_taken() {
+	let start = |target_list| table(&[Row::new("start", "body", target_list)]);
+	let user = |target_list| table(&[Row::new("user", "user", target_list)]);
+	let extra = Row::new("extra", "extra", &[]);
+	let other = Row::new("other", "other", &[]);
+	let weak = |target_list| {
+		reach_of(&[
+			start(&["?extra"]),
+			user(target_list),
+			archive(&[&[extra, other]]),
+		])
+	};
+
+	assert_ne!(weak(&[]), weak(&["other"]));
+	assert_eq!(weak(&["other"]), weak(&["extra"]));
+	assert_ne!(
+		reach_of(&[start(&["?gone"]), user(&[])]),
+		reach_of(&[start(&["?gone"]), user(&["gone"])])
+	);
+}
+
+#[test]
+fn weak_reference_to_a_function_of_an_object_always_finds_it() {
 	let start = Row::new("start", "body", &["?extra"]);
 	let extra = Row::new("extra", "extra", &[]);
 	let user = Row::new("user", "user", &["extra"]);
 
-	assert_ne!(
+	assert_eq!(
 		reach(&[start, extra], "start"),
 		reach(&[start, extra, user], "start")
 	);
 	assert_ne!(reach(&[start], "start"), reach(&[start, extra], "start"));
+}
+
+#[test]
+fn place_in_a_long_ring_counts() {
+	const COUNT: u32 = 300;
+	let mut found = AtomTable::default();
+	for atom in 0..COUNT {
+		let next = atom.strict_add(1);
+		found.atom_list.push(Atom {
+			own: digest(if next == COUNT { "last" } else { "same" }),
+			..Atom::default()
+		});
+		found.target_list.push(Target::Atom(next.strict_rem(COUNT)));
+		found.target_end_list.push(next);
+	}
+	let table_list = [Arc::new(found)];
+	let graph = AtomGraph::new(&table_list).unwrap();
+	let mut fold = Fold::new(&graph, Vec::new()).unwrap();
+
+	assert_ne!(fold.reach(10), fold.reach(11));
 }
 
 #[test]

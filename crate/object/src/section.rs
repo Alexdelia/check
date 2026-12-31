@@ -4,6 +4,7 @@ const FIXED_PREFIX: &[u8] = b".data.rel.ro";
 const GROUP_FLAG: u64 = 0x200;
 const MEANING_FLAG_SET: u64 = 0x407;
 const MERGE_FLAG: u64 = 0x10;
+const RETAIN_FLAG: u64 = 0x20_0000;
 const START_KIND_LIST: [u32; 3] = [14, 15, 16];
 const START_NAME_LIST: [&[u8]; 2] = [b".fini", b".init"];
 const START_PREFIX_LIST: [&[u8]; 5] = [
@@ -21,6 +22,7 @@ const WRITABLE_FLAG: u64 = 0x1;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum SectionRole {
 	Listed,
+	Loose,
 	Normal,
 	Start,
 	Uncounted,
@@ -83,7 +85,11 @@ impl Section<'_> {
 		{
 			SectionRole::Start
 		} else if is_identifier(self.name) {
-			SectionRole::Listed
+			if self.flag_set & RETAIN_FLAG == 0 {
+				SectionRole::Loose
+			} else {
+				SectionRole::Listed
+			}
 		} else {
 			SectionRole::Normal
 		}

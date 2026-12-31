@@ -1,12 +1,15 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use object::{Atom, AtomTable, Digest, DigestMap, Encoder, Target};
+use object::{Atom, AtomTable, Digest, DigestMap, Target};
 
 use crate::Undecided;
 use crate::definition_map::DefinitionMap;
 use crate::group::{Group, choice, shaped};
+use crate::link_walk::{Linker, MemberPlace};
 use crate::number::{index, small};
+use crate::taken::Taken;
+use crate::weak_name::{WeakPlace, weak_group_list};
 
 const UNDEFINED: u32 = u32::MAX;
 
@@ -31,7 +34,8 @@ pub(crate) struct AtomGraph<'table> {
 	meaning_list: Vec<Vec<u32>>,
 	table_list: &'table [Arc<AtomTable>],
 	table_of_node: Vec<u32>,
-	weak_map: BTreeMap<(u32, u32), u32>,
+	taken: Taken,
+	weak_map: BTreeMap<WeakPlace, u32>,
 }
 
 impl<'table> AtomGraph<'table> {
@@ -46,35 +50,9 @@ impl<'table> AtomGraph<'table> {
 	}
 
 	fn add_weak_list(&mut self) -> Result<(), Undecided> {
-		let mut weak_set = BTreeSet::new();
-		for (at, table) in (0..).zip(self.table_list) {
-			for atom in 0..small(table.atom_list.len())? {
-				for target in table.target_list(atom) {
-					if let Target::WeakName(name) = *target {
-						let _: bool = weak_set.insert((at, name));
-					}
-				}
-			}
-		}
-		if weak_set.is_empty() {
-			return Ok(());
-		}
-		let wanted_set = self.wanted_set();
-		for (table, name) in weak_set {
-			let node = self.meaning(table, name);
-			let id = self.name(LinkName { name, table });
-			if node != UNDEFINED {
-				let mut encoder = Encoder::default();
-				encoder.restart("weak");
-				encoder.push_tag(u8::from(wanted_set.contains(&id)));
-				let group = self.add_group(Group {
-					is_choice: false,
-					node_list: vec![node],
-					own: encoder.digest(),
-					shape_list: Vec::new(),
-				})?;
-				let _: Option<u32> = self.weak_map.insert((table, name), group);
-			}
+		for (place, group) in weak_group_list(self)? {
+			let node = self.add_group(group)?;
+			let _: Option<u32> = self.weak_map.insert(place, node);
 		}
 		Ok(())
 	}
@@ -93,6 +71,19 @@ impl<'table> AtomGraph<'table> {
 			.map(|definition| definition.node)
 	}
 
+	fn definer(&self, node: u32, position: usize) -> Option<u32> {
+		self.group(node).map_or_else(
+			|| (position == 0).then_some(node),
+			|group| group.node_list.get(position).copied(),
+		)
+	}
+
+	pub(crate) fn definer_place_list(&self, node: u32) -> impl Iterator<Item = MemberPlace> {
+		(0..)
+			.map_while(move |position| self.definer(node, position))
+			.filter_map(|definer| self.place(definer))
+	}
+
 	pub(crate) fn edge(&self, node: u32, position: usize) -> Option<Edge> {
 		let Some(at) = self.table_of_node.get(index(node)).copied() else {
 			let group = self.group(node)?;
@@ -103,10 +94,10 @@ impl<'table> AtomGraph<'table> {
 		let target = table.target_list(node.checked_sub(first)?).get(position)?;
 		Some(match *target {
 			Target::Atom(atom) => Edge::Node(first.saturating_add(atom)),
-			Target::Name(name) => named_edge(at, name, self.meaning(at, name)),
+			Target::Name(name) => named_edge(at, name, self.meaning(index(at), name)),
 			Target::WeakName(name) => {
 				let group = self.weak_map.get(&(at, name)).copied();
-				named_edge(at, name, group.unwrap_or(UNDEFINED))
+				named_edge(at, name, group)
 			}
 		})
 	}
@@ -120,12 +111,28 @@ impl<'table> AtomGraph<'table> {
 			.get(index(node.checked_sub(self.first_group)?))
 	}
 
-	fn meaning(&self, table: u32, name: u32) -> u32 {
+	pub(crate) fn has_member(&self, table: usize, member: usize) -> bool {
+		self.taken.way(MemberPlace { member, table }) != 0
+	}
+
+	pub(crate) fn is_linked(&self, linker: Linker, node: u32) -> bool {
+		self.place(node)
+			.is_none_or(|place| self.taken.rank(linker, place).is_some())
+	}
+
+	pub(crate) fn leader_list(&self, linker: Linker, node: u32) -> Option<Vec<u32>> {
+		let group = self.group(node).filter(|group| group.is_choice)?;
+		let position_list = group.leader_list(self, linker);
+		let leader = |position: usize| group.node_list.get(position).copied();
+		Some(position_list.into_iter().filter_map(leader).collect())
+	}
+
+	pub(crate) fn meaning(&self, table: usize, name: u32) -> Option<u32> {
 		self.meaning_list
-			.get(index(table))
+			.get(table)
 			.and_then(|list| list.get(index(name)))
 			.copied()
-			.unwrap_or(UNDEFINED)
+			.filter(|node| *node != UNDEFINED)
 	}
 
 	pub(crate) fn name(&self, leaf: LinkName) -> Digest {
@@ -152,6 +159,7 @@ impl<'table> AtomGraph<'table> {
 			meaning_list: Vec::with_capacity(table_list.len()),
 			table_list,
 			table_of_node,
+			taken: Taken::default(),
 			weak_map: BTreeMap::new(),
 		};
 		let mut group_map = DigestMap::default();
@@ -163,6 +171,8 @@ impl<'table> AtomGraph<'table> {
 				.collect::<Result<Vec<_>, _>>()?;
 			graph.meaning_list.push(meaning_list);
 		}
+		graph.taken = Taken::new(&graph);
+		graph.tell_way_list();
 		graph.add_weak_list()?;
 		graph.definition_map = definition_map;
 		Ok(graph)
@@ -201,6 +211,19 @@ impl<'table> AtomGraph<'table> {
 		)
 	}
 
+	fn place(&self, node: u32) -> Option<MemberPlace> {
+		let (table, atom, _) = self.atom(node)?;
+		let at = index(*self.table_of_node.get(index(node))?);
+		Some(MemberPlace {
+			member: table.member_of(atom),
+			table: at,
+		})
+	}
+
+	pub(crate) fn rank(&self, linker: Linker, node: u32) -> Option<usize> {
+		self.taken.rank(linker, self.place(node)?)
+	}
+
 	fn resolved(
 		&mut self,
 		name: Digest,
@@ -226,32 +249,40 @@ impl<'table> AtomGraph<'table> {
 		self.table_list
 	}
 
+	pub(crate) const fn taken(&self) -> &Taken {
+		&self.taken
+	}
+
+	fn tell_way_list(&mut self) {
+		let own_list: Vec<Digest> = self
+			.group_list
+			.iter()
+			.map(|group| group.linked(self))
+			.collect();
+		for (group, own) in self.group_list.iter_mut().zip(own_list) {
+			group.own = own;
+		}
+	}
+
 	pub(crate) fn text(&self, leaf: LinkName) -> &'table [u8] {
 		self.table_list
 			.get(index(leaf.table))
 			.map_or(&[], |found| found.text(leaf.name))
 	}
 
-	fn wanted_set(&self) -> BTreeSet<Digest> {
-		self.table_list
-			.iter()
-			.flat_map(|table| {
-				(0..)
-					.zip(&table.atom_list)
-					.flat_map(|(atom, _)| table.target_list(atom))
-					.filter_map(|target| match *target {
-						Target::Name(name) => table.name(name),
-						Target::Atom(_) | Target::WeakName(_) => None,
-					})
-			})
+	pub(crate) fn way(&self, node: u32) -> u8 {
+		self.place(node)
+			.map_or(u8::MAX, |place| self.taken.way(place))
+	}
+
+	pub(crate) fn way_list(&self, node: u32) -> Vec<u8> {
+		(0..)
+			.map_while(|position| self.definer(node, position))
+			.map(|definer| self.way(definer))
 			.collect()
 	}
 }
 
-const fn named_edge(table: u32, name: u32, node: u32) -> Edge {
-	if node == UNDEFINED {
-		Edge::Leaf(LinkName { name, table })
-	} else {
-		Edge::Node(node)
-	}
+fn named_edge(table: u32, name: u32, node: Option<u32>) -> Edge {
+	node.map_or(Edge::Leaf(LinkName { name, table }), Edge::Node)
 }

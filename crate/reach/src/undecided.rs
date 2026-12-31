@@ -6,8 +6,8 @@ pub enum Undecided {
 	NoStart,
 	Rewired(String),
 	TooLarge,
+	UnknownFile(String),
 	UnknownFunction(String),
-	UnknownLibrary(String),
 }
 
 impl Error for Undecided {}
@@ -20,11 +20,11 @@ impl fmt::Display for Undecided {
 				write!(f, "the linker argument `{argument}` can exchange functions")
 			}
 			Self::TooLarge => f.write_str("the program is too large"),
+			Self::UnknownFile(path) => {
+				write!(f, "the linked file `{path}` was not read")
+			}
 			Self::UnknownFunction(name) => {
 				write!(f, "no linked file defines `{name}`")
-			}
-			Self::UnknownLibrary(path) => {
-				write!(f, "the shared library `{path}` was not read")
 			}
 		}
 	}

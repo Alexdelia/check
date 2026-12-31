@@ -1,14 +1,13 @@
 use std::ops::Range;
 
-use object::{Digest, Encoder, Sample, Target, screen_path};
+use object::{AtomKind, Digest, Encoder, Sample, is_harness_call, screen_path};
 
 use crate::Undecided;
 use crate::atom_graph::{AtomGraph, Edge};
 use crate::fold::Fold;
 
 const COMPILER_CALL_LIST: [&[u8]; 4] = [b"memcmp", b"memcpy", b"memmove", b"memset"];
-const HARNESS_PATH: &str = "test::test_main";
-const PERSONALITY: &[u8] = b"rust_eh_personality";
+const ENTRY_PATH: &str = "test::test_main";
 const SEPARATOR: &str = "::";
 
 #[derive(Debug)]
@@ -23,6 +22,12 @@ pub(crate) struct Harness {
 	pub descriptor_list: Vec<Descriptor>,
 	pub node: u32,
 	pub other_list: Vec<Edge>,
+}
+
+struct Caller<'table> {
+	crate_name: Option<String>,
+	is_inlined: bool,
+	name_list: Vec<&'table [u8]>,
 }
 
 struct Reader<'graph, 'table> {
@@ -52,75 +57,115 @@ impl Harness {
 	}
 }
 
-impl Reader<'_, '_> {
-	fn descriptor(&self, node: u32) -> Option<Descriptor> {
+impl<'table> Reader<'_, 'table> {
+	fn caller(&self, node: u32) -> Option<Caller<'table>> {
+		let (table, atom, _) = self.graph.atom(node)?;
+		let name_list: Vec<&[u8]> = table
+			.definition_of(atom)
+			.iter()
+			.map(|definition| table.text(definition.name))
+			.collect();
+		let path = name_list.iter().find_map(|name| screen_path(name));
+		let mut caller = Caller {
+			crate_name: path
+				.as_deref()
+				.and_then(|known| known.split_once(SEPARATOR))
+				.map(|(crate_name, _)| crate_name.to_owned()),
+			is_inlined: false,
+			name_list,
+		};
+		let entry_list: Vec<&[u8]> = self
+			.graph
+			.edge_list(node)
+			.filter_map(|edge| self.entry_name(&caller, edge))
+			.collect();
+		caller.is_inlined = !entry_list
+			.iter()
+			.any(|name| screen_path(name).is_some_and(|entry| entry.starts_with(ENTRY_PATH)));
+		(!entry_list.is_empty()).then_some(caller)
+	}
+
+	fn descriptor(&self, caller: &Caller<'_>, node: u32) -> Option<Descriptor> {
 		let (table, atom, _) = self.graph.atom(node)?;
 		let sample = table.sample(atom)?;
 		let path = table
 			.definition_of(atom)
 			.iter()
 			.find_map(|definition| screen_path(table.text(definition.name)));
+		let is_of_caller = path.as_deref().map_or(!caller.is_inlined, |known| {
+			let crate_name = known.split_once(SEPARATOR).map(|(name, _)| name);
+			crate_name == caller.crate_name.as_deref()
+		});
 		let name_list = test_name_list(path.as_deref(), &sample.text_list);
-		(!name_list.is_empty()).then(|| Descriptor {
+		(is_of_caller && !name_list.is_empty()).then(|| Descriptor {
 			name_list,
 			node,
 			own: self.own(sample),
 		})
 	}
 
-	fn harness(&self, node: u32) -> Harness {
+	fn entry_name(&self, caller: &Caller<'_>, edge: Edge) -> Option<&'table [u8]> {
+		let is_entry = |name: &[u8], is_defined| {
+			caller
+				.name_list
+				.iter()
+				.any(|own| is_harness_call(own, name, is_defined))
+		};
+		match edge {
+			Edge::Leaf(leaf) => Some(self.graph.text(leaf)).filter(|name| is_entry(name, false)),
+			Edge::Node(node) => {
+				let (table, atom, _) = self.graph.atom(node)?;
+				table
+					.definition_of(atom)
+					.iter()
+					.map(|definition| table.text(definition.name))
+					.find(|name| table.member_list.is_empty() && is_entry(name, true))
+			}
+		}
+	}
+
+	fn harness(&self, node: u32) -> Option<Harness> {
+		let caller = self.caller(node)?;
 		let mut found = Harness {
 			descriptor_list: Vec::new(),
 			node,
 			other_list: Vec::new(),
 		};
 		for edge in self.graph.edge_list(node) {
-			match edge {
-				Edge::Leaf(leaf) if is_expected(self.graph.text(leaf)) => {}
-				Edge::Leaf(_) => found.other_list.push(edge),
-				Edge::Node(target) if self.is_harness_entry(target) => {}
-				Edge::Node(target) => {
-					let list = self.list(target);
-					if list.is_empty() && !self.is_unwind_frame(target) {
-						found.other_list.push(edge);
-					}
-					found.descriptor_list.extend(list);
-				}
+			let list = match edge {
+				Edge::Leaf(_) => Vec::new(),
+				Edge::Node(target) => self.list(&caller, target),
+			};
+			if list.is_empty() && !self.is_expected(&caller, edge) {
+				found.other_list.push(edge);
 			}
+			found.descriptor_list.extend(list);
 		}
-		found
+		(!found.descriptor_list.is_empty()).then_some(found)
 	}
 
-	fn is_harness_entry(&self, node: u32) -> bool {
-		self.graph.atom(node).is_some_and(|(table, atom, _)| {
-			table
-				.definition_of(atom)
-				.iter()
-				.any(|definition| is_expected(table.text(definition.name)))
-		})
+	fn is_expected(&self, caller: &Caller<'_>, edge: Edge) -> bool {
+		if self.entry_name(caller, edge).is_some() {
+			return true;
+		}
+		match edge {
+			Edge::Leaf(leaf) => COMPILER_CALL_LIST.contains(&self.graph.text(leaf)),
+			Edge::Node(node) => self
+				.graph
+				.atom(node)
+				.is_some_and(|(_, _, atom)| atom.kind == AtomKind::Unwind),
+		}
 	}
 
-	fn is_unwind_frame(&self, node: u32) -> bool {
-		self.graph.atom(node).is_some_and(|(table, atom, known)| {
-			!known.is_code
-				&& table.target_list(atom).iter().all(|target| match *target {
-					Target::Atom(own) => own == atom,
-					Target::Name(name) | Target::WeakName(name) => {
-						table.text(name).ends_with(PERSONALITY)
-					}
-				})
-		})
-	}
-
-	fn list(&self, node: u32) -> Vec<Descriptor> {
+	fn list(&self, caller: &Caller<'_>, node: u32) -> Vec<Descriptor> {
 		if self
 			.graph
 			.atom(node)
-			.is_none_or(|(_, _, atom)| atom.is_code)
+			.is_none_or(|(_, _, atom)| atom.kind == AtomKind::Code)
 		{
 			return Vec::new();
 		}
-		if let Some(descriptor) = self.descriptor(node) {
+		if let Some(descriptor) = self.descriptor(caller, node) {
 			return vec![descriptor];
 		}
 		let found: Option<Vec<Descriptor>> = self
@@ -128,7 +173,7 @@ impl Reader<'_, '_> {
 			.edge_list(node)
 			.map(|edge| match edge {
 				Edge::Leaf(_) => None,
-				Edge::Node(target) => self.descriptor(target),
+				Edge::Node(target) => self.descriptor(caller, target),
 			})
 			.collect();
 		found.unwrap_or_default()
@@ -152,13 +197,8 @@ pub(crate) fn harness_list(graph: &AtomGraph<'_>, line: Option<&Range<usize>>) -
 	(0..)
 		.map_while(|node| graph.atom(node).map(|(_, _, atom)| (node, atom)))
 		.filter(|(_, atom)| atom.is_harness)
-		.map(|(node, _)| reader.harness(node))
+		.filter_map(|(node, _)| reader.harness(node))
 		.collect()
-}
-
-fn is_expected(name: &[u8]) -> bool {
-	COMPILER_CALL_LIST.contains(&name)
-		|| screen_path(name).is_some_and(|path| path.starts_with(HARNESS_PATH))
 }
 
 #[must_use]

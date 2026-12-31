@@ -22,7 +22,7 @@ pub fn archive_table(content: &[u8]) -> Result<AtomTable, Unreadable> {
 	let mut builder = TableBuilder::default();
 	for member in member_list(content)? {
 		if member.content.starts_with(MAGIC) {
-			builder.add_table(&object_table(member.content)?)?;
+			builder.add_member(&object_table(member.content)?)?;
 		} else if LINK_TIME_MAGIC_LIST
 			.iter()
 			.any(|magic| member.content.starts_with(magic))

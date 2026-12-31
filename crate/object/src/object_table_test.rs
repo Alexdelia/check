@@ -1,5 +1,5 @@
 use crate::test_support::{ObjectFile, sample_object};
-use crate::{AtomTable, Binding, Digest, Target, Unreadable, object_table};
+use crate::{AtomKind, AtomTable, Binding, Digest, Target, Unreadable, object_table};
 
 fn own(table: &AtomTable, name: &str) -> Digest {
 	let definition = table
@@ -26,7 +26,7 @@ fn call_to_an_undefined_function_keeps_its_name() {
 	};
 	assert_eq!(found.text(name), b"missing");
 	assert_eq!(found.name(name), Some(Digest::of(b"missing")));
-	assert!(found.atom_list[0].is_code);
+	assert_eq!(found.atom_list[0].kind, AtomKind::Code);
 	assert!(!found.atom_list[0].is_harness);
 }
 

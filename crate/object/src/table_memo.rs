@@ -1,14 +1,17 @@
 use std::iter;
 
-use crate::atom_table::{Atom, AtomTable, Binding, Definition, Part, PartRole, Sample, Target};
+use crate::atom_table::{
+	Atom, AtomKind, AtomTable, Binding, Definition, Member, Part, PartRole, Sample, Target,
+};
 use crate::number::index;
 use crate::{Digest, Encoder};
 
 const CODE_BIT: u8 = 1;
 const FLAGGED_BIT: u8 = 2;
-const FORMAT: &[u8] = b"check-object-table-1";
+const FORMAT: &[u8] = b"check-object-table-2";
 const HARNESS_BIT: u8 = 4;
 const INDIRECT_BIT: u8 = 4;
+const UNWIND_BIT: u8 = 8;
 
 struct Reader<'memo> {
 	rest: &'memo [u8],
@@ -24,9 +27,14 @@ impl<'memo> Reader<'memo> {
 	fn atom(&mut self) -> Option<Atom> {
 		let bit_set = self.tag()?;
 		Some(Atom {
-			is_code: bit_set & CODE_BIT != 0,
 			is_flagged: bit_set & FLAGGED_BIT != 0,
 			is_harness: bit_set & HARNESS_BIT != 0,
+			kind: match bit_set & (CODE_BIT | UNWIND_BIT) {
+				0 => AtomKind::Data,
+				CODE_BIT => AtomKind::Code,
+				UNWIND_BIT => AtomKind::Unwind,
+				_ => return None,
+			},
 			own: self.digest()?,
 		})
 	}
@@ -65,6 +73,13 @@ impl<'memo> Reader<'memo> {
 		iter::repeat_with(|| read(self)).take(count).collect()
 	}
 
+	fn member(&mut self) -> Option<Member> {
+		Some(Member {
+			atom_end: self.small()?,
+			wanted_end: self.small()?,
+		})
+	}
+
 	fn number(&mut self) -> Option<u64> {
 		self.array().map(u64::from_le_bytes)
 	}
@@ -73,7 +88,8 @@ impl<'memo> Reader<'memo> {
 		Some(Part {
 			role: match self.tag()? {
 				0 => PartRole::Listed,
-				1 => PartRole::Start,
+				1 => PartRole::Loose,
+				2 => PartRole::Start,
 				_ => return None,
 			},
 			atom: self.small()?,
@@ -115,9 +131,10 @@ fn push_atom_list(body: &mut Encoder, table: &AtomTable) {
 	body.push_count(table.atom_list.len());
 	for atom in &table.atom_list {
 		body.push_tag(
-			bit(atom.is_code, CODE_BIT)
-				| bit(atom.is_flagged, FLAGGED_BIT)
-				| bit(atom.is_harness, HARNESS_BIT),
+			bit(atom.is_flagged, FLAGGED_BIT)
+				| bit(atom.is_harness, HARNESS_BIT)
+				| bit(atom.kind == AtomKind::Code, CODE_BIT)
+				| bit(atom.kind == AtomKind::Unwind, UNWIND_BIT),
 		);
 		body.push_digest(atom.own);
 	}
@@ -133,6 +150,11 @@ fn push_atom_list(body: &mut Encoder, table: &AtomTable) {
 		body.push_small(definition.name);
 		body.push_number(definition.offset);
 	}
+	body.push_count(table.member_list.len());
+	for member in &table.member_list {
+		body.push_small(member.atom_end);
+		body.push_small(member.wanted_end);
+	}
 	body.push_count(table.name_list.len());
 	for name in &table.name_list {
 		body.push_digest(*name);
@@ -142,7 +164,11 @@ fn push_atom_list(body: &mut Encoder, table: &AtomTable) {
 fn push_part_list(body: &mut Encoder, table: &AtomTable) {
 	body.push_count(table.part_list.len());
 	for part in &table.part_list {
-		body.push_tag(u8::from(part.role == PartRole::Start));
+		body.push_tag(match part.role {
+			PartRole::Listed => 0,
+			PartRole::Loose => 1,
+			PartRole::Start => 2,
+		});
 		body.push_small(part.atom);
 		body.push_small(part.section);
 	}
@@ -183,6 +209,7 @@ fn is_whole(table: &AtomTable) -> bool {
 			.iter()
 			.all(|part| has_atom(part.atom) && has_name(part.section))
 		&& table.sample_list.iter().all(|sample| has_atom(sample.atom))
+		&& table.wanted_list.iter().all(|name| has_name(*name))
 		&& table.target_list.iter().all(|target| match *target {
 			Target::Atom(atom) => has_atom(atom),
 			Target::Name(name) | Target::WeakName(name) => has_name(name),
@@ -199,6 +226,7 @@ pub fn table_from_memo(memo: &[u8]) -> Option<AtomTable> {
 	let table = AtomTable {
 		atom_list: reader.list(Reader::atom)?,
 		definition_list: reader.list(Reader::definition)?,
+		member_list: reader.list(Reader::member)?,
 		name_list: reader.list(Reader::digest)?,
 		part_list: reader.list(Reader::part)?,
 		sample_list: reader.list(Reader::sample)?,
@@ -206,6 +234,7 @@ pub fn table_from_memo(memo: &[u8]) -> Option<AtomTable> {
 		target_list: reader.list(Reader::target)?,
 		text: reader.byte_list()?.to_vec(),
 		text_end_list: reader.list(Reader::small)?,
+		wanted_list: reader.list(Reader::small)?,
 	};
 	(reader.rest.is_empty() && is_whole(&table)).then_some(table)
 }
@@ -228,5 +257,6 @@ pub fn table_memo(table: &AtomTable) -> Vec<u8> {
 	}
 	body.push_byte_list(&table.text);
 	push_small_list(&mut body, &table.text_end_list);
+	push_small_list(&mut body, &table.wanted_list);
 	[FORMAT, &body.digest().to_byte_array(), body.content()].concat()
 }

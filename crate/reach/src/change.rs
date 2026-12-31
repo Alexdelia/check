@@ -40,7 +40,9 @@ fn cause_list(
 		if earlier.mark_list.binary_search(mark).is_err()
 			&& reached.is_seen_list.get(index(node)) == Some(&false)
 		{
+			let is_named = name_list.get(index(node)).copied().flatten().is_some();
 			set(&mut reached.is_seen_list, node, true);
+			set(&mut reached.cause_list, node, is_named.then_some(node));
 			queue.push_back(node);
 		}
 	}

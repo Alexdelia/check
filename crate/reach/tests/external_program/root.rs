@@ -83,7 +83,7 @@ fn assembler_block_is_one_atom() {
 	let workshop = Workshop::new();
 	let source = |value: &str| {
 		format!(
-			"#![allow(dead_code)]
+			"#![warn(dead_code)]
 			std::arch::global_asm!(\".globl outer\", \"outer:\", \"call inner\", \"ret\", \"inner:\", \"mov eax, {value}\", \"ret\");
 			unsafe extern \"C\" {{ fn outer() -> u32; }}
 			#[test] fn calls() {{ assert_eq!(unsafe {{ outer() }}, 1); }}"

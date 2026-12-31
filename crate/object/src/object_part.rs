@@ -32,6 +32,7 @@ pub(crate) fn part_list<'content>(
 		.filter_map(|(at, section)| {
 			let role = match section.role() {
 				SectionRole::Listed => PartRole::Listed,
+				SectionRole::Loose => PartRole::Loose,
 				SectionRole::Start => PartRole::Start,
 				SectionRole::Normal
 				| SectionRole::Uncounted

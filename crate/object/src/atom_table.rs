@@ -2,10 +2,18 @@ use crate::Digest;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Atom {
-	pub is_code: bool,
 	pub is_flagged: bool,
 	pub is_harness: bool,
+	pub kind: AtomKind,
 	pub own: Digest,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum AtomKind {
+	Code,
+	#[default]
+	Data,
+	Unwind,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -25,8 +33,15 @@ pub struct Definition {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Member {
+	pub atom_end: u32,
+	pub wanted_end: u32,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PartRole {
 	Listed,
+	Loose,
 	Start,
 }
 
@@ -56,6 +71,7 @@ pub enum Target {
 pub struct AtomTable {
 	pub atom_list: Vec<Atom>,
 	pub definition_list: Vec<Definition>,
+	pub member_list: Vec<Member>,
 	pub name_list: Vec<Digest>,
 	pub part_list: Vec<Part>,
 	pub sample_list: Vec<Sample>,
@@ -63,15 +79,42 @@ pub struct AtomTable {
 	pub target_list: Vec<Target>,
 	pub text: Vec<u8>,
 	pub text_end_list: Vec<u32>,
+	pub wanted_list: Vec<u32>,
 }
 
 impl AtomTable {
+	#[must_use]
+	pub fn defined_by(&self, member: usize) -> &[Definition] {
+		let end = |at: usize| self.member_list.get(at).map(|found| found.atom_end);
+		let Some(last) = end(member) else {
+			return if self.member_list.is_empty() {
+				&self.definition_list
+			} else {
+				&[]
+			};
+		};
+		let first = member.checked_sub(1).and_then(end).unwrap_or(0);
+		let place = |atom: u32| {
+			self.definition_list
+				.partition_point(|definition| definition.atom < atom)
+		};
+		self.definition_list
+			.get(place(first)..place(last))
+			.unwrap_or(&[])
+	}
+
 	#[must_use]
 	pub fn definition_of(&self, atom: u32) -> &[Definition] {
 		let list = &self.definition_list;
 		let start = list.partition_point(|definition| definition.atom < atom);
 		let end = list.partition_point(|definition| definition.atom <= atom);
 		list.get(start..end).unwrap_or(&[])
+	}
+
+	#[must_use]
+	pub fn member_of(&self, atom: u32) -> usize {
+		self.member_list
+			.partition_point(|member| member.atom_end <= atom)
 	}
 
 	#[must_use]
@@ -97,6 +140,19 @@ impl AtomTable {
 	#[must_use]
 	pub fn text(&self, name: u32) -> &[u8] {
 		between(&self.text_end_list, &self.text, name)
+	}
+
+	#[must_use]
+	pub fn wanted_by(&self, member: usize) -> &[u32] {
+		if self.member_list.is_empty() {
+			return &self.wanted_list;
+		}
+		let end = |at: usize| usize::try_from(self.member_list.get(at)?.wanted_end).ok();
+		let start = member.checked_sub(1).map_or(Some(0), end);
+		start
+			.zip(end(member))
+			.and_then(|(first, last)| self.wanted_list.get(first..last))
+			.unwrap_or(&[])
 	}
 }
 

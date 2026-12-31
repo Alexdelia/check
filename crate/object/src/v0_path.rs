@@ -51,14 +51,22 @@ impl V0Reader<'_> {
 	}
 
 	fn constant(&mut self) -> Option<()> {
+		self.nested(Self::constant_body)
+	}
+
+	fn constant_body(&mut self) -> Option<()> {
 		if self.cursor.eat(b'B') {
 			return self.back(Self::constant);
 		}
 		if self.cursor.next()? == b'p' {
 			return Some(());
 		}
-		while self.cursor.next()? != b'_' {}
-		Some(())
+		for _ in 0..LONGEST {
+			if self.cursor.next()? == b'_' {
+				return Some(());
+			}
+		}
+		None
 	}
 
 	fn function(&mut self) -> Option<()> {

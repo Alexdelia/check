@@ -2,12 +2,9 @@ use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use once::{Key, KeyEncoder};
-
-use crate::test_support::{Row, table};
 use crate::{Link, LinkInput, Undecided, expanded, program_reach};
 
-const FILE_LIST: [&str; 7] = [
+const FILE_LIST: [&str; 9] = [
 	"/s/case.o",
 	"/s/libone.rlib",
 	"/r/lib/rustlib/x/lib/libstd.rlib",
@@ -15,6 +12,8 @@ const FILE_LIST: [&str; 7] = [
 	"/n/libnative.so",
 	"/n/exact.a",
 	"/n/libssl.so.3",
+	"/t/list",
+	"/t/ld.so",
 ];
 
 fn argument_list(text: &str) -> Vec<OsString> {
@@ -62,6 +61,11 @@ fn argument_that_exchanges_functions_is_named() {
 		("-Xlinker -Tscript.ld", "-Tscript.ld"),
 		("-flto=auto", "-flto=auto"),
 		("-Wl,-plugin-opt=O2", "-plugin-opt=O2"),
+		("-Wl,@/t/list", "@/t/list"),
+		("-Wl,--remap-inputs=a.o=b.o", "--remap-inputs=a.o=b.o"),
+		("-specs=/t/list", "-specs=/t/list"),
+		("-Wl,--start-lib", "--start-lib"),
+		("-Wl,--just-symbols=/t/list", "--just-symbols=/t/list"),
 	] {
 		assert_eq!(
 			program_reach(&link(text), &[], None),
@@ -81,6 +85,7 @@ fn response_file_is_opened_with_its_quotes() {
 		Some("/list") => Ok(b"-one \"two words\" 'x y' a\\ b\n@/next".to_vec()),
 		Some("/next") => Ok(b"last".to_vec()),
 		Some("/ring") => Ok(b"@/ring".to_vec()),
+		Some("/linker") => Ok(b"-lone --library=two".to_vec()),
 		_ => Err(io::Error::from(io::ErrorKind::NotFound)),
 	};
 
@@ -88,30 +93,61 @@ fn response_file_is_opened_with_its_quotes() {
 		expanded(&argument_list("first @/list @gone"), &read).unwrap(),
 		["first", "-one", "two words", "x y", "a b", "last", "@gone"]
 	);
+	assert_eq!(
+		expanded(&argument_list("-Wl,-x,@/linker -Wl,-y,-z"), &read).unwrap(),
+		argument_list("-Xlinker -x -Xlinker -lone --library=two -Wl,-y,-z")
+	);
 	drop(expanded(&argument_list("@/ring"), &read).unwrap_err());
 }
 
 #[test]
-fn shared_library_and_list_of_names_count_by_content() {
-	let table_list = [table(&[Row::new("main", "main", &[])])];
-	let root = |name: &str, content: &str| {
-		let mut found = link(&format!("/n/libssl.so.3 -Wl,--version-script={name}"));
-		let file_list = [("/n/libssl.so.3", "library"), ("/t/list", content)];
-		for (path, text) in file_list {
-			let mut encoder = KeyEncoder::new("file", 1);
-			encoder.push_text(text);
-			let _: Option<Key> = found.library_map.insert(PathBuf::from(path), encoder.key());
-		}
-		program_reach(&found, &table_list, None).unwrap().root
-	};
+fn library_is_looked_for_as_the_linker_does() {
+	let native = |name: &str| PathBuf::from(format!("/n/libnative.{name}"));
+	let archive = [LinkInput::Archive(native("a"))];
+	let shared = [LinkInput::Shared(native("so"))];
 
-	assert_eq!(root("/t/list", "one"), root("/t/list", "one"));
-	assert_ne!(root("/t/list", "one"), root("/t/list", "two"));
-	assert_eq!(root("/a/names", "one"), root("/b/names", "two"));
-	assert_eq!(
-		program_reach(&link("/n/libssl.so.3"), &table_list, None)
-			.unwrap_err()
-			.to_string(),
-		"the shared library `/n/libssl.so.3` was not read"
-	);
+	for (text, expected) in [
+		("-L/n -Wl,--library=native", &shared),
+		("-L/n -Wl,--library,native", &shared),
+		("-Wl,--library-path=/n -Wl,--library=native", &shared),
+		("-Wl,--library-path,/n -l native", &shared),
+		("-L/n -static -lnative", &archive),
+		("-L/n -static-pie -lnative", &archive),
+		("-L/n -lnative -static-pie", &archive),
+		(
+			"-L/n -Wl,--push-state,-Bstatic -lnative -Wl,--pop-state",
+			&archive,
+		),
+		(
+			"-L/n -Wl,--push-state,-Bstatic -Wl,--pop-state -lnative",
+			&shared,
+		),
+		(
+			"-L/n -Wl,-Bstatic,--push-state,-Bdynamic,--pop-state -lnative",
+			&archive,
+		),
+	] {
+		assert_eq!(link(text).input_list, expected, "{text}");
+	}
+}
+
+#[test]
+fn file_behind_an_option_is_an_input() {
+	let list = || LinkInput::NameFile(PathBuf::from("/t/list"));
+	let loader = || LinkInput::NameFile(PathBuf::from("/t/ld.so"));
+
+	for (text, expected) in [
+		("-Wl,--version-script=/t/list", vec![list()]),
+		("-Wl,--version-script,/t/list", vec![list()]),
+		("-Wl,--unknown=/t/list", vec![list()]),
+		("-Wl,--unknown=/t/gone", vec![]),
+		("-Wl,-dynamic-linker,/t/ld.so", vec![loader()]),
+		("-Wl,-dynamic-linker,/t/gone", vec![]),
+		("-Wl,-Map=/t/list", vec![]),
+		("-Wl,-Map,/t/list", vec![]),
+	] {
+		let found = link(text);
+		assert_eq!(found.input_list, expected, "{text}");
+		assert_eq!(found.argument_list.len(), 1, "{text}");
+	}
 }

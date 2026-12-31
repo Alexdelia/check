@@ -7,6 +7,7 @@ const CRATE_MARK: &[u8] = b"Cs";
 const LEGACY_HASH_MARK: &[u8] = b"17h";
 const LEGACY_HASH_SIZE: usize = 20;
 const LEGACY_PREFIX: &[u8] = b"_ZN";
+const LONGEST_CRATE_HASH: usize = 11;
 const SHORTEST_CRATE_HASH: usize = 8;
 const SUFFIX_MARK: &[u8] = b".llvm.";
 const V0_PREFIX: &[u8] = b"_R";
@@ -64,6 +65,7 @@ pub fn without_crate_hash(name: &[u8]) -> Cow<'_, [u8]> {
 		found.extend_from_slice(before);
 		let size = after
 			.iter()
+			.take(LONGEST_CRATE_HASH)
 			.take_while(|byte| byte.is_ascii_alphanumeric())
 			.count();
 		let tail = after.get(size..).unwrap_or(&[]);

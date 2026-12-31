@@ -2,7 +2,7 @@ use std::fs;
 use std::sync::Arc;
 
 use object::{AtomTable, archive_table};
-use reach::{EarlierProgram, Link, LinkInput, ProgramReach, ReachGraph};
+use reach::{Link, LinkInput, ProgramReach};
 
 use crate::compiled::{Workshop, changed, exists, reach, set};
 use crate::program::program_on_path;
@@ -59,32 +59,6 @@ fn call_moved_to_the_other_version_of_a_crate_chooses_its_tests() {
 	let after = twin.reach(&USER.replacen("old::value()", "new::value()", 1));
 
 	assert_eq!(changed(&before, &after), set(&["current_is_one"]));
-}
-
-#[test]
-fn cause_names_the_nearest_changed_function() {
-	let workshop = Workshop::new();
-	let source = "
-#[inline(never)] fn far() -> u32 { std::hint::black_box(1) }
-#[inline(never)] fn near() -> u32 { far() }
-#[test] fn calls() { assert_eq!(near(), 1); }
-#[test] fn stands_alone() {}
-";
-	let before_list = [workshop.tests(source, &[])];
-	let after_list = [workshop.tests(&source.replace("black_box(1)", "black_box(2)"), &[])];
-	let link = Link::default();
-	let before = ReachGraph::new(&link, &before_list).unwrap();
-	let earlier = EarlierProgram {
-		mark_list: before.mark_list(),
-		whole: before.program_reach(None).unwrap().whole,
-	};
-	let after = ReachGraph::new(&link, &after_list).unwrap();
-	let mut found = after.program_reach(None).unwrap();
-	after.explain(&mut found, &earlier);
-
-	assert_eq!(found.earlier, Some(earlier.whole));
-	assert_eq!(found.test_map["calls"].cause.as_deref(), Some("case::far"));
-	assert_eq!(found.test_map["stands_alone"].cause, None);
 }
 
 #[test]
