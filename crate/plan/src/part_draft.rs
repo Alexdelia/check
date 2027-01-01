@@ -20,6 +20,7 @@ pub(crate) struct PartDraft {
 	pub outward: OutwardInput,
 	pub part_map: BTreeMap<String, String>,
 	pub path_set: BTreeSet<PathBuf>,
+	pub reads_history: bool,
 	pub unkeyed: Option<PathBuf>,
 }
 

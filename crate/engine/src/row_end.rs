@@ -1,6 +1,6 @@
 use finding::bare_message;
 use finding::{Finding, Parser};
-use plan::{PlanState, PlannedCheck, Scope, SkipReason};
+use plan::{PlanState, PlannedCheck, Reason, Scope, SkipReason};
 use proc::ReportRowHandle;
 use setting::Kind;
 use ui::{Fragment, Notice, ReportDetailBlock, ReportOutcome, prose};
@@ -15,6 +15,7 @@ use crate::ref_name::RefName;
 use crate::run_hint::{RunHint, hinted};
 use crate::unmatched_pattern::is_pattern_unmatched;
 
+const NOT_STORED: &str = "result not stored";
 const TAIL_LINE_COUNT: usize = 20;
 
 pub(crate) struct RowTeller<'run> {
@@ -138,12 +139,25 @@ const fn outcome(end: &CheckEnd) -> ReportOutcome {
 	}
 }
 
+fn tells_what_was_not_stored(end: &CheckEnd) -> bool {
+	end.note
+		.iter()
+		.chain(end.warning_list.iter().map(|warning| &warning.message))
+		.any(|text| text.ends_with(NOT_STORED))
+}
+
 fn reason_text(planned: &PlannedCheck, end: &CheckEnd) -> Option<String> {
 	match &end.verdict {
 		Verdict::NotRun(reason) => Some(reason.clone()),
 		Verdict::Skipped(reason) => Some(skip_text(*reason).to_owned()),
 		Verdict::Broken(_) | Verdict::Failed | Verdict::Passed => match &planned.state {
-			PlanState::Ready(ready) => ready.reason.as_ref().map(ToString::to_string),
+			PlanState::Ready(ready) => ready
+				.reason
+				.as_ref()
+				.filter(|reason| {
+					!matches!(reason, Reason::Unstored(_)) || !tells_what_was_not_stored(end)
+				})
+				.map(ToString::to_string),
 			PlanState::Blocked(_) | PlanState::Skipped(_) => None,
 		},
 	}

@@ -39,9 +39,11 @@ impl Display for Canonical<'_> {
 impl Display for Definition<'_> {
 	fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
 		let check = self.check;
+		let counted = check.counted.as_ref().map(rule_text);
 		let input = check.input.as_ref().map(rule_text);
-		let field_list: [(&str, &dyn Debug); 10] = [
+		let field_list: [(&str, &dyn Debug); 12] = [
 			("cache", &check.cache),
+			("counted", &counted),
 			("directory", &check.directory),
 			("env", &check.env_map),
 			("file", &self.file),
@@ -49,6 +51,7 @@ impl Display for Definition<'_> {
 			("kind", &check.kind),
 			("network", &check.network),
 			("pass_env", &check.pass_env_list),
+			("promise", &check.promise),
 			("recorded", &check.recorded),
 			("unit", &check.unit),
 		];

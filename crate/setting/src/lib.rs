@@ -15,6 +15,9 @@ mod check_name;
 mod check_name_test;
 mod check_table;
 mod check_value;
+mod closed_preset;
+#[cfg(test)]
+mod closed_preset_test;
 mod closest;
 #[cfg(test)]
 mod closest_test;
@@ -47,6 +50,7 @@ mod glob_text;
 mod glob_text_test;
 mod graph;
 mod idle_exclude;
+mod idle_input;
 mod initial_config;
 mod initial_file;
 #[cfg(test)]
@@ -62,6 +66,7 @@ mod key_path;
 #[cfg(test)]
 mod key_path_test;
 mod kind;
+mod left_out;
 mod lenient_shell;
 #[cfg(test)]
 mod lenient_shell_test;
@@ -191,11 +196,13 @@ mod value_reader;
 mod workspace_member;
 
 pub use absent_file::AbsentFile;
-pub use check::{CacheRule, Check, OwnGlob, UnitRule};
+pub use check::{CacheRule, Check, OwnGlob, Promise, UnitRule};
+pub use closed_preset::is_closed;
 pub use closest::closest;
 pub use file_rule::FileRule;
 pub use initial_file::initial_file;
 pub use kind::{ArgvGroup, CoverageRule, FileArgument, Kind, TestRule, ToolCommand, ToolFormat};
+pub use left_out::LeftOut;
 pub use lenient_shell::lenient_shell;
 pub use letter_set::LetterSet;
 pub use listing::Listing;

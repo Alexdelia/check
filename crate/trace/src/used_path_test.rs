@@ -16,9 +16,11 @@ fn used_path_is_what_the_program_named_and_did_not_write() {
 	sandbox.write("made/a", "1");
 	sandbox.write("target/a", "1");
 	sandbox.link("real", "link");
+	sandbox.write(".git/HEAD", "1");
 	sandbox.set_role(".git/HEAD", Role::Repository);
 	let named = |name: &str| sandbox.path(name);
 	let followed = Stamp::of(&fs::metadata(named("real/a")).unwrap());
+	let head = Stamp::of(&fs::metadata(named(".git/HEAD")).unwrap());
 	let trace = Trace {
 		access_map: [
 			(named(".git/HEAD"), Access::Read),
@@ -30,7 +32,7 @@ fn used_path_is_what_the_program_named_and_did_not_write() {
 		]
 		.into(),
 		first_own_map: [(named("link/a"), followed)].into(),
-		first_seen_map: [(named("link/a"), followed)].into(),
+		first_seen_map: [(named(".git/HEAD"), head), (named("link/a"), followed)].into(),
 		written_set: [named("made/a")].into(),
 		..Trace::default()
 	};
@@ -40,12 +42,15 @@ fn used_path_is_what_the_program_named_and_did_not_write() {
 	let moved = || StampTable::default().moved_list(&used(), 2);
 
 	let path_list: Vec<PathBuf> = used().into_iter().map(|one| one.path).collect();
-	assert_eq!(path_list, [named("link/a"), named("none")]);
+	assert_eq!(
+		path_list,
+		[named(".git/HEAD"), named("link/a"), named("none")]
+	);
 	assert_eq!(moved().len(), 0);
 	let young_list = used_by_a_run_of(SystemTime::UNIX_EPOCH);
 	assert_eq!(
 		StampTable::default().moved_list(&young_list, 2),
-		[named("link/a")]
+		[named(".git/HEAD"), named("link/a")]
 	);
 	sandbox.write("other/a", "1");
 	sandbox.link("other", "link");

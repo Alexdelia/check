@@ -43,6 +43,8 @@ mod kept_byte;
 #[cfg(test)]
 mod kind;
 #[cfg(test)]
+mod lasting_folder;
+#[cfg(test)]
 mod left_running;
 #[cfg(test)]
 mod line_end;
@@ -63,6 +65,8 @@ mod outer;
 #[cfg(test)]
 mod outside_file;
 #[cfg(test)]
+mod own_command;
+#[cfg(test)]
 mod own_copy;
 #[cfg(test)]
 mod own_touch;
@@ -74,6 +78,8 @@ mod pinned;
 mod project;
 #[cfg(test)]
 mod push;
+#[cfg(test)]
+mod recorded_input;
 #[cfg(test)]
 mod refusal;
 #[cfg(test)]
@@ -95,6 +101,8 @@ mod scope_hint;
 #[cfg(test)]
 mod setting_file;
 #[cfg(test)]
+mod settled_file;
+#[cfg(test)]
 mod shared_work;
 #[cfg(test)]
 mod shell_command;
@@ -102,6 +110,8 @@ mod shell_command;
 mod shown;
 #[cfg(test)]
 mod slot;
+#[cfg(test)]
+mod stale_python;
 #[cfg(test)]
 mod started;
 #[cfg(test)]

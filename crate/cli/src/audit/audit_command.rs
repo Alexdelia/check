@@ -23,8 +23,9 @@ use workspace::{Host, OpenRequest, Opening, STORE_FOLDER, Workspace, open};
 
 use super::audit_folder::AuditFolder;
 use super::audit_notice::{nothing_to_trace, told, verify_end};
-use super::declared_input::DeclaredInput;
+use super::declared_input::{AuditResult, DeclaredInput};
 use super::traced_run::TracedRun;
+use super::traced_step::TracedStep;
 use crate::command::AuditArgument;
 use crate::failure::Failure;
 use crate::process_host::ProcessHost;
@@ -90,8 +91,7 @@ pub(crate) fn audit_command(
 	if let Some(ended) = &judgment {
 		verify_end(name, ended, screen)?;
 	}
-	let result = declared(&planned, ready).compared(&step.read_list.take());
-	told(name, &result, screen)
+	told(name, &result(&planned, ready, &step), screen)
 }
 
 fn kept_file_count() -> usize {
@@ -233,6 +233,15 @@ fn planned(
 		.into_iter()
 		.find(|planned| planned.check.name == name)
 		.ok_or_else(|| Failure::usage(format!("no check is named '{name}'")))
+}
+
+fn result(planned: &PlannedCheck, ready: &ReadyCheck, step: &TracedStep<'_>) -> AuditResult {
+	let compared = declared(planned, ready).compared(&step.read_list.take());
+	if planned.check.recorded {
+		compared.of_recorded(planned.check.counted.as_ref())
+	} else {
+		compared
+	}
 }
 
 fn verify_name(

@@ -9,7 +9,7 @@ use crate::recorded_part::RecordedPart;
 use crate::recording::Recording;
 use crate::state::{Fingerprint, State};
 use crate::used_name::{NameKind, UsedName};
-use crate::{Access, EnvironmentPart, Place, Trace};
+use crate::{Access, ChangedName, EnvironmentPart, Place, Trace};
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -21,6 +21,7 @@ pub struct RecordedInput {
 impl RecordedInput {
 	pub fn changed_list(&self, place: &Place<'_>) -> io::Result<Vec<PathBuf>> {
 		self.changed_list_of(place, &|_| true, usize::MAX)
+			.map(|name_list| name_list.into_iter().map(|name| name.path).collect())
 	}
 
 	fn changed_list_of(
@@ -28,11 +29,16 @@ impl RecordedInput {
 		place: &Place<'_>,
 		counts: &dyn Fn(&Path) -> bool,
 		limit: usize,
-	) -> io::Result<Vec<PathBuf>> {
+	) -> io::Result<Vec<UsedName>> {
 		let mut changed_list = self.tree.changed_list(place, counts, limit)?;
 		let left = limit.saturating_sub(changed_list.len());
 		changed_list.extend(self.environment.changed_list(place, counts, left)?);
 		Ok(changed_list)
+	}
+
+	pub fn changed_name_list(&self, place: &Place<'_>) -> io::Result<Vec<ChangedName>> {
+		self.changed_list_of(place, &|_| true, usize::MAX)
+			.map(|name_list| name_list.into_iter().map(ChangedName::from).collect())
 	}
 
 	pub fn difference(&self, place: &Place<'_>) -> io::Result<Option<PathBuf>> {
@@ -45,7 +51,7 @@ impl RecordedInput {
 		counts: &dyn Fn(&Path) -> bool,
 	) -> io::Result<Option<PathBuf>> {
 		self.changed_list_of(place, counts, 1)
-			.map(|changed_list| changed_list.into_iter().next())
+			.map(|changed_list| changed_list.into_iter().next().map(|name| name.path))
 	}
 
 	fn input_list(&self) -> impl Iterator<Item = (&UsedName, &Fingerprint)> {

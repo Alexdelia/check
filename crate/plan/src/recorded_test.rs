@@ -4,19 +4,22 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use jiff::Timestamp;
-use trace::{Access, Refused, Trace, Unseen};
+use trace::{Access, Trace, Unseen};
 use workspace::Target;
 
 use crate::test_support::bench::Bench;
+use crate::test_support::first_use::with_first_use;
 use crate::test_support::outcome::{outcome_list, planned, ready};
-use crate::unrecorded_path::UnrecordedPath;
+use crate::used_place::UsedPlace;
 use crate::{RecordEnd, RecordedOutcome, RecordedRun};
 
 pub(crate) const LATER: Timestamp = Timestamp::constant(4_000_000_000, 0);
-const RECORDED: &str = "[check.a]\ncommand = [\"x\"]\ninput = \"recorded\"\n";
+const RECORDED: &str = "[check.a]\ncommand = [\"x\"]\n";
 
 pub(crate) fn bench() -> Bench {
-	Bench::new(RECORDED, &[("a.txt", "a"), ("b.txt", "b"), ("c.txt", "c")])
+	let mut bench = Bench::new(RECORDED, &[("a.txt", "a"), ("b.txt", "b"), ("c.txt", "c")]);
+	bench.records = false;
+	bench
 }
 
 pub(crate) fn keep(bench: &Bench, trace: &Trace, started: Timestamp) -> RecordEnd {
@@ -51,13 +54,13 @@ pub(crate) fn keep_with(
 }
 
 pub(crate) fn trace_of(bench: &Bench, access_list: &[(&str, Access)]) -> Trace {
-	Trace {
+	with_first_use(Trace {
 		access_map: access_list
 			.iter()
 			.map(|(name, access)| (bench.disk.path(name), *access))
 			.collect::<BTreeMap<_, _>>(),
 		..Trace::default()
-	}
+	})
 }
 
 fn kept(access_list: &[(&str, Access)]) -> Bench {
@@ -95,7 +98,7 @@ fn listed_folder_and_outside_file_count() {
 	let mut trace = trace_of(&bench, &[("d", Access::List)]);
 	let outside = bench.disk.root.parent().unwrap().join("outside");
 	let _: Option<Access> = trace.access_map.insert(outside, Access::Read);
-	assert_eq!(keep(&bench, &trace, LATER), RecordEnd::Kept);
+	assert_eq!(keep(&bench, &with_first_use(trace), LATER), RecordEnd::Kept);
 	assert_eq!(bench.outcome(), ["a passed 1"]);
 	bench.disk.write("d/two", "");
 	assert!(bench.outcome()[0].starts_with("a run "));
@@ -170,16 +173,16 @@ fn stored_failure_counts_only_while_a_record_holds() {
 	bench.disk.write("../outside", "1");
 	bench.disk.write("a.txt", "2");
 	bench.fail("a");
-	assert_eq!(bench.outcome(), ["a run project: recorded input changed"]);
+	assert_eq!(bench.outcome(), ["a run project: a.txt changed"]);
 	let outside = bench.disk.root.parent().unwrap().join("outside");
-	let trace = Trace {
+	let trace = with_first_use(Trace {
 		access_map: BTreeMap::from([(outside, Access::Read)]),
 		..Trace::default()
-	};
+	});
 	assert_eq!(keep_failure(&bench, &trace), RecordEnd::Kept);
 	assert_eq!(bench.outcome(), ["a failed project"]);
 	bench.disk.write("../outside", "2");
-	assert_eq!(bench.outcome(), ["a run project: recorded input changed"]);
+	assert!(bench.outcome()[0].starts_with("a run project"));
 	bench.disk.write("../outside", "1");
 	assert_eq!(bench.outcome(), ["a failed project"]);
 }
@@ -200,7 +203,7 @@ fn run_that_cannot_be_trusted_is_left_out() {
 	let bench = bench();
 	let read = trace_of(&bench, &[("a.txt", Access::Read)]);
 	let unseen = Trace {
-		unseen_list: vec![Unseen::Repository(bench.disk.path(".git/HEAD"))],
+		unseen_list: vec![Unseen::Network("192.0.2.1:80".to_owned())],
 		..read.clone()
 	};
 	let modified = |path: PathBuf| Trace {
@@ -208,24 +211,27 @@ fn run_that_cannot_be_trusted_is_left_out() {
 		..read.clone()
 	};
 	let started_before_the_edit = bench.now.checked_sub(Duration::from_secs(1)).unwrap();
-	for (trace, started, word) in [
-		(&unseen, LATER, "it read the git state in"),
+	let moved = |name: &str| RecordEnd::Moved(BTreeSet::from([PathBuf::from(name)]));
+	let own_change = |name: &str| RecordEnd::OwnChange(PathBuf::from(name));
+	for (trace, started, expected) in [
+		(
+			&unseen,
+			LATER,
+			RecordEnd::LeftOut("it used the network, 192.0.2.1:80".to_owned()),
+		),
 		(
 			&modified(bench.disk.path("a.txt")),
 			LATER,
-			"changed its own input",
+			own_change("a.txt"),
 		),
 		(
 			&modified(bench.disk.path(".git/index")),
 			LATER,
-			"changed its own input",
+			own_change(".git/index"),
 		),
-		(&read, started_before_the_edit, "changed during the run"),
+		(&read, started_before_the_edit, moved("a.txt")),
 	] {
-		let RecordEnd::LeftOut(cause) = keep(&bench, trace, started) else {
-			panic!("{word}");
-		};
-		assert!(cause.contains(word), "{cause}");
+		assert_eq!(keep(&bench, trace, started), expected);
 		assert!(bench.outcome()[0].starts_with("a run project"));
 	}
 	for harmless in ["target/check/lint/x", "../run/x"] {
@@ -244,27 +250,19 @@ fn state_files_of_cargo_are_left_out() {
 	let bench = bench();
 	let workspace = bench.workspace();
 	let home = Path::new("/h/.cargo");
-	let unrecorded = UnrecordedPath::new(
+	let used_place = UsedPlace::new(
 		&workspace,
 		&[("CARGO_HOME".into(), home.into())],
 		Arc::default(),
 	)
 	.at(&bench.disk.root, &[]);
 	for name in [".global-cache", ".package-cache", ".package-cache-mutate"] {
-		assert!(unrecorded.covers(&home.join(name)));
+		assert!(used_place.covers(&home.join(name)));
 	}
 	for name in ["config.toml", "registry/.package-cache"] {
-		assert!(!unrecorded.covers(&home.join(name)));
+		assert!(!used_place.covers(&home.join(name)));
 	}
-	assert!(!unrecorded.covers(&bench.disk.path("target/x")));
-}
-
-#[test]
-fn check_that_records_nothing_keeps_nothing() {
-	let bench = Bench::new("[check.a]\ncommand = [\"x\"]\n", &[("a.txt", "a")]);
-	let end = keep(&bench, &Trace::default(), LATER);
-	assert!(matches!(end, RecordEnd::LeftOut(_)));
-	assert_eq!(bench.outcome(), ["a run project: new"]);
+	assert!(!used_place.covers(&bench.disk.path("target/x")));
 }
 
 #[test]
@@ -275,26 +273,15 @@ fn stored_pass_counts_only_while_a_record_holds() {
 		bench.disk.write("../outside", "1");
 		bench.pass();
 		let outside = bench.disk.root.parent().unwrap().join("outside");
-		let trace = Trace {
+		let trace = with_first_use(Trace {
 			access_map: BTreeMap::from([(outside, Access::Read)]),
 			..Trace::default()
-		};
+		});
 		assert_eq!(keep(&bench, &trace, LATER), RecordEnd::Kept);
 		assert_eq!(bench.outcome(), ["a passed 1"]);
 		bench.disk.write("../outside", "2");
-		assert_eq!(bench.outcome(), ["a run project: recorded input changed"]);
+		assert!(bench.outcome()[0].ends_with("/outside changed"));
 		bench.disk.write("../outside", "1");
 		assert_eq!(bench.outcome(), ["a passed 1"]);
 	}
-}
-
-#[test]
-fn run_that_found_nobody_at_an_address_is_left_out() {
-	let bench = bench();
-	let mut trace = trace_of(&bench, &[("a.txt", Access::Read)]);
-	trace.refused_set = BTreeSet::from([Refused::Port("127.0.0.1:1".to_owned())]);
-	assert_eq!(
-		keep(&bench, &trace, LATER),
-		RecordEnd::LeftOut("nobody answered it at 127.0.0.1:1".to_owned())
-	);
 }

@@ -23,9 +23,11 @@ use crate::judged::judged;
 use crate::leader_start::LeaderStart;
 use crate::private_folder::CheckFolder;
 use crate::progress::ProgressView;
+use crate::quiet_start::quiet_start;
 use crate::renewal::{is_outdated, renewed_at_once};
 use crate::run_conclusion::concluded;
 use crate::shared_package::{package_state, refused_package};
+use crate::stale_python::remove_stale;
 use crate::start_mark::start_time;
 use crate::step_lane::StepLane;
 use crate::stopwatch::Stopwatch;
@@ -152,7 +154,10 @@ pub(crate) fn prepared<'call>(
 ) -> LocalFuture<'call, io::Result<Prepared>> {
 	Box::pin(async move {
 		let environment = &job.ready.environment;
-		let folder = job.run.check_folder(&environment.link_list).await?;
+		let folder = job
+			.run
+			.check_folder(&job.planned.check.name, &environment.link_list)
+			.await?;
 		let target_dir = job.target_dir(admission);
 		let root = &admission.place.root;
 		let env_list = environment
@@ -161,6 +166,8 @@ pub(crate) fn prepared<'call>(
 			.chain(job.cargo_variable_list(admission.held(), target_dir.as_ref()))
 			.collect();
 		let package_state = package_state(job, &admission.place).await?;
+		remove_stale(job, &admission.place).await?;
+		quiet_start(job, &admission.place).await?;
 		let mark = start_time(&folder.scratch)?;
 		Ok(Prepared {
 			blind_text: blind_text(job, &admission.place).await,

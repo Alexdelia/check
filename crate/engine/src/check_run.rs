@@ -18,6 +18,7 @@ use ui::{Notice, prose};
 use crate::check_end::Warning;
 use crate::company::Company;
 use crate::compiled_source::CompiledSource;
+use crate::leased_folder::{LeasedFolder, lasting_parent};
 use crate::message::message;
 use crate::open_file::OpenFileShare;
 use crate::opened::Opened;
@@ -61,6 +62,7 @@ pub(crate) struct CheckRun<'run> {
 	pub snapshot_company: Company,
 	pub snapshot_listing: Relisting<WorktreeListing>,
 	pub supervisor: OnceCell<Result<Arc<Supervisor>, String>>,
+	pub trace_refusal: OnceCell<Option<String>>,
 	pub turn: Rc<Turn>,
 	pub unowned: RefCell<UnownedChange>,
 	pub warned: RefCell<BTreeSet<String>>,
@@ -70,6 +72,7 @@ pub(crate) struct CheckRun<'run> {
 impl<'run> CheckRun<'run> {
 	pub(crate) fn check_folder<'call>(
 		&'call self,
+		check: &'call str,
 		link_list: &'call [PathBuf],
 	) -> LocalFuture<'call, io::Result<CheckFolder>> {
 		Box::pin(async move {
@@ -77,7 +80,14 @@ impl<'run> CheckRun<'run> {
 			let number = self.folder_count.get().saturating_add(1);
 			self.folder_count.set(number);
 			let known = link_list.to_vec();
-			on_thread(move || CheckFolder::create(folder.path(), number, &known)).await?
+			let parent = self.lease_parent();
+			let root = self.opened.workspace.root.clone();
+			let name = check.to_owned();
+			on_thread(move || {
+				let lease = LeasedFolder::take(&parent, &root, &name)?;
+				CheckFolder::create(folder.path(), number, &known, Arc::new(lease))
+			})
+			.await?
 		})
 	}
 
@@ -103,6 +113,10 @@ impl<'run> CheckRun<'run> {
 		})
 	}
 
+	pub(crate) fn lease_parent(&self) -> PathBuf {
+		lasting_parent(&self.folder_parent)
+	}
+
 	pub(crate) fn new(
 		session: &'run Session<'run>,
 		host: &'run EngineHost<'run>,
@@ -123,9 +137,7 @@ impl<'run> CheckRun<'run> {
 				.iter()
 				.any(|planned| planned.check.recorded),
 		);
-		let permit_count = usize::try_from(job_count)
-			.unwrap_or(usize::MAX)
-			.min(Semaphore::MAX_PERMITS);
+		let permit_count = permit_count(job_count);
 		let turn = Rc::new(Turn::default());
 		Self {
 			check_count,
@@ -156,6 +168,7 @@ impl<'run> CheckRun<'run> {
 			snapshot_company: Company::default(),
 			snapshot_listing: Relisting::new(&turn),
 			supervisor: OnceCell::new(),
+			trace_refusal: OnceCell::new(),
 			turn,
 			unowned: RefCell::default(),
 			warned: RefCell::default(),
@@ -201,6 +214,15 @@ impl<'run> CheckRun<'run> {
 		self.turn.next()
 	}
 
+	pub(crate) fn trace_refusal(&self) -> LocalFuture<'_, Option<String>> {
+		let known = self.trace_refusal.get_or_init(async || {
+			on_thread(|| probe().err().map(|reason| reason.to_string()))
+				.await
+				.unwrap_or_else(|error| Some(error.to_string()))
+		});
+		Box::pin(async { known.await.clone() })
+	}
+
 	pub(crate) fn warn_cache(&self, error: &io::Error) {
 		if !self.is_cache_told.replace(true) {
 			self.warn_once(&Warning::unwritable(error));
@@ -235,6 +257,12 @@ fn opened_supervisor(folder: &Path, kept_file_count: usize) -> Result<Arc<Superv
 		.and_then(|()| Supervisor::open(folder, kept_file_count))
 		.map(Arc::new)
 		.map_err(|error| error.to_string())
+}
+
+fn permit_count(job_count: u32) -> usize {
+	usize::try_from(job_count)
+		.unwrap_or(usize::MAX)
+		.min(Semaphore::MAX_PERMITS)
 }
 
 fn processor_count() -> u32 {

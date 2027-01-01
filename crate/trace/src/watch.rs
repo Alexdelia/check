@@ -83,6 +83,7 @@ pub use changed::Changed;
 pub use ended::Ended;
 pub use ending::Ending;
 pub use journal::Journal;
+pub use listening::refuses;
 pub use report::Report;
 pub use supervised::Supervised;
 pub use supervisor::Supervisor;

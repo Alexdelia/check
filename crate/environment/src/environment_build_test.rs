@@ -4,7 +4,7 @@ use std::fs;
 use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 use std::path::PathBuf;
 
-use setting::{Check, Kind};
+use setting::{Check, Kind, Promise};
 
 use crate::Place;
 use crate::test_support::{Sandbox, command, preset_command};
@@ -261,4 +261,34 @@ fn user_and_folders_of_the_user_are_keyed() {
 		let changed = changed_set(&before, &sandbox.environment(&check).part_map);
 		assert!(changed.contains(&format!("environment {name}")), "{name}");
 	}
+}
+
+#[test]
+fn recorded_check_is_known_by_its_variables_and_programs_only() {
+	let mut sandbox = full_sandbox();
+	let mut environment = |promise: Promise, folder_list: &[&str], config: &str| {
+		sandbox.search_in(folder_list);
+		fs::write(sandbox.path("home/.gitconfig"), config).unwrap();
+		let check = Check {
+			promise,
+			recorded: true,
+			..full_check()
+		};
+		sandbox.environment(&check)
+	};
+	let plain = environment(Promise::Absent, &["bin"], "a");
+	let moved = environment(Promise::Absent, &["bin", "home"], "b");
+	assert_eq!(plain.part_map, moved.part_map);
+	assert!(plain.part_map.contains_key("program nix"));
+	assert_eq!(plain.unseen_text, None);
+	let promised = environment(Promise::Given, &["bin"], "a").unseen_text;
+	assert!(promised.is_some());
+	assert_ne!(
+		promised,
+		environment(Promise::Given, &["bin", "home"], "a").unseen_text
+	);
+	assert_ne!(
+		promised,
+		environment(Promise::Given, &["bin"], "b").unseen_text
+	);
 }

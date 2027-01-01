@@ -1,16 +1,18 @@
 use std::collections::BTreeSet;
+use std::fs;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use environment::{CheckEnvironment, Place};
-use setting::PartialExclude;
+use setting::{Check, PartialExclude};
 use trace::StampTable;
 use workspace::{Target, Workspace};
 
 use crate::PlanOption;
 use crate::named_file::named_under_root;
-use crate::unrecorded_path::UnrecordedPath;
+use crate::remembered_choice::{config_path_list, remembered_choice, started_word_list};
+use crate::used_place::UsedPlace;
 
 const PRIVATE_FOLDER: &str = "/check-private-folder";
 
@@ -20,7 +22,8 @@ pub struct Basis {
 	is_narrowed: bool,
 	message: Option<PathBuf>,
 	own_change_set: BTreeSet<PathBuf>,
-	unrecorded: UnrecordedPath,
+	remembered_choice: Option<String>,
+	used_place: UsedPlace,
 	variable_set: BTreeSet<PathBuf>,
 }
 
@@ -38,7 +41,7 @@ impl Basis {
 	}
 
 	pub(crate) fn new(
-		workspace: &Workspace,
+		(workspace, check): (&Workspace, &Check),
 		environment: &CheckEnvironment,
 		own_change_set: BTreeSet<PathBuf>,
 		stamp_table: &Arc<StampTable>,
@@ -57,7 +60,15 @@ impl Basis {
 			is_narrowed: false,
 			message: message(workspace),
 			own_change_set,
-			unrecorded: UnrecordedPath::new(workspace, &variable_list, Arc::clone(stamp_table)),
+			remembered_choice: remembered_choice(
+				started_word_list(check),
+				&check.env_map,
+				config_path_list(check)
+					.iter()
+					.filter_map(|path| fs::read_to_string(workspace.root.join(path)).ok()),
+			),
+			used_place: UsedPlace::new(workspace, &variable_list, Arc::clone(stamp_table))
+				.leaving_out(&check.left_out),
 			variable_set: named
 				.chain(environment.project_program_list.iter().cloned())
 				.collect(),
@@ -68,8 +79,12 @@ impl Basis {
 		&self.own_change_set
 	}
 
-	pub(crate) const fn unrecorded(&self) -> &UnrecordedPath {
-		&self.unrecorded
+	pub(crate) fn remembered_choice(&self) -> Option<&str> {
+		self.remembered_choice.as_deref()
+	}
+
+	pub(crate) const fn used_place(&self) -> &UsedPlace {
+		&self.used_place
 	}
 
 	pub(crate) const fn variable_set(&self) -> &BTreeSet<PathBuf> {

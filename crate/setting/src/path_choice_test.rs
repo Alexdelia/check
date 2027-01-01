@@ -159,7 +159,7 @@ fn exclude_of_a_command_without_files_is_told() {
 	assert_eq!(
 		told("[check.x]\ncommand = [\"x\"]\nexclude = [\"raw\", \"!raw/a\"]\n"),
 		[
-			"check.toml:3: check.x: 'exclude' does nothing here, the command is given no files: input = [\"**\", \"!<pattern>\"] says which do not count, with patterns that do not match 'raw/a', 'input' gives nothing back"
+			"check.toml:3: check.x: 'exclude' does nothing here, the command is given no files: input = [\"!<pattern>\"] says which do not count, with patterns that do not match 'raw/a', 'input' gives nothing back"
 		]
 	);
 	assert_eq!(

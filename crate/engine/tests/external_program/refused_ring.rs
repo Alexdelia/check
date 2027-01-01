@@ -6,7 +6,7 @@ use crate::when_watched::when_watched;
 const IS_GOOD: &str = "read -r word <word.txt; [ \"$word\" != bad ]";
 
 fn project(body: &str) -> Project {
-	let project = Project::new("[check.a]\ncommand = [\"tool\"]\ninput = \"recorded\"\n");
+	let project = Project::new("[check.a]\ncommand = [\"tool\"]\n");
 	add_ring_tool(&project);
 	project.tool(
 		"tool",

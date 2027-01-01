@@ -4,7 +4,7 @@ use crate::project::Project;
 use crate::started::Started;
 
 const COPY_COUNT: usize = 4;
-const SETTING: &str = "[check.first]\ncommand = [\"first\"]\ninput = [\"n.txt\"]\n\n[check.second]\ncommand = [\"second\"]\ninput = [\"k.txt\"]\nafter = [\"first\"]\n";
+const SETTING: &str = "[check.first]\ncommand = [\"first\"]\nmarker = \"check.toml\"\ninput = [\"n.txt\"]\n\n[check.second]\ncommand = [\"second\"]\nmarker = \"check.toml\"\ninput = [\"k.txt\"]\nafter = [\"first\"]\n";
 
 fn tagged_project() -> Project {
 	let project = Project::new(SETTING);

@@ -28,7 +28,10 @@ fn branch_judges_what_it_changed() {
 	assert_eq!(sandbox.outcome(), ["each Untouched", "all Untouched"]);
 
 	sandbox.write("note.md", "2");
-	assert_eq!(sandbox.outcome(), ["each Untouched", "all Untouched"]);
+	assert_eq!(
+		sandbox.outcome(),
+		["each Untouched", "all passed 0 run [project]"]
+	);
 	sandbox.write("a.txt", "2");
 	let changed = ["each passed 0 run [a.txt]", "all passed 0 run [project]"];
 	assert_eq!(sandbox.outcome(), changed);
@@ -147,7 +150,7 @@ fn untracked_file_counts_for_a_command_of_ones_own() {
 	sandbox.git(&["add", "new.txt"]);
 	assert_eq!(
 		sandbox.outcome(),
-		["each passed 3 run []", "all passed 0 run [project]"]
+		["each passed 3 run []", "all passed 1 run []"]
 	);
 }
 

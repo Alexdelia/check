@@ -6,10 +6,11 @@ pub enum Reason {
 	FailedBefore,
 	File { more: usize, path: String },
 	Forced,
+	Input { label: String, more: usize },
 	New,
 	NotStored,
 	Part { more: usize, name: String },
-	Recorded,
+	Unstored(String),
 }
 
 impl Display for Reason {
@@ -22,13 +23,17 @@ impl Display for Reason {
 				write_more(f, *more)
 			}
 			Self::Forced => f.write_str("forced"),
+			Self::Input { label, more } => {
+				write!(f, "{label} changed")?;
+				write_more(f, *more)
+			}
 			Self::New => f.write_str("new"),
 			Self::NotStored => f.write_str("no stored result"),
 			Self::Part { more, name } => {
 				write!(f, "{name} changed")?;
 				write_more(f, *more)
 			}
-			Self::Recorded => f.write_str("recorded input changed"),
+			Self::Unstored(cause) => f.write_str(cause),
 		}
 	}
 }

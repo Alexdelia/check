@@ -2,9 +2,9 @@
 
 ## A file that moves during the run
 
-- a tracked file that changed beside a run is never blamed on a guess: once the check passed it runs 1 more time, traced, 30 s at most, or alone in its own copy of the files. The watched run only tells who wrote the file, never whether the check passes. Somebody else wrote it: the result counts and is stored. A check with `input = "recorded"` is traced anyway and needs no second run. Is the writer not known (the check read the file, the file changed in both runs, a run over 30 s, a cargo check, no trace possible), the result counts with a warning and is not stored
+- a tracked file that changed beside a run is never blamed on a guess: once the check passed it runs 1 more time, traced, 30 s at most, or alone in its own copy of the files. The watched run only tells who wrote the file, never whether the check passes. Somebody else wrote it: the result counts and is stored. A command without `file` and `marker` is traced anyway and needs no second run. Is the writer not known (the check read the file, the file changed in both runs, a run over 30 s, a cargo check, no trace possible), the result counts with a warning and is not stored
 - a file that came and went in a folder that can hold inputs costs 1 more run, so an input that was there only for a moment gives no pass; a check that does this itself in each run costs it once. Cargo checks are left out of this
-- a check that writes its own inputs again with the same content is asked once more, then left alone; one that only opens them for writing is not stored, nor is one with `input = "recorded"` that writes what it read, same content or not
+- a check that writes its own inputs again with the same content is asked once more, then left alone; one that only opens them for writing is not stored, nor is a traced command that writes what it read, same content or not
 - when any file moves during the run, the files answered from the store are compared again too
 
 ## A commit that is judged in a copy

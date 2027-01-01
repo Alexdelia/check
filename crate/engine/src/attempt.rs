@@ -16,7 +16,7 @@ use crate::workplace::PlaceKind;
 use crate::writer::Writer;
 
 pub(crate) const ATTEMPT_LIMIT: u32 = 3;
-const FIRST: u32 = 1;
+pub(crate) const FIRST: u32 = 1;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum PlaceWish {

@@ -1,9 +1,12 @@
+use std::ffi::OsStr;
 use std::fs;
 use std::io::ErrorKind;
 use std::net::{IpAddr, SocketAddr};
+use std::os::unix::ffi::OsStrExt as _;
 
 use crate::watch::door::link_text;
 
+const ABSTRACT: u8 = b'@';
 const HEXADECIMAL: u32 = 16;
 const INTERNET_LIST: [(&str, Option<&str>); 4] = [
 	("tcp", Some(LISTENS)),
@@ -34,6 +37,13 @@ impl Door {
 			Self::Abstract(name) => name.clone(),
 			Self::Internet(address) => address.to_string().into_bytes(),
 		}
+	}
+
+	fn named(name: &OsStr) -> Option<Self> {
+		if name.as_bytes().first() == Some(&ABSTRACT) {
+			return Some(Self::Abstract(name.as_bytes().to_vec()));
+		}
+		name.to_str()?.parse().ok().map(Self::Internet)
 	}
 }
 
@@ -77,6 +87,11 @@ fn is_free_port(port: u16) -> bool {
 pub(crate) fn is_in_own_network(thread: u32) -> bool {
 	let own = link_text(b"/proc/thread-self/ns/net");
 	own.is_some() && own == link_text(format!("/proc/{thread}/ns/net").as_bytes())
+}
+
+#[must_use]
+pub fn refuses(address: &OsStr) -> bool {
+	Door::named(address).is_some_and(|door| door.has_nobody_behind())
 }
 
 const fn is_of_this_machine(address: IpAddr) -> bool {

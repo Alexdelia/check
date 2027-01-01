@@ -6,13 +6,14 @@ use finding::Parser;
 
 use crate::test_support::sample_load::{command_of, only_check};
 use crate::{
-	ArgvGroup, CacheRule, Check, FileArgument, FileRule, Kind, PartialExclude, Stage, ToolCommand,
-	ToolFormat, UnitRule,
+	ArgvGroup, CacheRule, Check, FileArgument, FileRule, Kind, PartialExclude, Promise, Stage,
+	ToolCommand, ToolFormat, UnitRule,
 };
 
-const CHECK_CHANGE_LIST: [fn(&mut Check); 17] = [
+const CHECK_CHANGE_LIST: [fn(&mut Check); 19] = [
 	|check| check.cache = CacheRule::Never,
 	|check| check.cache = CacheRule::For(Duration::from_secs(1)),
+	|check| check.counted = Some(rule("a")),
 	|check| check.directory = PathBuf::from("a"),
 	|check| drop(check.env_map.insert("A".to_owned(), "1".to_owned())),
 	|check| check.file = rule("a"),
@@ -35,6 +36,7 @@ const CHECK_CHANGE_LIST: [fn(&mut Check); 17] = [
 	|check| check.input = Some(rule("a")),
 	|check| check.network = true,
 	|check| check.pass_env_list.push("A".to_owned()),
+	|check| check.promise = Promise::Given,
 	|check| check.recorded = true,
 	|check| check.unit = UnitRule::Project,
 	|check| {

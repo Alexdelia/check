@@ -11,7 +11,8 @@ pub(crate) fn idle_exclude(table: &CheckTable<'_>, check: &Check) -> Option<Stri
 		.get("exclude")
 		.filter(|_| check.unit != UnitRule::File)?;
 	let exclude = PathChoice::read(entry).ok()?;
-	let line = InputLine::instead_of(&exclude, table, &[EVERY_FILE]);
+	let default_list: &[&str] = if check.recorded { &[] } else { &[EVERY_FILE] };
+	let line = InputLine::instead_of(&exclude, table, default_list);
 	Some(format!(
 		"{place}: check.{name}: 'exclude' does nothing here, the command is given no files: {text} says which do not count{cause}",
 		cause = line.cause,

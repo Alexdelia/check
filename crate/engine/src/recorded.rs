@@ -1,4 +1,5 @@
 use std::io;
+use std::iter::once;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -39,6 +40,16 @@ impl OwnTrace {
 	}
 }
 
+pub(crate) fn keep_promise<'call>(
+	job: &'call CheckJob<'call>,
+	outcome: RecordedOutcome,
+) -> LocalFuture<'call, io::Result<bool>> {
+	let store = job.run.opened.store.clone();
+	let planned = Arc::clone(job.planned);
+	let now = job.run.session.clock().now();
+	Box::pin(async move { on_thread(move || planned.keep_promise(&store, outcome, now)).await? })
+}
+
 pub(crate) fn keep_recorded<'call>(
 	job: &'call CheckJob<'call>,
 	own: OwnTrace,
@@ -49,7 +60,9 @@ pub(crate) fn keep_recorded<'call>(
 		let listing = job.listing();
 		let store = job.run.opened.store.clone();
 		let planned = Arc::clone(job.planned);
-		let run_folder_list: Vec<PathBuf> = job.run.private_path().into_iter().collect();
+		let run_folder_list: Vec<PathBuf> = once(job.run.lease_parent())
+			.chain(job.run.private_path())
+			.collect();
 		let now = job.run.session.clock().now();
 		on_thread(move || {
 			planned.keep_recorded(&RecordedRun {

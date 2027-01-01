@@ -6,10 +6,9 @@ use crate::project::Project;
 use crate::started::Started;
 
 const FULL: [&str; 2] = ["run", "full"];
-const INDEX: &str =
-	"[check.index]\ncommand = [\"index\"]\ninput = [\"*.md\"]\nstage = \"commit\"\n";
+const INDEX: &str = "[check.index]\ncommand = [\"index\"]\nmarker = \"check.toml\"\ninput = [\"*.md\"]\nstage = \"commit\"\n";
 const INDEX_TOOL: &str = "echo run >>\"$top/index.log\"; printf '%s\\n' *.md >index.txt";
-const TWO: &str = "[check.index]\ncommand = [\"index\"]\ninput = [\"*.md\"]\n\n[check.other]\ncommand = [\"other\"]\ninput = [\"*.md\"]\n";
+const TWO: &str = "[check.index]\ncommand = [\"index\"]\nmarker = \"check.toml\"\ninput = [\"*.md\"]\n\n[check.other]\ncommand = [\"other\"]\nmarker = \"check.toml\"\ninput = [\"*.md\"]\n";
 
 fn index_project(setting: &str) -> Project {
 	let project = Project::new(setting);
@@ -91,7 +90,9 @@ fn check_beside_the_one_that_changes_a_tracked_file_is_green() {
 
 #[test]
 fn tracked_file_that_somebody_else_changes_costs_1_more_run_and_1_warning() {
-	let project = Project::new("[check.a]\ncommand = [\"gated\"]\ninput = [\"*.md\"]\n");
+	let project = Project::new(
+		"[check.a]\ncommand = [\"gated\"]\nmarker = \"check.toml\"\ninput = [\"*.md\"]\n",
+	);
 	project.tool(
 		"gated",
 		"echo run >>\"$top/gated.log\"; if mkdir \"$top/first\"; then echo go >\"$top/started\"; read -r _ <\"$top/gate\"; fi",

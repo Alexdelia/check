@@ -75,6 +75,9 @@ mod known_failure;
 mod leader_start;
 #[cfg(test)]
 mod leader_start_test;
+mod leased_folder;
+#[cfg(test)]
+mod leased_folder_test;
 mod left_out;
 mod leftover_text;
 #[cfg(test)]
@@ -121,6 +124,7 @@ mod project_file_share;
 mod project_file_share_test;
 mod proof;
 mod push_run;
+mod quiet_start;
 mod recorded;
 mod ref_name;
 #[cfg(test)]
@@ -156,12 +160,18 @@ mod slot_demand;
 #[cfg(test)]
 mod slot_demand_test;
 mod slot_holding;
+mod stale_bytecode;
+mod stale_python;
+#[cfg(test)]
+mod stale_python_test;
+mod stale_type_cache;
 mod start_mark;
 mod step_end;
 mod step_lane;
 mod step_record;
 mod stopwatch;
 mod stored;
+mod storing_obstacle;
 #[cfg(test)]
 mod test_support;
 mod theme;
@@ -177,6 +187,8 @@ mod unmatched_pattern;
 mod unowned_change;
 #[cfg(test)]
 mod unowned_change_test;
+mod unproven_read;
+mod unstored_note;
 mod untracked_input;
 mod verdict_end;
 mod watch_learning;
@@ -187,6 +199,7 @@ mod workplace;
 mod worse_exit;
 #[cfg(test)]
 mod worse_exit_test;
+mod write_time;
 mod writer;
 mod writer_memory;
 mod writer_search;

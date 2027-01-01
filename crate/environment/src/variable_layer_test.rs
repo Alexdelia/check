@@ -55,6 +55,7 @@ fn check_sees_the_built_environment_only() {
 		("CARGO_TERM_COLOR", "never".to_owned()),
 		("CHECK", "1".to_owned()),
 		("CHECK_HOOK", "1".to_owned()),
+		("GIT_OPTIONAL_LOCKS", "0".to_owned()),
 		("HOME", home.to_str().unwrap().to_owned()),
 		("LANG", "C.UTF-8".to_owned()),
 		("NO_COLOR", "1".to_owned()),

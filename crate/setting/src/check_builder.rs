@@ -15,7 +15,8 @@ use crate::selection::{Selection, SelectionSource};
 use crate::subject::Subject;
 use crate::tool_kind::{own_command, own_format, tuned};
 use crate::{
-	CacheRule, Check, Kind, PartialExclude, Preset, PresetReach, SettingError, Stage, UnitRule,
+	CacheRule, Check, Kind, PartialExclude, Preset, PresetReach, Promise, SettingError, Stage,
+	UnitRule,
 };
 
 const NETWORK_PASS_AGE: Duration = Duration::from_hours(24);
@@ -39,9 +40,11 @@ impl CheckBuilder<'_> {
 		let network = value
 			.network
 			.unwrap_or_else(|| preset.is_some_and(|found| found.network));
+		let cache = cache(value.cache, preset, network);
 		Check {
 			after_list: value.after.clone().unwrap_or_default(),
-			cache: cache(value.cache, preset, network),
+			cache,
+			counted: selection.counted,
 			description: value
 				.description
 				.clone()
@@ -62,10 +65,18 @@ impl CheckBuilder<'_> {
 				.lane
 				.clone()
 				.or_else(|| preset.and_then(|found| found.lane).map(str::to_owned)),
+			left_out: selection.left_out,
 			name: name.to_owned(),
 			network,
 			pass_env_list: pass_env_list(value.pass_env.as_deref(), preset),
 			preset: preset.map(|found| found.name.to_owned()),
+			promise: if value.cache == Some(CacheRule::Content)
+				|| matches!(cache, CacheRule::For(_))
+			{
+				Promise::Given
+			} else {
+				Promise::Absent
+			},
 			recorded: selection.recorded,
 			slot: value.slot.or_else(|| preset?.slot),
 			stage,

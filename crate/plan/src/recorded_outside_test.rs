@@ -2,6 +2,7 @@ use trace::Access;
 
 use crate::RecordEnd;
 use crate::recorded_test::{LATER, bench, keep, trace_of};
+use crate::test_support::first_use::with_first_use;
 
 #[test]
 fn outside_record_that_changed_is_judged_without_a_touched_file() {
@@ -19,7 +20,7 @@ fn outside_record_that_changed_is_judged_without_a_touched_file() {
 		.unwrap()
 		.join("outside");
 	let _: Option<Access> = trace.access_map.insert(outside, Access::Read);
-	assert_eq!(keep(&bench, &trace, LATER), RecordEnd::Kept);
+	assert_eq!(keep(&bench, &with_first_use(trace), LATER), RecordEnd::Kept);
 	bench.as_base();
 	assert_eq!(bench.outcome(), ["a skipped Untouched"]);
 

@@ -36,7 +36,7 @@ impl RecordedPart {
 		place: &Place<'_>,
 		counts: &dyn Fn(&Path) -> bool,
 		limit: usize,
-	) -> io::Result<Vec<PathBuf>> {
+	) -> io::Result<Vec<UsedName>> {
 		let mut survey = Survey::new(place);
 		let real_root = survey.root().real().to_path_buf();
 		let other = OtherRoot::between(&self.root, &real_root, place);
@@ -50,7 +50,7 @@ impl RecordedPart {
 			}
 			let now = self.now(name, recorded, &mut survey)?;
 			if !recorded.holds(&now) {
-				changed_list.push(name.path.clone());
+				changed_list.push(name.clone());
 				continue;
 			}
 			let counterpart = other
@@ -61,7 +61,7 @@ impl RecordedPart {
 				let own_name = UsedName::of_path(own);
 				let beside = self.now(&own_name, recorded, &mut survey)?;
 				if !recorded.holds(&beside) {
-					changed_list.push(own_name.path);
+					changed_list.push(own_name);
 				}
 			}
 		}

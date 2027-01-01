@@ -9,8 +9,7 @@ pub(crate) const FORCE: [&str; 3] = ["run", "full", "force"];
 pub(crate) const FULL: [&str; 2] = ["run", "full"];
 pub(crate) const HOOK: [&str; 2] = ["hook", "pre-commit"];
 pub(crate) const LOG: &str = "gated.log";
-pub(crate) const WHOLE: &str =
-	"[check.a]\ncommand = [\"gated\"]\ninput = [\"*.txt\"]\nstage = \"commit\"\n";
+pub(crate) const WHOLE: &str = "[check.a]\ncommand = [\"gated\"]\nmarker = \"check.toml\"\ninput = [\"*.txt\"]\nstage = \"commit\"\n";
 const GATED: &str = r#"
 echo "run $*" >>"$top/gated.log"
 if [ "$(wc --lines <"$top/gated.log")" -le "$(<"$top/gate.count")" ]; then

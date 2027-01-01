@@ -5,30 +5,39 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use setting::LeftOut;
 use trace::{Access, ProjectRoot, Role, StampTable, is_repository_place};
 use tree::{EntryKind, Git, Tree};
 use workspace::{OWN_TARGET_FOLDER, Workspace};
 
 use crate::entry_text::entry_text;
+use crate::program_path::ProgramPath;
+use crate::repository_name::is_repository_name;
+use crate::tool_state::ToolState;
 
 const CARGO_FOLDER: &str = ".cargo";
 const CARGO_HOME: &str = "CARGO_HOME";
 const CARGO_STATE_LIST: [&[u8]; 2] = [b".global-cache", b".package-cache"];
 const HIDDEN: &[u8] = b".";
 const HOME: &str = "HOME";
+const PATH: &str = "PATH";
 const REPOSITORY: &str = ".git";
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct UnrecordedPath {
+pub(crate) struct UsedPlace {
 	cargo_home_list: Vec<PathBuf>,
 	fixed_list: Vec<PathBuf>,
 	folder_list: Vec<PathBuf>,
 	home: Option<PathBuf>,
+	left_out: LeftOut,
+	program_path: ProgramPath,
 	repository_list: Vec<PathBuf>,
 	stamp_table: Arc<StampTable>,
+	tool_state: ToolState,
+	worktree: PathBuf,
 }
 
-impl UnrecordedPath {
+impl UsedPlace {
 	pub(crate) fn at(&self, place: &Path, run_folder_list: &[PathBuf]) -> Self {
 		Self {
 			cargo_home_list: self.cargo_home_list.clone(),
@@ -38,10 +47,14 @@ impl UnrecordedPath {
 				.chain(run_folder_list.iter().cloned())
 				.collect(),
 			home: self.home.clone(),
+			left_out: self.left_out.clone(),
+			program_path: self.program_path.moved(&self.worktree, place),
 			repository_list: iter::once(place.join(REPOSITORY))
 				.chain(self.repository_list.iter().cloned())
 				.collect(),
 			stamp_table: Arc::clone(&self.stamp_table),
+			tool_state: self.tool_state.clone(),
+			worktree: place.to_path_buf(),
 		}
 	}
 
@@ -49,6 +62,10 @@ impl UnrecordedPath {
 		let is_in =
 			|folder_list: &[PathBuf]| folder_list.iter().any(|folder| path.starts_with(folder));
 		is_in(&self.folder_list) || self.is_cargo_state(path)
+	}
+
+	pub(crate) fn home(&self) -> &Path {
+		self.home.as_deref().unwrap_or_else(|| Path::new(""))
 	}
 
 	fn is_cargo_state(&self, path: &Path) -> bool {
@@ -78,14 +95,31 @@ impl UnrecordedPath {
 			.any(|folder| path.parent() == Some(folder))
 	}
 
+	fn is_left_out(&self, path: &Path) -> bool {
+		if path.is_relative() {
+			return self.left_out.takes_from_project(path);
+		}
+		self.home
+			.as_ref()
+			.and_then(|home| path.strip_prefix(home).ok())
+			.is_some_and(|below| self.left_out.takes_from_home(below))
+	}
+
 	fn is_repository_state(&self, path: &Path, access: Access, root: &ProjectRoot) -> bool {
 		let is_in_the_place = |found: &Path| root.name(found).is_relative();
 		let is_listed = access == Access::List;
 		self.repository_list.iter().any(|folder| {
-			path.starts_with(folder)
+			path.strip_prefix(folder).is_ok_and(is_repository_name)
 				&& (is_listed || path != folder)
 				&& (is_in_the_place(folder) || !is_in_the_place(path))
 		}) && (is_listed || !is_repository_place(path))
+	}
+
+	pub(crate) fn leaving_out(self, left_out: &LeftOut) -> Self {
+		Self {
+			left_out: left_out.clone(),
+			..self
+		}
 	}
 
 	pub(crate) fn new(
@@ -104,20 +138,31 @@ impl UnrecordedPath {
 			.iter()
 			.flat_map(|git: &Git<'static>| [git.git_dir(), git.common_dir()])
 			.map(Path::to_path_buf);
+		let home = folder_of(HOME);
 		Self {
 			cargo_home_list: [
 				folder_of(CARGO_HOME),
-				folder_of(HOME).map(|home| home.join(CARGO_FOLDER)),
+				home.as_ref().map(|folder| folder.join(CARGO_FOLDER)),
 			]
 			.into_iter()
 			.flatten()
 			.collect(),
 			fixed_list: fixed_list(&workspace.root, variable_list),
 			folder_list: vec![workspace.repository.temporary()],
-			home: folder_of(HOME),
+			left_out: LeftOut::default(),
+			program_path: ProgramPath::new(
+				folder_of(PATH).map_or_default(|list| env::split_paths(&list).collect()),
+			),
 			repository_list: repository_list.collect(),
 			stamp_table,
+			tool_state: ToolState::new(&folder_of, home.as_deref()),
+			worktree: workspace.root.clone(),
+			home,
 		}
+	}
+
+	pub(crate) const fn program_path(&self) -> &ProgramPath {
+		&self.program_path
 	}
 
 	pub(crate) fn role(
@@ -130,10 +175,13 @@ impl UnrecordedPath {
 		if self.covers(absolute) {
 			return Role::Never;
 		}
+		let path = root.name(absolute);
+		if self.is_left_out(&path) {
+			return Role::Never;
+		}
 		if self.is_repository_state(absolute, access, root) {
 			return Role::Repository;
 		}
-		let path = root.name(absolute);
 		if let Some(entry) = tree.get(&path) {
 			let is_file = matches!(entry.kind, EntryKind::Executable | EntryKind::File);
 			let id = is_file.then(|| entry_text(entry));
@@ -144,7 +192,19 @@ impl UnrecordedPath {
 		let is_free_name = access == Access::Absent
 			&& path.is_relative()
 			&& path.parent().is_some_and(is_known_folder);
-		if is_free_name || is_known_folder(&path) {
+		if is_known_folder(&path) {
+			return Role::Tree { id: None, path };
+		}
+		if self.tool_state.is_known_by_name(&path) {
+			return Role::Never;
+		}
+		if self.tool_state.is_known_by_writing(&path, tree) {
+			return Role::OwnWriteNever(path);
+		}
+		if let Some(name) = self.program_path.name(absolute, access) {
+			return Role::Program(name);
+		}
+		if is_free_name {
 			Role::Tree { id: None, path }
 		} else {
 			Role::Environment(path)
@@ -153,6 +213,10 @@ impl UnrecordedPath {
 
 	pub(crate) fn stamp_table(&self) -> &StampTable {
 		&self.stamp_table
+	}
+
+	pub(crate) const fn tool_state(&self) -> &ToolState {
+		&self.tool_state
 	}
 }
 

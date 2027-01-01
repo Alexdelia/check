@@ -3,6 +3,7 @@ source: crate/setting/src/definition_test.rs
 expression: only_check(SAMPLE).definition()
 ---
 cache = Content
+counted = None
 directory = ""
 env = {}
 file = Some("[\"*\"] [] [] false")
@@ -10,5 +11,6 @@ input = Some("[\"lib\"] [] [] false")
 kind = Command(ToolCommand { argv: ["x"], compiles: false, config_name_list: [], config_path_list: [], file_argument: Append, file_limit: Some(1), finding_exit_list: [], fix: None, home_config_list: [], listing: [], optional_program_list: [], outside_list: [], package_env: [], parser: Guess, pass_exit_list: [0], program_list: [], rewritten_name_list: [], variant_list: [], warning_fails: false })
 network = false
 pass_env = []
+promise = Absent
 recorded = false
 unit = File

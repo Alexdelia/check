@@ -21,7 +21,6 @@ setting = """
 [check.shelf]
 command = ["dart", "test", "--reporter=json"]
 directory = "pkgs/shelf"
-input = "recorded"
 stage = "commit"
 
 [check.shelf-static]

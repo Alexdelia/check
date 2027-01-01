@@ -24,7 +24,9 @@ fn watched(setting: &str) -> Vec<String> {
 }
 
 fn watched_by_input(input: &str) -> Vec<String> {
-	watched(&format!("[check.a]\ncommand = [\"x\"]\ninput = {input}\n"))
+	watched(&format!(
+		"[check.a]\ncommand = [\"x\"]\nmarker = \"a.md\"\ninput = {input}\n"
+	))
 }
 
 #[test]
@@ -47,6 +49,14 @@ fn folder_that_can_hold_an_input_is_watched_and_no_other() {
 	] {
 		assert_eq!(watched_by_input(input), expected, "{input}");
 	}
+}
+
+#[test]
+fn project_that_may_read_anything_is_watched_whole() {
+	assert_eq!(
+		watched("[check.a]\ncommand = [\"x\"]\ninput = [\"/a.txt\"]\n"),
+		["", "other", "part", "part/deep"]
+	);
 }
 
 #[test]

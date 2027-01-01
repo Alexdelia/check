@@ -6,9 +6,7 @@ const COUNT: usize = 24;
 
 fn assert_all_pass(ulimit: &str, job_count: &str, body: &str) {
 	let setting: String = (0..COUNT)
-		.map(|number| {
-			format!("[check.u{number}]\ncommand = [\"tool\", \"{number}\"]\ninput = \"recorded\"\n")
-		})
+		.map(|number| format!("[check.u{number}]\ncommand = [\"tool\", \"{number}\"]\n"))
 		.collect::<Vec<_>>()
 		.concat();
 	let project = Project::new(&setting);

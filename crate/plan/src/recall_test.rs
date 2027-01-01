@@ -21,7 +21,11 @@ fn stored_failure_is_told_again_until_the_file_changes() {
 			"a failed a.txt failed b.txt",
 			"a failed b.txt run a.txt: changed a.txt",
 		),
-		(PROJECT, "a failed project", "a run project: changed a.txt"),
+		(
+			PROJECT,
+			"a failed project",
+			"a run project: input a.txt changed",
+		),
 	] {
 		let bench = Bench::new(setting, &[("a.txt", "a"), ("b.txt", "b")]);
 		bench.fail("a");

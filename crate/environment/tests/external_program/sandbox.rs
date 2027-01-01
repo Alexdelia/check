@@ -9,7 +9,7 @@ use capture::{Call, Capture as _, Captured, System};
 use environment::{Caller, CheckEnvironment, EnvironmentSource, Place};
 use jiff::Timestamp;
 use once::Store;
-use setting::{CacheRule, Check, FileRule, Kind, Stage, ToolCommand, UnitRule};
+use setting::{CacheRule, Check, FileRule, Kind, LeftOut, Promise, Stage, ToolCommand, UnitRule};
 use shell::ShellEnv;
 use tempfile::TempDir;
 
@@ -136,6 +136,7 @@ pub(crate) fn command(argv: &[&str]) -> Check {
 	Check {
 		after_list: Vec::new(),
 		cache: CacheRule::Content,
+		counted: None,
 		description: None,
 		directory: PathBuf::new(),
 		env_map: BTreeMap::new(),
@@ -150,10 +151,12 @@ pub(crate) fn command(argv: &[&str]) -> Check {
 			..ToolCommand::default()
 		}),
 		lane: None,
+		left_out: LeftOut::default(),
 		name: "sample".to_owned(),
 		network: false,
 		pass_env_list: Vec::new(),
 		preset: None,
+		promise: Promise::Absent,
 		recorded: false,
 		slot: None,
 		stage: Stage::Push,

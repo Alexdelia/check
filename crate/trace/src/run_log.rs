@@ -1,5 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use once::ContentHash;
+
 use crate::action::{Action, ActionKind};
 use crate::byte_path::path_buf;
 use crate::first_use::FirstUse;
@@ -15,6 +17,7 @@ const ABSTRACT: &[u8] = b"@";
 #[derive(Debug, Default)]
 pub(crate) struct RunLog {
 	daemon_set: BTreeSet<Vec<u8>>,
+	first_listing_map: BTreeMap<Vec<u8>, ContentHash>,
 	first_use_map: BTreeMap<Vec<u8>, FirstUse>,
 	own_socket_set: BTreeSet<Vec<u8>>,
 	path_log: PathLog,
@@ -41,6 +44,13 @@ impl RunLog {
 			ActionKind::Remove => self.path_log.remove(path, line),
 			ActionKind::Rename(landing) => self.path_log.rename(path, target, landing, line),
 			ActionKind::Symlink => self.path_log.symlink(path, target, line),
+		}
+	}
+
+	pub(crate) fn first_listed(&mut self, folder: Vec<u8>, found: ContentHash) {
+		let name = self.path_log.name(folder);
+		if !is_never_input(&name) {
+			let _: &mut ContentHash = self.first_listing_map.entry(name).or_insert(found);
 		}
 	}
 
@@ -72,6 +82,11 @@ impl RunLog {
 		unseen_set.extend(trace.unseen_list.drain(..));
 		trace.unseen_list.extend(unseen_set);
 		trace.refused_set = self.refused_set;
+		trace.first_listing_map = self
+			.first_listing_map
+			.into_iter()
+			.map(|(folder, found)| (path_buf(folder), found))
+			.collect();
 		for (name, first) in first_use_map {
 			let path = path_buf(name);
 			let access = trace.access_map.get(&path).copied();

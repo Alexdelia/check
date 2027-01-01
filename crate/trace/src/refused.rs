@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::fmt::{self, Display, Formatter};
 use std::path::PathBuf;
 
@@ -5,6 +6,16 @@ use std::path::PathBuf;
 pub enum Refused {
 	Port(String),
 	Socket(PathBuf),
+}
+
+impl Refused {
+	#[must_use]
+	pub fn address(&self) -> OsString {
+		match self {
+			Self::Port(address) => address.into(),
+			Self::Socket(path) => path.into(),
+		}
+	}
 }
 
 impl Display for Refused {

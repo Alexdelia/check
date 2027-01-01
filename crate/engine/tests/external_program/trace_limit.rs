@@ -11,7 +11,7 @@ const CHAIN: &str = r#"
 echo 'if ((EPOCHSECONDS > $1)); then echo late >"$2"; exit; fi; sleep 0.01; setsid bash "$0" "$@" &' >"$top/next"
 setsid bash "$top/next" $((EPOCHSECONDS + 12)) "$top/late" </dev/null >/dev/null 2>&1 &
 "#;
-const RECORDED: &str = "[check.a]\ncommand = [\"tool\"]\ninput = \"recorded\"\n";
+const RECORDED: &str = "[check.a]\ncommand = [\"tool\"]\n";
 const SHORT: [&str; 4] = ["run", "full", "--timeout", "1500"];
 const TRACES: &str = "strace --seccomp-bpf --follow-forks -e trace=openat -o /dev/null true";
 
@@ -87,12 +87,9 @@ fn pass_that_found_nobody_at_a_port_does_not_hide_the_server_that_comes_later() 
 		.port();
 	let project = project(&format!("! (: </dev/tcp/127.0.0.1/{port}) 2>/dev/null"));
 	let shown = project.shown(&FULL);
-	assert_eq!(
-		shown,
-		format!(
-			"warning: a: nobody answered it at 127.0.0.1:{port}: result not stored\nOK 1|0/1 TIME\nexit Some(0)\n"
-		)
-	);
+	assert_eq!(shown, "OK 1|0/1 TIME\nexit Some(0)\n");
+	assert_eq!(project.code(&FULL), 0_i32);
+	assert_eq!(project.line_count("tool.log"), 1);
 	listen(&socket, 1).unwrap();
 	assert_eq!(project.code(&FULL), 1_i32);
 }

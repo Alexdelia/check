@@ -8,6 +8,7 @@ use crate::entry::Entry;
 use crate::glob_cache::GlobCache;
 use crate::graph::{Graph, Node};
 use crate::idle_exclude::idle_exclude;
+use crate::idle_input::idle_input;
 use crate::merged::Merged;
 use crate::path_choice::PathChoice;
 use crate::project_view::ProjectView;
@@ -45,6 +46,7 @@ pub(crate) fn project(
 		match builder.check(table) {
 			Ok(Some(check)) => {
 				idle_list.extend(idle_exclude(table, &check));
+				idle_list.extend(idle_input(table, &check));
 				check_list.push(check);
 				enabled_list.push(table);
 			}

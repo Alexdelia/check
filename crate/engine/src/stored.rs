@@ -186,7 +186,7 @@ fn recall_all(
 	} else {
 		(RecordedOutcome::Failed, Recalled::Failed(failure_list))
 	};
-	Ok(if planned.holds_record(store, workspace, outcome)? {
+	Ok(if planned.holds_record(store, workspace, outcome, now)? {
 		answer
 	} else {
 		Recalled::Unknown

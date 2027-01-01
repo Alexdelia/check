@@ -197,7 +197,7 @@ mkdir --parents \"$site\" && pwd >\"$site/own.pth\"\n",
 }
 
 #[test]
-fn pass_with_packages_that_changed_on_the_way_is_not_stored() {
+fn pass_with_packages_that_changed_before_its_start_counts_for_what_it_read() {
 	let project = Project::new(&[
 		("check.toml", MOVING_SETTING),
 		("data.txt", "one\n"),
@@ -209,10 +209,9 @@ fn pass_with_packages_that_changed_on_the_way_is_not_stored() {
 	project.write(&record, "1\n");
 	let told = project.check(&[]);
 	assert_eq!(told.code, Some(0_i32), "{told:?}");
-	assert!(
-		all_text(&told).contains("packages of .venv changed during the run: result not stored"),
-		"{told:?}"
-	);
+	assert!(!all_text(&told).contains("not stored"), "{told:?}");
+	let stored = project.check(&["test"]);
+	assert!(all_text(&stored).contains("CACHE"), "{stored:?}");
 	project.write(&record, "1\n");
 	let again = project.check(&["test"]);
 	assert_ne!(again.code, Some(0_i32), "{again:?}");

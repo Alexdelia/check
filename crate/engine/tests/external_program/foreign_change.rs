@@ -68,7 +68,7 @@ fn save_during_the_hook_refuses_no_commit_and_blames_no_check() {
 #[test]
 fn two_checks_are_not_blamed_for_the_same_saved_file() {
 	let project = gated_project(
-		"[check.a]\ncommand = [\"gated\"]\ninput = [\"*.txt\"]\n\n[check.b]\ncommand = [\"beside\"]\ninput = [\"*.txt\"]\n",
+		"[check.a]\ncommand = [\"gated\"]\nmarker = \"check.toml\"\ninput = [\"*.txt\"]\n\n[check.b]\ncommand = [\"beside\"]\nmarker = \"check.toml\"\ninput = [\"*.txt\"]\n",
 		"",
 	);
 	project.tool("beside", "echo run >>\"$top/beside.log\"");

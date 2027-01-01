@@ -108,9 +108,8 @@ command = ["scad-check"]
 file = ["*.scad"]
 input = []                               # reads nothing but the file
 
-[check.module]                           # any command, 1 result for the project
+[check.module]                           # any command, 1 result for the project, what it reads is traced
 command = ["nix", "build", "--no-link", ".#checks.x86_64-linux.module"]
-input = ["*.nix", "flake.lock"]
 stage = "push"
 
 [check.format]                           # a formatter that only knows how to write
@@ -127,17 +126,17 @@ Top level: `base`, `check`, `exclude`, `extend`, `hook.fix`, `minimum_version`, 
 | `format` | formatter that rewrites the files it is given |
 | `fix` | command that repairs what `command` reports |
 | `file` | files given to the command, 1 result each. On a preset: these names instead of its own; scripts it finds by their first line stay, below the folders named. `{ regex = ".." }` keeps of them only what matches |
-| `input` | files the command reads; `"recorded"`: traced instead of listed; needed with `file` or `format`, `[]` for none. `"!log/"` never counts, even when read, except the configuration of a preset and a file the command names; alone: every other file counts, a preset keeps its own |
+| `input` | needed with `file` or `format`: the files the command reads beside its own, `[]` for none. Without them what a command reads is traced by itself, and `input` names files that count too. `"!log/"` never counts, even when read, except the configuration of a preset and a file the command names, `"!~/.cache/app/"` the same below the home; alone: every other file counts, a preset keeps its own |
 | `marker` | 1 run per folder holding a file of this name |
 | `variant` | 1 run per list of arguments |
 | `batch` | several files per process |
-| `exclude` | files the command is not given, by pattern or `{ regex = ".." }`. One it reads all the same still counts, `input = ["!.."]` ends that |
+| `exclude` | files no tool is given, by pattern or `{ regex = ".." }`. One it reads all the same still counts, `input = ["!.."]` ends that. Without effect on a `command` without `file` |
 | `argument`, `config` | arguments and configuration file of a preset |
 | `limit`, `pattern`, `lint`, `profile`, .. | options of 1 preset, named in `check list --preset` |
 | `directory` | where the command runs |
 | `stage` | `commit`, `push`, `manual`, `message` |
 | `env`, `pass_env` | variables set (`{root}`, `{tmp}` are replaced), variables let through from the caller by name or pattern |
-| `cache` | `false`, or how long a pass is good: `"24h"`; it ends up to a 16th of that time earlier |
+| `cache` | `false`, or how long a pass is good: `"24h"`; it ends up to a 16th of that time earlier. `true` or a time is your promise that the result depends on nothing `check` cannot see: it is stored also without a trace and after the command used the network |
 | `network` | the result depends on the outside world |
 | `timeout`, `lane`, `after` | time limit, never at the same time, order |
 | `slot` | most processor slots it takes; without it a cargo preset starts with 4 and takes free ones, 1/4 of them stay free |
@@ -158,7 +157,7 @@ exclude = ["old/", { regex = '_pb2\.pyi?$' }]  # each entry takes away alone
 
 `regex` is Python's syntax, searched in the path from the root, as pre-commit does. Every regex of `file` must match. One that takes too long on a path: the file is judged, never repaired, 1 warning.
 
-Without `file` and `input` the whole repository is the input: slower, never wrong. An unknown key is an error with the closest name.
+A `command` without `file` and `marker` is traced: it runs again when something it read has changed, a file, a folder it listed, a program, a variable, nothing else. With `marker`, and without `input`, the whole repository is the input: slower, never wrong. An unknown key is an error with the closest name.
 
 Without `parser` the exit code alone decides. When it is bad, `check` looks in the output for places in files of the repository and shows them like findings. A path that may be two files names both. An error line without a place, or a place without a message, is shown with the end of the output below them. `+3 more in the log` are places it could not match, lines of a log that hold a place, and files only named. A check that passes while its output holds SARIF or GitHub annotations warns and names the `parser` that makes them count.
 
@@ -236,6 +235,7 @@ A result is reused only when all of this is the same: content of the inputs, con
 - the environment of a check is built from named parts, see [Environment of a check](doc/environment.md)
 - a file that moves during the run: judged again, 3 times at most, then `KO` with the names of the files that keep changing. What counts as moved, and who is blamed: [doc/verdict.md](doc/verdict.md)
 - a check that changes, removes or renames a file git tracks is `KO` and names it; only a formatter, a `fix`, or a file taken away from its input may change
+- never stored: a command that chooses by its own last run (`pytest --lf`, `--sw`, `bats --filter-status`), one that used the network or a service, its own server on `127.0.0.1` too, without `cache = true`, one that wrote over what it had read. The reason is told once, with `-v`, `--plan` and in `check report`
 - each result is stored when it ends: a run that is stopped or out of time loses only what was not judged, its last lines name the failures known so far
 - a failure is stored only when a compiler, a linter or a test judged a source: a failed build script, a missing target, a linker or a download is told and tried again next time
 - a tool that fails the same way for each of 4 files tried alone is broken: its error is told once, no file is blamed
@@ -244,6 +244,8 @@ A result is reused only when all of this is the same: content of the inputs, con
 - Rust tests: 1 result per test binary, only binaries whose inputs changed run again
 - the same work asked twice at the same time runs once, the second waits for it, as long as the first one may take; a run that waits for another one says so after 10 s. A time out of the first is no answer for a run that may wait longer
 - which files there are is remembered per worktree and `git` program: `git status` is asked only about names not seen before, and as a whole after an update of `check`, after a change of `.gitignore` or of the git configuration, in a repository with another one inside that is no submodule, and on a file system that is not local (NFS, FUSE). `check --force` asks for everything again, `check doctor` compares both, row `listing`
+- `TMPDIR` of a check is an empty folder, the same one in each run of a check in a worktree, a second one while 2 runs go at the same time
+- Python keeps the time of a source in whole seconds: bytecode, and a `.mypy_cache`, written in the second of an edit are removed before a check runs
 - results lie in `~/.cache/check` (`XDG_CACHE_HOME`, `CHECK_CACHE_DIR`); without a home that can be written, in the `.git` folder, and the copies of a commit that is judged in the temporary folder (`TMPDIR`, or `/tmp` and `/var/tmp` when that lies in a repository); without both, nothing is stored and 1 warning says so
 
 ## Environment of a check
@@ -384,7 +386,7 @@ gate = check.lib.build {
 
 Not seen, so a stored result can be too old. `check audit <name>` finds most of them, `input` closes them:
 
-- a file read by a custom command outside of its `input`
+- a file read by a command with `file`, `format` or `marker` outside of its `input`
 - in the home, a configuration file of a tool `check` does not know, and what a git `include.path` leads to; the content of a folder of a tool (`PUB_CACHE`). The global version of pyenv, rbenv, asdf, mise, nvm, fvm and rustup is seen, the one of another version manager is not
 - a file edited by hand in an installed Python package; the source of an editable install outside of the repository
 - Hatch, tox or nox behind a `Makefile` or script beside a `.venv`: the packages they use are not compared
@@ -401,15 +403,16 @@ Not seen, so a stored result can be too old. `check audit <name>` finds most of 
 
 Also:
 
-- `check` traces by itself, no `strace` is needed: Linux 5.9 or later, x86_64 or aarch64. Where it cannot (an older kernel, a container that forbids `seccomp`, `check` inside of a traced `check`) the result counts, a check with `input = "recorded"` is not stored, and 1 warning, `check doctor` and `--plan` say why
-- a traced program gets no rights of another user (`sudo`, `ping` with file capabilities), no `io_uring`, and cannot trace or filter others. A check that needs one of these is run once more without a trace and that result counts, not stored; it is remembered and runs without a trace for 1, 2, 4, 8, then 16 runs before it is traced again; `check --force <name>` traces it at once. A check whose program asks for `io_uring` (node) runs 2 times, traced and without a trace, each time it has to run. The same result both times is stored, and every file of the repository counts as its input, because the traced run may read less; a file outside of it that is read only with `io_uring` is not seen. Another result only without a trace counts, is not stored, and says so. A listed `input` runs such a check once
+- `check` traces by itself, no `strace` is needed: Linux 5.9 or later, x86_64 or aarch64. Where it cannot (an older kernel, a container that forbids `seccomp`, `check` inside of a traced `check`) the result counts, but only a check with `cache = true` or a time, or a preset that reads nothing beside its files and its configuration (`ruff`, `shellcheck`, `nixfmt`, `typos`, ..), is stored; every other command runs each time, and 1 warning, `check doctor` and `--plan` say why
+- a traced program gets no rights of another user (`sudo`, `ping` with file capabilities), no `io_uring`, and cannot trace or filter others. A check that needs one of these is run once more without a trace and that result counts, not stored; it is remembered and runs without a trace for 1, 2, 4, 8, then 16 runs before it is traced again; `check --force <name>` traces it at once. A check whose program asks for `io_uring` (node) runs 2 times, traced and without a trace, each time it has to run. The same result both times is stored, and every file of the repository counts as its input, because the traced run may read less; a file outside of it that is read only with `io_uring` is not seen. Another result only without a trace counts, is not stored, and says so
 - what a command leaves running is ended after it and named: `left running: postgres (pid 4711), ended`. What ends by itself within 100 ms, and the helpers of `multiprocessing` in Python, are not named. A daemon that made its own session is found only when the check is traced
-- `input = "recorded"` costs about 2 ms per process a check starts, up to 4 times the time of a parallel `make` of tiny files and up to 10 times that of a program that only opens or looks at files; it does not see permission bits other than execute, nor extended attributes. A check that reached for a port or socket where nobody listened is not stored. A check that reaches its time limit while traced runs once more without a trace, unless it just waited. A failed check that the trace slowed by more than about 2 s says so: a listed `input` runs it without a trace
-- `input = "recorded"`: a file counts by its content and its execute bit, also one the command only looked at, never by its time. A folder that was only looked at counts for being there, one that was listed for the names in it. `.git` counts for being there when a command looks at it; one that reads the state in it or lists it is not stored, also when the git folder has another name (`.bare`, `--separate-git-dir`) or is reached through a link
-- `input = "recorded"`: a pass is not stored when a folder the command looked at was made or moved in by another program during the run. A file that cannot be read but was looked at counts by its size, mode and times
-- `input = "recorded"` reads each file it does not know yet whole, whatever its size: a 10 GB disk image that a command only looks at costs about 4 s in every run that finds it with a new time. A file younger than 3 minutes (longer where `dirty_expire_centisecs` or `dirty_writeback_centisecs` of the kernel are set high), on a RAM disk (`tmpfs`) or on a network file system is read in every run
-- `input = "recorded"`: a file that another program changes through a shared memory mapping keeps its time for a while. Such a change is missed while the command runs, and in a container whose layers lie on a RAM disk
-- `input = "recorded"` is a record, no protection: a program that rewrites the text of a path, or changes the working folder, in one thread while another thread opens a file can hide that file
+- a trace costs about 2 ms per process a check starts, up to 4 times the time of a parallel `make` of tiny files and up to 10 times that of a program that only opens or looks at files; it does not see permission bits other than execute, nor extended attributes. A port or socket where nobody listened is asked again before the result is reused. A check that reaches its time limit while traced runs once more without a trace, unless it just waited. A failed check that the trace slowed by more than about 2 s says so
+- a traced command: a file counts by its content and its execute bit, also one the command only looked at, never by its time. A folder that was only looked at counts for being there, one that was listed for the names in it. `.git` counts for being there when a command looks at it; one that reads the state in it or lists it (`git status`, `pre-commit`, `dart analyze`) runs again after every edit and commit, also when the git folder has another name (`.bare`, `--separate-git-dir`) or is reached through a link; `input = ["!.git"]` ends that
+- a traced command: a pass is not stored when a folder the command looked at was made or moved in by another program during the run. A file that cannot be read but was looked at counts by its size, mode and times
+- a traced command: each file not known yet is read whole, whatever its size: a 10 GB disk image that a command only looks at costs about 4 s in every run that finds it with a new time. A file younger than 3 minutes (longer where `dirty_expire_centisecs` or `dirty_writeback_centisecs` of the kernel are set high), on a RAM disk (`tmpfs`) or on a network file system is read in every run
+- a traced command: a file that another program changes through a shared memory mapping that is still open keeps its time for a while. Such a change is missed while the command runs, sometimes after it too, and in a container whose layers lie on a RAM disk
+- not seen either: mypy run by hand 2 times around an edit in the same second; a package edited by hand 2 times in 1 second before the first run; a check that passes only while its own output is absent (`mkdir build`); a program that prints its `PATH`
+- a trace is a record, no protection: a program that rewrites the text of a path, or changes the working folder, in one thread while another thread opens a file can hide that file
 - `--fix`: an edit made by an editor in the same microseconds can be lost; extended attributes of a repaired file are lost
 - a commit hook lists the index a last time right before it ends, and refuses the commit when it is no longer the judged one; a `git add` in the 2 to 20 ms between that and git reading the index is committed unjudged
 - cache folder deleted right after a SIGKILL inside `--fix`: drafts stay beside the files, delete `.check-<digits>-*`

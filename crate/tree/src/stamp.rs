@@ -38,6 +38,11 @@ impl Stamp {
 	}
 
 	#[must_use]
+	pub const fn is_empty(&self) -> bool {
+		self.size == 0
+	}
+
+	#[must_use]
 	pub fn is_old_at(&self, moment: SystemTime) -> bool {
 		let old_after = if self.changed.1 == 0 {
 			WHOLE_SECOND_OLD_AFTER

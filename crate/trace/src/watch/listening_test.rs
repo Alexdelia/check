@@ -1,8 +1,15 @@
+use std::ffi::OsStr;
 use std::os::linux::net::SocketAddrExt as _;
 use std::os::unix::net::{SocketAddr as SocketAddrUnix, UnixListener};
 use std::process;
 
-use crate::watch::listening::{Door, has_port, has_socket};
+use rustix::net::{
+	AddressFamily, Ipv4Addr, SocketAddrV4, SocketFlags, SocketType, bind, getsockname, listen,
+	socket_with,
+};
+
+use crate::Refused;
+use crate::watch::listening::{Door, has_port, has_socket, refuses};
 
 const TCP: &str = "  sl  local_address rem_address   st tx_queue
    0: 0100007F:0277 00000000:0000 0A 00000000:00000000
@@ -46,4 +53,31 @@ fn abstract_socket_is_free_until_somebody_listens() {
 	assert!(!door.has_nobody_behind());
 	drop(listener);
 	assert!(door.has_nobody_behind());
+}
+
+#[test]
+fn refusal_is_asked_again_by_its_address() {
+	let name = format!("@check-trace-refusal-{number}", number = process::id());
+	let refused = Refused::Socket(name.clone().into());
+	assert!(refuses(&refused.address()));
+	let address = SocketAddrUnix::from_abstract_name(name.trim_start_matches('@')).unwrap();
+	let listener = UnixListener::bind_addr(&address).unwrap();
+	assert!(!refuses(&refused.address()));
+	drop(listener);
+
+	let socket = socket_with(
+		AddressFamily::INET,
+		SocketType::STREAM,
+		SocketFlags::CLOEXEC,
+		None,
+	)
+	.unwrap();
+	bind(&socket, &SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0)).unwrap();
+	listen(&socket, 1).unwrap();
+	let open = SocketAddrV4::try_from(getsockname(&socket).unwrap()).unwrap();
+	let port = Refused::Port(open.to_string());
+	assert!(!refuses(&port.address()));
+	for unknown in ["192.0.2.1:1", "no address"] {
+		assert!(!refuses(OsStr::new(unknown)), "{unknown}");
+	}
 }

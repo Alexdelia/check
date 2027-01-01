@@ -1,21 +1,24 @@
 use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use jiff::Timestamp;
 use once::{Key, KeyEncoder};
 use setting::Check;
-use trace::{Place, ProjectRoot, RecordedInput};
+use trace::{ChangedName, Place, ProjectRoot, refuses};
 use verdict::VerdictStore;
 use workspace::{View, Workspace};
 
 use crate::answer::Trust;
+use crate::repository_state::RepositoryState;
+use crate::stored_record::{Known, StoredRecord};
 use crate::unread_store::UnreadStore;
-use crate::unrecorded_path::UnrecordedPath;
+use crate::used_place::UsedPlace;
 
 const DOMAIN: &str = "check recorded input";
 const FAILURE_DOMAIN: &str = "check recorded input of a failure";
-const FORMAT_VERSION: u32 = 3;
+const FORMAT_VERSION: u32 = 4;
 const KEPT: usize = 8;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -36,14 +39,35 @@ impl RecordedOutcome {
 	}
 }
 
+#[derive(Clone, Debug)]
+pub(crate) struct Validity {
+	pub limit: Option<Duration>,
+	pub now: Timestamp,
+	pub promise: Option<String>,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct RecordedMemory {
-	failed_list: Vec<RecordedInput>,
-	passed_list: Vec<RecordedInput>,
+	failed_list: Vec<StoredRecord>,
+	passed_list: Vec<StoredRecord>,
 }
 
 impl RecordedMemory {
-	fn holds_beyond_the_tree(&self, workspace: &Workspace, unrecorded: &UnrecordedPath) -> bool {
+	pub(crate) fn changed_name_list(
+		&self,
+		workspace: &Workspace,
+		used_place: &UsedPlace,
+	) -> Vec<ChangedName> {
+		let Some(Known::Trace(recorded)) = self.newest().map(|record| &record.known) else {
+			return Vec::new();
+		};
+		let own_place = used_place.at(&workspace.root, &[]);
+		with_place(&workspace.view(), &own_place, |place| {
+			recorded.changed_name_list(place).unwrap_or_default()
+		})
+	}
+
+	fn holds_beyond_the_tree(&self, workspace: &Workspace, used_place: &UsedPlace) -> bool {
 		let tree = &workspace.listing.tree;
 		let base = workspace.base.as_ref().map(|found| &found.tree);
 		let is_beyond = |path: &Path| {
@@ -53,23 +77,28 @@ impl RecordedMemory {
 					.flatten()
 					.any(|known| known.contains(path) || known.has_folder(path))
 		};
-		let place_unrecorded = unrecorded.at(&workspace.root, &[]);
-		with_place(&workspace.view(), &place_unrecorded, |place| {
-			self.passed_list
-				.iter()
-				.any(|recorded| matches!(recorded.difference_of(place, &is_beyond), Ok(None)))
+		let own_place = used_place.at(&workspace.root, &[]);
+		with_place(&workspace.view(), &own_place, |place| {
+			self.passed_list.iter().any(|record| match &record.known {
+				Known::Promise(_) => false,
+				Known::Trace(recorded) => {
+					matches!(recorded.difference_of(place, &is_beyond), Ok(None))
+				}
+			})
 		})
 	}
 
-	pub(crate) fn keep(
-		store: &VerdictStore,
-		key: &Key,
-		recorded: &RecordedInput,
-		now: Timestamp,
-	) -> io::Result<()> {
-		store
-			.store()
-			.push_record(key, &serde_json::to_vec(recorded)?, KEPT, now)
+	pub(crate) fn keep(store: &VerdictStore, key: &Key, record: StoredRecord) -> io::Result<()> {
+		let now = record.made;
+		store.store().push_record(key, &record.text()?, KEPT, now)
+	}
+
+	fn newest(&self) -> Option<&StoredRecord> {
+		self.failed_list
+			.first()
+			.into_iter()
+			.chain(self.passed_list.first())
+			.max_by_key(|record| record.made)
 	}
 
 	pub(crate) fn of(
@@ -90,13 +119,17 @@ impl RecordedMemory {
 			.map(Some)
 	}
 
+	pub(crate) const fn proves_no_pass(&self) -> bool {
+		self.passed_list.is_empty()
+	}
+
 	pub(crate) fn read(store: &VerdictStore, identity: &Key) -> io::Result<Self> {
-		let read = |outcome: RecordedOutcome| -> io::Result<Vec<RecordedInput>> {
+		let read = |outcome: RecordedOutcome| -> io::Result<Vec<StoredRecord>> {
 			Ok(store
 				.store()
 				.record_list(&outcome.key(identity))?
 				.iter()
-				.filter_map(|byte_list| serde_json::from_slice(byte_list).ok())
+				.filter_map(|byte_list| StoredRecord::read(byte_list))
 				.collect())
 		};
 		Ok(Self {
@@ -108,41 +141,52 @@ impl RecordedMemory {
 	pub(crate) fn touches(
 		&self,
 		workspace: &Workspace,
-		unrecorded: &UnrecordedPath,
+		used_place: &UsedPlace,
 		touched_set: &BTreeSet<PathBuf>,
 	) -> bool {
-		self.passed_list.is_empty()
-			|| touched_set.iter().any(|path| {
-				self.failed_list
-					.iter()
-					.chain(&self.passed_list)
-					.any(|recorded| recorded.touches(path))
-			})
-			|| !self.holds_beyond_the_tree(workspace, unrecorded)
+		touched_set.iter().any(|path| {
+			self.failed_list
+				.iter()
+				.chain(&self.passed_list)
+				.any(|record| match &record.known {
+					Known::Promise(_) => true,
+					Known::Trace(recorded) => recorded.touches(path),
+				})
+		}) || !self.holds_beyond_the_tree(workspace, used_place)
 	}
 
-	fn trust(&self, view: &View<'_>, unrecorded: &UnrecordedPath) -> Trust {
-		with_place(view, unrecorded, |place| {
-			let holds = |recorded_list: &[RecordedInput]| {
-				recorded_list
-					.iter()
-					.rev()
-					.any(|recorded| matches!(recorded.difference(place), Ok(None)))
+	fn trust(&self, view: &View<'_>, used_place: &UsedPlace, validity: &Validity) -> Trust {
+		with_place(view, used_place, |place| {
+			let holds = |record_list: &[StoredRecord], limit: Option<Duration>| {
+				record_list.iter().any(|record| {
+					record.is_fresh(limit, validity.now)
+						&& match &record.known {
+							Known::Promise(text) => Some(text) == validity.promise.as_ref(),
+							Known::Trace(recorded) => {
+								matches!(recorded.difference(place), Ok(None))
+							}
+						}
+				})
 			};
 			Trust {
-				failure: holds(&self.failed_list),
-				pass: holds(&self.passed_list),
+				failure: holds(&self.failed_list, None),
+				pass: holds(&self.passed_list, validity.limit),
 			}
 		})
 	}
 
-	pub(crate) fn trust_in(&self, workspace: &Workspace, unrecorded: &UnrecordedPath) -> Trust {
+	pub(crate) fn trust_in(
+		&self,
+		workspace: &Workspace,
+		used_place: &UsedPlace,
+		validity: &Validity,
+	) -> Trust {
 		if self.failed_list.is_empty() && self.passed_list.is_empty() {
 			return Trust::default();
 		}
-		let place_unrecorded = unrecorded.at(&workspace.root, &[]);
+		let own_place = used_place.at(&workspace.root, &[]);
 		if workspace.is_worktree() {
-			return self.trust(&workspace.view(), &place_unrecorded);
+			return self.trust(&workspace.view(), &own_place, validity);
 		}
 		workspace
 			.disk()
@@ -151,7 +195,8 @@ impl RecordedMemory {
 			.map_or_else(Trust::default, |disk| {
 				self.trust(
 					&workspace.view_of(&disk, &workspace.root),
-					&place_unrecorded,
+					&own_place,
+					validity,
 				)
 			})
 	}
@@ -159,17 +204,21 @@ impl RecordedMemory {
 
 pub(crate) fn with_place<Output>(
 	view: &View<'_>,
-	unrecorded: &UnrecordedPath,
+	used_place: &UsedPlace,
 	act: impl FnOnce(&Place<'_>) -> Output,
 ) -> Output {
 	let tree = &view.listing.tree;
 	let root = ProjectRoot::new(view.place);
+	let repository = RepositoryState::new(view);
 	act(&Place {
-		fixed: &|path: &Path| unrecorded.is_fixed(path),
+		fixed: &|path: &Path| used_place.is_fixed(path),
+		program: &|name| used_place.program_path().path(name),
+		refuses: &|address| refuses(address),
+		repository: &|path: &Path| repository.of(path),
 		..Place::new(
 			view.place,
-			&|path, access| unrecorded.role(path, access, &root, tree),
-			&|path, metadata| unrecorded.stamp_table().content(path, metadata),
+			&|path, access| used_place.role(path, access, &root, tree),
+			&|path, metadata| used_place.stamp_table().content(path, metadata),
 		)
 	})
 }

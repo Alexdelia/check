@@ -6,7 +6,7 @@ use workspace::Target;
 
 use crate::sandbox::Sandbox;
 
-const SETTING: &str = "[check.each]\ncommand = [\"tool\", \"dx/a.toml\"]\nfile = [\"*.txt\"]\ninput = []\n[check.all]\ncommand = [\"./dx/run.sh\"]\ninput = [\"*.txt\"]\n";
+const SETTING: &str = "[check.each]\ncommand = [\"tool\", \"dx/a.toml\"]\nfile = [\"*.txt\"]\ninput = []\n[check.all]\ncommand = [\"./dx/run.sh\"]\nmarker = \"check.toml\"\ninput = [\"*.txt\"]\n";
 
 fn assert_same_keys(plan: &Plan, sandbox: &Sandbox, expected: [bool; 2]) {
 	let workspace = sandbox.workspace(sandbox.target.clone());
@@ -57,7 +57,7 @@ fn index_is_judged_and_not_the_worktree() {
 	sandbox.git(&["add", "a.txt"]);
 	assert_eq!(
 		sandbox.outcome(),
-		["each passed 1 run [a.txt]", "all passed 0 run [project]"]
+		["each passed 1 run [a.txt]", "all passed 0 run []"]
 	);
 	sandbox.git(&["add", "dx/a.toml"]);
 	assert_eq!(sandbox.outcome()[0], "each passed 0 run [a.txt b.txt]");
@@ -70,7 +70,7 @@ fn staged_script_is_the_program_that_counts() {
 	sandbox.write("dx/run.sh", "2");
 	assert_eq!(sandbox.outcome()[1], "all passed 1 run []");
 	sandbox.git(&["add", "dx/run.sh"]);
-	assert_eq!(sandbox.outcome()[1], "all passed 0 run [project]");
+	assert_eq!(sandbox.outcome()[1], "all passed 0 run []");
 }
 
 #[test]
@@ -112,14 +112,14 @@ fn file_that_nobody_staged_is_not_in_the_index() {
 	let mut sandbox = staged();
 	sandbox.write(
 		"check.toml",
-		"[check.all]\ncommand = [\"tool\"]\ninput = [\"*.txt\", \"local.cfg\"]\n",
+		"[check.all]\ncommand = [\"tool\"]\nmarker = \"check.toml\"\ninput = [\"*.txt\", \"local.cfg\"]\n",
 	);
 	sandbox.commit("local");
 	sandbox.pass();
 	sandbox.write("local.cfg", "1");
 	assert_eq!(sandbox.outcome(), ["all passed 1 run []"]);
 	sandbox.target = Target::Worktree;
-	assert_eq!(sandbox.outcome(), ["all passed 0 run [project]"]);
+	assert_eq!(sandbox.outcome(), ["all passed 0 run []"]);
 }
 
 #[test]
@@ -127,7 +127,7 @@ fn file_ignored_by_git_is_the_same_for_every_target() {
 	let mut sandbox = staged();
 	sandbox.write(
 		"check.toml",
-		"[check.all]\ncommand = [\"tool\"]\ninput = [\"*.txt\", \"local.cfg\"]\n",
+		"[check.all]\ncommand = [\"tool\"]\nmarker = \"check.toml\"\ninput = [\"*.txt\", \"local.cfg\"]\n",
 	);
 	sandbox.write(".gitignore", "local.cfg\n");
 	sandbox.commit("ignore");
@@ -137,7 +137,7 @@ fn file_ignored_by_git_is_the_same_for_every_target() {
 	sandbox.target = Target::Worktree;
 	assert_eq!(sandbox.outcome(), ["all passed 1 run []"]);
 	sandbox.write("local.cfg", "2");
-	assert_eq!(sandbox.outcome(), ["all passed 0 run [project]"]);
+	assert_eq!(sandbox.outcome(), ["all passed 0 run []"]);
 	sandbox.target = Target::Index(None);
-	assert_eq!(sandbox.outcome(), ["all passed 0 run [project]"]);
+	assert_eq!(sandbox.outcome(), ["all passed 0 run []"]);
 }

@@ -9,6 +9,7 @@ use tree::Stamp;
 use crate::RecordEnd;
 use crate::recorded_test::{LATER, bench, keep, trace_of};
 use crate::test_support::bench::Bench;
+use crate::test_support::first_use::with_first_use;
 
 fn age(bench: &Bench, name: &str, second: u64) {
 	let time: SystemTime = UNIX_EPOCH.checked_add(Duration::from_secs(second)).unwrap();
@@ -31,10 +32,10 @@ fn is_remembered(bench: &Bench, name: &str) -> bool {
 
 fn looked_at(bench: &Bench, name: &str) -> Trace {
 	let top = bench.disk.root.parent().unwrap();
-	Trace {
+	with_first_use(Trace {
 		access_map: BTreeMap::from([(top.join(name), Access::Stat)]),
 		..Trace::default()
-	}
+	})
 }
 
 fn table_file(bench: &Bench) -> PathBuf {
@@ -93,10 +94,7 @@ fn names_in_the_repository_are_no_input_and_its_own_name_is_left_out() {
 	fs::remove_file(&repository).unwrap();
 	fs::create_dir_all(&repository).unwrap();
 	let listed = trace_of(&bench, &[(".git", Access::List)]);
-	assert!(matches!(
-		keep(&bench, &listed, LATER),
-		RecordEnd::LeftOut(_)
-	));
+	assert_eq!(keep(&bench, &listed, LATER), RecordEnd::Kept);
 }
 
 #[test]
@@ -135,11 +133,8 @@ fn input_somebody_changed_before_the_run_wrote_its_known_content_back_proves_not
 
 	bench.disk.write("../outside", "2");
 	bench.disk.write("../outside", "1");
-	let RecordEnd::LeftOut(cause) = keep(&bench, &trace, before_the_run) else {
-		panic!("the run read 2");
-	};
-	assert!(
-		cause.starts_with("the run changed its own input"),
-		"{cause}"
+	assert_eq!(
+		keep(&bench, &trace, before_the_run),
+		RecordEnd::OwnChange(bench.disk.root.parent().unwrap().join("outside"))
 	);
 }

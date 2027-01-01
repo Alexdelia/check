@@ -11,6 +11,7 @@ use serde_json::Value;
 use tempfile::TempDir;
 
 use crate::outer::Outer;
+use crate::settled_file::settle;
 use crate::shown::masked;
 
 pub(crate) struct Project {
@@ -26,6 +27,10 @@ impl Project {
 	}
 
 	pub(crate) fn call(&self, argument_list: &[&str]) -> Call {
+		settle(
+			&[&self.path("bin"), &self.path(""), &self.root],
+			&self.path("tmp/probe"),
+		);
 		let program = engine_program();
 		let base = self.environment(Call::new(&program, &self.root));
 		let call = match &self.outer {

@@ -7,6 +7,9 @@ const EVERY_FILE: &str = "**";
 const NAMED_LIMIT: usize = 3;
 
 pub(crate) fn left_out_text(check: &Check, path_set: &BTreeSet<PathBuf>) -> String {
+	if check.recorded {
+		return format!("input = {list}", list = pattern_text(None, "!", path_set));
+	}
 	if check.preset.is_none() || check.unit == UnitRule::File {
 		return format!("exclude = {list}", list = pattern_text(None, "", path_set));
 	}

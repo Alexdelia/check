@@ -1,11 +1,13 @@
 use std::collections::BTreeMap;
-use std::fs;
+use std::fs::{self, Metadata};
+use std::io;
 use std::os::unix::fs::symlink;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
 use plan::{RecordEnd, RecordedOutcome, RecordedRun};
 use trace::{Access, Trace};
+use tree::Stamp;
 use workspace::Target;
 
 use crate::sandbox::Sandbox;
@@ -14,7 +16,7 @@ const LATER: Timestamp = Timestamp::constant(4_000_000_000, 0);
 const PASSED: [&str; 1] = ["a passed 1 run []"];
 const SETTING: &str = "[check.a]\ncommand = [\"tool\"]\ninput = \"recorded\"\n";
 
-fn is_kept(sandbox: &Sandbox, path: PathBuf, wanted: Access) -> bool {
+fn keep(sandbox: &Sandbox, path: PathBuf, wanted: Access) -> RecordEnd {
 	let access = if path.exists() {
 		wanted
 	} else {
@@ -22,7 +24,7 @@ fn is_kept(sandbox: &Sandbox, path: PathBuf, wanted: Access) -> bool {
 	};
 	let workspace = sandbox.workspace(Target::Worktree);
 	let plan = sandbox.plan_of(&workspace);
-	let end = plan.check_list[0]
+	plan.check_list[0]
 		.keep_recorded(&RecordedRun {
 			counts_whole_tree: false,
 			now: LATER,
@@ -31,13 +33,37 @@ fn is_kept(sandbox: &Sandbox, path: PathBuf, wanted: Access) -> bool {
 			started: LATER,
 			store: &sandbox.store,
 			trace: &Trace {
+				first_own_map: stamp_map(&path, fs::symlink_metadata(&path)),
+				first_seen_map: stamp_map(&path, fs::metadata(&path)),
 				access_map: BTreeMap::from([(path, access)]),
 				..Trace::default()
 			},
 			view: &workspace.view(),
 		})
-		.unwrap();
-	end == RecordEnd::Kept
+		.unwrap()
+}
+
+fn stamp_map(path: &Path, found: io::Result<Metadata>) -> BTreeMap<PathBuf, Stamp> {
+	found
+		.ok()
+		.map(|metadata| (path.to_path_buf(), Stamp::of(&metadata)))
+		.into_iter()
+		.collect()
+}
+
+fn outcome_after_each_change(sandbox: &Sandbox, path: &Path, access: Access) -> [bool; 3] {
+	assert_eq!(
+		keep(sandbox, path.to_path_buf(), access),
+		RecordEnd::Kept,
+		"{path:?}"
+	);
+	let stays_passed = || sandbox.outcome() == PASSED;
+	let at_first = stays_passed();
+	sandbox.write("b.txt", "2");
+	let after_an_edit = stays_passed();
+	sandbox.git(&["add", "."]);
+	sandbox.git(&["commit", "--quiet", "--message", "b"]);
+	[at_first, after_an_edit, stays_passed()]
 }
 
 fn with_git_folder_elsewhere() -> Sandbox {
@@ -54,63 +80,116 @@ fn with_git_folder_elsewhere() -> Sandbox {
 }
 
 #[test]
-fn state_in_a_git_folder_of_another_name_is_never_stored() {
-	let sandbox = with_git_folder_elsewhere();
+fn name_git_does_not_know_is_no_state_of_the_repository() {
+	for name in ["conda-meta/history", "pyvenv.cfg"] {
+		let mut sandbox = Sandbox::new(SETTING, &[("a.txt", "a")]);
+		sandbox.option.full = true;
+		let path = sandbox.root.join(".git").join(name);
+		assert_eq!(
+			outcome_after_each_change(&sandbox, &path, Access::Absent),
+			[true, true, true],
+			"{name}"
+		);
+	}
+}
+
+#[test]
+fn git_folder_the_user_takes_away_never_counts() {
+	for (name, access) in [(".git/HEAD", Access::Read), (".git", Access::List)] {
+		let setting = "[check.a]\ncommand = [\"tool\"]\ninput = [\"!.git\"]\n";
+		let mut sandbox = Sandbox::new(setting, &[("a.txt", "a")]);
+		sandbox.option.full = true;
+		assert_eq!(
+			outcome_after_each_change(&sandbox, &sandbox.root.join(name), access),
+			[true, true, true],
+			"{name}"
+		);
+	}
+}
+
+#[test]
+fn used_state_of_the_repository_is_every_file_and_the_commit() {
 	for (name, access) in [
 		("", Access::List),
 		("MERGE_HEAD", Access::Stat),
 		("config", Access::Read),
 		("index", Access::Read),
-		("info/exclude", Access::List),
 		("refs/heads", Access::List),
-		("refs/heads", Access::Stat),
 		("refs/heads/main", Access::Read),
 	] {
+		let sandbox = with_git_folder_elsewhere();
 		let path = sandbox.path("store").join(name);
-		assert!(!is_kept(&sandbox, path, access), "{name} {access:?}");
+		assert_eq!(
+			outcome_after_each_change(&sandbox, &path, access),
+			[true, false, false],
+			"{name}"
+		);
 	}
+}
+
+#[test]
+fn place_of_the_repository_holds_after_an_edit_and_a_commit() {
 	for (name, access) in [
 		("", Access::Stat),
 		("commondir", Access::Read),
 		("info/exclude", Access::Read),
 	] {
+		let sandbox = with_git_folder_elsewhere();
 		let path = sandbox.path("store").join(name);
-		assert!(is_kept(&sandbox, path, access), "{name} {access:?}");
+		assert_eq!(
+			outcome_after_each_change(&sandbox, &path, access),
+			[true; 3],
+			"{name}"
+		);
 	}
+	let linked = with_git_folder_elsewhere().in_worktree("linked");
+	let path = linked.root.join(".git");
+	assert_eq!(
+		outcome_after_each_change(&linked, &path, Access::Read),
+		[true; 3]
+	);
 }
 
 #[test]
-fn state_seen_through_a_link_to_the_git_folder_is_never_stored() {
-	let sandbox = Sandbox::new(SETTING, &[]);
-	symlink(".git", sandbox.root.join("way")).unwrap();
-	for name in ["MERGE_HEAD", "index"] {
-		let path = sandbox.root.join("way").join(name);
-		assert!(!is_kept(&sandbox, path, Access::Read), "{name}");
-	}
-	assert!(is_kept(&sandbox, sandbox.root.join("way"), Access::Stat));
-}
+fn state_seen_through_a_link_is_the_state_of_the_repository() {
+	let through = Sandbox::new(SETTING, &[]);
+	symlink(".git", through.root.join("way")).unwrap();
+	let index = through.root.join("way/index");
+	assert_eq!(
+		outcome_after_each_change(&through, &index, Access::Read),
+		[true, false, false]
+	);
 
-#[test]
-fn state_behind_a_git_folder_that_is_a_link_is_never_stored() {
-	let sandbox = Sandbox::new(SETTING, &[]);
-	let store = sandbox.path("store");
-	fs::rename(sandbox.root.join(".git"), &store).unwrap();
-	symlink(&store, sandbox.root.join(".git")).unwrap();
-	for name in ["MERGE_HEAD", "index"] {
-		assert!(!is_kept(&sandbox, store.join(name), Access::Read), "{name}");
-	}
-	assert!(is_kept(&sandbox, store, Access::Stat));
+	let mut moved = Sandbox::new(SETTING, &[]);
+	moved.option.full = true;
+	let store = moved.path("store");
+	fs::rename(moved.root.join(".git"), &store).unwrap();
+	symlink(&store, moved.root.join(".git")).unwrap();
+	assert_eq!(
+		outcome_after_each_change(&moved, &store.join("index"), Access::Read),
+		[true, false, false]
+	);
 }
 
 #[test]
 fn worktree_inside_the_git_folder_is_no_state_of_it() {
 	let sandbox = with_git_folder_elsewhere().in_worktree("store/inner");
-	for name in ["config", "worktrees/inner/HEAD"] {
-		let path = sandbox.path("store").join(name);
-		assert!(!is_kept(&sandbox, path, Access::Read), "{name}");
-	}
-	assert!(is_kept(&sandbox, sandbox.root.join("a.txt"), Access::Read));
+	let file = sandbox.root.join("a.txt");
+	assert_eq!(
+		outcome_after_each_change(&sandbox, &file, Access::Read),
+		[true; 3]
+	);
+	fs::write(file, "2").unwrap();
+	assert_ne!(sandbox.outcome(), PASSED);
+}
+
+#[test]
+fn staged_state_counts_with_the_state_of_the_repository() {
+	let sandbox = with_git_folder_elsewhere();
+	sandbox.write("b.txt", "2");
+	let index = sandbox.path("store/index");
+	assert_eq!(keep(&sandbox, index, Access::Read), RecordEnd::Kept);
 	assert_eq!(sandbox.outcome(), PASSED);
-	fs::write(sandbox.root.join("a.txt"), "2").unwrap();
+	sandbox.git(&["add", "b.txt"]);
 	assert_ne!(sandbox.outcome(), PASSED);
 }

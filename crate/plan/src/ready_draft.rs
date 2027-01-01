@@ -11,13 +11,14 @@ use crate::age_limit::age_limit;
 use crate::answer::Answer;
 use crate::check_survey::CheckSurvey;
 use crate::entry_text::entry_text;
-use crate::identity::{HISTORY, Identity};
+use crate::identity::Identity;
 use crate::outside_memory::OutsideMemory;
 use crate::path_text::path_text;
 use crate::unit::{Unit, UnitPlace};
 use crate::unread_store::UnreadStore;
+use crate::unstored::unstored;
 use crate::why::Why;
-use crate::{PlannedUnit, ReadyCheck};
+use crate::{PlannedUnit, ReadyCheck, Reason};
 
 #[derive(Debug)]
 pub(crate) struct ReadyDraft<'plan> {
@@ -25,8 +26,10 @@ pub(crate) struct ReadyDraft<'plan> {
 	pub environment: CheckEnvironment,
 	pub held_map: BTreeMap<PathBuf, ByteRule>,
 	pub identity: &'plan Identity<'plan>,
+	pub input: Option<Reason>,
 	pub is_forced: bool,
 	pub outside: OutsideMemory,
+	pub promise: Option<String>,
 	pub store: Option<&'plan VerdictStore>,
 	pub survey: &'plan CheckSurvey<'plan>,
 	pub work: Key,
@@ -146,13 +149,15 @@ impl ReadyDraft<'_> {
 		};
 		let run_list: Vec<PlannedUnit> = self.answer.run_list.iter().map(Unit::planned).collect();
 		let last = self.last_run(&run_list)?;
+		let unstored = self.unstored(&run_list)?;
 		let reason = Why {
+			input: self.input.as_ref(),
 			is_expired: self.answer.is_expired,
 			is_forced: self.is_forced,
-			is_outdated: self.answer.is_outdated,
 			last: last.as_ref(),
 			record: &record,
 			run_list: &run_list,
+			unstored: unstored.as_deref(),
 		}
 		.reason();
 		let ignored_set = self.ignored_set();
@@ -174,7 +179,8 @@ impl ReadyDraft<'_> {
 			outside: self.outside,
 			outward: self.identity.draft.outward.clone(),
 			passed_list: self.answer.passed_list,
-			reads_history: self.identity.draft.part_map.contains_key(HISTORY),
+			promise: self.promise,
+			reads_history: self.identity.draft.reads_history,
 			reason,
 			record,
 			run_list,
@@ -192,8 +198,20 @@ impl ReadyDraft<'_> {
 			self.survey
 				.position_list
 				.iter()
+				.filter(|_| !self.survey.check.recorded)
 				.find_map(|position| self.survey.link.unkeyed(*position))
 		})
+	}
+
+	fn unstored(&self, run_list: &[PlannedUnit]) -> io::Result<Option<String>> {
+		self.store
+			.filter(|_| !run_list.is_empty() && self.input.is_none())
+			.map(|store| {
+				unstored(store, &self.identity.key)
+					.map_err(|error| UnreadStore::error(store, error))
+			})
+			.transpose()
+			.map(Option::flatten)
 	}
 }
 

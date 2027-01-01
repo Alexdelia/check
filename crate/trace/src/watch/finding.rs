@@ -1,3 +1,4 @@
+use once::ContentHash;
 use tree::Stamp;
 
 use crate::action::{Action, ActionKind};
@@ -13,6 +14,7 @@ pub(crate) enum Finding {
 	Done(Action),
 	Doubt(Doubt),
 	Folder(Vec<u8>),
+	Listing(Vec<u8>, ContentHash),
 	Named(Vec<u8>, FirstUse),
 	NewSession(u32),
 	OtherView(&'static str),

@@ -14,7 +14,8 @@ use crate::project_view::ProjectView;
 use crate::script_glob::script_glob_list;
 use crate::unit_rule::unit_rule;
 use crate::{
-	FileRule, OwnGlob, PartialExclude, PatternSet, Preset, PresetReach, SettingError, UnitRule,
+	FileRule, LeftOut, OwnGlob, PartialExclude, PatternSet, Preset, PresetReach, SettingError,
+	UnitRule,
 };
 
 const EVERY_FILE: &str = "**";
@@ -22,10 +23,12 @@ const NEGATION: char = '!';
 
 #[derive(Clone, Debug)]
 pub(crate) struct Selection {
+	pub counted: Option<FileRule>,
 	pub exclude_list: Vec<PartialExclude>,
 	pub file: FileRule,
 	pub glob_list: Vec<OwnGlob>,
 	pub input: Option<FileRule>,
+	pub left_out: LeftOut,
 	pub recorded: bool,
 	pub unit: UnitRule,
 }
@@ -45,17 +48,22 @@ impl SelectionSource<'_> {
 		not_negated(self.given())
 	}
 
-	fn exclude_list(self) -> Result<Vec<PartialExclude>, String> {
-		let taken: Vec<String> = self
-			.named_list()
-			.iter()
-			.chain(self.given())
-			.filter_map(|text| text.strip_prefix(NEGATION))
-			.map(str::to_owned)
-			.collect();
+	fn counted(self, recorded: bool) -> Result<Option<FileRule>, String> {
+		if !recorded || self.added_list().is_empty() {
+			return Ok(None);
+		}
+		self.input_rule(self.given(), &[]).map(Some)
+	}
+
+	fn exclude_list(self, recorded: bool) -> Result<Vec<PartialExclude>, String> {
+		let taken = without_sign(self.named_list().iter().chain(self.given()));
 		[
 			PathChoice::from(taken),
-			self.value.exclude.clone().unwrap_or_default(),
+			self.value
+				.exclude
+				.clone()
+				.filter(|_| !recorded)
+				.unwrap_or_default(),
 		]
 		.iter()
 		.filter(|choice| !choice.is_empty())
@@ -116,21 +124,28 @@ impl SelectionSource<'_> {
 	pub(crate) fn find(self, table: &CheckTable<'_>) -> Result<Selection, SettingError> {
 		let unit = unit_rule(table, self.value, &self.origin)?;
 		verify_input(table, self.value, &self.origin, (self.project, &unit))?;
+		let recorded = unit == UnitRule::Project && matches!(self.origin, Origin::Command(_));
 		let (file, input) = if unit == UnitRule::File {
 			self.file().and_then(|file| Ok((file, self.file_input()?)))
 		} else {
-			self.project_input()
+			self.project_input(recorded)
 				.map(|input| (FileRule::default(), Some(input)))
 		}
 		.map_err(|cause| table.place.error(cause))?;
 		Ok(Selection {
+			counted: self
+				.counted(recorded)
+				.map_err(|cause| table.place.error(cause))?,
 			exclude_list: self
-				.exclude_list()
+				.exclude_list(recorded)
 				.map_err(|cause| table.place.error(cause))?,
 			file,
 			glob_list: own_glob_list(self.cache, table, self.value)?,
 			input,
-			recorded: self.value.input == Some(InputValue::Recorded),
+			left_out: self
+				.left_out(recorded)
+				.map_err(|cause| table.place.error(cause))?,
+			recorded,
 			unit,
 		})
 	}
@@ -159,6 +174,13 @@ impl SelectionSource<'_> {
 			&[&PathChoice::from(owned(preset_exclude))],
 			&Arc::default(),
 		)
+	}
+
+	fn left_out(self, recorded: bool) -> Result<LeftOut, String> {
+		if !recorded {
+			return Ok(LeftOut::default());
+		}
+		LeftOut::build(self.cache, &without_sign(self.given().iter()))
 	}
 
 	fn named_list(&self) -> &[String] {
@@ -202,10 +224,10 @@ impl SelectionSource<'_> {
 		})
 	}
 
-	fn project_input(self) -> Result<FileRule, String> {
+	fn project_input(self, recorded: bool) -> Result<FileRule, String> {
 		match self.origin.preset() {
 			Some(preset) if !reads_every_file(preset.file) => self.part_input(preset),
-			_ if self.added_list().is_empty() => self.other_input(),
+			_ if recorded || self.added_list().is_empty() => self.other_input(),
 			_ => self.input_rule(self.given(), &[]),
 		}
 	}
@@ -249,4 +271,11 @@ fn not_negated(text_list: &[String]) -> Vec<String> {
 
 fn owned(text_list: &[&str]) -> Vec<String> {
 	text_list.iter().map(|&text| text.to_owned()).collect()
+}
+
+fn without_sign<'text>(text_iter: impl Iterator<Item = &'text String>) -> Vec<String> {
+	text_iter
+		.filter_map(|text| text.strip_prefix(NEGATION))
+		.map(str::to_owned)
+		.collect()
 }

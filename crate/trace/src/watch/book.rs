@@ -49,6 +49,7 @@ impl Book {
 			Finding::Done(action) => page.run_log.done(action, line),
 			Finding::Doubt(doubt) => self.doubt_list.add(doubt, thread, line),
 			Finding::Folder(folder) => page.run_log.know_folder(&folder),
+			Finding::Listing(folder, found) => page.run_log.first_listed(folder, found),
 			Finding::Named(path, first) => page.run_log.first_used(path, first),
 			Finding::NewSession(session) => self.household.add_session(session),
 			Finding::OtherView(name) => {

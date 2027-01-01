@@ -8,7 +8,7 @@ use crate::word::word_project;
 
 #[test]
 fn recorded_check_runs_again_only_for_a_file_it_read() {
-	let project = Project::new("[check.a]\ncommand = [\"reader\"]\ninput = \"recorded\"\n");
+	let project = Project::new("[check.a]\ncommand = [\"reader\"]\n");
 	project.tool("reader", "echo run >>\"$top/reader.log\"; cat a.txt");
 	project.write("a.txt", "a\n");
 	project.write("b.txt", "b\n");
@@ -24,8 +24,8 @@ fn recorded_check_runs_again_only_for_a_file_it_read() {
 #[test]
 fn lane_lets_1_check_run_at_a_time_across_processes() {
 	let project = Project::new(
-		"[check.a]\ncommand = [\"gated\"]\ninput = [\"**\"]\nlane = \"port\"\n\n\
-		[check.b]\ncommand = [\"free\"]\ninput = [\"**\"]\nlane = \"port\"\n",
+		"[check.a]\ncommand = [\"gated\"]\nmarker = \"check.toml\"\ninput = [\"**\"]\nlane = \"port\"\n\n\
+		[check.b]\ncommand = [\"free\"]\nmarker = \"check.toml\"\ninput = [\"**\"]\nlane = \"port\"\n",
 	);
 	project.tool(
 		"gated",
@@ -50,8 +50,9 @@ fn lane_lets_1_check_run_at_a_time_across_processes() {
 
 #[test]
 fn finding_in_a_file_that_is_not_touched_is_counted_after_the_others() {
-	let project =
-		Project::new("[check.a]\ncommand = [\"both\"]\ninput = [\"*.txt\"]\nparser = \"gcc\"\n");
+	let project = Project::new(
+		"[check.a]\ncommand = [\"both\"]\nmarker = \"check.toml\"\ninput = [\"*.txt\"]\nparser = \"gcc\"\n",
+	);
 	project.tool(
 		"both",
 		"echo \"far.txt:1:1: error: old\"; echo \"near.txt:1:1: error: new\"; exit 1",

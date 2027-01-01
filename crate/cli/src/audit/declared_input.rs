@@ -1,6 +1,8 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use setting::FileRule;
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct DeclaredInput {
 	pub own_set: BTreeSet<PathBuf>,
@@ -17,6 +19,19 @@ pub(crate) struct StepRead {
 pub(crate) struct AuditResult {
 	pub undeclared_set: BTreeSet<PathBuf>,
 	pub unread_set: BTreeSet<PathBuf>,
+}
+
+impl AuditResult {
+	pub(crate) fn of_recorded(self, counted: Option<&FileRule>) -> Self {
+		Self {
+			undeclared_set: BTreeSet::new(),
+			unread_set: self
+				.unread_set
+				.into_iter()
+				.filter(|path| counted.is_some_and(|rule| rule.selects_kept(path)))
+				.collect(),
+		}
+	}
 }
 
 impl DeclaredInput {

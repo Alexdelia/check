@@ -123,7 +123,7 @@ fn shares_the_system(found: &FoundEnvironment) -> bool {
 	})
 }
 
-fn shim_root(program: &Path) -> Option<PathBuf> {
+pub(crate) fn shim_root(program: &Path) -> Option<PathBuf> {
 	let folder = [Some(program.to_path_buf()), fs::canonicalize(program).ok()]
 		.into_iter()
 		.flatten()
