@@ -1,6 +1,7 @@
 use std::fs;
 
 use capture::{Captured, StepEnd};
+use finding::ProjectFile;
 use futures::executor::block_on;
 use futures::future::join;
 use judge::{CommandRequest, judge_command};
@@ -208,8 +209,10 @@ fn checks_that_share_a_file_and_the_permits_keep_their_own_verdict() {
 		permit: &permit,
 		permit_count: 1,
 		progress: &|_| {},
+		project_file: &ProjectFile::new(Vec::new),
 		root: &root,
 		scratch: &scratch,
+		settled: &|_| {},
 		step: &step,
 		subject_list: &subject_list,
 	};

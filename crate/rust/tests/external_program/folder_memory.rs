@@ -1,7 +1,9 @@
 use std::fs;
+use std::future::ready;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use capture::LocalFuture;
 use once::Key;
 use rust::TestMemory;
 
@@ -24,6 +26,10 @@ impl FolderMemory {
 impl TestMemory for FolderMemory {
 	fn memo(&self, name: &Key) -> Option<Vec<u8>> {
 		fs::read(self.path("memo", name)).ok()
+	}
+
+	fn obstacle(&self) -> LocalFuture<'_, Option<String>> {
+		Box::pin(ready(None))
 	}
 
 	fn passed(&self, key: &Key) -> bool {

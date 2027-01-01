@@ -37,16 +37,29 @@ fn judge_variant<'call>(
 		let mut queue: VecDeque<Target> = target_list(request, argv).into();
 		let mut running = FuturesUnordered::new();
 		loop {
-			while !tool.is_halted() && running.len() < request.permit_count.max(1) {
-				let Some(target) = queue.pop_front() else {
+			while !tool.is_halted()
+				&& !state.is_useless()
+				&& running.len() < request.permit_count.max(1)
+			{
+				let Some(target) = queue.pop_front_if(|target| !state.is_waiting(target)) else {
 					break;
 				};
+				if state.is_pointless(&target) {
+					continue;
+				}
 				running.push(tool.run(argv, target));
 			}
 			let Some((target, end)) = running.next().await else {
 				break;
 			};
-			queue.extend(state.settle(target, end));
+			let (probe_list, next_list): (Vec<Target>, Vec<Target>) = state
+				.settle(target, end)
+				.into_iter()
+				.partition(|next| matches!(next, Target::Probe(_)));
+			for probe in probe_list.into_iter().rev() {
+				queue.push_front(probe);
+			}
+			queue.extend(next_list);
 		}
 	})
 }

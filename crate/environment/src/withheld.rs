@@ -5,15 +5,13 @@ use crate::name_pattern::matches;
 use crate::variable_name::is_barred;
 
 const NAMED_LIMIT: usize = 3;
-const SESSION_LIST: [&str; 43] = [
+const SESSION_LIST: [&str; 39] = [
 	"BASH*",
 	"CHECK_*",
 	"COLORTERM",
 	"COLUMNS",
-	"DBUS_*",
 	"DESKTOP_*",
 	"DIRENV_*",
-	"DISPLAY",
 	"EDITOR",
 	"HISTCONTROL",
 	"HISTFILE*",
@@ -44,9 +42,7 @@ const SESSION_LIST: [&str; 43] = [
 	"TERM*",
 	"USER*",
 	"VISUAL",
-	"WAYLAND_*",
 	"WINDOWID",
-	"XAUTHORITY",
 	"XDG_*",
 	"ZSH*",
 ];

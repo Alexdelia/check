@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use jiff::Timestamp;
@@ -214,6 +215,11 @@ fn run_that_cannot_be_trusted_is_left_out() {
 			LATER,
 			"changed its own input",
 		),
+		(
+			&modified(bench.disk.path(".git/index")),
+			LATER,
+			"changed its own input",
+		),
 		(&read, started_before_the_edit, "changed during the run"),
 	] {
 		let RecordEnd::LeftOut(cause) = keep(&bench, trace, started) else {
@@ -222,7 +228,7 @@ fn run_that_cannot_be_trusted_is_left_out() {
 		assert!(cause.contains(word), "{cause}");
 		assert!(bench.outcome()[0].starts_with("a run project"));
 	}
-	for harmless in ["target/check/lint/x", ".git/index", "../run/x"] {
+	for harmless in ["target/check/lint/x", "../run/x"] {
 		let path = bench.disk.path(harmless);
 		let clean: PathBuf = if harmless.starts_with("..") {
 			bench.disk.path("../run").join("x")
@@ -238,8 +244,12 @@ fn state_files_of_cargo_are_left_out() {
 	let bench = bench();
 	let workspace = bench.workspace();
 	let home = Path::new("/h/.cargo");
-	let unrecorded = UnrecordedPath::new(&workspace, &[("CARGO_HOME".into(), home.into())])
-		.at(&bench.disk.root, &[]);
+	let unrecorded = UnrecordedPath::new(
+		&workspace,
+		&[("CARGO_HOME".into(), home.into())],
+		Arc::default(),
+	)
+	.at(&bench.disk.root, &[]);
 	for name in [".global-cache", ".package-cache", ".package-cache-mutate"] {
 		assert!(unrecorded.covers(&home.join(name)));
 	}

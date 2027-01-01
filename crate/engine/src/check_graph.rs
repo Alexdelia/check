@@ -12,8 +12,8 @@ use plan::{PlanState, PlannedCheck, ReadyCheck};
 use proc::ReportRowHandle;
 use setting::Kind;
 
+use crate::attempt_series::AttemptSeries;
 use crate::check_end::CheckEnd;
-use crate::check_job::CheckJob;
 use crate::check_log::written;
 use crate::check_run::CheckRun;
 use crate::open_file::OpenFileBudget;
@@ -56,14 +56,14 @@ impl<'run> CheckGraph<'run> {
 			let Some(row) = found else {
 				return;
 			};
-			let job = CheckJob {
+			let series = AttemptSeries {
 				planned,
 				ready,
 				row: Some(&row),
 				run: self.run,
 				stop,
 			};
-			let end = job.end().await;
+			let end = series.end().await;
 			drop(row);
 			self.settle(planned, end);
 		})
@@ -164,11 +164,7 @@ impl<'run> CheckGraph<'run> {
 		if self.run.option.fail_fast && end.is_failure() {
 			self.run.is_failed_fast.set(true);
 		}
-		let logged = if end.is_failure() && end.log.is_none() && !end.text.is_empty() {
-			written(self.run, name, "stored result\n", end)
-		} else {
-			end
-		};
+		let logged = written(self.run, name, end);
 		let row = self
 			.row_map
 			.borrow_mut()

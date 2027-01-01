@@ -26,6 +26,7 @@ mod ignore_rule;
 #[cfg(test)]
 mod ignore_rule_test;
 mod install_help;
+mod movable_value;
 mod named_file;
 mod nested_setting;
 mod nix_base;
@@ -95,6 +96,9 @@ mod shown_word;
 mod shown_word_test;
 mod target_tree;
 mod target_warning;
+mod terminal_file;
+#[cfg(test)]
+mod terminal_file_test;
 #[cfg(test)]
 mod test_support;
 mod unreadable_setting;
@@ -106,6 +110,7 @@ mod workspace;
 
 pub use base_tree::{BaseDefinition, BaseTree};
 pub use cache_folder::CacheFolder;
+pub use disk_listing::OWN_TARGET_FOLDER;
 pub use found_setting::FoundSetting;
 pub use host::Host;
 pub use nix_store::is_in_store;
@@ -120,5 +125,6 @@ pub use setting_file::{SettingFile, SettingOrigin};
 pub use setting_request::SettingRequest;
 pub use shell_state::ShellState;
 pub use shown_word::shown_word;
+pub use terminal_file::TerminalFile;
 pub use view::View;
 pub use workspace::Workspace;

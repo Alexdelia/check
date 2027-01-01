@@ -1,8 +1,10 @@
 use std::cell::RefCell;
 use std::fs;
+use std::future::ready;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use capture::LocalFuture;
 use futures::executor::block_on;
 use once::{Key, KeyEncoder};
 use rust::TestMemory;
@@ -21,6 +23,10 @@ struct ListMemory(RefCell<Vec<&'static str>>);
 impl TestMemory for ListMemory {
 	fn memo(&self, _name: &Key) -> Option<Vec<u8>> {
 		Some(b"memo".to_vec())
+	}
+
+	fn obstacle(&self) -> LocalFuture<'_, Option<String>> {
+		Box::pin(ready(Some("obstacle".to_owned())))
 	}
 
 	fn passed(&self, _key: &Key) -> bool {
@@ -100,6 +106,7 @@ fn nothing_is_recorded_once_an_input_moved() {
 	assert!(guarded.passed(&key()));
 	assert_eq!(guarded.memo(&key()), Some(b"memo".to_vec()));
 	assert_eq!(guarded.profile(&key()), Some(PathBuf::from("profile")));
+	assert_eq!(block_on(guarded.obstacle()).as_deref(), Some("obstacle"));
 	fs::write(folder.path().join("other/data"), "two").unwrap();
 	drop(guarded.set_memo(&key(), &[]).unwrap_err());
 	assert_eq!(

@@ -7,68 +7,49 @@ use capture::{LocalFuture, on_thread};
 use plan::{RecordEnd, RecordedOutcome, RecordedRun};
 use trace::Trace;
 
+use crate::attempt::TraceWish;
 use crate::check_job::CheckJob;
-use crate::execution::Prepared;
+use crate::execution::Execution;
 use crate::private_folder::CheckFolder;
 use crate::step_lane::Tracer;
-use crate::workplace::Workplace;
 
 const TRACE_FOLDER: &str = "trace";
 
+pub(crate) type RunTrace = io::Result<Option<Arc<Trace>>>;
+
 pub(crate) fn keep_recorded<'call>(
 	job: &'call CheckJob<'call>,
-	place: &'call Workplace,
-	prepared: &'call Prepared,
+	execution: &'call Execution<'call>,
+	trace: Option<Arc<Trace>>,
 	outcome: RecordedOutcome,
 ) -> LocalFuture<'call, io::Result<RecordEnd>> {
 	Box::pin(async move {
-		let Some(tracer) = prepared.tracer.clone() else {
+		let Some(known) = trace else {
 			return Ok(RecordEnd::LeftOut(
 				"strace is not on the PATH, what the check reads cannot be recorded".to_owned(),
 			));
 		};
 		let workspace = Arc::clone(&job.run.opened.workspace);
+		let listing = job.listing();
 		let store = job.run.opened.store.clone();
 		let planned = Arc::clone(job.planned);
-		let root = place.root.clone();
+		let root = execution.admission.place.root.clone();
 		let run_folder_list: Vec<PathBuf> = job.run.private_path().into_iter().collect();
-		let started = prepared.started;
+		let started = execution.prepared.started;
 		let now = job.run.session.clock().now();
-		let directory = root.join(&job.planned.check.directory);
 		on_thread(move || {
-			let trace = read_trace(&tracer.folder, &directory)?;
-			let view = if workspace.is_worktree() {
-				workspace.view()
-			} else {
-				workspace.view_of(&workspace.listing, &root)
-			};
 			planned.keep_recorded(&RecordedRun {
 				now,
 				outcome,
 				run_folder_list: &run_folder_list,
 				started,
 				store: &store,
-				trace: &trace,
-				view: &view,
+				trace: &known,
+				view: &workspace.view_of(listing.get(), &root),
 			})
 		})
 		.await?
 	})
-}
-
-pub(crate) fn tracer(job: &CheckJob<'_>, folder: &CheckFolder) -> io::Result<Option<Tracer>> {
-	if !job.planned.check.recorded {
-		return Ok(None);
-	}
-	let Some(program) = job.run.tracer() else {
-		return Ok(None);
-	};
-	let place = folder.scratch.join(TRACE_FOLDER);
-	fs::create_dir_all(&place)?;
-	Ok(Some(Tracer {
-		folder: place,
-		program,
-	}))
 }
 
 fn read_trace(folder: &Path, directory: &Path) -> io::Result<Trace> {
@@ -81,4 +62,42 @@ fn read_trace(folder: &Path, directory: &Path) -> io::Result<Trace> {
 		source = Box::new(source.chain(BufReader::new(File::open(path)?)));
 	}
 	Trace::read(source, directory)
+}
+
+pub(crate) fn run_trace<'call>(
+	job: &'call CheckJob<'call>,
+	execution: &'call Execution<'call>,
+) -> LocalFuture<'call, RunTrace> {
+	Box::pin(async move {
+		let Some(tracer) = execution.prepared.tracer.clone() else {
+			return Ok(None);
+		};
+		let directory = execution
+			.admission
+			.place
+			.root
+			.join(&job.planned.check.directory);
+		on_thread(move || read_trace(&tracer.folder, &directory))
+			.await?
+			.map(|trace| Some(Arc::new(trace)))
+	})
+}
+
+pub(crate) fn tracer(
+	job: &CheckJob<'_>,
+	folder: &CheckFolder,
+	wish: TraceWish,
+) -> io::Result<Option<Tracer>> {
+	if !job.planned.check.recorded && wish != TraceWish::Proof {
+		return Ok(None);
+	}
+	let Some(program) = job.run.tracer() else {
+		return Ok(None);
+	};
+	let place = folder.scratch.join(TRACE_FOLDER);
+	fs::create_dir_all(&place)?;
+	Ok(Some(Tracer {
+		folder: place,
+		program,
+	}))
 }

@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(from = "LiteralForm", into = "LiteralForm")]
-pub(crate) struct Literal(Vec<u8>);
+pub struct Literal(Vec<u8>);
 
 #[derive(Deserialize, Serialize)]
 #[serde(untagged)]

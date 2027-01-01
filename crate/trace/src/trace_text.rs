@@ -13,6 +13,7 @@ pub struct Trace {
 	pub access_map: BTreeMap<PathBuf, Access>,
 	pub created_set: BTreeSet<PathBuf>,
 	pub modified_set: BTreeSet<PathBuf>,
+	pub replaced_set: BTreeSet<PathBuf>,
 	pub unseen_list: Vec<Unseen>,
 	pub written_set: BTreeSet<PathBuf>,
 }

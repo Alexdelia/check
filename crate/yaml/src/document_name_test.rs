@@ -1,12 +1,6 @@
-use serde_json::{Value, json};
+use serde_json::json;
 
-use crate::document_list;
-
-fn value_of(text: &str) -> Value {
-	let document_list = document_list(text).expect(text);
-	assert!(document_list.len() <= 1, "{text}: {document_list:?}");
-	document_list.first().map_or(Value::Null, Value::from)
-}
+use crate::test_support::value_of;
 
 #[test]
 fn name_stands_for_what_it_marks() {

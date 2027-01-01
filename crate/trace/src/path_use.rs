@@ -91,7 +91,7 @@ impl PathUse {
 		is_content_changed || is_mode_changed || was_needed
 	}
 
-	fn is_own(&self) -> bool {
+	pub(crate) fn is_own(&self) -> bool {
 		self.own_since() != NEVER
 	}
 

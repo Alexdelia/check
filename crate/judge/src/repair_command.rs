@@ -61,6 +61,7 @@ const fn repaired(end: JudgeEnd, text: String) -> Judgment {
 		failed_list: Vec::new(),
 		note: None,
 		passed_list: Vec::new(),
+		remark_list: Vec::new(),
 		text,
 	}
 }
@@ -81,7 +82,7 @@ fn repairing(command: &ToolCommand) -> Option<ToolCommand> {
 
 fn unit_count(target: &Target) -> u64 {
 	match target {
-		Target::Directory(_) | Target::Project => 1,
+		Target::Directory(_) | Target::Probe(_) | Target::Project => 1,
 		Target::FileList(file_list) => wide(file_list.len()),
 	}
 }

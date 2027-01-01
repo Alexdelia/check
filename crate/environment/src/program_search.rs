@@ -11,8 +11,9 @@ pub(crate) struct FoundProgram {
 
 #[derive(Clone, Copy)]
 pub(crate) struct ProgramSearch<'search> {
-	pub caller_folder_list: &'search [PathBuf],
-	pub shell_folder_list: Option<&'search [PathBuf]>,
+	pub caller: &'search [PathBuf],
+	pub found: &'search [PathBuf],
+	pub shell: Option<&'search [PathBuf]>,
 }
 
 impl ProgramSearch<'_> {
@@ -25,18 +26,28 @@ impl ProgramSearch<'_> {
 					path,
 				});
 		}
-		self.shell_folder_list
-			.and_then(|folder_list| found_in(folder_list, name))
+		found_in(self.found, name)
+			.or_else(|| found_in(self.shell?, name))
 			.map(|path| FoundProgram {
 				is_linked: false,
 				path,
 			})
 			.or_else(|| {
-				found_in(self.caller_folder_list, name).map(|path| FoundProgram {
-					is_linked: self.shell_folder_list.is_some(),
+				found_in(self.caller, name).map(|path| FoundProgram {
+					is_linked: self.shell.is_some(),
 					path,
 				})
 			})
+	}
+
+	pub(crate) fn find_list(&self, name: &str) -> Vec<PathBuf> {
+		self.found
+			.iter()
+			.chain(self.shell.into_iter().flatten())
+			.chain(self.caller)
+			.map(|folder| folder.join(name))
+			.filter(|path| is_program(path))
+			.collect()
 	}
 }
 

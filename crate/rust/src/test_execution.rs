@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use capture::{Captured, LocalFuture};
 
+use crate::binary_flow::BinaryFlow;
 use crate::failure_cause::{FailureCauseMap, failure_cause_map};
 use crate::selection::Choice;
 use crate::target_runner::{NO_PROFILE, PROFILE_FILE_VARIABLE, PROFILE_FOLDER_VARIABLE};
@@ -56,13 +57,13 @@ pub(crate) struct TestExecution {
 	pub passed: bool,
 }
 
-struct ProgressCounter<'run> {
-	log: RefCell<TestLog>,
+struct ProgressCounter<'run, 'choice> {
+	flow: &'run BinaryFlow<'choice>,
 	progress: &'run dyn Fn(TestProgress),
 	total: RefCell<u64>,
 }
 
-impl ProgressCounter<'_> {
+impl ProgressCounter<'_, '_> {
 	fn add_line(&self, line: &str) {
 		if let Some(total) = started_total(line) {
 			let _: u64 = self.total.replace(total);
@@ -72,14 +73,13 @@ impl ProgressCounter<'_> {
 			});
 			return;
 		}
-		let mut log = self.log.borrow_mut();
-		let before = log.sum(TestGroup::ran);
-		log.add_line(line);
-		let done = log.sum(TestGroup::ran);
+		let before = self.flow.sum(TestGroup::ran);
+		self.flow.add_line(line);
+		let done = self.flow.sum(TestGroup::ran);
 		if done != before {
 			(self.progress)(TestProgress {
 				done,
-				failed: log.sum(TestGroup::failed),
+				failed: self.flow.sum(TestGroup::failed),
 				total: done.max(*self.total.borrow()),
 			});
 		}
@@ -109,18 +109,21 @@ pub(crate) fn profile_folder(request: &TestRequest<'_>) -> PathBuf {
 	request.scratch.join(PROFILE_FOLDER)
 }
 
-pub(crate) fn execute<'run>(
+pub(crate) fn execute<'run, 'choice>(
 	toolbox: &'run Toolbox<'run>,
 	build: &'run TestBuild,
 	metadata: &'run [u8],
-	selected_list: &'run [&'run Choice<'run>],
+	flow: &'run BinaryFlow<'choice>,
 	progress: &'run dyn Fn(TestProgress),
-) -> LocalFuture<'run, Halted<TestExecution>> {
+) -> LocalFuture<'run, Halted<TestExecution>>
+where
+	'choice: 'run,
+{
 	Box::pin(async move {
-		let argument_list = argument_list(toolbox, build, metadata, selected_list)
+		let argument_list = argument_list(toolbox, build, metadata, flow.selected_list)
 			.map_err(|error| broken(format!("cannot prepare the test run: {error}"), ""))?;
 		let counter = ProgressCounter {
-			log: RefCell::default(),
+			flow,
 			progress,
 			total: RefCell::default(),
 		};

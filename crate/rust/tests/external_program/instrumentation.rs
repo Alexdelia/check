@@ -53,7 +53,10 @@ fn variables_are_those_of_cargo_llvm_cov() {
 		.filter(|(name, _)| name.contains("RUSTC_WRAPPER"))
 		.collect();
 	let step = BuildCall::default();
-	assert_eq!(sandbox.run_with(&step), rust::TestEnd::Stopped);
+	assert_eq!(
+		sandbox.run_with(&step),
+		rust::TestEnd::Stopped(rust::UnfinishedTest::default())
+	);
 	let call = step.0.into_inner().unwrap();
 	let ours: BTreeMap<String, String> = call
 		.env_list()

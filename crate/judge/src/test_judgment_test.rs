@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use finding::Finding;
-use rust::{CoverageCount, CoverageFloor, CoverageReport, TestEnd, TestReport};
+use rust::{CoverageCount, CoverageFloor, CoverageReport, TestEnd, TestReport, UnfinishedTest};
 use verdict::{JudgeEnd, Subject};
 
 use crate::TestJudgment;
@@ -180,15 +180,19 @@ fn end_without_a_verdict_passes_nothing() {
 		broken("cannot find llvm-cov; add the llvm-tools").as_deref(),
 		Some("llvm-cov")
 	);
-	let stopped = TestJudgment::of(TestEnd::Stopped).judgment;
+	let stopped = TestJudgment::of(TestEnd::Stopped(UnfinishedTest::default())).judgment;
 	assert_eq!(
 		(stopped.end, stopped.passed_list),
 		(JudgeEnd::Stopped, Vec::new())
 	);
-	let late = TestJudgment::of(TestEnd::TimedOut {
+	let known = Finding::error("three: it is bad");
+	let late = TestJudgment::of(TestEnd::TimedOut(UnfinishedTest {
+		finding_list: vec![known.clone()],
 		text: "late".to_owned(),
-	})
+	}))
 	.judgment;
+	assert_eq!(late.failure_list()[0].finding_list, [known]);
+	assert!(!late.failed_list[0].is_proven);
 	assert_eq!(
 		(late.end, late.passed_list),
 		(JudgeEnd::TimedOut, Vec::new())

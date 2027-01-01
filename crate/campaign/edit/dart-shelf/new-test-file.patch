@@ -1,0 +1,11 @@
+# a new red test file: the recorded inputs cannot hold it
+diff --git a/pkgs/shelf/test/zebra_test.dart b/pkgs/shelf/test/zebra_test.dart
+new file mode 100644
+--- /dev/null
++++ b/pkgs/shelf/test/zebra_test.dart
+@@ -0,0 +1,5 @@
++import 'package:test/test.dart';
++
++void main() {
++  test('zebra', () => expect(1, 2));
++}

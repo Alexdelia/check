@@ -1,13 +1,29 @@
 use capture::Captured;
+use finding::Finding;
 
-use crate::TestReport;
+use crate::{TestReport, UnfinishedTest};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum TestEnd {
 	Broken { message: String, text: String },
 	Judged(TestReport),
-	Stopped,
-	TimedOut { text: String },
+	Stopped(UnfinishedTest),
+	TimedOut(UnfinishedTest),
+}
+
+impl TestEnd {
+	pub(crate) fn with_finding_list(self, finding_list: Vec<Finding>) -> Self {
+		let known = |unfinished| UnfinishedTest {
+			finding_list,
+			..unfinished
+		};
+		match self {
+			Self::Stopped(unfinished) => Self::Stopped(known(unfinished)),
+			Self::TimedOut(unfinished) => Self::TimedOut(known(unfinished)),
+			Self::Broken { message, text } => Self::Broken { message, text },
+			Self::Judged(report) => Self::Judged(report),
+		}
+	}
 }
 
 pub(crate) type Halted<T> = Result<T, Box<TestEnd>>;

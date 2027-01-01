@@ -19,6 +19,7 @@ mod lexer_property_test;
 #[cfg(test)]
 mod lexer_test;
 mod literal;
+mod module;
 mod module_attribute;
 mod module_outline;
 #[cfg(test)]
@@ -26,6 +27,8 @@ mod module_outline_test;
 mod module_place;
 #[cfg(test)]
 mod module_root_test;
+#[cfg(test)]
+mod module_test;
 mod module_walk;
 #[cfg(test)]
 mod module_walk_test;
@@ -48,6 +51,7 @@ pub use code::Code;
 pub use dart_directive::{Directive, DirectiveKind, directive_list};
 pub use file_access::FileAccess;
 pub use inclusion::Inclusion;
+pub use module::{Module, ModuleSearch};
 pub use module_outline::{InlineModule, ModuleItem, ModuleOutline};
 pub use module_walk::{ReachedModule, SourceTree, reached_module};
 pub use pubspec::{Pubspec, pubspec};

@@ -14,8 +14,9 @@ fn project(body: &str) -> Project {
 
 #[test]
 fn hanging_tool_that_ignores_the_first_signal_is_stopped_at_its_timeout() {
-	let project =
-		project("trap '' TERM INT\necho started\nwhile :; do read -r -t 1 <>\"$top/never\"; done");
+	let project = project(
+		"trap '' TERM INT\necho started\nwhile ((SECONDS < 30)); do read -r -t 1 <>\"$top/never\"; done",
+	);
 	drop(project.fifo("never"));
 
 	assert_snapshot!(
@@ -32,13 +33,17 @@ fn hanging_tool_that_ignores_the_first_signal_is_stopped_at_its_timeout() {
 fn flood_is_cut_and_never_passes() {
 	let project = project("line=$(printf '%04000d' 0)\nyes \"$line\"");
 
-	let output = project.shown(&["run", "full"]);
+	let output = project.shown(&["run", "full", "--timeout", "110000"]);
 	let shown = output
 		.split_inclusive('\n')
 		.skip_while(|line| line.starts_with("RUN a "))
 		.collect::<String>();
+	let head: String = shown.chars().take(600).collect();
 
-	assert!(shown.starts_with("KO a TIME\nerror: stopped after 64 MiB of output\n"));
+	assert!(
+		shown.starts_with("KO a TIME\nerror: stopped after 64 MiB of output\n"),
+		"{head}"
+	);
 	assert!(shown.ends_with("KO 0|1/1 TIME a\nexit Some(1)\n"));
 	assert!(shown.lines().count() < 30);
 	assert!(shown.lines().all(|line| line.len() < 320));

@@ -1,6 +1,7 @@
 use std::path::Path;
+use std::sync::Arc;
 
-use verdict::{Breakage, FailedUnit, Failure, JudgeEnd, JudgeProgress, Judgment, Subject};
+use verdict::{Breakage, FailedUnit, Failure, JudgeEnd, JudgeProgress, Judgment, Subject, UnitEnd};
 
 use crate::difference::difference;
 use crate::judged_file::JudgedFile;
@@ -14,6 +15,8 @@ pub(crate) struct Ledger {
 	failed_list: Vec<FailedUnit>,
 	last_word: String,
 	passed_list: Vec<Subject>,
+	told_failed: usize,
+	told_passed: usize,
 	total: usize,
 }
 
@@ -38,7 +41,9 @@ impl Ledger {
 					place = finding.place()
 				),
 				finding_list: vec![finding],
+				..Failure::default()
 			},
+			group: Arc::default(),
 			is_proven: true,
 			subject: Subject::File(file.path.clone()),
 		});
@@ -77,6 +82,7 @@ impl Ledger {
 				failed_list: self.failed_list,
 				note: None,
 				passed_list: self.passed_list,
+				remark_list: Vec::new(),
 			},
 			change_list: self.change_list,
 		}
@@ -90,6 +96,8 @@ impl Ledger {
 			failed_list: Vec::new(),
 			last_word: String::new(),
 			passed_list: Vec::new(),
+			told_failed: 0,
+			told_passed: 0,
 			total: 0,
 		}
 	}
@@ -116,6 +124,19 @@ impl Ledger {
 			.map(String::as_str)
 			.collect::<Vec<_>>()
 			.join("\n")
+	}
+
+	pub(crate) fn untold_list(&mut self) -> Vec<UnitEnd> {
+		let failed_list = self.failed_list.iter().skip(self.told_failed);
+		let passed_list = self.passed_list.iter().skip(self.told_passed);
+		let untold_list = failed_list
+			.cloned()
+			.map(UnitEnd::Failed)
+			.chain(passed_list.cloned().map(UnitEnd::Passed))
+			.collect();
+		self.told_failed = self.failed_list.len();
+		self.told_passed = self.passed_list.len();
+		untold_list
 	}
 }
 

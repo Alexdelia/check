@@ -18,9 +18,11 @@ use crate::{
 };
 
 const EVERY_FILE: &str = "**";
+const NEGATION: char = '!';
 
 #[derive(Clone, Debug)]
 pub(crate) struct Selection {
+	pub exclude_list: Vec<PartialExclude>,
 	pub file: FileRule,
 	pub glob_list: Vec<OwnGlob>,
 	pub input: Option<FileRule>,
@@ -41,6 +43,24 @@ pub(crate) struct SelectionSource<'text> {
 impl SelectionSource<'_> {
 	fn added_list(self) -> Vec<String> {
 		not_negated(self.given())
+	}
+
+	fn exclude_list(self) -> Result<Vec<PartialExclude>, String> {
+		let taken: Vec<String> = self
+			.named_list()
+			.iter()
+			.chain(self.given())
+			.filter_map(|text| text.strip_prefix(NEGATION))
+			.map(str::to_owned)
+			.collect();
+		[
+			PathChoice::from(taken),
+			self.value.exclude.clone().unwrap_or_default(),
+		]
+		.iter()
+		.filter(|choice| !choice.is_empty())
+		.map(|choice| PartialExclude::build(self.cache, choice))
+		.collect()
 	}
 
 	fn file(self) -> Result<FileRule, String> {
@@ -104,6 +124,9 @@ impl SelectionSource<'_> {
 		}
 		.map_err(|cause| table.place.error(cause))?;
 		Ok(Selection {
+			exclude_list: self
+				.exclude_list()
+				.map_err(|cause| table.place.error(cause))?,
 			file,
 			glob_list: own_glob_list(self.cache, table, self.value)?,
 			input,

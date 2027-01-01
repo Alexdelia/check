@@ -1,4 +1,5 @@
 use std::fmt::Write as _;
+use std::fs;
 
 use insta::assert_snapshot;
 
@@ -53,6 +54,25 @@ fn finding_is_shown_with_its_log_and_a_stored_failure_names_the_way_out() {
 	assert_eq!(project.line_count("word.log"), 1);
 	assert_eq!(project.code(&["run", "force"]), 1_i32);
 	assert_eq!(project.line_count("word.log"), 2);
+}
+
+#[test]
+fn log_holds_every_failure_the_answer_names() {
+	let project = word_project();
+	project.write("a.txt", "bad\n");
+	project.write("b.txt", "good\n");
+	assert_eq!(project.code(&["run", "full"]), 1_i32);
+	project.write("b.txt", "bad\n");
+
+	let document = project.document(&["run", "json", "full"]);
+	let log = fs::read_to_string(document["check"][0]["log"].as_str().unwrap()).unwrap();
+	assert_eq!(project.line_count("word.log"), 3);
+	for name in ["a.txt", "b.txt"] {
+		assert!(
+			log.contains(&format!("{name}:1:1: error: bad word")),
+			"{log}"
+		);
+	}
 }
 
 #[test]

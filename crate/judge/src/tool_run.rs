@@ -117,6 +117,7 @@ impl<'run> ToolRun<'run> {
 				directory: target.directory(self.request),
 				place: &place,
 				program: &program,
+				project_file: self.request.project_file,
 			}
 			.outcome(step_end)
 			.await;
@@ -140,7 +141,7 @@ impl<'run> ToolRun<'run> {
 			copied_list: copied_list(self.request, target).unwrap_or_default(),
 			folder: match target {
 				Target::Directory(directory) => Some(directory),
-				Target::FileList(_) | Target::Project => None,
+				Target::FileList(_) | Target::Probe(_) | Target::Project => None,
 			},
 			output: &outcome.output,
 			remark: outcome.remark.as_deref(),

@@ -33,7 +33,7 @@ fn command_with_file_judges_each_file_at_commit() {
 	assert_eq!(command.file_limit, Some(1));
 	assert_eq!(command.pass_exit_list, [0_i32]);
 	assert_eq!(command.finding_exit_list, [0_i32; 0]);
-	assert_eq!(command.parser, Parser::Raw);
+	assert_eq!(command.parser, Parser::Guess);
 	assert!(!command.warning_fails);
 }
 

@@ -4,6 +4,8 @@ use insta::assert_snapshot;
 
 use crate::project::Project;
 
+const ROW_COUNT: usize = 3;
+const ROW_LENGTH: usize = 3;
 const SETTING: &str = "
 preset = [\"final-newline\"]
 
@@ -45,6 +47,25 @@ fn project() -> Project {
 	project
 }
 
+fn with_sorted_row(shown: &str) -> String {
+	let line_list: Vec<&str> = shown.lines().collect();
+	let (row_list, rest) = line_list.split_at(ROW_COUNT * ROW_LENGTH);
+	let mut sorted_list: Vec<&[&str]> = row_list.chunks(ROW_LENGTH).collect();
+	sorted_list.sort_unstable();
+	let mut name_list: Vec<&str> = rest[1].split(' ').collect();
+	name_list[3..].sort_unstable();
+	let total = name_list.join(" ");
+	[
+		sorted_list.concat().as_slice(),
+		&rest[..1],
+		&[total.as_str()],
+		&rest[2..],
+		&[""],
+	]
+	.concat()
+	.join("\n")
+}
+
 fn text(project: &Project, name: &str) -> String {
 	fs::read_to_string(project.root().join(name)).unwrap()
 }
@@ -57,7 +78,7 @@ fn repair_mends_every_kind_and_judges_the_result() {
 	project.write("a.tidy", "a  b\n");
 	project.write("a.md", "no end");
 
-	assert_snapshot!("before_repair", project.shown(&["run", "--jobs", "1"]));
+	assert_snapshot!("before_repair", with_sorted_row(&project.shown(&["run"])));
 	assert_snapshot!("repaired", project.shown(&["run", "fix"]));
 	assert_eq!(text(&project, "a.txt"), "good\n");
 	assert_eq!(text(&project, "a.tidy"), "a b\n");

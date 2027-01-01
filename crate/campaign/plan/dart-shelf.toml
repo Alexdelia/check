@@ -1,0 +1,43 @@
+commit = "ec6c15dcad7bedbde00d6c356bded07608834bd6"
+home_state = [".dart-tool", ".dartServer", ".pub-cache"]
+image = "dart"
+prepare = [
+	["dart", "pub", "get", "--directory=pkgs/shelf"],
+	["dart", "pub", "get", "--directory=pkgs/shelf_static"],
+]
+refresh = [
+	["dart", "pub", "get", "--directory=pkgs/shelf"],
+	["dart", "pub", "get", "--directory=pkgs/shelf_static"],
+]
+replay = 5
+source = [
+	"pkgs/shelf/lib/**/*.dart",
+	"pkgs/shelf/test/*.dart",
+	"pkgs/shelf_static/lib/**/*.dart",
+	"pkgs/shelf_static/test/*.dart",
+]
+url = "https://github.com/dart-lang/shelf"
+setting = """
+[check.shelf]
+command = ["dart", "test", "--reporter=json"]
+directory = "pkgs/shelf"
+input = "recorded"
+stage = "commit"
+
+[check.shelf-static]
+command = ["dart", "test", "--reporter=json"]
+directory = "pkgs/shelf_static"
+input = ["pkgs/shelf/", "pkgs/shelf_static/"]
+stage = "commit"
+"""
+
+[environment]
+DART_SUPPRESS_ANALYTICS = "true"
+
+[check.shelf]
+command = ["bash", "-c", "cd pkgs/shelf && dart test --reporter=json"]
+reader = "dart_json"
+
+[check.shelf-static]
+command = ["bash", "-c", "cd pkgs/shelf_static && dart test --reporter=json"]
+reader = "dart_json"

@@ -1,6 +1,8 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+use std::time::Duration;
 
-use finding::Finding;
+use finding::{Finding, LeftOut};
 use jiff::ToSpan as _;
 
 use crate::test_support::{NOW, Scratch, key};
@@ -35,6 +37,8 @@ fn an_end_is_shared_with_those_who_waited_for_it() {
 	let end = SharedEnd {
 		ended: NOW,
 		finding_list: Vec::new(),
+		left_out: LeftOut::default(),
+		limit: None,
 		state: SharedState::Broken("exit 3".to_owned()),
 		text: "crashed".to_owned(),
 	};
@@ -80,4 +84,40 @@ fn identities_do_not_share_a_verdict() {
 		crate::Recall::Unknown
 	);
 	assert!(scratch.store().store().root().ends_with("cache"));
+}
+
+#[test]
+fn time_out_holds_only_for_a_run_that_waits_no_longer() {
+	let limited = |limit: Option<Duration>| SharedEnd {
+		ended: NOW,
+		finding_list: Vec::new(),
+		left_out: LeftOut::default(),
+		limit,
+		state: SharedState::Broken("timed out after 2s".to_owned()),
+		text: String::new(),
+	};
+	let end = limited(Some(Duration::from_secs(2)));
+
+	assert!(end.holds_for(Duration::from_secs(1)));
+	assert!(end.holds_for(Duration::from_secs(2)));
+	assert!(!end.holds_for(Duration::from_secs(3)));
+	assert!(limited(None).holds_for(Duration::from_secs(3)));
+}
+
+#[test]
+fn path_set_comes_back_whole_with_the_root_in_it() {
+	let scratch = Scratch::new();
+	for path_set in [
+		BTreeSet::new(),
+		BTreeSet::from(["", "part/a b"].map(PathBuf::from)),
+	] {
+		scratch
+			.store()
+			.keep_path_set(&key("folder"), &path_set)
+			.unwrap();
+		assert_eq!(
+			scratch.store().path_set(&key("folder"), NOW).unwrap(),
+			Some(path_set)
+		);
+	}
 }

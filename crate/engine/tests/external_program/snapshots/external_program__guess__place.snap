@@ -1,0 +1,11 @@
+---
+source: crate/engine/tests/external_program/guess.rs
+expression: project.shown(&FULL)
+---
+KO lint TIME
+error: src/a.txt:1:2: odd one [E12]
+error: src/b.txt:1: odd two [W3]
+warning: +1 more in the log
+log: TOP/tmp/check-1000/log/RUN/lint.log
+KO 0|1/1 TIME lint
+exit Some(1)

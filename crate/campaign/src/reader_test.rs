@@ -1,0 +1,68 @@
+use crate::reader::{Reader, Reading};
+
+fn reading(failed: &[&str], test_count: Option<u64>) -> Reading {
+	Reading {
+		failed: failed.iter().map(ToString::to_string).collect(),
+		failed_count: None,
+		test_count,
+	}
+}
+
+#[test]
+fn cargo_names_and_counts_over_every_program() {
+	let text = "running 3 tests\ntest a::one ... ok\ntest a::two ... FAILED\ntest b - should panic ... FAILED\ntest a::six ... ignored\n\ntest result: FAILED. 1 passed; 2 failed; 1 ignored; 0 measured\n\ntest a::two ... FAILED\ntest result: FAILED. 0 passed; 1 failed; 0 ignored\n";
+	assert_eq!(
+		Reader::Cargo.read(text),
+		reading(&["a::two", "a::two", "b - should panic"], Some(4))
+	);
+}
+
+#[test]
+fn a_compile_error_has_no_count() {
+	assert_eq!(
+		Reader::Cargo.read("error[E0425]: cannot find value\n"),
+		reading(&[], None)
+	);
+}
+
+#[test]
+fn pytest_names_failures_and_errors() {
+	let text = "ERROR    app:app.py:12 - in a captured log\n==== short test summary info ====\nFAILED tests/test_a.py::test_x[a-b] - assert 1 == 2\nERROR tests/test_b.py - ImportError\n==== 1 failed, 20 passed, 2 skipped, 1 error in 0.35s ====\nERROR    app:app.py:12 - in the next run\n==== 4 passed in 0.10s ====\n";
+	assert_eq!(
+		Reader::Pytest.read(text),
+		reading(
+			&["tests/test_a.py::test_x[a-b]", "tests/test_b.py"],
+			Some(25)
+		)
+	);
+}
+
+#[test]
+fn bats_is_read_as_tap_and_as_plain_text() {
+	let tap = "1..3\nok 1 first\nnot ok 2 second one in 12ms\n# (in test file a.bats, line 3)\nok 3 third # skip\n";
+	assert_eq!(Reader::Bats.read(tap), reading(&["second one"], Some(3)));
+	let pretty = " \u{2713} first\n \u{2717} second one\n\n2 tests, 1 failure\n";
+	assert_eq!(Reader::Bats.read(pretty), reading(&["second one"], Some(2)));
+}
+
+#[test]
+fn dart_events_are_joined_by_number() {
+	let text = "{\"type\":\"testStart\",\"test\":{\"id\":3,\"name\":\"adds\"}}\n{\"type\":\"testStart\",\"test\":{\"id\":4,\"name\":\"loading /x/truth/repo/test/a.dart\"}}\n{\"type\":\"testDone\",\"testID\":4,\"result\":\"error\",\"hidden\":false}\n{\"type\":\"testDone\",\"testID\":3,\"result\":\"failure\",\"hidden\":false}\n{\"type\":\"testDone\",\"testID\":9,\"result\":\"error\",\"hidden\":false}\n";
+	assert_eq!(
+		Reader::DartJson.read(text),
+		reading(
+			&["a test without a name", "adds", "loading test/a.dart"],
+			Some(3)
+		)
+	);
+}
+
+#[test]
+fn the_own_log_of_a_test_run_is_read_whatever_the_plain_command() {
+	let text = "built (1): just\n\ntest binaries to run: 1 of 2\n  run  just: changed\n\ntests: 4 passed, 1 failed, 2 ignored\n\nFAILED just a::two (0.004 s)\nassertion failed (left == right)\n";
+	assert_eq!(Reader::Cargo.read_log(text), reading(&["a::two"], Some(5)));
+	assert_eq!(
+		Reader::Cargo.read_log("test binaries to run: 0 of 2\n"),
+		reading(&[], Some(0))
+	);
+}

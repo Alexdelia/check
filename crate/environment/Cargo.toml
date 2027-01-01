@@ -15,11 +15,11 @@ jiff.workspace = true
 once.workspace = true
 setting.workspace = true
 shell.workspace = true
+tempfile.workspace = true
 
 [dev-dependencies]
 capture = { workspace = true, features = ["test-util"] }
 policy.workspace = true
-tempfile.workspace = true
 
 [lints]
 workspace = true

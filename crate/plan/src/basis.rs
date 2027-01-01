@@ -5,8 +5,10 @@ use std::sync::Arc;
 
 use environment::{CheckEnvironment, Place};
 use setting::PartialExclude;
+use trace::StampTable;
 use workspace::{Target, Workspace};
 
+use crate::PlanOption;
 use crate::named_file::named_under_root;
 use crate::unrecorded_path::UnrecordedPath;
 
@@ -15,7 +17,9 @@ const PRIVATE_FOLDER: &str = "/check-private-folder";
 #[derive(Clone, Debug, Default)]
 pub struct Basis {
 	exclude: Arc<PartialExclude>,
+	is_narrowed: bool,
 	message: Option<PathBuf>,
+	own_change_set: BTreeSet<PathBuf>,
 	unrecorded: UnrecordedPath,
 	variable_set: BTreeSet<PathBuf>,
 }
@@ -25,11 +29,20 @@ impl Basis {
 		&self.exclude
 	}
 
+	pub(crate) const fn is_narrowed(&self) -> bool {
+		self.is_narrowed
+	}
+
 	pub(crate) fn message(&self) -> Option<&Path> {
 		self.message.as_deref()
 	}
 
-	pub(crate) fn new(workspace: &Workspace, environment: &CheckEnvironment) -> Self {
+	pub(crate) fn new(
+		workspace: &Workspace,
+		environment: &CheckEnvironment,
+		own_change_set: BTreeSet<PathBuf>,
+		stamp_table: &Arc<StampTable>,
+	) -> Self {
 		let variable_list = environment.variable_list(&Place {
 			home: Path::new(PRIVATE_FOLDER),
 			link: Path::new(PRIVATE_FOLDER),
@@ -41,12 +54,18 @@ impl Basis {
 			.flat_map(|(_, value)| named_under_root(value.as_bytes(), &workspace.root));
 		Self {
 			exclude: Arc::clone(&workspace.project.exclude),
+			is_narrowed: false,
 			message: message(workspace),
-			unrecorded: UnrecordedPath::new(workspace, &variable_list),
+			own_change_set,
+			unrecorded: UnrecordedPath::new(workspace, &variable_list, Arc::clone(stamp_table)),
 			variable_set: named
 				.chain(environment.project_program_list.iter().cloned())
 				.collect(),
 		}
+	}
+
+	pub(crate) const fn own_change_set(&self) -> &BTreeSet<PathBuf> {
+		&self.own_change_set
 	}
 
 	pub(crate) const fn unrecorded(&self) -> &UnrecordedPath {
@@ -55,6 +74,13 @@ impl Basis {
 
 	pub(crate) const fn variable_set(&self) -> &BTreeSet<PathBuf> {
 		&self.variable_set
+	}
+
+	pub(crate) fn within(self, option: &PlanOption) -> Self {
+		Self {
+			is_narrowed: option.is_narrowed(),
+			..self
+		}
 	}
 }
 

@@ -4,7 +4,7 @@ use std::io::Read as _;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
-use crate::script_package::{node_manifest, python_text};
+use crate::script_package::{node_manifest, python_library};
 
 const DOLLAR: u8 = b'$';
 const HEAD_LIMIT: u64 = 0x1_0000;
@@ -16,8 +16,8 @@ const SLASH: u8 = b'/';
 
 pub(crate) struct Script {
 	pub launched: Option<String>,
+	pub library: Option<PathBuf>,
 	pub named_list: Vec<PathBuf>,
-	pub package_text: Option<String>,
 }
 
 impl Script {
@@ -35,8 +35,8 @@ impl Script {
 		}
 		Some(Self {
 			launched: launched(first_line(&head)),
+			library: python_library(first_line(&head), real),
 			named_list,
-			package_text: python_text(first_line(&head), real),
 		})
 	}
 }

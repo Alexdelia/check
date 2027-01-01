@@ -1,0 +1,10 @@
+Schema validation errors were encountered.
+  .github/workflows/w.yml::$.jobs.a: {'runs-on': 'ubuntu-latest', 'steps': [{'run': 'echo ${{ github.event.issue.title }}'}, {'rum': 'echo'}]} is not valid under any of the given schemas
+  Underlying errors caused this.
+
+  Best Match:
+    $.jobs.a: 'uses' is a required property
+  Best Deep Match:
+    $.jobs.a.steps[1]: 'uses' is a required property
+
+  8 other errors were produced. Use '--verbose' to see all errors.

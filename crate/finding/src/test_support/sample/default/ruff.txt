@@ -1,0 +1,15 @@
+F401 [*] `os` imported but unused
+ --> demo/a.py:1:8
+  |
+1 | import os
+  |        ^^
+2 | import subprocess
+  |
+help: Remove unused import: `os`
+  |
+  - import os
+1 | import subprocess
+  |
+
+Found 1 error.
+[*] 1 fixable with `--fix`.

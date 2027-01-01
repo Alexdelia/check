@@ -6,8 +6,8 @@ use capture::Call;
 use tempfile::TempDir;
 
 use crate::git_env::with_index;
-use crate::record::{path_of, path_record};
-use crate::{Entry, Git, GitError, Tree, is_in_version_store};
+use crate::record::{entry_record, path_of, path_record};
+use crate::{Git, GitError, Tree, is_in_version_store};
 
 const ANSWER_LENGTH: usize = 3;
 const ATTRIBUTE_LIST: [&str; 4] = ["diff", "filter", "text", ENCODING];
@@ -121,7 +121,7 @@ fn fill(git: &Git<'_>, index: &Path, tree: &Tree) -> Result<(), GitError> {
 		.filter(|(path, entry)| {
 			entry.kind.is_regular() && path.file_name() == Some(OsStr::new(ATTRIBUTE_FILE))
 		})
-		.flat_map(|(path, entry)| index_record(path, entry))
+		.flat_map(|(path, entry)| entry_record(path, entry))
 		.collect();
 	if input.is_empty() {
 		return Ok(());
@@ -129,14 +129,6 @@ fn fill(git: &Git<'_>, index: &Path, tree: &Tree) -> Result<(), GitError> {
 	let call = git.steady_call(&["update-index", "-z", "--index-info"]);
 	git.passed(&with_index(call, Some(index)).with_stdin(input))
 		.map(drop)
-}
-
-fn index_record(path: &Path, entry: &Entry) -> Vec<u8> {
-	format!("100644 {id} 0\t", id = entry.id)
-		.into_bytes()
-		.into_iter()
-		.chain(path_record(path))
-		.collect()
 }
 
 fn is_encoded(encoding: &[u8]) -> bool {

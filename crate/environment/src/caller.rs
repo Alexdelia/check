@@ -4,6 +4,8 @@ use std::ffi::{OsStr, OsString};
 use std::fmt::{self, Debug, Formatter};
 use std::path::{Path, PathBuf};
 
+use crate::terminal_variable::completed_map;
+
 const ADDED_BY_WRAPPER: &str = "CHECK_WRAPPER_PATH";
 const GIT_PROGRAM_FOLDER: &str = "libexec/git-core";
 const GIT_PROGRAM_VARIABLE: &str = "GIT_EXEC_PATH";
@@ -11,11 +13,26 @@ const SEARCH_PATH: &str = "PATH";
 
 #[derive(Clone, Default, Eq, PartialEq)]
 pub struct Caller {
+	pub account_home: Option<PathBuf>,
 	pub directory: PathBuf,
+	pub terminal_folder_list: Vec<PathBuf>,
 	pub variable_map: BTreeMap<OsString, OsString>,
 }
 
 impl Caller {
+	#[must_use]
+	pub fn completed(
+		&self,
+		terminal_folder_list: Vec<PathBuf>,
+		terminal_map: &BTreeMap<OsString, OsString>,
+	) -> Self {
+		Self {
+			terminal_folder_list,
+			variable_map: completed_map(self, terminal_map),
+			..self.clone()
+		}
+	}
+
 	fn folder_list(&self, name: &str) -> Vec<PathBuf> {
 		self.variable(name)
 			.map_or_default(|value| env::split_paths(value).collect())
@@ -36,6 +53,20 @@ impl Caller {
 				&& Some(folder.as_path()) != git_folder
 		});
 		folder_list
+	}
+
+	#[must_use]
+	pub fn searched(&self, name: &str) -> Option<OsString> {
+		let value = self.variable(name);
+		if name != SEARCH_PATH || self.terminal_folder_list.is_empty() {
+			return value.map(OsStr::to_owned);
+		}
+		let folder_list = value.into_iter().chain(
+			self.terminal_folder_list
+				.iter()
+				.map(|folder| folder.as_os_str()),
+		);
+		Some(folder_list.collect::<Vec<_>>().join(OsStr::new(":")))
 	}
 
 	#[must_use]

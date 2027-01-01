@@ -1,0 +1,2 @@
+t.md:3 error MD012/no-multiple-blanks Multiple consecutive blank lines [Expected: 1; Actual: 2]
+t.md:4 error MD012/no-multiple-blanks Multiple consecutive blank lines [Expected: 1; Actual: 3]

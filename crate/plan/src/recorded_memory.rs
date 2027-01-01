@@ -5,19 +5,17 @@ use std::path::{Path, PathBuf};
 use jiff::Timestamp;
 use once::{Key, KeyEncoder};
 use setting::Check;
-use trace::{Place, RecordedInput};
-use tree::EntryKind;
+use trace::{Place, ProjectRoot, RecordedInput};
 use verdict::VerdictStore;
 use workspace::{View, Workspace};
 
 use crate::answer::Trust;
-use crate::entry_text::entry_text;
 use crate::unread_store::UnreadStore;
 use crate::unrecorded_path::UnrecordedPath;
 
 const DOMAIN: &str = "check recorded input";
 const FAILURE_DOMAIN: &str = "check recorded input of a failure";
-const FORMAT_VERSION: u32 = 2;
+const FORMAT_VERSION: u32 = 3;
 const KEPT: usize = 8;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -76,7 +74,7 @@ impl RecordedMemory {
 
 	pub(crate) fn of(
 		check: &Check,
-		key: &Key,
+		identity: &Key,
 		store: Option<&VerdictStore>,
 	) -> io::Result<Option<Self>> {
 		if !check.recorded {
@@ -85,7 +83,9 @@ impl RecordedMemory {
 		store
 			.map_or_else(
 				|| Ok(Self::default()),
-				|known| Self::read(known, key).map_err(|error| UnreadStore::error(known, error)),
+				|known| {
+					Self::read(known, identity).map_err(|error| UnreadStore::error(known, error))
+				},
 			)
 			.map(Some)
 	}
@@ -163,14 +163,13 @@ pub(crate) fn with_place<Output>(
 	act: impl FnOnce(&Place<'_>) -> Output,
 ) -> Output {
 	let tree = &view.listing.tree;
+	let root = ProjectRoot::new(view.place);
 	act(&Place {
 		fixed: &|path: &Path| unrecorded.is_fixed(path),
-		ignored: &|path: &Path| unrecorded.covers(path),
-		root: view.place,
-		tracked: &|path: &Path| {
-			tree.get(path)
-				.filter(|entry| matches!(entry.kind, EntryKind::Executable | EntryKind::File))
-				.map(entry_text)
-		},
+		..Place::new(
+			view.place,
+			&|path, access| unrecorded.role(path, access, &root, tree),
+			&|path, metadata| unrecorded.stamp_table().content(path, metadata),
+		)
 	})
 }
