@@ -40,11 +40,12 @@ where
 }
 
 const fn is_of_content(found: &Difference) -> bool {
-	found.kind.is_about_check()
-		&& !matches!(
-			found.kind,
-			DifferenceKind::Contradiction | DifferenceKind::NoAnswer | DifferenceKind::NoRoom
-		)
+	let is_of_run = matches!(
+		found.kind,
+		DifferenceKind::Contradiction | DifferenceKind::NoAnswer | DifferenceKind::NoRoom
+	);
+	let is_refusal = matches!(found.kind, DifferenceKind::Refused);
+	is_refusal || (found.kind.is_about_check() && !is_of_run)
 }
 
 fn of_edit(found: Difference) -> Difference {

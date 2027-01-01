@@ -156,6 +156,22 @@ impl<'step, 'run> Resolution<'step, 'run> {
 		})
 	}
 
+	fn refused(&self, difference: Difference) -> Attempt<Vec<Difference>> {
+		let Watched { answer, found } = self.watched("with --force", |asker, question| {
+			asker.forced(question, None)
+		})?;
+		let judged = if answer.refusal.as_ref() == Some(&difference.detail) {
+			told(difference, "the same with --force")
+		} else {
+			let wrong = Difference {
+				kind: DifferenceKind::FalseFail,
+				..difference
+			};
+			told(wrong, &refusal_text(&answer))
+		};
+		Ok([vec![judged], found].concat())
+	}
+
 	pub(crate) fn resolved(&mut self, difference: Difference) -> Attempt<Vec<Difference>> {
 		match difference.kind {
 			DifferenceKind::EndlessPass
@@ -164,6 +180,7 @@ impl<'step, 'run> Resolution<'step, 'run> {
 			| DifferenceKind::MissedTest
 			| DifferenceKind::WrongPass => self.tried(difference, Turn::First),
 			DifferenceKind::NoRoom => self.with_room(difference),
+			DifferenceKind::Refused => self.refused(difference),
 			DifferenceKind::BrokenTool
 			| DifferenceKind::ChangedDuring
 			| DifferenceKind::Contradiction
@@ -265,6 +282,13 @@ fn forced_text(forced: &Answer, is_unrepeated: bool) -> String {
 	} else {
 		format!("{head}: KO, {test}", test = failed.join(", "))
 	}
+}
+
+fn refusal_text(forced: &Answer) -> String {
+	forced.refusal.as_ref().map_or_else(
+		|| forced_text(forced, false),
+		|reason| format!("with --force: {reason}"),
+	)
 }
 
 fn told(difference: Difference, more: &str) -> Difference {

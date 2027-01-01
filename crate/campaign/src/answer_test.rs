@@ -41,6 +41,25 @@ fn a_document_that_cannot_be_trusted_is_a_trouble() {
 }
 
 #[test]
+fn a_reason_beside_judged_checks_is_a_refusal_and_no_trouble() {
+	let text = document(false, "passed", "").replace(
+		"\"error\":null",
+		"\"error\":{\"message\":\"compiled by nothing: src/idle.rs\"}",
+	);
+	let of_run = Answer::of(&ended(1, &text), &plan("cargo"));
+	let of_commit = Answer::of_commit(&ended(1, ""), &ended(0, &text), &plan("cargo"));
+	for answer in [of_run, of_commit] {
+		assert_eq!(answer.trouble, None);
+		assert_eq!(
+			answer.refusal.as_deref(),
+			Some("compiled by nothing: src/idle.rs")
+		);
+	}
+	let fine = Answer::of(&ended(0, &document(true, "passed", "")), &plan("cargo"));
+	assert_eq!(fine.refusal, None);
+}
+
+#[test]
 fn failing_tests_are_read_from_the_log_a_document_names() {
 	let folder = tempfile::tempdir().expect("no folder");
 	let log = folder.path().join("suite.log");

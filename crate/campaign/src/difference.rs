@@ -179,6 +179,13 @@ fn contradiction(question: Question, answer: &Answer, truth: &PlainMap) -> Optio
 	if answer.passed || !red_list.is_empty() {
 		return None;
 	}
+	if let Some(reason) = answer.refusal.as_ref().filter(|_| is_all_fine) {
+		return Some(Difference::new(
+			DifferenceKind::Refused,
+			None,
+			reason.clone(),
+		));
+	}
 	let detail = format!(
 		"{question} is red, no check says why",
 		question = question.text()

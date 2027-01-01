@@ -28,6 +28,8 @@ pub(crate) struct Answer {
 	pub passed: bool,
 	#[serde(default, skip_serializing_if = "String::is_empty")]
 	pub raw: String,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub refusal: Option<String>,
 	pub start_map: BTreeMap<String, u64>,
 	pub trouble: Option<String>,
 	pub wall_ms: u64,
@@ -112,6 +114,7 @@ impl Answer {
 		}
 		match serde_json::from_slice::<Document>(&report.output) {
 			Ok(document) if report.passed() => Self {
+				refusal: document.refusal(),
 				trouble: document.trouble(),
 				check: document.answered_list(plan),
 				..bare
@@ -139,6 +142,7 @@ impl Answer {
 			))
 		};
 		Self {
+			refusal: document.refusal(),
 			check: document.answered_list(plan),
 			trouble,
 			..self

@@ -35,6 +35,7 @@ fn an_edit_during_the_run_excuses_the_content_only() {
 		(DifferenceKind::WrongPass, DifferenceKind::ChangedDuring),
 		(DifferenceKind::FalseFail, DifferenceKind::ChangedDuring),
 		(DifferenceKind::MissedTest, DifferenceKind::ChangedDuring),
+		(DifferenceKind::Refused, DifferenceKind::ChangedDuring),
 	] {
 		let found = disturbed_difference_list(&step, &ended(1, None), Some(true), |_| {
 			vec![Difference::new(kind, None, "KO".to_owned())]
@@ -55,6 +56,7 @@ fn an_edit_after_the_end_of_the_run_tells_nothing_about_the_content() {
 			DifferenceKind::Contradiction,
 			DifferenceKind::FalseFail,
 			DifferenceKind::NoAnswer,
+			DifferenceKind::Refused,
 			DifferenceKind::WrongPass,
 		]
 		.map(|kind| Difference::new(kind, None, String::new()))
