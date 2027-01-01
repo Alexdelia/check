@@ -101,6 +101,9 @@ mod unrecorded_path;
 mod watched_folder;
 #[cfg(test)]
 mod watched_folder_test;
+mod whole_tree;
+#[cfg(test)]
+mod whole_tree_test;
 mod why;
 mod work;
 

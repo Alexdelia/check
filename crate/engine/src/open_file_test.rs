@@ -6,7 +6,7 @@ use crate::open_file::OpenFileShare;
 
 fn share(own: u64, job_count: u32, is_traced: bool) -> (usize, u32, usize) {
 	let found = OpenFileShare::of(Some(FileLimit { command: 64, own }), job_count, is_traced);
-	(found.check_count, found.job_count, found.kept_file_count)
+	(found.check_count, found.job_count, found.kept_file)
 }
 
 #[test]
@@ -24,7 +24,7 @@ fn few_open_files_allow_few_checks_at_the_same_time() {
 		OpenFileShare {
 			check_count: Semaphore::MAX_PERMITS,
 			job_count: 2,
-			kept_file_count: 2 * KEPT_FILE_COUNT,
+			kept_file: 2 * KEPT_FILE_COUNT,
 		}
 	);
 }

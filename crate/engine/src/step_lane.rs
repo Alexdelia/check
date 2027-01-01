@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::ffi::{OsStr, OsString};
+use std::mem;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -11,6 +12,7 @@ use rust::BuiltUnitSet;
 use trace::Supervised;
 use ui::{ChildLine, Label};
 
+use crate::brief_helper::BriefHelper;
 use crate::call_program::call_program;
 use crate::check_job::JOB_VARIABLE;
 use crate::check_run::CheckRun;
@@ -55,7 +57,12 @@ impl<'run> StepLane<'run> {
 			let call = self.widened(step.call.clone());
 			let supervised = self.tracer.map(Tracer::expect);
 			let word_list = self.word_list(supervised.as_ref());
-			let session_list = || supervised.as_ref().map_or_default(Supervised::session_list);
+			let brief_helper = BriefHelper::default();
+			let spawned = |leader| brief_helper.follow(leader);
+			let session_list = || {
+				brief_helper.look();
+				supervised.as_ref().map_or_default(Supervised::session_list)
+			};
 			let line = |line: &ChildLine| {
 				if let Some(told) = step.line {
 					told(&String::from_utf8_lossy(line.as_bytes()));
@@ -65,6 +72,7 @@ impl<'run> StepLane<'run> {
 				ends_leftover: true,
 				hook: RunHook {
 					line: &line,
+					spawned: &spawned,
 					..RunHook::default()
 				},
 				limit: Some(limit),
@@ -85,9 +93,8 @@ impl<'run> StepLane<'run> {
 				self.keep_report(known, was_cut).await;
 			}
 			let mut run = ended.ok()?;
-			self.leftover_list
-				.borrow_mut()
-				.append(&mut run.leftover_list);
+			let left_list = brief_helper.without(mem::take(&mut run.leftover_list));
+			self.leftover_list.borrow_mut().extend(left_list);
 			Some(run)
 		})
 	}

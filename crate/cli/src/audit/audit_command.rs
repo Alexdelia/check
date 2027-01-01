@@ -73,8 +73,8 @@ pub(crate) fn audit_command(
 		root: &root,
 		tree: &workspace.listing.tree,
 	};
-	let supervisor =
-		Supervisor::open(folder.trace(), kept_file_count()).map_err(|error| Failure::at(folder.trace(), &error))?;
+	let supervisor = Supervisor::open(folder.trace(), kept_file_count())
+		.map_err(|error| Failure::at(folder.trace(), &error))?;
 	let step = run.step(&supervisor);
 	let judgment = runtime()
 		.and_then(|started| started.block_on(run.judged(&step)))

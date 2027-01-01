@@ -33,7 +33,7 @@ impl Memory {
 	fn known(&self, thread: u32, address: u64, length: usize) -> Option<Vec<u8>> {
 		self.open_list
 			.iter()
-			.map(|open| &open.held)
+			.map(Allowed::held)
 			.find(|(owner, _)| *owner == thread)
 			.map(|(_, file)| bytes_at(file, address, length))
 			.filter(|found| !found.is_empty())
@@ -62,7 +62,7 @@ impl Memory {
 		if let Some(found) = self.known(thread, address, length) {
 			return Ok(found);
 		}
-		self.open_list.retain(|open| open.held.0 != thread);
+		self.open_list.retain(|open| open.held().0 != thread);
 		self.open_list.truncate(MOST_OPEN.saturating_sub(1));
 		let file = self.opened(thread)?;
 		let found = bytes_at(&file, address, length);

@@ -112,7 +112,7 @@ impl<'run> CheckRun<'run> {
 		let OpenFileShare {
 			check_count,
 			job_count,
-			kept_file_count,
+			kept_file,
 		} = OpenFileShare::of(
 			host.file_limit,
 			option.job_count.unwrap_or_else(processor_count),
@@ -137,7 +137,7 @@ impl<'run> CheckRun<'run> {
 			host,
 			is_cache_told: Cell::new(false),
 			is_failed_fast: Cell::new(false),
-			kept_file_count,
+			kept_file_count: kept_file,
 			lane_set: RefCell::default(),
 			opened,
 			option,

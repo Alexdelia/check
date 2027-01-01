@@ -225,15 +225,8 @@ impl<'run> Conclusion<'run> {
 
 	fn slowness(&self) -> Option<Warning> {
 		let step = self.execution.step;
-		let is_slowed = self.outcome != Outcome::Passed
-			&& step
-				.trace_report
-				.borrow()
-				.has_slowed(step.stopwatch.spent());
-		is_slowed.then(|| Warning {
-			help: Some("list its input to run it without a trace".to_owned()),
-			message: "it ran traced, which made it slower".to_owned(),
-		})
+		let report = step.trace_report.borrow();
+		report.slowness(self.outcome, step.stopwatch.spent())
 	}
 
 	fn tell_change(&self, is_judged_again: bool) {

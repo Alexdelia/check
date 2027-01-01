@@ -1,15 +1,11 @@
-use std::collections::BTreeSet;
-use std::env::current_exe;
 use std::time::Duration;
 
 use trace::{Changed, Reason, Report};
 
-use crate::ring_program::ring_program;
 use crate::ruling::Outcome;
 use crate::trace_report::{ChangeKind, Seen, TraceReport, TraceRetry};
 
 const SECOND: Duration = Duration::from_secs(1);
-static NOTHING: BTreeSet<String> = BTreeSet::new();
 
 fn called(call_count: u64, changed_list: Vec<Changed>, was_cut: bool) -> TraceReport {
 	let mut known = TraceReport::default();
@@ -31,13 +27,11 @@ fn report(changed_list: Vec<Changed>) -> TraceReport {
 }
 
 fn ring() -> Changed {
-	Changed::AsyncRing(current_exe().unwrap())
+	Changed::AsyncRing("/bin/node".into())
 }
 
-const fn seen(outcome: Outcome, harmless_set: &BTreeSet<String>) -> Seen<'_> {
+const fn seen(outcome: Outcome) -> Seen {
 	Seen {
-		harmless_set,
-		is_known_failure: false,
 		is_over_limit: false,
 		is_signal_known: false,
 		outcome,
@@ -56,7 +50,7 @@ fn result_that_the_tracer_changed_is_asked_again_without_it() {
 	] {
 		let known = report(vec![changed.clone()]);
 		for outcome in [Outcome::Broken, Outcome::Failed, Outcome::Passed] {
-			let end = seen(outcome, &NOTHING);
+			let end = seen(outcome);
 			assert_eq!(
 				known.retry(&end),
 				Some(TraceRetry::Untraced),
@@ -68,37 +62,18 @@ fn result_that_the_tracer_changed_is_asked_again_without_it() {
 }
 
 #[test]
-fn refused_ring_is_asked_again_until_its_program_is_known_as_harmless() {
+fn refused_ring_is_asked_again_every_time() {
 	let known = report(vec![ring()]);
-	let program = ring_program(&current_exe().unwrap()).unwrap();
-	let harmless_set = BTreeSet::from([program]);
 	for outcome in [Outcome::Broken, Outcome::Failed, Outcome::Passed] {
-		assert_eq!(
-			known.kind(&seen(outcome, &NOTHING)),
-			Some(ChangeKind::Ring(harmless_set.clone()))
-		);
-		assert_eq!(known.retry(&seen(outcome, &harmless_set)), None);
+		assert_eq!(known.kind(&seen(outcome)), Some(ChangeKind::Ring));
+		assert_eq!(known.retry(&seen(outcome)), Some(TraceRetry::Untraced));
 	}
-	let failed = Seen {
-		is_known_failure: true,
-		..seen(Outcome::Failed, &NOTHING)
-	};
-	assert_eq!(known.retry(&failed), None);
-}
-
-#[test]
-fn program_that_is_gone_is_never_known_as_harmless() {
-	let known = report(vec![Changed::AsyncRing("/no such program".into())]);
-	assert_eq!(
-		known.kind(&seen(Outcome::Passed, &NOTHING)),
-		Some(ChangeKind::Ring(BTreeSet::new()))
-	);
 }
 
 #[test]
 fn signal_costs_a_pass_1_more_traced_run_before_the_untraced_one() {
 	let known = report(vec![Changed::Signal, ring()]);
-	let passed = seen(Outcome::Passed, &NOTHING);
+	let passed = seen(Outcome::Passed);
 	assert_eq!(known.retry(&passed), Some(TraceRetry::Traced));
 	assert_eq!(
 		known.retry(&Seen {
@@ -107,7 +82,7 @@ fn signal_costs_a_pass_1_more_traced_run_before_the_untraced_one() {
 		}),
 		Some(TraceRetry::Untraced)
 	);
-	let failed = seen(Outcome::Failed, &NOTHING);
+	let failed = seen(Outcome::Failed);
 	assert_eq!(known.retry(&failed), Some(TraceRetry::Untraced));
 	assert_eq!(known.kind(&failed), Some(ChangeKind::ByChance));
 }
@@ -115,14 +90,14 @@ fn signal_costs_a_pass_1_more_traced_run_before_the_untraced_one() {
 #[test]
 fn signal_of_a_run_that_was_cut_does_not_count() {
 	let known = called(0, vec![Changed::Signal], true);
-	assert_eq!(known.kind(&seen(Outcome::Broken, &NOTHING)), None);
+	assert_eq!(known.kind(&seen(Outcome::Broken)), None);
 }
 
 #[test]
 fn time_limit_counts_only_when_the_tracer_did_not_cost_the_time() {
 	let over_limit = Seen {
 		is_over_limit: true,
-		..seen(Outcome::Broken, &NOTHING)
+		..seen(Outcome::Broken)
 	};
 	assert_eq!(
 		called(1_000, Vec::new(), true).kind(&over_limit),
@@ -153,4 +128,20 @@ fn lost_report_of_1_of_several_commands_makes_the_trace_unusable() {
 		false,
 	);
 	assert_eq!(known.refusal(), Some(Reason::Gone));
+}
+
+#[test]
+fn only_a_failure_that_the_tracer_slowed_by_seconds_says_so() {
+	let message = |call_count, outcome, spent| {
+		called(call_count, Vec::new(), false)
+			.slowness(outcome, spent)
+			.map(|warning| warning.message)
+	};
+	assert_eq!(
+		message(100_000, Outcome::Failed, 10 * SECOND).as_deref(),
+		Some("it ran traced, which made it slower")
+	);
+	assert_eq!(message(100_000, Outcome::Passed, 10 * SECOND), None);
+	assert_eq!(message(100_000, Outcome::Failed, 60 * SECOND), None);
+	assert_eq!(message(10_000, Outcome::Failed, SECOND), None);
 }

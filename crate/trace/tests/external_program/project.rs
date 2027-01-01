@@ -9,7 +9,8 @@ use capture::{Call, Capture as _, Captured, System};
 use launcher::launcher_argument_list;
 use tempfile::TempDir;
 use trace::{
-	Journal, KEPT_FILE_COUNT, Place, RecordedInput, Report, Supervised, Supervisor, Trace, tracer_argument_list,
+	Journal, KEPT_FILE_COUNT, Place, RecordedInput, Report, Supervised, Supervisor, Trace,
+	tracer_argument_list,
 };
 
 use crate::program::{launcher, program_on_path};

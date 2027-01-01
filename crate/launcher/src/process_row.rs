@@ -1,5 +1,7 @@
 use std::fs;
 
+use rustix::process::{Pid, test_kill_process_group};
+
 const ENDED_LIST: [&str; 3] = ["X", "Z", "x"];
 const PARENT: usize = 1;
 const SESSION: usize = 3;
@@ -22,6 +24,19 @@ impl ProcessRow {
 			.into_iter()
 			.flatten()
 			.filter_map(|entry| Self::of(entry.ok()?.file_name().to_str()?.parse().ok()?))
+			.collect()
+	}
+
+	#[must_use]
+	pub fn left_by(leader: u32) -> Vec<Self> {
+		let has_member = Pid::from_raw(leader.cast_signed())
+			.is_some_and(|group| test_kill_process_group(group).is_ok());
+		if !has_member {
+			return Vec::new();
+		}
+		Self::all()
+			.into_iter()
+			.filter(|row| row.session == leader && row.number != leader && !row.has_ended)
 			.collect()
 	}
 

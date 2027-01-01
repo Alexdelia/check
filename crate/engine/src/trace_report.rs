@@ -6,6 +6,7 @@ use std::time::Duration;
 use jiff::Timestamp;
 use trace::{Changed, Reason, Report, Trace};
 
+use crate::check_end::Warning;
 use crate::ruling::Outcome;
 
 const COST_OF_A_CALL: Duration = Duration::from_micros(50);
@@ -98,11 +99,6 @@ impl TraceReport {
 		COST_OF_A_CALL.saturating_mul(u32::try_from(self.call_count).unwrap_or(u32::MAX))
 	}
 
-	pub(crate) fn has_slowed(&self, spent: Duration) -> bool {
-		let cost = self.cost();
-		cost > NOTABLE_COST && cost.saturating_mul(TENTH) > spent
-	}
-
 	pub(crate) fn kind(&self, seen: &Seen) -> Option<ChangeKind> {
 		if self.lasting().is_some() {
 			return Some(ChangeKind::Lasting);
@@ -157,6 +153,16 @@ impl TraceReport {
 		self.ring_list()
 			.find_map(Path::file_name)
 			.map_or_else(|| "it".to_owned(), |name| name.display().to_string())
+	}
+
+	pub(crate) fn slowness(&self, outcome: Outcome, spent: Duration) -> Option<Warning> {
+		let cost = self.cost();
+		let is_slowed =
+			outcome != Outcome::Passed && cost > NOTABLE_COST && cost.saturating_mul(TENTH) > spent;
+		is_slowed.then(|| Warning {
+			help: Some("list its input to run it without a trace".to_owned()),
+			message: "it ran traced, which made it slower".to_owned(),
+		})
 	}
 }
 

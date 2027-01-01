@@ -8,7 +8,7 @@ pub(crate) struct Allowance(Arc<AtomicUsize>);
 pub(crate) struct Allowed<Held> {
 	allowance: Allowance,
 	count: usize,
-	pub held: Held,
+	held: Held,
 }
 
 impl Allowance {
@@ -26,10 +26,16 @@ impl Allowance {
 
 	fn take(&self, count: usize) -> bool {
 		self.0
-			.fetch_update(Ordering::AcqRel, Ordering::Acquire, |free| {
+			.try_update(Ordering::AcqRel, Ordering::Acquire, |free| {
 				free.checked_sub(count)
 			})
 			.is_ok()
+	}
+}
+
+impl<Held> Allowed<Held> {
+	pub(crate) const fn held(&self) -> &Held {
+		&self.held
 	}
 }
 

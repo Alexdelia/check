@@ -37,11 +37,15 @@ mod kept_byte;
 #[cfg(test)]
 mod kind;
 #[cfg(test)]
+mod left_running;
+#[cfg(test)]
 mod line_end;
 #[cfg(test)]
 mod moved_input;
 #[cfg(test)]
 mod moved_unit;
+#[cfg(test)]
+mod open_file_limit;
 #[cfg(test)]
 mod other_encoding;
 #[cfg(test)]

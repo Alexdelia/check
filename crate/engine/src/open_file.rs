@@ -17,7 +17,7 @@ const STANDING: u32 = 28;
 pub(crate) struct OpenFileShare {
 	pub check_count: usize,
 	pub job_count: u32,
-	pub kept_file_count: usize,
+	pub kept_file: usize,
 }
 
 impl OpenFileShare {
@@ -32,7 +32,7 @@ impl OpenFileShare {
 			return Self {
 				check_count: Semaphore::MAX_PERMITS,
 				job_count,
-				kept_file_count: most_kept(job_count),
+				kept_file: most_kept(job_count),
 			};
 		};
 		let per_job = if is_traced { PER_TRACED_JOB } else { PER_JOB };
@@ -42,23 +42,17 @@ impl OpenFileShare {
 		let job_count = wanted_job_count.clamp(1, most);
 		let rest = spare.saturating_sub(job_count.saturating_mul(per_job));
 		let rest_count = usize::try_from(rest).unwrap_or(usize::MAX);
-		let kept_file_count = rest_count
+		let kept_file = rest_count
 			.div_euclid(SHARE_OF_KEPT_FILE)
 			.min(most_kept(job_count));
 		Self {
 			check_count: rest_count
-				.saturating_sub(kept_file_count)
+				.saturating_sub(kept_file)
 				.clamp(1, Semaphore::MAX_PERMITS),
 			job_count,
-			kept_file_count,
+			kept_file,
 		}
 	}
-}
-
-fn most_kept(job_count: u32) -> usize {
-	usize::try_from(job_count)
-		.unwrap_or(usize::MAX)
-		.saturating_mul(KEPT_FILE_COUNT)
 }
 
 pub(crate) struct OpenFileBudget(Arc<Semaphore>);
@@ -79,4 +73,10 @@ impl Budget for OpenFileBudget {
 			Ok(Grant::holding_slots(permit, 0))
 		})
 	}
+}
+
+fn most_kept(job_count: u32) -> usize {
+	usize::try_from(job_count)
+		.unwrap_or(usize::MAX)
+		.saturating_mul(KEPT_FILE_COUNT)
 }

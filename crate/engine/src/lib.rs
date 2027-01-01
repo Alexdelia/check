@@ -2,6 +2,9 @@ mod admission;
 mod attempt;
 mod attempt_series;
 mod blind_copy;
+mod brief_helper;
+#[cfg(test)]
+mod brief_helper_test;
 mod call_program;
 mod cargo_folder;
 mod cargo_target;

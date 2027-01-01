@@ -4,7 +4,7 @@ use rustix::net::{
 };
 
 use crate::gate::{FORCE, FULL};
-use crate::project::{Project, engine_program};
+use crate::project::Project;
 use crate::when_watched::when_watched;
 
 const CHAIN: &str = r#"
@@ -47,17 +47,11 @@ fn check_that_hangs_is_not_asked_again() {
 }
 
 #[test]
-fn failure_of_a_check_that_the_tracer_slowed_says_so() {
-	let project = project(
-		"for job in {1..4}; do for turn in {1..5000}; do [ -e word.txt ]; done & done; wait; exit 1",
-	);
-	let shown = project.shown(&["run", "full", "--timeout", "20000"]);
-	assert!(
-		shown.contains(
-			"warning: it ran traced, which made it slower\nhelp: list its input to run it without a trace\n"
-		),
-		"{shown}"
-	);
+fn short_failure_does_not_blame_the_trace() {
+	let project = project("for turn in {1..200}; do [ -e word.txt ]; done; echo wrong; exit 1");
+	let shown = project.shown(&FULL);
+	assert!(shown.contains("error: wrong\n"), "{shown}");
+	assert!(!shown.contains("traced"), "{shown}");
 }
 
 #[test]
@@ -121,26 +115,6 @@ fn chain_of_daemons_does_not_hold_the_run() {
 		assert!(shown.ends_with("exit Some(0)\n"), "{shown}");
 		assert!(!project.path("late").exists(), "{shown}");
 	}
-}
-
-#[test]
-fn many_traced_checks_keep_the_limit_of_open_files_of_the_caller() {
-	const COUNT: usize = 24;
-	let setting: String = (0..COUNT)
-		.map(|number| {
-			format!("[check.u{number}]\ncommand = [\"tool\", \"{number}\"]\ninput = \"recorded\"\n")
-		})
-		.collect::<Vec<_>>()
-		.concat();
-	let project = project_of(
-		Project::new(&setting),
-		"[ \"$(ulimit -S -n)\" = 300 ] || exit 1; for turn in {1..8}; do (read -r word <word.txt; sleep 0.5; read -r word <word.txt) & done; wait",
-	);
-	let engine = engine_program().display().to_string();
-	let script = "ulimit -S -n 300; exec \"$0\" run full --jobs 24";
-	let captured = project.run("bash", &["-c", script, &engine]);
-	assert!(captured.passed(), "{captured:?}");
-	assert_eq!(project.line_count("tool.log"), COUNT);
 }
 
 #[test]

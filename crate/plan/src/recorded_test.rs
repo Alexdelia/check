@@ -19,19 +19,25 @@ pub(crate) fn bench() -> Bench {
 }
 
 pub(crate) fn keep(bench: &Bench, trace: &Trace, started: Timestamp) -> RecordEnd {
-	keep_as(bench, trace, started, RecordedOutcome::Passed)
+	keep_with(bench, trace, started, RecordedOutcome::Passed, false)
 }
 
-fn keep_as(
+fn keep_failure(bench: &Bench, trace: &Trace) -> RecordEnd {
+	keep_with(bench, trace, LATER, RecordedOutcome::Failed, false)
+}
+
+pub(crate) fn keep_with(
 	bench: &Bench,
 	trace: &Trace,
 	started: Timestamp,
 	outcome: RecordedOutcome,
+	counts_whole_tree: bool,
 ) -> RecordEnd {
 	let listing = bench.listing();
 	let run_folder = bench.disk.path("../run");
 	planned(&bench.plan(), "a")
 		.keep_recorded(&RecordedRun {
+			counts_whole_tree,
 			now: bench.now,
 			outcome,
 			run_folder_list: &[run_folder],
@@ -169,10 +175,7 @@ fn stored_failure_counts_only_while_a_record_holds() {
 		access_map: BTreeMap::from([(outside, Access::Read)]),
 		..Trace::default()
 	};
-	assert_eq!(
-		keep_as(&bench, &trace, LATER, RecordedOutcome::Failed),
-		RecordEnd::Kept
-	);
+	assert_eq!(keep_failure(&bench, &trace), RecordEnd::Kept);
 	assert_eq!(bench.outcome(), ["a failed project"]);
 	bench.disk.write("../outside", "2");
 	assert_eq!(bench.outcome(), ["a run project: recorded input changed"]);
@@ -184,10 +187,7 @@ fn stored_failure_counts_only_while_a_record_holds() {
 fn record_of_a_failure_proves_no_pass() {
 	let bench = bench();
 	let trace = trace_of(&bench, &[("a.txt", Access::Read)]);
-	assert_eq!(
-		keep_as(&bench, &trace, LATER, RecordedOutcome::Failed),
-		RecordEnd::Kept
-	);
+	assert_eq!(keep_failure(&bench, &trace), RecordEnd::Kept);
 	bench.disk.write("b.txt", "2");
 	assert!(bench.outcome()[0].starts_with("a run project"));
 	bench.pass();

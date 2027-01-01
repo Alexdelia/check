@@ -40,6 +40,9 @@ fn text_of_many_threads_is_read_with_few_files_kept_open() {
 		}
 		drop(hold_list);
 	});
-	drop(Memory::new(Allowance::new(1))
-		.read(u32::MAX, 0, 1).unwrap_err());
+	drop(
+		Memory::new(Allowance::new(1))
+			.read(u32::MAX, 0, 1)
+			.unwrap_err(),
+	);
 }

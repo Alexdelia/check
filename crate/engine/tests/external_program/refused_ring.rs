@@ -3,14 +3,14 @@ use crate::project::Project;
 use crate::ring_tool::add_ring_tool;
 use crate::when_watched::when_watched;
 
-const PASSED: &str = "OK 1|0/1 TIME\nexit Some(0)\n";
+const IS_GOOD: &str = "read -r word <word.txt; [ \"$word\" != bad ]";
 
 fn project(body: &str) -> Project {
 	let project = Project::new("[check.a]\ncommand = [\"tool\"]\ninput = \"recorded\"\n");
 	add_ring_tool(&project);
 	project.tool(
 		"tool",
-		&format!("echo run >>\"$top/tool.log\"\nread -r word <word.txt\nring || exit 3\n{body}"),
+		&format!("echo run >>\"$top/tool.log\"\nring || exit 3\n{body}"),
 	);
 	project.write("word.txt", "one\n");
 	project.commit("files");
@@ -27,16 +27,44 @@ fn run_count(project: &Project, argument_list: &[&str]) -> (usize, bool) {
 }
 
 #[test]
-fn pass_with_a_refused_ring_is_confirmed_once_without_a_trace_and_stored() {
-	let project = project("[ \"$word\" != bad ]");
-	assert_eq!(project.shown(&FULL), PASSED);
+fn every_pass_with_a_refused_ring_is_confirmed_without_a_trace_and_stored() {
+	let project = project(IS_GOOD);
+	assert_eq!(project.shown(&FULL), "OK 1|0/1 TIME\nexit Some(0)\n");
 	assert_eq!(project.line_count("tool.log"), 2);
 	assert_eq!(run_count(&project, &FULL), (0, true));
-
 	project.write("word.txt", "two\n");
-	assert_eq!(run_count(&project, &FULL), (1, true));
+	assert_eq!(run_count(&project, &FULL), (2, true));
 	project.write("word.txt", "bad\n");
-	assert_eq!(run_count(&project, &FULL), (1, false));
+	assert_eq!(run_count(&project, &FULL), (2, false));
+}
+
+#[test]
+fn check_that_skips_itself_without_a_ring_fails_when_its_input_turns_bad() {
+	let project = project(&format!(
+		"if {watched}; then exit 0; fi\n{IS_GOOD}",
+		watched = when_watched()
+	));
+	assert_eq!(run_count(&project, &FULL), (2, true));
+	assert_eq!(run_count(&project, &FULL), (0, true));
+	project.write("word.txt", "bad\n");
+	assert_eq!(run_count(&project, &FULL), (2, false));
+	assert!(!run_count(&project, &FULL).1);
+}
+
+#[test]
+fn check_that_fails_without_a_ring_passes_when_its_input_is_repaired() {
+	let project = project(&format!(
+		"{IS_GOOD} && ! {watched} && exit 0; echo '1 test failed'; exit 1",
+		watched = when_watched()
+	));
+	project.write("word.txt", "bad\n");
+	for _ in 0_i32..2_i32 {
+		assert_eq!(run_count(&project, &FULL), (2, false));
+	}
+	project.write("word.txt", "good\n");
+	for _ in 0_i32..2_i32 {
+		assert!(run_count(&project, &FULL).1);
+	}
 }
 
 #[test]
@@ -46,15 +74,6 @@ fn pass_that_needs_the_refusal_of_the_ring_is_no_pass() {
 		assert_eq!(run_count(&project, &FULL), (2, false));
 	}
 	assert_eq!(run_count(&project, &FULL), (1, false));
-}
-
-#[test]
-fn failure_with_a_refused_ring_is_confirmed_once_for_its_text() {
-	let project = project("echo \"wrong: $word\"; exit 1");
-	assert_eq!(run_count(&project, &FULL), (2, false));
-	assert_eq!(run_count(&project, &FULL), (1, false));
-	project.write("word.txt", "two\n");
-	assert_eq!(run_count(&project, &FULL), (2, false));
 }
 
 #[test]
