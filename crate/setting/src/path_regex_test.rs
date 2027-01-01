@@ -42,6 +42,11 @@ fn pattern_of_a_hook_file_is_searched_as_python_does() {
 		("^[^\\W\\d]+$", "ab_", "a1"),
 		("^[+--]+$", "+,-", "."),
 		("a++b", "aab", "a"),
+		("^(?:a|ab){2}+c", "aac", "abac"),
+		("^(?:a?){2}+b", "aab", "aaab"),
+		("^(a|ab)?+c", "ac", "abc"),
+		("^(?:a(b){2}+)++$", "abbabb", "abba"),
+		("^[ab]{1,2}+b$", "aab", "ab"),
 		("(?a)^\\w+$", "a", "\u{e9}"),
 	] {
 		assert!(found(regex, hit), "{regex} {hit:?}");
@@ -67,6 +72,7 @@ fn line_end_and_letters_outside_of_ascii_count_as_in_python() {
 		("\\s", "a\u{1c}b", true),
 		("(?a)\\s", "a\u{1c}b", false),
 		("(?a)\\d", "\u{661}", false),
+		("(?a:a)(?i:\\w)", "a\u{17f}", true),
 		("(?i)\u{c9}", "\u{e9}", true),
 	] {
 		assert_eq!(found(regex, path), wanted, "{regex} {path:?}");
@@ -109,6 +115,9 @@ fn regex_python_refuses_is_refused() {
 		("a(?i)b", "behind its start"),
 		("(?<n>a)", "'(?P<name>..)'"),
 		("(?R)", "unknown kind"),
+		("(?ai)a", "'a' and 'i'"),
+		("(?a)(?i:a)", "'a' and 'i'"),
+		("(?i)b(?a:a)", "'a' and 'i'"),
 	] {
 		let found = PathRegex::read(regex).unwrap_err();
 		assert!(found.contains(cause), "{regex}: {found}");
@@ -130,7 +139,7 @@ fn search_that_takes_too_long_is_given_up_and_told_with_its_first_path() {
 	assert_eq!(
 		regex.warning().unwrap(),
 		format!(
-			"check.toml:3: regex takes too long on '{long}': such a file is judged, write the regex simpler"
+			"check.toml:3: regex takes too long on '{long}': such a file is judged and never repaired, write the regex simpler"
 		)
 	);
 }

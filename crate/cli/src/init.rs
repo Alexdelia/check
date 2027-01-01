@@ -16,15 +16,25 @@ mod file_tag_test;
 mod hook_file;
 #[cfg(test)]
 mod hook_file_test;
+mod hook_pattern;
+#[cfg(test)]
+mod hook_pattern_test;
 mod hook_translation;
 #[cfg(test)]
 mod hook_translation_test;
+mod hook_type;
 mod init_command;
 mod init_notice;
 #[cfg(test)]
 mod kept_hook_test;
 mod known_hook;
+mod later_name;
+#[cfg(test)]
+mod later_name_test;
 mod own_check;
+mod preset_file;
+#[cfg(test)]
+mod preset_file_test;
 mod repository_view;
 #[cfg(test)]
 mod repository_view_test;
@@ -50,6 +60,9 @@ mod tool_use;
 mod treefmt;
 #[cfg(test)]
 mod treefmt_test;
+mod unjudged_file;
+#[cfg(test)]
+mod unjudged_file_test;
 mod writer;
 mod writer_setting;
 #[cfg(test)]

@@ -54,7 +54,7 @@ impl<'run> ContentFix<'run> {
 				run: self.run,
 				stop: self.stop,
 			};
-			let subject_list = self.subject_list(ready);
+			let subject_list = self.subject_list(planned, ready);
 			Ok(FormatFix {
 				companion_list: companion_list(format, ready, root, &subject_list),
 				env_list: ready.environment.variable_list(&folder.place(root)),
@@ -162,7 +162,7 @@ impl<'run> ContentFix<'run> {
 			.filter_map(|(planned, ready)| match &planned.check.kind {
 				Kind::Policy(policy) if policy.repairs() => Some(PolicyTask {
 					path_list: self
-						.subject_list(ready)
+						.subject_list(planned, ready)
 						.iter()
 						.filter_map(|subject| subject.path().map(PathBuf::from))
 						.collect(),
@@ -178,8 +178,8 @@ impl<'run> ContentFix<'run> {
 		StepLane::new(&fix.planned.check.name, self.run, self.stop, &fix.stopwatch)
 	}
 
-	fn subject_list(&self, ready: &ReadyCheck) -> Vec<Subject> {
-		unpassed_list(ready)
+	fn subject_list(&self, planned: &PlannedCheck, ready: &ReadyCheck) -> Vec<Subject> {
+		repair_subject_list(planned, ready)
 			.into_iter()
 			.filter(|subject| {
 				self.disk_map.as_ref().is_none_or(|disk_map| {
@@ -192,12 +192,17 @@ impl<'run> ContentFix<'run> {
 	}
 }
 
-pub(crate) fn unpassed_list(ready: &ReadyCheck) -> Vec<Subject> {
+pub(crate) fn repair_subject_list(planned: &PlannedCheck, ready: &ReadyCheck) -> Vec<Subject> {
 	ready
 		.failed_list
 		.iter()
 		.map(|failed| &failed.subject)
 		.chain(ready.run_list.iter().map(|unit| &unit.subject))
+		.filter(|subject| {
+			subject
+				.path()
+				.is_none_or(|path| !planned.check.file.is_unsure(path))
+		})
 		.cloned()
 		.collect()
 }

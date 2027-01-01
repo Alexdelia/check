@@ -138,6 +138,12 @@ fn own_exclude_takes_nothing_away_from_the_input() {
 		&[("lib/a.sh", "")],
 	);
 	assert!(reads(&sourced, "lib/a.sh"));
+	let negated = listed_with(
+		"[check.shellcheck]\nargument = [\"-x\"]\nfile = [\"*.sh\", \"!lib/\"]\n",
+		&[("lib/a.sh", "")],
+	);
+	assert!(!negated.file.selects(Path::new("lib/a.sh")));
+	assert!(reads(&negated, "lib/a.sh"));
 }
 
 #[test]

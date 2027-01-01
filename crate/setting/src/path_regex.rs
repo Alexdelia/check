@@ -40,6 +40,15 @@ impl PathRegex {
 		found
 	}
 
+	pub(crate) fn gave_up(&self, path: &Path) -> bool {
+		self.program.given_up.get().is_some_and(|path_set| {
+			path_set
+				.read()
+				.unwrap_or_else(PoisonError::into_inner)
+				.contains(path)
+		})
+	}
+
 	pub fn read(text: &str) -> Result<Self, String> {
 		Ok(Self {
 			place: Arc::default(),
@@ -61,7 +70,7 @@ impl PathRegex {
 	pub fn warning(&self) -> Option<String> {
 		let path = self.program.first_given_up()?;
 		Some(format!(
-			"{place}: regex takes too long on '{path}': such a file is judged, write the regex simpler",
+			"{place}: regex takes too long on '{path}': such a file is judged and never repaired, write the regex simpler",
 			path = path.display(),
 			place = self.place
 		))
@@ -71,6 +80,14 @@ impl PathRegex {
 impl Debug for PathRegex {
 	fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
 		f.debug_tuple("PathRegex").field(&self.text()).finish()
+	}
+}
+
+impl Eq for PathRegex {}
+
+impl PartialEq for PathRegex {
+	fn eq(&self, other: &Self) -> bool {
+		self.text() == other.text()
 	}
 }
 

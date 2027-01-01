@@ -169,6 +169,8 @@ fn read(tool: &ToolUse, config: Config, view: &RepositoryView) -> Result<Vec<Too
 				exclude_list,
 				exclude_regex_list: tool.exclude_regex_list.clone(),
 				file_list: include_list,
+				given_list: Vec::new(),
+				later_list: Vec::new(),
 				rewrites: true,
 				script_list: Vec::new(),
 				stage: tool.stage,

@@ -66,7 +66,10 @@ impl RepairHint<'_> {
 			.collect();
 		let path_set: BTreeSet<PathBuf> =
 			reported_list.iter().copied().flatten().cloned().collect();
-		let path_list: Vec<PathBuf> = path_set.into_iter().collect();
+		let path_list: Vec<PathBuf> = path_set
+			.into_iter()
+			.filter(|path| !planned.check.file.is_unsure(path))
+			.collect();
 		let workspace = &self.run.opened.workspace;
 		let unwritten_list: Vec<Unsettled> = refusal_list(workspace, &ready.held_map, &path_list)
 			.unwrap_or_default()
@@ -82,7 +85,7 @@ impl RepairHint<'_> {
 			.collect();
 		Repairable {
 			finding_list: &end.finding_list,
-			is_open: path_list.is_empty()
+			is_open: reported_list.is_empty()
 				|| reported_list.contains(&None)
 				|| unwritten_list.len() < path_list.len(),
 			name,

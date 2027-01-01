@@ -85,8 +85,8 @@ fn list_on_top_is_read_as_the_repositories() {
 #[test]
 fn value_that_is_left_empty_is_as_good_as_none() {
 	let found = read(concat!(
-		"files:\nexclude: ^$\ndefault_stages: ~\nrepos:\n- repo: local\n  hooks:\n",
-		"  - {id: lint, args: , entry: , exclude: '', files: ~, stages: null, types: }\n",
+		"files:\nexclude: ~\ndefault_stages: ~\nrepos:\n- repo: local\n  hooks:\n",
+		"  - {id: lint, args: , entry: , exclude: , files: ~, stages: null, types: }\n",
 	));
 	assert_eq!(found.lost_list, []);
 	assert_eq!((found.exclude, found.file), (None, None));
@@ -96,7 +96,7 @@ fn value_that_is_left_empty_is_as_good_as_none() {
 		(&hook.entry, &hook.exclude, &hook.file),
 		(&None, &None, &None)
 	);
-	assert_eq!((hook.stage_list.len(), hook.type_list.len()), (0, 0));
+	assert_eq!((hook.stage_list.len(), &hook.type_list), (0, &None));
 }
 
 #[test]

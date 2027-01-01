@@ -76,6 +76,22 @@ fn names_replace_those_of_a_preset_and_keep_its_scripts_below_their_folders() {
 }
 
 #[test]
+fn negated_name_beside_a_regex_takes_away_from_the_usual_names() {
+	let line = "file = [{ regex = '^src/' }, \"!src/gen/\"]";
+	let path_list = ["src/a.sh", "src/a.py", "src/gen/a.sh", "a.sh"];
+	let of_preset = with_line(LINT, line).file;
+	assert_eq!(chosen(&of_preset, &path_list), ["src/a.sh"]);
+	assert_eq!(
+		scripts(&of_preset, &["src/run", "src/gen/run", "run"]),
+		["src/run"]
+	);
+	assert_eq!(
+		chosen(&with_line(OWN, line).file, &path_list),
+		["src/a.sh", "src/a.py"]
+	);
+}
+
+#[test]
 fn each_entry_of_exclude_takes_away_alone() {
 	let line =
 		"file = [\"**\"]\nexclude = [\"a/\", { regex = '^b' }, { regex = 'c$' }, \"!b/keep\"]";
@@ -143,7 +159,7 @@ fn exclude_of_a_command_without_files_is_told() {
 	assert_eq!(
 		told("[check.x]\ncommand = [\"x\"]\nexclude = [\"raw\", \"!raw/a\"]\n"),
 		[
-			"check.toml:3: check.x: 'exclude' does nothing here, the command is given no files: input = [\"**\", \"!raw\", \"raw/a\"] says which do not count"
+			"check.toml:3: check.x: 'exclude' does nothing here, the command is given no files: input = [\"**\", \"!<pattern>\"] says which do not count, with patterns that do not match 'raw/a', 'input' gives nothing back"
 		]
 	);
 	assert_eq!(

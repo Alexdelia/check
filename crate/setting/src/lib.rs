@@ -52,6 +52,9 @@ mod initial_file_test;
 mod input_key;
 #[cfg(test)]
 mod input_key_test;
+mod input_line;
+#[cfg(test)]
+mod input_line_test;
 mod input_value;
 mod kind;
 mod lenient_shell;
@@ -85,6 +88,8 @@ mod package_target;
 mod package_target_test;
 mod parser_reader;
 mod partial_exclude;
+#[cfg(test)]
+mod partial_exclude_test;
 mod path_choice;
 #[cfg(test)]
 mod path_choice_test;

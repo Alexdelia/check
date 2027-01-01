@@ -219,7 +219,8 @@ repos:
 	let text = draft.text();
 	for wanted in [
 		"command = [\"lint\"]\nfile = [{ regex = '^src/' }, { regex = '\\.x$' }]\ninput",
-		"[check.shellcheck]\nfile = [{ regex = '^src/' }]\n",
+		"\n[check.shellcheck]\nfile = [\"*.PKGBUILD\", \"*.bash\", \"*.bats\",",
+		"\"direnvrc.*\", { regex = '^src/' }]\n",
 		"[check.whole]\ncommand = [\"whole\"]\n",
 	] {
 		assert!(text.contains(wanted), "{wanted}: {text}");

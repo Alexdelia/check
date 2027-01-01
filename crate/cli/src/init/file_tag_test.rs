@@ -1,4 +1,7 @@
 use std::collections::BTreeSet;
+use std::path::Path;
+
+use setting::FileRule;
 
 use super::file_tag::tag_glob_list;
 use super::tag_extension::EXTENSION_LIST;
@@ -60,6 +63,24 @@ fn file_type_has_every_name_of_its_files() {
 			);
 		}
 	}
+}
+
+#[test]
+fn name_that_belongs_to_another_type_is_left_to_it() {
+	let file_list = ["Gemfile.lock", "Pipfile.dev", "Pipfile.lock", "b/Pipfile"];
+	let toml = glob_list("toml", &file_list);
+	assert!(
+		["Pipfile", "Pipfile.dev"]
+			.iter()
+			.all(|name| toml.iter().any(|glob| glob == name)),
+		"{toml:?}"
+	);
+	for (tag, other) in [("toml", "Pipfile.lock"), ("ruby", "Gemfile.lock")] {
+		let found = FileRule::new(&glob_list(tag, &file_list), &[]).unwrap();
+		assert!(!found.selects(Path::new(other)), "{tag}: {other}");
+	}
+	let json = FileRule::new(&glob_list("json", &file_list), &[]).unwrap();
+	assert!(json.selects(Path::new("a/Pipfile.lock")));
 }
 
 #[test]

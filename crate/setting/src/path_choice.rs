@@ -37,7 +37,7 @@ impl PathChoice {
 
 	pub(crate) fn of_file(entry: &Entry<'_>) -> Result<Self, SettingError> {
 		let choice = Self::read(entry)?;
-		if only_negated(&choice.glob_list) {
+		if choice.takes_nothing() {
 			return Err(only_negated_error(entry));
 		}
 		if choice.is_empty() {

@@ -1,7 +1,9 @@
 use crate::check_table::CheckTable;
+use crate::input_line::InputLine;
 use crate::path_choice::PathChoice;
-use crate::unit_rule::without;
 use crate::{Check, UnitRule};
+
+const EVERY_FILE: &str = "**";
 
 pub(crate) fn idle_exclude(table: &CheckTable<'_>, check: &Check) -> Option<String> {
 	let entry = table
@@ -9,16 +11,12 @@ pub(crate) fn idle_exclude(table: &CheckTable<'_>, check: &Check) -> Option<Stri
 		.get("exclude")
 		.filter(|_| check.unit != UnitRule::File)?;
 	let exclude = PathChoice::read(entry).ok()?;
-	let mut pattern_list: Vec<String> = table
-		.entry_map
-		.get("input")
-		.and_then(|input| input.glob_list().ok())
-		.unwrap_or_else(|| vec!["**".to_owned()]);
-	pattern_list.extend(without(&exclude.glob_list));
+	let line = InputLine::instead_of(&exclude, table, &[EVERY_FILE]);
 	Some(format!(
-		"{place}: check.{name}: 'exclude' does nothing here, the command is given no files: input = {input} says which do not count",
-		input = toml::Value::from(pattern_list),
+		"{place}: check.{name}: 'exclude' does nothing here, the command is given no files: {text} says which do not count{cause}",
+		cause = line.cause,
 		name = table.name,
-		place = entry.key_place.line_text()
+		place = entry.key_place.line_text(),
+		text = line.text
 	))
 }

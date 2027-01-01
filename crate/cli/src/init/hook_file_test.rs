@@ -43,12 +43,7 @@ fn script_without_extension_that_is_not_judged_is_named() {
 		&["shellcheck"],
 	);
 	assert_eq!(narrow.note_list, [""; 0]);
-	assert!(
-		narrow
-			.text
-			.contains("[check.shellcheck]\nfile = [{ regex = '^bin/' }]\n"),
-		"{narrow:?}"
-	);
+	assert!(narrow.text.contains("{ regex = '^bin/' }]\n"), "{narrow:?}");
 	let preset = translated(
 		"  - id: shellcheck\n    types: [shell]\n",
 		&file_list,
@@ -89,6 +84,18 @@ repos:
 		"format = [\"prettier\", \"--write\", \"--ignore-unknown\"]\n",
 	] {
 		assert!(text.contains(wanted), "{wanted}: {text}");
+	}
+}
+
+#[test]
+fn type_that_is_every_file_leaves_the_other_list_as_it_is() {
+	for hook_text in [
+		"  - id: flake8\n    types_or: [file]\n",
+		"  - id: own\n    language: system\n    entry: flake8\n    types: [python]\n    types_or: [cobol, text]\n",
+	] {
+		let found = translated(hook_text, &[("a.py", "")], &["flake8"]);
+		assert_eq!(found.left_out_list, [""; 0]);
+		assert!(found.text.contains("\"*.py\""), "{found:?}");
 	}
 }
 

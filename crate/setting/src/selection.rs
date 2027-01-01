@@ -40,25 +40,23 @@ pub(crate) struct SelectionSource<'text> {
 
 impl SelectionSource<'_> {
 	fn added_list(self) -> Vec<String> {
-		self.given()
-			.iter()
-			.filter(|text| !is_negated(text))
-			.cloned()
-			.collect()
+		not_negated(self.given())
 	}
 
 	fn file(self) -> Result<FileRule, String> {
 		let named_list = self.named_list();
-		let rule = match (named_list, self.origin.preset()) {
-			([], None) => self.given_rule(&owned(&[EVERY_FILE]), &[])?,
-			([], Some(preset)) => FileRule {
+		let keeps_name = named_list.iter().all(|text| is_negated(text));
+		let with_named = |own: &[&str]| [owned(own), named_list.to_vec()].concat();
+		let rule = match (keeps_name, self.origin.preset()) {
+			(true, None) => self.given_rule(&with_named(&[EVERY_FILE]), &[])?,
+			(true, Some(preset)) => FileRule {
 				path_set: self.reach.path_set.clone(),
 				shebang_list: owned(preset.file.shebang),
 				text: preset.file.text,
-				..self.given_rule(&owned(preset.file.include), preset.file.exclude)?
+				..self.given_rule(&with_named(preset.file.include), preset.file.exclude)?
 			},
-			(_, None) => self.given_rule(named_list, &[])?,
-			(_, Some(preset)) => FileRule {
+			(false, None) => self.given_rule(named_list, &[])?,
+			(false, Some(preset)) => FileRule {
 				script_folder: Some(PatternSet::build(
 					self.cache,
 					&pattern_list(&script_glob_list(named_list)?)?,
@@ -197,7 +195,7 @@ impl SelectionSource<'_> {
 	) -> Result<FileRule, String> {
 		let include = [
 			owned(preset.file.include),
-			self.named_list().to_vec(),
+			not_negated(self.named_list()),
 			self.reach.input_list.clone(),
 			taken_list,
 		]
@@ -216,6 +214,14 @@ impl SelectionSource<'_> {
 			.cloned()
 			.collect()
 	}
+}
+
+fn not_negated(text_list: &[String]) -> Vec<String> {
+	text_list
+		.iter()
+		.filter(|text| !is_negated(text))
+		.cloned()
+		.collect()
 }
 
 fn owned(text_list: &[&str]) -> Vec<String> {

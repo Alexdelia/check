@@ -1,5 +1,9 @@
 mod document;
 #[cfg(test)]
+mod document_limit_test;
+#[cfg(test)]
+mod document_name_test;
+#[cfg(test)]
 mod document_test;
 mod node;
 #[cfg(test)]

@@ -66,6 +66,20 @@ impl FileRule {
 		)
 	}
 
+	#[must_use]
+	pub fn is_unsure(&self, path: &Path) -> bool {
+		let view = PathView::new(path);
+		self.partial_exclude_list
+			.iter()
+			.chain([self.global_exclude.as_ref()])
+			.any(|exclude| exclude.is_unsure(&view))
+			|| self.condition_list.iter().any(|regex| regex.gave_up(path))
+			|| self
+				.addition
+				.as_ref()
+				.is_some_and(|addition| addition.is_unsure(path))
+	}
+
 	pub(crate) fn layered(
 		cache: &GlobCache,
 		include: &[String],

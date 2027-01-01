@@ -1,22 +1,22 @@
 use std::path::Path;
 
-use setting::{Preset, PresetUnit, Project, Stage, preset};
+use setting::{Preset, PresetUnit, Stage, preset};
 use toml::{Table, Value};
 
 use super::command_line::program_name;
 use super::config_file::config_file;
 use super::draft::{Draft, DraftCheck};
-use super::file_choice::file_choice;
 use super::own_check::{missing_program, own_check};
+use super::preset_file::preset_file;
 use super::repository_view::RepositoryView;
 use super::tool_key::tool_key;
 use super::tool_rule::ToolRule;
-use super::tool_use::{ToolOrigin, ToolUse};
+use super::tool_use::ToolUse;
+use super::unjudged_file::note_unjudged;
 
 const COVERAGE: &str = "coverage";
 const COVERAGE_KEY_LIST: [&str; 3] = ["function", "line", "region"];
 const EDITION: &str = "edition";
-const EVERY_FILE: &str = "**";
 const INTERPRETER_LIST: [&str; 5] = ["bash", "node", "python", "python3", "sh"];
 const MANIFEST: &str = "Cargo.toml";
 const NEXTEST_CONFIG_VARIABLE: &str = "NEXTEST_CONFIG_FILE";
@@ -144,20 +144,6 @@ fn put_own(tool: &ToolUse, view: &RepositoryView, draft: &mut Draft) -> Result<(
 	Ok(())
 }
 
-fn preset_file(tool: &ToolUse, found: &Preset) -> Option<Value> {
-	let judges_every_file = found.file.include.contains(&EVERY_FILE);
-	let is_default = is_default(tool, found) || (tool.file_list.is_empty() && judges_every_file);
-	if tool.condition_list.is_empty() {
-		tool.file().filter(|_| !is_default)
-	} else if is_default {
-		Some(file_choice(&[], &tool.condition_list))
-	} else if tool.file_list.is_empty() && tool.origin == ToolOrigin::Hook {
-		Some(file_choice(&[EVERY_FILE.to_owned()], &tool.condition_list))
-	} else {
-		tool.file()
-	}
-}
-
 pub(super) fn put_preset(
 	tool: &ToolUse,
 	found: &Preset,
@@ -167,7 +153,7 @@ pub(super) fn put_preset(
 ) -> Result<(), String> {
 	let mut check = DraftCheck::of(found.name);
 	check.table = table;
-	if found.unit == PresetUnit::File {
+	if found.unit == PresetUnit::File && tool.takes_file {
 		if let Some(file) = preset_file(tool, found) {
 			check.set("file", file);
 		}
@@ -203,34 +189,9 @@ pub(super) fn put_valid(
 	if project.check_list.is_empty() {
 		return Err("check has nothing to run for it".to_owned());
 	}
-	let script_list = unjudged_script_list(tool, &project, view);
-	if check.table.contains_key("file") && !script_list.is_empty() {
-		draft.note(
-			&tool.subject,
-			format!(
-				"scripts without extension are not judged, add them to its `file`: {list}",
-				list = script_list.join(", ")
-			),
-		);
-	}
+	note_unjudged(tool, found, &check, &project, view, draft);
 	draft.put(&tool.subject, check);
 	Ok(())
-}
-
-fn is_default(tool: &ToolUse, found: &Preset) -> bool {
-	let include_list = found.file.include;
-	let covers = !include_list.is_empty()
-		&& include_list
-			.iter()
-			.all(|glob| tool.file_list.iter().any(|given| given == glob));
-	if tool.origin != ToolOrigin::Formatter && covers {
-		return true;
-	}
-	let mut given: Vec<&str> = tool.file_list.iter().map(String::as_str).collect();
-	let mut known = found.file.include.to_vec();
-	given.sort_unstable();
-	known.sort_unstable();
-	given == known
 }
 
 const fn stage_name(stage: Stage) -> &'static str {
@@ -260,26 +221,4 @@ fn take_nextest_variable(
 		}
 	}
 	Ok(())
-}
-
-fn unjudged_script_list<'tool>(
-	tool: &'tool ToolUse,
-	project: &Project,
-	view: &RepositoryView,
-) -> Vec<&'tool str> {
-	let is_judged = |script: &str| {
-		let path = Path::new(script);
-		project.check_list.iter().any(|check| {
-			check.file.selects(path)
-				|| (check.file.needs_shebang(path, true)
-					&& view
-						.first_line(path)
-						.is_some_and(|line| check.file.shebang_selects(&line)))
-		})
-	};
-	tool.script_list
-		.iter()
-		.map(String::as_str)
-		.filter(|script| !is_judged(script))
-		.collect()
 }

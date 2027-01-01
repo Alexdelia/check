@@ -16,7 +16,7 @@ impl LetterScope {
 	pub(crate) const fn digit(self) -> &'static str {
 		match self {
 			Self::Ascii | Self::Plain => "0-9",
-			Self::Every => r"\p{Nd}",
+			Self::Every => r"\p{Decimal_Number}",
 		}
 	}
 

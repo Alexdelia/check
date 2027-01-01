@@ -53,7 +53,7 @@ fn regex_that_matches_nothing_or_takes_too_long_is_told_once() {
 				start = "\u{e9}".repeat(54)
 			),
 			format!(
-				"check.toml:1: regex takes too long on '{long}': such a file is judged, write the regex simpler"
+				"check.toml:1: regex takes too long on '{long}': such a file is judged and never repaired, write the regex simpler"
 			)
 		]
 	);

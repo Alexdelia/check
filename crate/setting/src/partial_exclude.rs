@@ -34,6 +34,13 @@ impl PartialExclude {
 		self.regex_list.is_empty() && !self.pattern_list.iter().any(|text| is_negated(text))
 	}
 
+	pub(crate) fn is_unsure(&self, view: &PathView<'_>) -> bool {
+		self.regex_list
+			.iter()
+			.any(|regex| regex.gave_up(view.path()))
+			&& !self.keep.covers(view)
+	}
+
 	pub(crate) fn takes(&self, view: &PathView<'_>) -> bool {
 		(self.exclude.covers(view)
 			|| self

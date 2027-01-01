@@ -20,6 +20,7 @@ enum Before {
 struct Level {
 	after: Before,
 	flag: RegexFlag,
+	start: usize,
 }
 
 pub(crate) struct PythonRegex<'text> {
@@ -27,6 +28,7 @@ pub(crate) struct PythonRegex<'text> {
 	flag: RegexFlag,
 	group_name_list: Vec<Option<&'text str>>,
 	level_list: Vec<Level>,
+	part_start: usize,
 	reader: RegexReader<'text>,
 	scope: LetterScope,
 	written: String,
@@ -51,6 +53,7 @@ impl<'text> PythonRegex<'text> {
 		let level = self.level_list.pop().ok_or("holds a ')' without its '('")?;
 		self.written.push(')');
 		self.before = level.after;
+		self.part_start = level.start;
 		self.flag = level.flag;
 		Ok(())
 	}
@@ -76,12 +79,13 @@ impl<'text> PythonRegex<'text> {
 	}
 
 	fn enter(&mut self, start: &str, after: Before) {
-		self.written.push_str(start);
-		self.before = Before::Nothing;
 		self.level_list.push(Level {
 			after,
 			flag: self.flag,
+			start: self.written.len(),
 		});
+		self.written.push_str(start);
+		self.before = Before::Nothing;
 	}
 
 	fn escape(&mut self) -> Result<(), String> {
@@ -216,6 +220,7 @@ impl<'text> PythonRegex<'text> {
 	}
 
 	fn part(&mut self, text: &str) {
+		self.part_start = self.written.len();
 		self.written.push_str(text);
 		self.before = Before::Part;
 	}
@@ -244,9 +249,14 @@ impl<'text> PythonRegex<'text> {
 			Before::Part => {}
 			Before::Repeat => return Err("repeats a part twice in a row".to_owned()),
 		}
-		self.written.push_str(range);
-		if let Some(sign) = ['?', '+'].into_iter().find(|sign| self.reader.take(*sign)) {
-			self.written.push(sign);
+		if self.reader.take('+') {
+			let part = self.written.split_off(self.part_start);
+			self.written.extend(["(?>(?>", &part, ")", range, ")"]);
+		} else {
+			self.written.push_str(range);
+			if self.reader.take('?') {
+				self.written.push('?');
+			}
 		}
 		self.before = Before::Repeat;
 		Ok(())
@@ -255,11 +265,13 @@ impl<'text> PythonRegex<'text> {
 	pub(crate) fn translated(text: &'text str, scope: LetterScope) -> Result<String, String> {
 		let mut reader = RegexReader::new(text);
 		let (flag, header) = RegexFlag::header(&mut reader);
+		flag.verify()?;
 		let mut regex = Self {
 			before: Before::Nothing,
 			flag,
 			group_name_list: Vec::new(),
 			level_list: Vec::new(),
+			part_start: 0,
 			reader,
 			scope,
 			written: header,

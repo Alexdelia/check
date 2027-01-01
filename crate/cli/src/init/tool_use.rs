@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use setting::Stage;
 use toml::Value;
 
@@ -18,9 +20,11 @@ pub(crate) struct ToolUse {
 	pub exclude_list: Vec<String>,
 	pub exclude_regex_list: Vec<String>,
 	pub file_list: Vec<String>,
+	pub given_list: Vec<PathBuf>,
+	pub later_list: Vec<PathBuf>,
 	pub origin: ToolOrigin,
 	pub rewrites: bool,
-	pub script_list: Vec<String>,
+	pub script_list: Vec<PathBuf>,
 	pub stage: Option<Stage>,
 	pub subject: String,
 	pub takes_file: bool,

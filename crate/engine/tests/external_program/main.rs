@@ -9,6 +9,8 @@ mod file_name;
 #[cfg(test)]
 mod full_disk;
 #[cfg(test)]
+mod given_up_regex;
+#[cfg(test)]
 mod hint;
 #[cfg(test)]
 mod hook;

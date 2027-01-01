@@ -1,15 +1,24 @@
 use crate::regex_letter::LetterScope;
 use crate::regex_reader::RegexReader;
 
+const ASCII_CASE: &str = "holds the flags 'a' and 'i' for the same part, which check does not know";
 const FLAG_LIST: [char; 6] = ['a', 'i', 'm', 's', 'u', 'x'];
 const GROUP_START: &str = "holds a group '(?' of an unknown kind";
 const KEPT_LIST: [char; 2] = ['i', 's'];
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum LetterCase {
+	Either,
+	#[default]
+	Exact,
+}
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct RegexFlag {
 	pub is_ascii: bool,
 	pub is_by_line: bool,
 	pub is_spaced: bool,
+	pub letter_case: LetterCase,
 }
 
 impl RegexFlag {
@@ -74,6 +83,7 @@ impl RegexFlag {
 		}
 		self.set(&added, true);
 		self.set(&removed, false);
+		self.verify()?;
 		let sign = if kept_text(&removed).is_empty() {
 			""
 		} else {
@@ -90,12 +100,21 @@ impl RegexFlag {
 		for letter in letter_list.chars() {
 			match letter {
 				'a' => self.is_ascii = value,
+				'i' if value => self.letter_case = LetterCase::Either,
+				'i' => self.letter_case = LetterCase::Exact,
 				'm' => self.is_by_line = value,
 				'u' => self.is_ascii = !value,
 				'x' => self.is_spaced = value,
 				_ => {}
 			}
 		}
+	}
+
+	pub(crate) fn verify(self) -> Result<(), String> {
+		if self.is_ascii && self.letter_case == LetterCase::Either {
+			return Err(ASCII_CASE.to_owned());
+		}
+		Ok(())
 	}
 }
 
