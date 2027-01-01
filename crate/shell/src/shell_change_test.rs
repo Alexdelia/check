@@ -12,7 +12,7 @@ fn changed(shell: &BTreeMap<OsString, OsString>) -> ShellEnv {
 		("XDG_CACHE_HOME", "//home/me/.cache"),
 		("XDG_CONFIG_HOME", "//home/me/.config"),
 	]);
-	shell_change(shell, &handed)
+	shell_change(shell, &handed, &[])
 }
 
 #[test]

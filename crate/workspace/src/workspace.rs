@@ -21,6 +21,7 @@ pub struct Workspace {
 	pub git: Option<Git<'static>>,
 	pub head: Option<ObjectId>,
 	pub is_default_branch: bool,
+	pub is_strict: bool,
 	pub listing: WorktreeListing,
 	pub project: Project,
 	pub repository: RepositoryFolder,

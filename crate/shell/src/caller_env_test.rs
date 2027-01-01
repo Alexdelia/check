@@ -94,8 +94,7 @@ fn search_path_keeps_absolute_folders_outside_of_the_store() {
 #[test]
 fn store_entry_that_holds_a_needed_program_is_kept() {
 	let sandbox = ShellSandbox::new();
-	let entry_list =
-		["bash", "git", "nix", "typos"].map(|name| (name, sandbox.add_store_path(name)));
+	let entry_list = ["git", "nix", "typos"].map(|name| (name, sandbox.add_store_path(name)));
 	for (name, entry) in &entry_list {
 		fs::write(entry.join(name), "").unwrap();
 	}
@@ -108,5 +107,5 @@ fn store_entry_that_holds_a_needed_program_is_kept() {
 		.split(':')
 		.map(PathBuf::from)
 		.collect();
-	assert_eq!(kept, path_list[..3]);
+	assert_eq!(kept, path_list[..2]);
 }

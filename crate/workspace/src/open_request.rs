@@ -5,6 +5,7 @@ use crate::SettingRequest;
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct OpenRequest {
 	pub base: BaseRule,
+	pub is_full: bool,
 	pub setting: SettingRequest,
 	pub target: Target,
 }

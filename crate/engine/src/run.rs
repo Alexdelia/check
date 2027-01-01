@@ -6,11 +6,12 @@ use std::sync::Arc;
 
 use app::{Context, Exit, fail_with_help};
 use clock::Clock;
-use plan::{PlanState, SkipReason};
+use plan::{CheckChoice, PlanState, SkipReason};
 use setting::{FILE_NAME, Stage};
 use ui::OutputOption;
 use workspace::Target;
 
+use crate::absent_tool::absent_tool_text;
 use crate::fix_pass::RepairRule;
 use crate::opened::{Opened, Opening, ProjectSource};
 use crate::pinned::PinnedRun;
@@ -22,6 +23,8 @@ use crate::run_error::RunError;
 use crate::run_hint::RunHint;
 use crate::session_part::SessionPart;
 use crate::{EngineHost, Output, RunRequest};
+
+const NOTHING_FORMATS: &str = "nothing formats: no check has format\n";
 
 pub(crate) struct Start<'run> {
 	pub argument_list: &'run [OsString],
@@ -57,6 +60,12 @@ impl<'run> Start<'run> {
 		!self.needs_setting && opened.workspace.project.check_list.is_empty()
 	}
 
+	fn is_without_format(&self, opened: &Opened) -> bool {
+		self.request.option.choice == CheckChoice::Format
+			&& !self.wants_json()
+			&& opened.check_list.is_empty()
+	}
+
 	pub(crate) fn opened(&self, context: &mut Context<'_>) -> Result<SessionPart<'run>, StartEnd> {
 		let source = ProjectSource::new(self.host, Arc::clone(self.clock), context.runtime);
 		let opening = self.opening(context, &source);
@@ -80,6 +89,10 @@ impl<'run> Start<'run> {
 						.unwrap_or_else(|error| self.refused(context, &error)),
 				))
 			}
+			Ok(Opening::Ready(opened)) if self.is_without_format(&opened) => Err(StartEnd::Ran({
+				let _: Option<()> = context.stdio.machine().err(NOTHING_FORMATS).ok();
+				Exit::Ok
+			})),
 			Ok(Opening::Ready(opened)) if self.is_without_check(&opened) => Err(StartEnd::Ran(
 				self.refused(context, &without_check(&opened)),
 			)),
@@ -128,7 +141,12 @@ impl<'run> Start<'run> {
 				ref_name: RefName::default(),
 				run_dir: None,
 				shell_log: None,
-				warning_list: opened.warning_list.clone(),
+				warning_list: opened
+					.warning_list
+					.iter()
+					.cloned()
+					.chain(absent_tool_text(opened))
+					.collect(),
 			}
 			.document();
 			format!("{document}\n", document = document_value(&document))
@@ -175,7 +193,11 @@ impl<'run> Start<'run> {
 			message: self.ref_name.named(&error.message),
 			..error.clone()
 		};
-		fail_with_help(context.stdio, mode, &told.notice(), error.exit)
+		let exit = fail_with_help(context.stdio, mode, &told.notice(), error.exit);
+		if let Some(text) = error.detail_text() {
+			let _: Option<()> = context.stdio.machine().err(&text).ok();
+		}
+		exit
 	}
 
 	pub(crate) fn run(&self, context: &mut Context<'_>) -> Exit {

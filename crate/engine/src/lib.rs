@@ -1,3 +1,4 @@
+mod absent_tool;
 mod admission;
 mod attempt;
 mod attempt_series;
@@ -76,6 +77,7 @@ mod line_end;
 #[cfg(test)]
 mod line_end_test;
 mod long_capture;
+mod lost_hook_warning;
 mod message;
 #[cfg(test)]
 mod message_test;

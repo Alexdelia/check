@@ -1,10 +1,11 @@
 use std::env;
-use std::io::ErrorKind;
+use std::fs::{self, File};
+use std::io::{self, ErrorKind};
 
 use tempfile::TempDir;
 
-use crate::test_support::ScriptedCapture;
-use crate::{Call, Capture as _, Captured, System, replaced_by};
+use crate::test_support::{ScriptedCapture, environment_program};
+use crate::{Call, Capture as _, Captured, System, replaced_by, replaced_into};
 
 const NAME_SET_VARIABLE: &str = "test -v ONE && echo one; test -v HOME && echo home; echo end";
 
@@ -92,4 +93,45 @@ fn scripted_capture_answers_by_argv_and_records_calls() {
 		ErrorKind::NotFound
 	);
 	assert_eq!(capture.call_list().len(), 4);
+}
+
+#[test]
+fn program_that_cannot_be_put_in_place_with_its_output_in_files_is_told() {
+	let folder = TempDir::new().unwrap();
+	let file = |name: &str| File::create(folder.path().join(name)).unwrap();
+
+	let error = replaced_into(
+		&Call::new("no-such-program-here", "/"),
+		file("output"),
+		file("error"),
+	);
+
+	assert_eq!(error.kind(), ErrorKind::NotFound);
+}
+
+#[test]
+fn environment_program_writes_what_it_was_given() {
+	let folder = TempDir::new().unwrap();
+	let search_path = env::var_os("PATH").unwrap();
+	let program = environment_program(folder.path(), &search_path).unwrap();
+	let path = |name: &str| folder.path().join(name);
+	let call = Call::new(&program, "/")
+		.argument("_environment")
+		.argument_list([path("output"), path("error")])
+		.argument(&program)
+		.argument("_environment")
+		.argument(path("environment"))
+		.env_clear()
+		.env("ONE", "a\nb");
+
+	fs::write(path("environment"), "").unwrap();
+	let written = File::open(path("environment")).unwrap();
+
+	assert!(System.run(&call).unwrap().passed());
+
+	assert!(!path("environment").exists());
+	let text = io::read_to_string(written).unwrap();
+	assert!(text.split('\0').any(|line| line == "ONE=a\nb"), "{text:?}");
+	let refused = environment_program(folder.path(), "".as_ref()).unwrap_err();
+	assert_eq!(refused.kind(), ErrorKind::NotFound);
 }

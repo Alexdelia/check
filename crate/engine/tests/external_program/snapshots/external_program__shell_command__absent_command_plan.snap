@@ -1,0 +1,7 @@
+---
+source: crate/engine/tests/external_program/shell_command.rs
+expression: "project.shown(&[\"run\", \"plan\"])"
+---
+stored 1
+warning: no-such-tool not found: judged with the programs and variables of this machine, not of [shell] command
+exit Some(0)

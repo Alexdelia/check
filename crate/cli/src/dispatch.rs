@@ -51,9 +51,9 @@ pub(crate) fn dispatch(
 			printed(&|screen| cache(chosen.as_ref(), &host, clock, screen))
 		}
 		Command::Core(core) => core_command(core, &host, argument_list, option, context),
-		Command::Hook(HookCommand::Install(config)) => printed(&|screen| {
+		Command::Hook(HookCommand::Install(argument)) => printed(&|screen| {
 			verify_git(&host)?;
-			hook_install(config, &host, screen)
+			hook_install(argument, &host, screen)
 		}),
 		Command::Hook(HookCommand::Run {
 			event,

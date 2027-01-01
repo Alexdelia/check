@@ -5,8 +5,9 @@ use std::iter;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
+use capture::test_support::environment_program;
 use capture::{Call, Capture as _, System};
-use shell::{ShellEnv, ShellError, ShellRequest, build_env, cached_env};
+use shell::{ShellEnv, ShellError, ShellOrigin, ShellRequest, build_env, cached_env};
 use tempfile::TempDir;
 
 const KEY: &str = "key";
@@ -76,6 +77,7 @@ impl HookSandbox {
 			real: fs::canonicalize(folder.path()).unwrap(),
 			folder,
 		};
+		drop(environment_program(&sandbox.path("bin"), &search_path()).unwrap());
 		sandbox.write_nix();
 		sandbox
 	}
@@ -86,10 +88,12 @@ impl HookSandbox {
 
 	fn with_request<T>(&self, root: &Path, run: impl Fn(&ShellRequest<'_>) -> T) -> T {
 		run(&ShellRequest {
-			attribute: None,
 			built_after: None,
 			directory: &self.folder.path().join("shell"),
+			given_list: &[],
 			key: KEY,
+			origin: ShellOrigin::Flake(None),
+			program: Some(&self.path("bin/environment-program")),
 			root,
 			temporary: &self.path("run"),
 		})

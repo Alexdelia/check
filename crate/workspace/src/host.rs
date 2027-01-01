@@ -1,6 +1,6 @@
 use std::fmt::{self, Debug, Formatter};
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use capture::Capture;
@@ -18,6 +18,7 @@ pub struct Host<'host> {
 	pub pause: &'host dyn Fn() -> io::Result<()>,
 	pub running: Option<PathBuf>,
 	pub shell_built_after: Option<SystemTime>,
+	pub store: &'host Path,
 }
 
 impl Debug for Host<'_> {

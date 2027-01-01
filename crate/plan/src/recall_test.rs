@@ -234,11 +234,7 @@ fn check_that_cannot_start_is_blocked_only_when_it_has_work() {
 	bench.base = None;
 	bench.environment.missing_list.clear();
 	bench.option.name_list.clear();
-	bench.shell = ShellState::Failed(ShellError {
-		message: "broken".to_owned(),
-		output: String::new(),
-		place: None,
-	});
+	bench.shell = ShellState::Failed(ShellError::new("broken"));
 	let outcome = bench.outcome();
 	assert!(outcome[0].starts_with("no-node run "), "{outcome:?}");
 	assert_eq!(outcome[1..], ["a blocked Shell", "b blocked Shell"]);

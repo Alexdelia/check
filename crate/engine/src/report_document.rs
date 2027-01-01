@@ -144,7 +144,11 @@ pub(crate) fn document_error(error: &RunError) -> DocumentError {
 		column: error.column,
 		help: error.help.clone(),
 		line: error.line,
-		log: None,
+		log: error
+			.cause
+			.as_ref()
+			.and_then(|cause| cause.log.as_deref())
+			.map(text_of),
 		message: error.message.clone(),
 		path: error.path.clone(),
 	}

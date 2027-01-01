@@ -20,4 +20,5 @@ pub enum SkipReason {
 	Offline,
 	Skipped,
 	Untouched,
+	WithoutNix,
 }

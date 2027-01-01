@@ -7,6 +7,7 @@ fn env(path_list: &[&str], variable_list: &[(&str, &str)]) -> ShellEnv {
 	ShellEnv {
 		path_list: path_list.iter().map(PathBuf::from).collect(),
 		variable_map: environment(variable_list),
+		..ShellEnv::default()
 	}
 }
 
@@ -62,4 +63,15 @@ fn moving_back_gives_the_same_environment() {
 		there.rebased(Path::new("/run/snapshot"), Path::new("/a/repo")),
 		from
 	);
+}
+
+#[test]
+fn folder_of_the_tool_moves_with_the_others() {
+	let env = ShellEnv {
+		path_list: vec!["/a/repo/bin".into(), "/usr/bin".into()],
+		tool_folder_list: Some(vec!["/a/repo/bin".into()]),
+		..ShellEnv::default()
+	};
+	let moved = env.rebased(Path::new("/a/repo"), Path::new("/b"));
+	assert_eq!(moved.own_folder_list(), [Path::new("/b/bin")]);
 }

@@ -23,7 +23,7 @@ program='/it'\''s here/check'
 if [ -f "$program" ] && [ -x "$program" ]; then
 	exec "$program" hook run pre-push -- "$@"
 fi
-printf 'check: pre-push hook blocked: no check program on PATH and %s cannot run: enter the dev shell or put check on PATH, then run: check hook install\n' "$program" >&2
+printf 'check: pre-push hook blocked: no check program on PATH and %s cannot run: enter the dev shell or put check on PATH, then run: check hook install; if check was removed on purpose: rm "%s"\n' "$program" "$0" >&2
 exit 1
 "#;
 
@@ -46,7 +46,7 @@ program='/it'\''s here/check'
 if [ -f "$program" ] && [ -x "$program" ]; then
 	exec "$program" hook run pre-push --config="$config" -- "$@"
 fi
-printf 'check: pre-push hook blocked: no check program on PATH and %s cannot run: enter the dev shell or put check on PATH, then run: check hook install\n' "$program" >&2
+printf 'check: pre-push hook blocked: no check program on PATH and %s cannot run: enter the dev shell or put check on PATH, then run: check hook install; if check was removed on purpose: rm "%s"\n' "$program" "$0" >&2
 exit 1
 "#;
 

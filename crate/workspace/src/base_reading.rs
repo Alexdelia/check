@@ -2,9 +2,12 @@ use setting::Project;
 use tree::{Base, Git, WorktreeListing};
 
 use crate::base_search::BaseSearch;
+use crate::given_setting::GivenSetting;
 use crate::project_reader::ProjectReader;
 use crate::target_tree::{TargetTree, tracked};
 use crate::{OpenError, OpenRequest, View};
+
+pub(crate) type BaseSetting<'given> = dyn Fn(&View<'_>) -> GivenSetting + 'given;
 
 #[derive(Debug)]
 pub(crate) struct BaseReading {
@@ -27,10 +30,11 @@ impl BaseReading {
 		view: &View<'_>,
 		reader: &ProjectReader<'_>,
 		configured: Option<&str>,
+		given: &BaseSetting<'_>,
 	) -> Result<Self, OpenError> {
 		let search = BaseSearch::run(view.git, request, target, configured, reader.file)?;
 		let found = match (view.git, search.base) {
-			(Some(git), Some(base)) => Some(FoundBase::read(git, base, view, reader)?),
+			(Some(git), Some(base)) => Some(FoundBase::read(git, base, view, reader, given)?),
 			_ => None,
 		};
 		Ok(Self {
@@ -47,12 +51,18 @@ impl FoundBase {
 		base: Base,
 		target: &View<'_>,
 		reader: &ProjectReader<'_>,
+		given: &BaseSetting<'_>,
 	) -> Result<Self, OpenError> {
 		let listing = tracked(git.resolved_tree(&base.commit)?.tree);
 		let project = if listing.tree == target.listing.tree {
 			None
 		} else {
-			reader.project(&base_view(target, &listing)).ok()
+			let view = base_view(target, &listing);
+			match given(&view) {
+				GivenSetting::FromNix(setting) => reader.project(&view, Some(&setting)).ok(),
+				GivenSetting::InFile => reader.project(&view, None).ok(),
+				GivenSetting::Lost => None,
+			}
 		};
 		Ok(Self {
 			base,

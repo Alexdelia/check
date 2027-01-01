@@ -1,4 +1,4 @@
-use std::env::{var_os, vars_os};
+use std::env::{args_os, var_os, vars_os};
 use std::ffi::OsString;
 use std::fs;
 use std::path::PathBuf;
@@ -14,9 +14,10 @@ use engine::{
 };
 use environment::Caller;
 use hook::HookEvent;
-use plan::PlanOption;
+use plan::{CheckChoice, PlanOption};
 use proc::UninheritedEnv;
 use setting::Stage;
+use shell::environment_word;
 use ui::{OutputOption, Theme};
 use workspace::{BaseRule, CacheFolder, OpenRequest, SettingRequest, Target};
 
@@ -52,6 +53,7 @@ enum Flag {
 	FailFast,
 	Fix,
 	Force,
+	Formats,
 	Full,
 	Json,
 	Offline,
@@ -107,6 +109,7 @@ impl RunArgument {
 					None if self.has(Flag::Staged) => BaseRule::Head,
 					None => BaseRule::Configured,
 				},
+				is_full: self.has(Flag::Full),
 				setting: SettingRequest {
 					is_hook: false,
 					typed: self.config.clone(),
@@ -115,6 +118,11 @@ impl RunArgument {
 				target: self.target(),
 			},
 			option: PlanOption {
+				choice: if self.has(Flag::Formats) {
+					CheckChoice::Format
+				} else {
+					CheckChoice::Every
+				},
 				force: self.has(Flag::Force),
 				full: self.has(Flag::Full),
 				name_list: self.name.clone(),
@@ -151,6 +159,10 @@ impl RunArgument {
 }
 
 fn main() -> ExitCode {
+	let word_list: Vec<OsString> = args_os().collect();
+	if let Some(exit) = environment_word(&word_list, vars_os()) {
+		return ExitCode::from(exit);
+	}
 	app::main::<Cli, _>(
 		APP,
 		UninheritedEnv::NONE,

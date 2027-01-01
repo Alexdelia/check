@@ -2,9 +2,10 @@ use std::error::Error;
 use std::fmt::{self, Display, Formatter};
 use std::path::Path;
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct HookError {
 	pub help: Option<String>,
+	pub is_of_setting: bool,
 	pub message: String,
 }
 
@@ -18,8 +19,15 @@ impl HookError {
 
 	pub(crate) fn new(message: &str) -> Self {
 		Self {
-			help: None,
 			message: one_line(message),
+			..Self::default()
+		}
+	}
+
+	pub(crate) fn of_setting(self) -> Self {
+		Self {
+			is_of_setting: true,
+			..self
 		}
 	}
 

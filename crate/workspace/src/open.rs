@@ -29,7 +29,7 @@ pub fn open(host: &Host<'_>, request: &OpenRequest) -> Result<Opening, OpenError
 		..host.clone()
 	};
 	Opener {
-		dev_shell: DevShell::new(&completed, &place, &repository),
+		dev_shell: DevShell::new(&completed, &place, &repository, request.is_full),
 		host: &completed,
 		place: &place,
 		repository: &repository,

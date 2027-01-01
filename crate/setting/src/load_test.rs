@@ -2,7 +2,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::test_support::sample_load::{failure_of, load_list, project};
-use crate::{Check, FILE_NAME, HookSetting, Project, ShellSetting, UnitRule, load};
+use crate::{
+	Check, FILE_NAME, HookSetting, NixSource, Project, ShellSetting, ShellSource, UnitRule, load,
+};
 
 fn check_of<'project>(project: &'project Project, name: &str) -> &'project Check {
 	project
@@ -43,9 +45,12 @@ fn top_of_the_file() {
 	assert_eq!(
 		project.shell,
 		ShellSetting {
-			attribute: Some("ci".to_owned()),
 			input_list: vec!["dx/**".to_owned()],
-			nix: true,
+			source: Some(ShellSource::Nix(NixSource {
+				attribute: Some("ci".to_owned()),
+				file: None,
+			})),
+			..ShellSetting::default()
 		}
 	);
 	assert_eq!(project.warning_list, [""; 0]);
@@ -97,7 +102,7 @@ fn extended_file_comes_first_and_the_later_key_wins() {
 		project.source_list,
 		["dx/a.toml", "/store/b.toml", FILE_NAME].map(PathBuf::from)
 	);
-	assert!(project.shell.nix);
+	assert!(project.shell.uses_nix());
 	let merged = check_of(&project, "x");
 	assert_eq!(merged.hint.as_deref(), Some("own"));
 	assert_eq!(merged.timeout, Some(Duration::from_mins(2)));

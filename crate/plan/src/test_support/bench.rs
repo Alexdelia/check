@@ -20,7 +20,7 @@ use workspace::{
 use crate::planner::Planner;
 use crate::test_support::disk::Disk;
 use crate::test_support::outcome::outcome_list;
-use crate::{Plan, PlanOption, PlanState};
+use crate::{CheckChoice, Plan, PlanOption, PlanState};
 
 pub(crate) const NOW: Timestamp = Timestamp::constant(1_700_000_000, 0);
 
@@ -140,6 +140,7 @@ impl Bench {
 			ignored_set: BTreeSet::new(),
 			now: NOW,
 			option: PlanOption {
+				choice: CheckChoice::Every,
 				force: false,
 				full: false,
 				name_list: Vec::new(),
@@ -237,6 +238,7 @@ impl Bench {
 			git: None,
 			head: None,
 			is_default_branch: false,
+			is_strict: false,
 			project: self.project(&listing),
 			listing,
 			repository: RepositoryFolder {

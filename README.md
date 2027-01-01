@@ -118,7 +118,7 @@ format = ["treefmt", "--no-cache"]
 input = ["treefmt.toml"]
 ```
 
-Top level: `base`, `check`, `exclude`, `extend`, `hook.fix`, `minimum_version`, `preset`, `shell.{nix,attribute,input}`, `timeout`.
+Top level: `base`, `check`, `exclude`, `extend`, `hook.fix`, `minimum_version`, `preset`, `shell`, `timeout`.
 
 | key of a check | meaning |
 |---|---|
@@ -195,6 +195,40 @@ Only the place changes: every path and pattern in the file still starts at the r
 | only named by `CHECK_CONFIG` | read | `78`: `check hook install --config <path>`, once a run by hand read it; a file of the nix store cannot be named there |
 | without any check | warning | `78` |
 
+## Where the programs come from
+
+Without `[shell]` a check finds its programs as your terminal does: the environment of the project (`.venv`, ..), then the `PATH`. uv, poetry and pip need no line. `[shell]` takes them from 1 place for everybody:
+
+| tool | `[shell]` |
+|---|---|
+| mise | `command = ["mise", "exec", "--"]` |
+| direnv | `command = ["direnv", "exec", "."]` |
+| devenv | `command = ["devenv", "shell", "--"]` |
+| devenv in a flake | `command = ["nix", "develop", "--no-pure-eval", "--command"]` |
+| flox | `command = ["flox", "activate", "--"]` |
+| pixi | `command = ["pixi", "run", "--"]` |
+| conda | `command = ["conda", "run", "--prefix", "./env"]` |
+| micromamba | `command = ["micromamba", "run", "--prefix", "./env"]`, `pass_env = ["MAMBA_ROOT_PREFIX"]` |
+| nix, flake | `nix = true` |
+| nix, no flake | `nix = "shell.nix"` |
+
+Any command that starts the program behind its words will do; it is asked as it stands, in the root, without a shell in between.
+
+| key of `[shell]` | meaning |
+|---|---|
+| `command` | starts a program in the environment; not together with `nix` |
+| `nix` | `true`: the dev shell of `flake.nix`; or a file such as `"shell.nix"` |
+| `attribute` | another dev shell than the default one |
+| `config` | `true`: the setting is written in nix, see [Nix](#nix) |
+| `input` | more files that count for the dev shell of a flake |
+| `pass_env` | variables of the caller the tool needs, beside `HOME`, `PATH`, `XDG_*`, proxies and its own (`MISE_*` for `mise`); a check sees them too when the command hands them on. What an active tool keeps for itself (`DIRENV_DIFF`, ..) goes only when it is named in full |
+
+- a `command` or `shell.nix` is asked in every run (mise about 0.1 s, direnv 0.2 s, `shell.nix` 1 to 2 s), its answer is never stored: it goes through a file without a name, so nothing of it is left when `check` is killed. The `TMPDIR` of a `command` is its own and goes with the answer: a variable that names a file in it names nothing. The dev shell of a flake is kept until a file it names changes, or a preset or a program of `check.toml` does
+- it approves nothing: `direnv allow`, `mise trust` stay yours. A tool that refuses or fails is `KO shell`, exit `1`, never the `PATH` instead
+- the tool is not installed: a run by hand and a hook judge with the programs of the machine and say so above the last line; `--full`, and every run with `CI` set, end with `69`. The same for a check that is nix itself (`nix-flake`, `nix-build`) without nix: left out and named
+- a hook asks a `command` in the worktree, as direnv approves by path; when `.envrc`, `mise.toml`, a lock file or a file of the repository they name differs there from the commit, 1 warning
+- `CHECK_SHELL=off` leaves `[shell]` out, `CHECK_SHELL=inherit` takes the environment `check` was started in
+
 ## How it decides
 
 A result is reused only when all of this is the same: content of the inputs, configuration files the tool finds, arguments, programs, variables, dev shell. Times and paths do not count.
@@ -257,34 +291,93 @@ A Rust workspace of 22 test binaries, 27 checks with clippy and 100% coverage, 8
 - `pre-commit` judges the index, repairs formatting and stages it again (`[hook] fix = false` to refuse)
 - `commit-msg` judges the message with the settings of the index
 - `pre-push` judges the last commit of each pushed branch; normally everything is stored already
-- a hook that was there before is kept and runs first
-- a dev shell can install them: `shellHook = "check hook install";`
+- a hook that was there before is kept and runs first; files of prek, pre-commit and lefthook are replaced
+- they start `check` from the `PATH`, else from the place it was installed from (`~/.cargo/bin/check`, `~/.nix-profile/bin/check`), so an update or a garbage collection of nix does not stop them
+- a dev shell can install them: [Nix](#nix)
 - settings outside of the root: `check hook install --config <path>`; `check hook status` shows the path, a later `check hook install` keeps it on every branch, `check hook install --config check.toml` goes back to the root
 - coming from prek: `prek uninstall` first
 
+Another hook manager sets `core.hooksPath`, and git then runs the hooks of that folder only:
+
+| `core.hooksPath` | `check hook install` |
+|---|---|
+| the hook folder of git itself (`.git/hooks`, written by `git-hooks.nix`) | takes the line out and says so |
+| any other folder (`.husky/_`, a global one) | refuses, exit `78`, prints the command that takes it out |
+
+To keep the other manager, let it start `check` itself: `check hook run pre-commit`. husky writes the key again at each `npm install`: hooks of `check` that git does not run any more are named in every run by hand.
+
 ## Nix
+
+`lib.build` makes a dev shell, a formatter and a check for `nix flake check` from the `check.toml` of the project:
 
 ```nix
 {
-  devShells.x86_64-linux.default = pkgs.mkShell {
-    packages = [ inputs.check.packages.x86_64-linux.default ]
-      ++ inputs.check.lib.package { inherit pkgs; file = ./check.toml; };
-    shellHook = "check hook install";
-  };
+  inputs.check.url = "github:Alexdelia/check";
 
-  checks.x86_64-linux.default = inputs.check.lib.check {
-    shell = self.devShells.x86_64-linux.default;
-    src = ./.;
-    vendor = craneLib.vendorCargoDeps { src = ./.; };
-    argumentList = [ "--skip" "nix-flake" ];
-  };
+  outputs = { self, nixpkgs, check }:
+    let
+      pkgs = nixpkgs.legacyPackages.x86_64-linux;
+      gate = check.lib.build {
+        inherit pkgs;
+        src = ./.;
+      };
+    in
+    {
+      devShells.x86_64-linux.default = pkgs.mkShell { inputsFrom = [ gate.shell ]; };
+      checks.x86_64-linux.check = gate.sandbox;
+      formatter.x86_64-linux = gate.formatter;
+    };
 }
 ```
 
-- `lib.package`: the programs behind the presets of a `check.toml`; the Rust toolchain stays yours
-- `lib.check`: `check --full --offline` in the sandbox; presets that call nix must be skipped there
+| argument | meaning |
+|---|---|
+| `pkgs`, `src` | needed: packages, root of the repository |
+| `setting` | content of `check.toml`, written in nix |
+| `shell` | dev shell `nix flake check` runs in, default `gate.shell` |
+| `package` | other programs for a preset: `{ ruff = pkgs.ruff; }`, `null` for none |
+| `hook` | `false`: the dev shell writes no git hook |
+| `vendor` | vendored crates: `craneLib.vendorCargoDeps { src = ./.; }` |
+| `argumentList` | arguments of `check` in `nix flake check`: `[ "--skip" "nix-flake" ]` |
+
+- `gate.shell`: `check`, the programs behind the presets, the git hooks. The Rust toolchain stays yours. Entered from another repository it writes no hook there
+- `gate.formatter`: `nix fmt` repairs with the checks that format, and only with them
+- `gate.sandbox`: `check --full --offline` in the sandbox of nix; presets that call nix must be skipped there
 - CI: `nix develop -c check --full`
 - the version of `check` found in the dev shell wins over the one that was started
+
+### The setting in nix
+
+`check.toml` keeps 3 lines, the rest stands in the flake with the same keys:
+
+```toml
+[shell]
+nix = true
+config = true
+```
+
+```nix
+gate = check.lib.build {
+  inherit pkgs;
+  src = ./.;
+  setting = {
+    preset = [ "nixfmt" "typos" ];
+    check = {
+      typos.config = ./typos.toml;
+      data.command = [ pkgs.jq "--exit-status" "." "data.json" ];
+    };
+  };
+};
+```
+
+- without the 3 lines nothing would be judged: `nix flake check` refuses, and so does `check`
+- a dev shell that does not build: exit `78` with its cause and the file that holds the whole output
+- a path below `src` is relative to the root, a package is its main program, `null` is a key that is not there
+- a mistake is named by its key: `check.typos.arguments: unknown key 'arguments'`
+- flake-parts: `imports = [ inputs.check.flakeModules.default ];`, then `perSystem.check.setting = { .. };`. A module of its own file: `check.lib.evalModule pkgs { src = ./.; imports = [ ./check.nix ]; }`
+- without nix on the machine there is no setting to judge with: exit `69`, in a hook too
+
+`lib.check` and `lib.package` of 0.1.0 still work, with a warning that names the new line; they go with the next release.
 
 ## Known limits
 
@@ -298,6 +391,7 @@ Not seen, so a stored result can be too old. `check audit <name>` finds most of 
 - a file named only by a variable, or inside a shell string
 - a script or program behind the script a command names: what it starts, and the git history it reads; the word `git` in a `Makefile`, `justfile`, `Rakefile`, `package.json` that the command runs is seen
 - a dev shell that reads its flake as a whole: a bare `./.`, `self.rev`, `readDir ./.`; `[shell] input` closes it, and `--force` builds the shell again. A path joined to `self` or `./.` is seen; one joined to a value that is not understood takes every file, so the shell is built again after each edit: `[shell] input` closes that too
+- a file that changes what `[shell] command` gives and that `check` does not count: it counts `.envrc`, `mise.toml`, `pyproject.toml`, .., every lock file (`poetry.lock`, `Pipfile.lock`, `*-lock.json`, ..) but `Cargo.lock` and `pubspec.lock`, `requirements*.txt`, and the files they name by path. Not seen: one found by a loop, one in the home, one git ignores, the own file of a tool `check` does not know. `check --full` after such a change
 - a Rust test that reads files or starts programs of a package it does not depend on; every document of the repository (`*.md`, `LICENSE`, `check.toml`, ..) is an input of every test, and of the doctests once a package holds one
 - a Rust test that reads the text of a compiled source of another package: an edit that leaves its own binary the same, a comment, does not run it again
 - a proc macro that reads files outside of the package it is used in, without telling cargo

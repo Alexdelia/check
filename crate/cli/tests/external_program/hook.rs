@@ -120,7 +120,7 @@ fn a_relative_hook_folder_is_refused_with_its_repair() {
 	project.git(&["config", "core.hooksPath", ".githook"]);
 	for command in ["install", "status"] {
 		let refused = project.check(&["hook", command]);
-		assert_eq!(refused.code, Some(64_i32), "{command}: {refused:?}");
+		assert_eq!(refused.code, Some(78_i32), "{command}: {refused:?}");
 		assert!(
 			refused.error.contains("--unset-all core.hooksPath"),
 			"{command}: {refused:?}"

@@ -15,6 +15,8 @@ pub(crate) struct RunArgument {
 	#[command(flatten)]
 	pub config: ConfigArgument,
 	#[command(flatten)]
+	pub format: FormatArgument,
+	#[command(flatten)]
 	pub output: OutputArgument,
 	#[command(flatten)]
 	pub refused: RefusedArgument,
@@ -75,6 +77,12 @@ pub(crate) struct ConfigArgument {
 		help = "settings to use instead of the check.toml of the root; also CHECK_CONFIG=path"
 	)]
 	pub path: Option<PathBuf>,
+}
+
+#[derive(Args, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct FormatArgument {
+	#[arg(long = "format", hide = true, help = "only checks that format")]
+	pub is_only: bool,
 }
 
 #[derive(Args, Clone, Copy, Debug, Default, PartialEq, Eq)]

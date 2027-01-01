@@ -451,6 +451,7 @@ name = "check-shell"
 version = "0.1.0"
 dependencies = [
  "check-capture",
+ "check-finding",
  "cli-core-clock",
  "cli-core-lockfile",
  "serde",

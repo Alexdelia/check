@@ -22,9 +22,7 @@ fn found_list(host: &ProcessHost) -> Vec<(Label, Status)> {
 	let Ok(place) = host.place(&host.setting_request(None)) else {
 		return Vec::new();
 	};
-	let has_shell = host
-		.found_setting(&host.worktree_request(None))
-		.is_ok_and(|found| found.project.shell.nix);
+	let has_shell = host.shell_setting().source.is_some();
 	let caller = known_caller(host, &place);
 	let survey = EnvironmentSearch {
 		caller: &caller,

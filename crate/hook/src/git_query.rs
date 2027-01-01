@@ -143,6 +143,11 @@ impl<'query> GitQuery<'query> {
 		self.start
 	}
 
+	pub(crate) fn unset_hooks_path(&self, scope: &str) -> Result<(), HookError> {
+		let captured = self.run(&["config", scope, "--unset-all", "core.hooksPath"])?;
+		self.passed(captured).map(drop)
+	}
+
 	pub(crate) fn worktree_list(&self) -> Result<Vec<PathBuf>, HookError> {
 		let captured = self.run(&["worktree", "list", "--porcelain"])?;
 		Ok(self

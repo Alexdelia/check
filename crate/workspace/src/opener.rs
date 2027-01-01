@@ -1,14 +1,16 @@
 use capture::both;
-use environment::Caller;
-use setting::{Project, ShellSetting, lenient_shell};
+use setting::{NixSetting, Project, ShellSetting, lenient_shell};
 use tree::{Tree, WorktreeListing};
 
 use crate::absent_setting::AbsentSetting;
 use crate::base_project::BaseProject;
 use crate::base_reading::{BaseReading, base_view};
 use crate::dev_shell::DevShell;
+use crate::edited_definition::edited_definition_warning;
+use crate::given_setting::GivenSetting;
+use crate::idle_shell::idle_shell_warning;
 use crate::nested_setting::nested_warning;
-use crate::pinned_program::pinned_program;
+use crate::pinned_opening::pinned_opening;
 use crate::project_reader::{ProjectReader, setting_text};
 use crate::setting_choice::{ChosenSetting, SettingChoice};
 use crate::setting_source::{SettingSource, staged_beside_message};
@@ -20,11 +22,10 @@ use crate::unreadable_setting::unreadable_setting;
 use crate::used_setting::{keep_used_setting, used_setting};
 use crate::{
 	BaseTree, Host, OpenError, OpenRequest, Opening, PinnedOpening, ProjectPlace, RepositoryFolder,
-	SettingFile, SettingOrigin, ShellState, View, Workspace,
+	SettingFile, ShellState, View, Workspace,
 };
 
 const ATTEMPT_COUNT: usize = 3;
-const PINNED_VARIABLE: &str = "CHECK_PINNED";
 
 pub(crate) struct Opener<'open> {
 	pub dev_shell: DevShell<'open>,
@@ -77,7 +78,9 @@ impl Opener<'_> {
 			}
 			.error());
 		}
-		Ok(lenient_shell(&file.path, &|path| setting_text(view, path)))
+		let shell = lenient_shell(&file.path, &|path| setting_text(view, path));
+		GivenSetting::verify_flake(view, &shell)?;
+		Ok(shell)
 	}
 
 	fn attempt(&self, target: &TargetTree) -> Result<Opening, OpenError> {
@@ -90,13 +93,15 @@ impl Opener<'_> {
 		if let Some(pinned) = self.pinned(&shell, &chosen.file) {
 			return Ok(Opening::Pinned(pinned));
 		}
+		let nix_setting =
+			GivenSetting::of_target(&shell, &asked, self.host.store, &self.repository.shell())?;
 		let reader = ProjectReader {
 			file: &chosen.file.path,
 			shared: SharedContent::new(self.repository.scan()),
 		};
 		let (loaded, guess) = both(
-			|| reader.project(&view),
-			|| self.guess(target, &view, &reader),
+			|| reader.project(&view, nix_setting.as_ref()),
+			|| self.guess(target, &view, &reader, nix_setting.as_ref()),
 		);
 		let project = loaded?;
 		if project.shell != asked {
@@ -107,29 +112,44 @@ impl Opener<'_> {
 				return Ok(Opening::Pinned(pinned));
 			}
 		}
+		GivenSetting::verify_asked(&shell, &project.shell)?;
 		let reading = if guess.configured == project.base {
 			guess.reading
 		} else {
-			BaseReading::new(
-				self.request,
-				target,
-				&view,
-				&reader,
-				project.base.as_deref(),
-			)
+			self.base_reading(target, &view, &reader, project.base.as_deref())
 		}?;
 		let judged = self.judged(&judged_view, &project, &shell, reading);
+		let edited = edited_definition_warning(&judged_view, &project.shell);
 		keep_used_setting(self.repository, self.place, self.request, &chosen.file);
-		let used = UsedSetting::new(&view, project, chosen);
+		let mut used = UsedSetting::new(&view, project, chosen);
+		used.warning_list.extend(edited);
 		Ok(Opening::Ready(Box::new(
 			self.workspace(target, used, shell, judged),
 		)))
 	}
 
-	fn guess(&self, target: &TargetTree, view: &View<'_>, reader: &ProjectReader<'_>) -> Guess {
-		let configured = reader.configured_base(view);
+	fn base_reading(
+		&self,
+		target: &TargetTree,
+		view: &View<'_>,
+		reader: &ProjectReader<'_>,
+		configured: Option<&str>,
+	) -> Result<BaseReading, OpenError> {
+		BaseReading::new(self.request, target, view, reader, configured, &|base| {
+			GivenSetting::of_base(&self.dev_shell, base, reader.file)
+		})
+	}
+
+	fn guess(
+		&self,
+		target: &TargetTree,
+		view: &View<'_>,
+		reader: &ProjectReader<'_>,
+		nix_setting: Option<&NixSetting>,
+	) -> Guess {
+		let configured = reader.configured_base(view, nix_setting);
 		Guess {
-			reading: BaseReading::new(self.request, target, view, reader, configured.as_deref()),
+			reading: self.base_reading(target, view, reader, configured.as_deref()),
 			configured,
 		}
 	}
@@ -207,18 +227,7 @@ impl Opener<'_> {
 	}
 
 	fn pinned(&self, shell: &ShellState, file: &SettingFile) -> Option<PinnedOpening> {
-		let running = self.host.running.as_ref()?;
-		let ShellState::Ready(env) = shell else {
-			return None;
-		};
-		if is_pinned_already(self.host.caller) {
-			return None;
-		}
-		Some(PinnedOpening {
-			named_by_variable: (file.origin == SettingOrigin::Variable)
-				.then(|| self.place.root.join(&file.path)),
-			program: pinned_program(running, &env.path_list)?,
-		})
+		pinned_opening(self.host, &self.place.root, shell, file)
 	}
 
 	fn source<'view>(
@@ -248,6 +257,7 @@ impl Opener<'_> {
 			.cloned()
 			.chain(used.warning_list)
 			.chain(target_warning_list(target, &project.shell))
+			.chain(idle_shell_warning(&shell, &project.shell, self.host.caller))
 			.chain(judged.warning)
 			.collect();
 		Workspace {
@@ -257,6 +267,7 @@ impl Opener<'_> {
 			git: self.place.git.clone(),
 			head: target.head,
 			is_default_branch: judged.is_default_branch,
+			is_strict: self.dev_shell.is_strict(),
 			listing: target.listing.clone(),
 			project,
 			repository: self.repository.clone(),
@@ -269,10 +280,4 @@ impl Opener<'_> {
 			warning_list,
 		}
 	}
-}
-
-fn is_pinned_already(caller: &Caller) -> bool {
-	caller
-		.variable(PINNED_VARIABLE)
-		.is_some_and(|value| !value.is_empty())
 }

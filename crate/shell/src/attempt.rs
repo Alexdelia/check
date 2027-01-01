@@ -37,6 +37,7 @@ enum Attempt {
 #[derive(Debug, Deserialize, Serialize)]
 struct FailedAttempt {
 	attribute: Option<String>,
+	help: Option<Box<str>>,
 	message: String,
 	output: String,
 	place: Option<ShellPlace>,
@@ -100,9 +101,11 @@ impl Turn<'_> {
 		}
 		match serde_json::from_slice(&text).ok()? {
 			Attempt::Failed(failed) if failed.is_of(self.request) => Some(ShellError {
+				help: failed.help,
 				message: failed.message,
 				output: failed.output,
 				place: failed.place,
+				..ShellError::default()
 			}),
 			Attempt::Failed(_) | Attempt::Running => None,
 		}
@@ -111,13 +114,14 @@ impl Turn<'_> {
 
 impl FailedAttempt {
 	fn is_of(&self, request: &ShellRequest<'_>) -> bool {
-		self.attribute.as_deref() == request.attribute
+		self.attribute.as_deref() == request.origin.attribute()
 			&& self.root.as_ref() == request.root.as_os_str().as_bytes()
 	}
 
 	fn new(request: &ShellRequest<'_>, error: &ShellError) -> Self {
 		Self {
-			attribute: request.attribute.map(str::to_owned),
+			attribute: request.origin.attribute().map(str::to_owned),
+			help: error.help.clone(),
 			message: error.message.clone(),
 			output: error.output.clone(),
 			place: error.place.clone(),
