@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use setting::Check;
 
 use crate::check_reach::CheckReach;
-use crate::environment_part::LIBRARY;
+use crate::environment_text::LIBRARY;
 use crate::folder_label::folder_label;
 use crate::installer::Installation;
 use crate::launcher::Launcher;

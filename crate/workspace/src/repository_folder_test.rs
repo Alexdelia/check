@@ -1,5 +1,9 @@
 use std::collections::BTreeSet;
+use std::fs;
+use std::os::unix::fs::symlink;
 use std::path::Path;
+
+use tempfile::TempDir;
 
 use crate::{CacheFolder, RepositoryFolder};
 
@@ -31,4 +35,22 @@ fn any_lane_name_is_one_file_of_its_own() {
 		assert!(path.file_name().unwrap().len() < 200);
 		assert!(!path.to_str().unwrap().contains('\0'));
 	}
+}
+
+#[test]
+fn every_worktree_has_a_folder_of_its_own() {
+	let place = TempDir::new().unwrap();
+	let [one, two, link] = ["one", "two", "link"].map(|name| place.path().join(name));
+	for root in [&one, &two] {
+		fs::create_dir_all(root).unwrap();
+	}
+	symlink(&one, &link).unwrap();
+
+	let own = folder().worktree(&one);
+	assert_eq!(
+		own.parent(),
+		Some(folder().root().join("worktree").as_path())
+	);
+	assert_eq!(own, folder().worktree(&link));
+	assert_ne!(own, folder().worktree(&two));
 }

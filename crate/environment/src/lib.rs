@@ -17,13 +17,13 @@ mod editable_source_test;
 mod environment_build;
 #[cfg(test)]
 mod environment_build_test;
-mod environment_part;
 mod environment_source;
 #[cfg(test)]
 mod environment_source_test;
 mod environment_survey;
 #[cfg(test)]
 mod environment_survey_test;
+mod environment_text;
 mod environment_use;
 mod file_hash;
 mod folder_label;

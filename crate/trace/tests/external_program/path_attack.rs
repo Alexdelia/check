@@ -34,9 +34,9 @@ fn file_outside_the_project_is_seen_when_only_looked_at() {
 			touched: "../outside",
 		},
 		Attack {
-			change: "touch -d 2001-01-01 ../outside",
-			script: "test ../outside -nt a",
-			setup: "touch -d 2002-02-02 a; echo a >../outside",
+			change: "rm ../outside; mkdir ../outside",
+			script: "test -f ../outside",
+			setup: "echo a >../outside",
 			touched: "../outside",
 		},
 	]);

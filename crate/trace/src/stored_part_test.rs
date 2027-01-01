@@ -2,12 +2,11 @@ use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::fs;
 use std::os::unix::ffi::OsStrExt as _;
-use std::path::Path;
 
 use tempfile::TempDir;
 
-use crate::test_support::Sandbox;
-use crate::{Access, Place, RecordedInput, Trace};
+use crate::test_support::{Sandbox, with_plain_place};
+use crate::{Access, RecordedInput, Trace};
 
 #[test]
 fn stored_text_is_compact_and_keeps_its_order() {
@@ -31,12 +30,14 @@ fn stored_text_is_compact_and_keeps_its_order() {
 		text,
 		format!(
 			concat!(
-				r#"{{"input":{{"absent":{{"":{{"none":"absent"}}}},"#,
-				r#""list":{{"":{{"source":{{"listing":"{listing}"}}}}}},"#,
+				r#"{{"environment":{{"input":{{}},"link":{{}},"own":{{}},"root":"{root}"}},"#,
+				r#""tree":{{"input":{{"path":{{"absent":{{"":{{"none":"absent"}}}},"#,
+				r#""list":{{"":{{"source":{{"listing":{{"known":"{listing}","whole":"{listing}"}}}}}}}},"#,
 				r#""read":{{"source/":{{"b":{{"content":"{two}"}}}}}},"#,
 				r#""stat":{{"":{{"empty":"folder","link":{{"content":"{one}"}}}},"#,
-				r#""source/":{{"a":{{"content":"{one}"}}}}}}}},"#,
-				r#""link":{{"":{{"link":"source/a"}}}},"own":{{"source/":["output"]}},"root":"{root}"}}"#,
+				r#""source/":{{"a":{{"content":"{one}"}}}}}}}}}},"#,
+				r#""link":{{"path":{{"":{{"link":"source/a"}}}}}},"#,
+				r#""own":{{"source/":["output"]}},"root":"{root}"}}}}"#,
 			),
 			listing = hash(b"a\0fb\0f"),
 			one = hash(b"1"),
@@ -70,13 +71,7 @@ fn any_byte_of_a_path_survives() {
 		access_map,
 		..Trace::default()
 	};
-	let place = Place {
-		fixed: &|_| false,
-		ignored: &|_| false,
-		root: Path::new(&top),
-		tracked: &|_| None,
-	};
-	let recorded = RecordedInput::new(&trace, &place);
+	let recorded = with_plain_place(&top, |place| RecordedInput::new(&trace, place));
 	assert!(recorded.is_ok(), "{recorded:?}");
 	let whole = recorded.unwrap();
 	let text = serde_json::to_string(&whole).unwrap();
@@ -99,17 +94,27 @@ fn look_outside_the_root_survives() {
 
 #[test]
 fn damaged_text_is_refused() {
+	let part = r#"{"input":{},"link":{},"own":{},"root":""}"#;
+	let whole = |tree: &str| format!(r#"{{"environment":{part},"tree":{tree}}}"#);
+	drop(serde_json::from_str::<RecordedInput>(&whole(part)).unwrap());
 	for text in [
 		"{}",
 		r#"{"input":{},"link":{},"own":{},"root":"","more":1}"#,
-		r#"{"input":{"read":{"":{"\u0000z":"folder"}}},"link":{},"own":{},"root":""}"#,
-		r#"{"input":{"read":{"":{"\u0000zz":"folder"}}},"link":{},"own":{},"root":""}"#,
-		r#"{"input":{},"link":{"":{"a":"b"}},"own":{},"root":""}"#,
-		r#"{"input":{},"link":{"":{"a":"\u0000"}},"own":{},"root":""}"#,
+		r#"{"input":{"file":{"read":{"":{"a":"folder"}}}},"link":{},"own":{},"root":""}"#,
+		r#"{"input":{"path":{"read":{"":{"\u0000z":"folder"}}}},"link":{},"own":{},"root":""}"#,
+		r#"{"input":{"path":{"read":{"":{"\u0000zz":"folder"}}}},"link":{},"own":{},"root":""}"#,
+		r#"{"input":{},"link":{"path":{"":{"a":"b"}}},"own":{},"root":""}"#,
+		r#"{"input":{},"link":{"path":{"":{"a":"\u0000"}}},"own":{},"root":""}"#,
 		r#"{"input":{},"link":{},"own":{"":["\u00001"]},"root":""}"#,
-	] {
+	]
+	.into_iter()
+	.map(whole)
+	.chain([
+		part.to_owned(),
+		format!(r#"{{"environment":{part},"more":1,"tree":{part}}}"#),
+	]) {
 		assert!(
-			serde_json::from_str::<RecordedInput>(text).is_err(),
+			serde_json::from_str::<RecordedInput>(&text).is_err(),
 			"{text}"
 		);
 	}

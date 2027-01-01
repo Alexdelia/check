@@ -440,6 +440,7 @@ dependencies = [
  "check-capture",
  "check-launcher",
  "check-listener",
+ "check-tree",
  "cli-core-once",
  "proptest",
  "rustix",

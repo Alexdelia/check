@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::Caller;
-use crate::environment_part::FLUTTER_MARK_LIST;
+use crate::environment_text::FLUTTER_MARK_LIST;
 use crate::variable_name::is_barred;
 
 const CONDA_BASE_MARK: &str = "condabin";

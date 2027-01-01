@@ -69,6 +69,10 @@ mod reason;
 #[cfg(test)]
 mod recall_test;
 mod recipe_file;
+#[cfg(test)]
+mod recorded_content_test;
+#[cfg(test)]
+mod recorded_folder_test;
 mod recorded_memory;
 #[cfg(test)]
 mod recorded_outside_test;
@@ -96,11 +100,14 @@ mod unit;
 mod unit_key;
 mod unread_store;
 mod unrecorded_path;
+#[cfg(test)]
+mod unrecorded_path_test;
 mod watched_folder;
 #[cfg(test)]
 mod watched_folder_test;
 mod why;
 mod work;
+mod worktree_stamp;
 
 pub use basis::Basis;
 pub use outside_memory::OutsideMemory;

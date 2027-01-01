@@ -5,27 +5,30 @@ use std::os::unix::fs::FileTypeExt as _;
 use std::path::Path;
 
 use once::ContentHash;
+use serde::{Deserialize, Serialize};
 
 const NAME_END: u8 = 0;
 
-pub(crate) fn listing<Counted>(folder: &Path, counts: Counted) -> io::Result<ContentHash>
-where
-	Counted: Fn(&Path) -> bool,
-{
-	let mut entry_list = Vec::new();
-	for found in fs::read_dir(folder)? {
-		let entry = found?;
-		let name = entry.file_name();
-		if counts(Path::new(&name)) {
-			entry_list.push((name.into_vec(), kind(entry.file_type()?)));
-		}
-	}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum NameRole {
+	Known,
+	Never,
+	Other,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub(crate) struct NameList {
+	pub known: ContentHash,
+	pub whole: ContentHash,
+}
+
+fn hash(mut entry_list: Vec<(Vec<u8>, u8)>) -> ContentHash {
 	entry_list.sort_unstable();
 	let byte_list: Vec<u8> = entry_list
 		.into_iter()
 		.flat_map(|(name, kind)| name.into_iter().chain([NAME_END, kind]))
 		.collect();
-	Ok(ContentHash::of(&byte_list))
+	ContentHash::of(&byte_list)
 }
 
 fn is_special(file_type: FileType) -> bool {
@@ -45,4 +48,33 @@ fn kind(file_type: FileType) -> u8 {
 	} else {
 		b'f'
 	}
+}
+
+pub(crate) fn listing<Judged>(folder: &Path, role: Judged) -> io::Result<NameList>
+where
+	Judged: Fn(&Path) -> NameRole,
+{
+	let mut known_list = Vec::new();
+	let mut whole_list = Vec::new();
+	for found in fs::read_dir(folder)? {
+		let entry = found?;
+		let name = entry.file_name();
+		let name_role = role(Path::new(&name));
+		if name_role == NameRole::Never {
+			continue;
+		}
+		let named = (name.into_vec(), kind(entry.file_type()?));
+		if name_role == NameRole::Known {
+			known_list.push(named.clone());
+		}
+		whole_list.push(named);
+	}
+	Ok(NameList {
+		known: hash(known_list),
+		whole: hash(whole_list),
+	})
+}
+
+pub fn listing_hash(folder: &Path) -> io::Result<ContentHash> {
+	listing(folder, |_| NameRole::Other).map(|name_list| name_list.whole)
 }
