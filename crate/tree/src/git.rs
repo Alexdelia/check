@@ -1,18 +1,20 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use capture::{Call, Capture, Captured};
 
-use crate::git_env::{Config, STEADY_CONFIG_LIST, config_argument_list, scrubbed};
+use crate::git_call::{captured, configured_call};
+use crate::git_env::{Config, STEADY_CONFIG_LIST};
+use crate::known_listing::known_listing;
+use crate::local_file_system::is_on_local_file_system;
 use crate::{
-	Base, BaseSource, ByteRule, GitError, ObjectFormat, ObjectId, ResolvedTree, StagedFile, Tree,
-	WorktreeListing,
+	Base, BaseSource, ByteRule, GitError, ListingMemory, ObjectFormat, ObjectId, ResolvedTree,
+	StagedFile, Tree, WorktreeListing,
 };
 use crate::{
-	attribute, base, checkout_form, default_branch, discovery, last_change, reference,
+	attribute, base, checkout_form, default_branch, discovery, kept_tree, last_change, reference,
 	resolved_tree, revision, shown_file, stage, stored_form, stored_tree, submodule_file,
 	unmoved_file, worktree,
 };
@@ -101,16 +103,7 @@ impl<'capture> Git<'capture> {
 	}
 
 	pub(crate) fn configured_call(&self, config_list: &[Config], argument_list: &[&str]) -> Call {
-		let place_list = [
-			Some(place("--git-dir=", &self.directory)),
-			self.root().map(|root| place("--work-tree=", root)),
-		];
-		scrubbed(
-			Call::new("git", self.directory())
-				.argument_list(place_list.into_iter().flatten())
-				.argument_list(config_argument_list(config_list))
-				.argument_list(argument_list.iter().copied()),
-		)
+		configured_call(&self.directory, self.root(), config_list, argument_list)
 	}
 
 	pub(crate) fn directory(&self) -> &Path {
@@ -195,6 +188,14 @@ impl<'capture> Git<'capture> {
 		resolved_tree::resolved_tree(self, commit)
 	}
 
+	pub fn resolved_tree_known(
+		&self,
+		commit: &ObjectId,
+		folder: &Path,
+	) -> Result<ResolvedTree, GitError> {
+		kept_tree::resolved_tree(self, commit, folder)
+	}
+
 	#[must_use]
 	pub fn root(&self) -> Option<&Path> {
 		self.root.as_deref()
@@ -268,7 +269,14 @@ impl<'capture> Git<'capture> {
 	}
 
 	pub fn worktree_tree(&self) -> Result<WorktreeListing, GitError> {
-		worktree::listed_tree(self, None)
+		worktree::listed_tree(self, None, None)
+	}
+
+	pub fn worktree_tree_known(
+		&self,
+		memory: &ListingMemory<'_>,
+	) -> Result<WorktreeListing, GitError> {
+		known_listing(self, memory, &is_on_local_file_system)
 	}
 
 	pub fn write_index(&self, index_file: Option<&Path>) -> Result<ObjectId, GitError> {
@@ -285,14 +293,4 @@ impl fmt::Debug for Git<'_> {
 			.field("root", &self.root)
 			.finish_non_exhaustive()
 	}
-}
-
-pub(crate) fn captured(capture: &dyn Capture, call: &Call) -> Result<Captured, GitError> {
-	capture
-		.run(call)
-		.map_err(|source| GitError::spawn(call, source))
-}
-
-fn place(option: &str, path: &Path) -> OsString {
-	[OsStr::new(option), path.as_os_str()].into_iter().collect()
 }

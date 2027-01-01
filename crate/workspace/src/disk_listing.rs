@@ -3,18 +3,22 @@ use std::fs;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
-use tree::{DraftLedger, Git, GitError, Tree, WorktreeListing, is_draft_name, plain_tree};
+use tree::{DraftLedger, Git, GitError, WorktreeListing, is_draft_name, plain_tree};
 
+use crate::ListingSource;
 use crate::file_failure::at;
 
 pub const OWN_TARGET_FOLDER: &str = "target/check";
 
 pub(crate) fn disk_listing(
-	git: Option<&Git<'static>>,
+	git: Option<(&Git<'static>, &ListingSource)>,
 	root: &Path,
 	ledger: &DraftLedger,
 ) -> Result<WorktreeListing, GitError> {
-	let listing = plain_listing(git, root)?;
+	let listing = match git {
+		Some((repository, source)) => source.listing(repository)?,
+		None => plain_listing(None, root)?,
+	};
 	let own_list = if git.is_some() {
 		own_file_list(listing.untracked_set.iter().map(PathBuf::as_path))
 	} else {
@@ -46,10 +50,7 @@ pub(crate) fn plain_listing(
 	if let Some(repository) = git {
 		return repository.worktree_tree();
 	}
-	Ok(WorktreeListing {
-		tree: at(root, plain_tree)?,
-		untracked_set: BTreeSet::new(),
-	})
+	Ok(WorktreeListing::new(at(root, plain_tree)?, BTreeSet::new()))
 }
 
 fn without_own_file(
@@ -62,27 +63,13 @@ fn without_own_file(
 		return listing;
 	}
 	let living_set = ledger.living_set();
-	let gone_set: BTreeSet<&Path> = own_list
+	let gone_set: BTreeSet<PathBuf> = own_list
 		.iter()
 		.filter(|path| {
 			let place = root.join(path);
 			is_built(path) || living_set.contains(&place) || fs::symlink_metadata(place).is_err()
 		})
-		.map(PathBuf::as_path)
+		.cloned()
 		.collect();
-	let entry_list = listing
-		.tree
-		.iter()
-		.filter(|(path, _)| !gone_set.contains(path))
-		.map(|(path, entry)| (path.to_path_buf(), *entry))
-		.collect();
-	WorktreeListing {
-		tree: Tree::from_entry_list(entry_list),
-		untracked_set: listing
-			.untracked_set
-			.iter()
-			.filter(|path| !gone_set.contains(path.as_path()))
-			.cloned()
-			.collect(),
-	}
+	listing.without(&|path| gone_set.contains(path))
 }

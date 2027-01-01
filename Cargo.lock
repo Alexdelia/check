@@ -525,6 +525,7 @@ dependencies = [
  "check-setting",
  "check-shell",
  "check-tree",
+ "cli-core-clock",
  "cli-core-lockfile",
  "cli-core-once",
  "serde",

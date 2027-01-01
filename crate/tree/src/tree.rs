@@ -30,14 +30,20 @@ impl Tree {
 
 	#[must_use]
 	pub fn difference(&self, base: &Self) -> BTreeSet<PathBuf> {
-		let present = self
-			.iter()
-			.filter(|located| base.get(located.0) != Some(located.1));
-		let deleted = base.iter().filter(|located| !self.contains(located.0));
-		present
-			.chain(deleted)
-			.map(|(path, _)| path.to_path_buf())
-			.collect()
+		let mut path_set = BTreeSet::new();
+		let mut base_iter = base.entry_list.iter().peekable();
+		for (path, entry) in &self.entry_list {
+			while let Some((gone, _)) = base_iter.next_if(|(other, _)| by_byte(other, path).is_lt())
+			{
+				let _: bool = path_set.insert(gone.clone());
+			}
+			let before = base_iter.next_if(|(other, _)| by_byte(other, path).is_eq());
+			if before.is_none_or(|(_, known)| known != entry) {
+				let _: bool = path_set.insert(path.clone());
+			}
+		}
+		path_set.extend(base_iter.map(|(gone, _)| gone.clone()));
+		path_set
 	}
 
 	#[must_use]
@@ -50,9 +56,7 @@ impl Tree {
 
 	#[must_use]
 	pub fn get(&self, path: &Path) -> Option<&Entry> {
-		self.entry_list
-			.binary_search_by(|located| by_byte(&located.0, path))
-			.ok()
+		self.position(path)
 			.and_then(|position| self.entry_list.get(position))
 			.map(|located| &located.1)
 	}
@@ -82,6 +86,12 @@ impl Tree {
 	#[must_use]
 	pub const fn len(&self) -> usize {
 		self.entry_list.len()
+	}
+
+	pub(crate) fn position(&self, path: &Path) -> Option<usize> {
+		self.entry_list
+			.binary_search_by(|located| by_byte(&located.0, path))
+			.ok()
 	}
 
 	#[must_use]

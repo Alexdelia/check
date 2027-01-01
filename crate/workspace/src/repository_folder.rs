@@ -7,6 +7,7 @@ use tree::DraftLedger;
 
 const KEY_DOMAIN: &str = "lane";
 const KEY_VERSION: u32 = 1;
+const LISTING_DOMAIN: &str = "listing";
 const PLAIN_NAME_LENGTH: usize = 100;
 const WORKTREE_DOMAIN: &str = "worktree";
 const WORKTREE_VERSION: u32 = 1;
@@ -35,6 +36,13 @@ impl RepositoryFolder {
 	}
 
 	#[must_use]
+	pub fn listing(&self, root: &Path) -> PathBuf {
+		let mut encoder = KeyEncoder::new(LISTING_DOMAIN, KEY_VERSION);
+		encoder.push_byte_list(root.as_os_str().as_bytes());
+		self.path.join("listing").join(encoder.key().to_string())
+	}
+
+	#[must_use]
 	pub fn root(&self) -> &Path {
 		&self.path
 	}
@@ -42,6 +50,11 @@ impl RepositoryFolder {
 	#[must_use]
 	pub fn scan(&self) -> PathBuf {
 		self.path.join("scan")
+	}
+
+	#[must_use]
+	pub fn selection(&self) -> PathBuf {
+		self.path.join("selection")
 	}
 
 	#[must_use]
@@ -67,6 +80,11 @@ impl RepositoryFolder {
 	#[must_use]
 	pub fn terminal(&self) -> PathBuf {
 		self.path.join("terminal.json")
+	}
+
+	#[must_use]
+	pub fn tree(&self) -> PathBuf {
+		self.path.join("tree")
 	}
 
 	#[must_use]

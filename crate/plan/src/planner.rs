@@ -138,7 +138,8 @@ impl<'plan> Planner<'plan> {
 			scope,
 			stamp_table: Arc::new(worktree_stamp(workspace, now)),
 			store,
-			survey: Survey::new(workspace.view(), &workspace.project.exclude),
+			survey: Survey::new(workspace.view(), &workspace.project.exclude)
+				.with_memory(&workspace.repository.selection()),
 			workspace,
 		})
 	}
@@ -156,6 +157,7 @@ impl<'plan> Planner<'plan> {
 				}
 			}
 		}
+		self.survey.keep_selection();
 		let _: Option<()> = self.stamp_table.keep().ok();
 		plan.scope = self.scope;
 		Ok(plan)

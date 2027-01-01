@@ -87,8 +87,8 @@ impl Comparison {
 			let known = before.get(path).filter(|_| unmoved_set.contains(path));
 			(path.to_path_buf(), *known.unwrap_or(entry))
 		};
-		Ok(Arc::new(WorktreeListing {
-			tree: Tree::from_entry_list(
+		Ok(Arc::new(WorktreeListing::new(
+			Tree::from_entry_list(
 				self.after
 					.tree
 					.iter()
@@ -96,14 +96,13 @@ impl Comparison {
 					.map(|(path, entry)| kept_entry(path, entry))
 					.collect(),
 			),
-			untracked_set: self
-				.after
+			self.after
 				.untracked_set
 				.iter()
 				.filter(|path| !made_set.contains(path.as_path()))
 				.cloned()
 				.collect(),
-		}))
+		)))
 	}
 
 	fn memory(&self, ready: &ReadyCheck) -> WriterMemory {

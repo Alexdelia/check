@@ -49,9 +49,13 @@ fn the_status_is_1_line_per_kind() {
 	}
 	let status = project.check(&["cache", "status"]);
 	let shown = project.without_root(&status.output);
-	let (place, size) = shown.trim_end().rsplit_once("  ").unwrap();
-	assert_eq!(place, "/cache/verdict");
-	assert!(size.ends_with('B'), "{size}");
+	let row_list: Vec<Vec<&str>> = shown
+		.lines()
+		.map(|row| row.split_whitespace().take(2).collect())
+		.collect();
+	let place_list: Vec<&str> = row_list.iter().map(|row| row[0]).collect();
+	assert_eq!(place_list, ["/cache/verdict", "/root"], "{shown}");
+	assert!(row_list.iter().all(|row| row[1].ends_with('B')), "{shown}");
 }
 
 #[test]

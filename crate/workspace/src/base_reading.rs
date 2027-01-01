@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use setting::Project;
 use tree::{Base, Git, WorktreeListing};
 
@@ -30,11 +32,14 @@ impl BaseReading {
 		view: &View<'_>,
 		reader: &ProjectReader<'_>,
 		configured: Option<&str>,
+		folder: &Path,
 		given: &BaseSetting<'_>,
 	) -> Result<Self, OpenError> {
 		let search = BaseSearch::run(view.git, request, target, configured, reader.file)?;
 		let found = match (view.git, search.base) {
-			(Some(git), Some(base)) => Some(FoundBase::read(git, base, view, reader, given)?),
+			(Some(git), Some(base)) => {
+				Some(FoundBase::read(git, base, view, reader, folder, given)?)
+			}
 			_ => None,
 		};
 		Ok(Self {
@@ -51,9 +56,10 @@ impl FoundBase {
 		base: Base,
 		target: &View<'_>,
 		reader: &ProjectReader<'_>,
+		folder: &Path,
 		given: &BaseSetting<'_>,
 	) -> Result<Self, OpenError> {
-		let listing = tracked(git.resolved_tree(&base.commit)?.tree);
+		let listing = tracked(git.resolved_tree_known(&base.commit, folder)?.tree);
 		let project = if listing.tree == target.listing.tree {
 			None
 		} else {

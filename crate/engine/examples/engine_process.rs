@@ -109,6 +109,7 @@ impl RunArgument {
 					None if self.has(Flag::Staged) => BaseRule::Head,
 					None => BaseRule::Configured,
 				},
+				is_forced: false,
 				is_full: self.has(Flag::Full),
 				setting: SettingRequest {
 					is_hook: false,

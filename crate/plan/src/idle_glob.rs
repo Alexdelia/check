@@ -42,10 +42,7 @@ const fn is_regex(glob: &OwnGlob) -> bool {
 }
 
 fn matches_something(glob: &OwnGlob, survey: &Survey<'_>) -> io::Result<bool> {
-	if survey
-		.inside(&glob.rule)
-		.any(|(_, file)| glob.rule.selects_kept(file.path))
-	{
+	if survey.is_any_kept(&glob.rule) {
 		return Ok(true);
 	}
 	if is_regex(glob) {

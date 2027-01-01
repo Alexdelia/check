@@ -5,7 +5,8 @@ use environment::Caller;
 use crate::dev_shell::DevShell;
 use crate::opener::Opener;
 use crate::{
-	Host, OpenError, OpenRequest, ProjectPlace, RepositoryFolder, TerminalFile, Workspace,
+	Host, ListingSource, OpenError, OpenRequest, ProjectPlace, RepositoryFolder, TerminalFile,
+	Workspace,
 };
 
 #[derive(Debug)]
@@ -28,9 +29,17 @@ pub fn open(host: &Host<'_>, request: &OpenRequest) -> Result<Opening, OpenError
 		caller: &caller,
 		..host.clone()
 	};
+	let listing_source = ListingSource::new(&repository, &place.root, host.caller);
 	Opener {
-		dev_shell: DevShell::new(&completed, &place, &repository, request.is_full),
+		dev_shell: DevShell::new(
+			&completed,
+			&place,
+			&repository,
+			request.is_full,
+			listing_source.clone(),
+		),
 		host: &completed,
+		listing_source,
 		place: &place,
 		repository: &repository,
 		request,

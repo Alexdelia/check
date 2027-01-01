@@ -45,7 +45,7 @@ impl ObjectId {
 		}
 	}
 
-	fn from_digest(digest: &[u8]) -> Self {
+	pub(crate) fn from_digest(digest: &[u8]) -> Self {
 		let mut byte_list = [0; SHA256_SIZE];
 		for (slot, byte) in byte_list.iter_mut().zip(digest) {
 			*slot = *byte;
@@ -54,6 +54,10 @@ impl ObjectId {
 			byte_list,
 			size: digest.len(),
 		}
+	}
+
+	pub(crate) fn is_of_nothing(&self) -> bool {
+		*self == Self::of_blob(self.format(), b"")
 	}
 
 	#[must_use]
@@ -96,6 +100,14 @@ impl ObjectId {
 			.map(byte_of)
 			.collect::<Option<_>>()?;
 		matches!(digest.len(), SHA1_SIZE | SHA256_SIZE).then(|| Self::from_digest(&digest))
+	}
+
+	pub(crate) fn parse_list(line_list: &[u8]) -> Option<Vec<Self>> {
+		line_list
+			.split(|byte| *byte == b'\n')
+			.filter(|line| !line.is_empty())
+			.map(Self::parse)
+			.collect()
 	}
 }
 

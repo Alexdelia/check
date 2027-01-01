@@ -1,30 +1,38 @@
 use std::collections::{BTreeSet, HashMap};
+use std::fs::{self, Metadata};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use crate::change_time::ChangeTime;
 use crate::disk::{self, OnDisk};
 use crate::git_listing::{Listing, Status};
+use crate::listed_file::ListedFile;
+use crate::local_file_system::{DeviceMap, IsLocal};
 use crate::record::path_of;
+use crate::sight::Sight;
 use crate::submodule::submodule_id;
 use crate::tracked_file::TrackedFile;
-use crate::{Entry, EntryKind, Git, GitError, ObjectId, Tree, WorktreeListing, parallel};
+use crate::{Entry, EntryKind, Git, GitError, ObjectId, WorktreeListing, parallel};
+
+#[derive(Clone, Copy)]
+pub(crate) struct Observer<'probe> {
+	pub begun: SystemTime,
+	pub is_local: IsLocal<'probe>,
+}
 
 fn doubtful_set<'output>(
-	root: &Path,
+	seen_list: &[Option<Metadata>],
 	tracked_list: &[TrackedFile<'output>],
 	status_list: &[Status<'output>],
 ) -> BTreeSet<&'output [u8]> {
 	let changed = status_list.iter().filter_map(|status| match *status {
 		Status::Doubtful(path) | Status::Untracked(path) => Some(path),
-		Status::Settled => None,
-	});
-	let untouched_list = parallel::map(tracked_list, |file| {
-		file.is_trusted() && is_untouched(root, file)
+		Status::Ignored(_) | Status::Nested | Status::Settled => None,
 	});
 	let touched = tracked_list
 		.iter()
-		.zip(untouched_list)
-		.filter(|judged| !judged.1)
+		.zip(seen_list)
+		.filter(|judged| !is_untouched(judged.0, judged.1.as_ref()))
 		.map(|judged| judged.0.path());
 	changed.chain(touched).collect()
 }
@@ -53,24 +61,43 @@ fn entry_on_disk(
 	}
 }
 
-fn is_untouched(root: &Path, file: &TrackedFile<'_>) -> bool {
-	ChangeTime::of(&root.join(path_of(file.path()))) == Some(file.change_time())
+fn is_untouched(file: &TrackedFile<'_>, seen: Option<&Metadata>) -> bool {
+	file.is_trusted() && seen.map(ChangeTime::of) == Some(file.change_time())
 }
 
-fn untracked_set(status_list: &[Status<'_>], tree: &Tree) -> BTreeSet<PathBuf> {
+fn untracked_set(status_list: &[Status<'_>], file_list: &[ListedFile]) -> BTreeSet<PathBuf> {
+	let listed_set: BTreeSet<&Path> = file_list.iter().map(|file| file.path.as_path()).collect();
 	status_list
 		.iter()
 		.filter_map(|status| match *status {
 			Status::Untracked(path) => Some(path_of(path)),
-			Status::Doubtful(_) | Status::Settled => None,
+			Status::Doubtful(_) | Status::Ignored(_) | Status::Nested | Status::Settled => None,
 		})
-		.filter(|path| tree.contains(path))
+		.filter(|path| listed_set.contains(path.as_path()))
 		.collect()
+}
+
+pub(crate) fn disk_file(
+	git: &Git<'_>,
+	root: &Path,
+	path: PathBuf,
+	submodule: Option<&ObjectId>,
+) -> Result<Option<ListedFile>, GitError> {
+	let sight = fs::symlink_metadata(root.join(&path))
+		.ok()
+		.map(|metadata| Sight::of(&metadata));
+	let found = entry_on_disk(git, root, &path, submodule)?;
+	Ok(found.map(|entry| ListedFile {
+		entry,
+		path,
+		sight: sight.filter(|_| entry.kind != EntryKind::Submodule),
+	}))
 }
 
 pub(crate) fn listed_tree(
 	git: &Git<'_>,
 	snapshot_index: Option<&Path>,
+	observer: Option<Observer<'_>>,
 ) -> Result<WorktreeListing, GitError> {
 	let root = git.root().ok_or_else(|| GitError::WithoutWorktree {
 		git_dir: git.git_dir().to_path_buf(),
@@ -78,28 +105,41 @@ pub(crate) fn listed_tree(
 	let listing = Listing::of(git, snapshot_index)?;
 	let tracked_list = listing.tracked_list()?;
 	let status_list = listing.status_list()?;
-	let doubtful_set = doubtful_set(root, &tracked_list, &status_list);
+	let seen_list = parallel::map(&tracked_list, |file| {
+		fs::symlink_metadata(root.join(path_of(file.path()))).ok()
+	});
+	let doubtful_set = doubtful_set(&seen_list, &tracked_list, &status_list);
 	let submodule_map: HashMap<&[u8], ObjectId> = tracked_list
 		.iter()
 		.filter(|file| file.entry().kind == EntryKind::Submodule)
 		.map(|file| (file.path(), file.entry().id))
 		.collect();
-	let mut entry_list: Vec<(PathBuf, Entry)> = tracked_list
+	let mut file_list: Vec<ListedFile> = tracked_list
 		.iter()
-		.filter(|file| !doubtful_set.contains(file.path()))
-		.map(|file| (path_of(file.path()), file.entry()))
+		.zip(&seen_list)
+		.filter(|(file, _)| !doubtful_set.contains(file.path()))
+		.map(|(file, seen)| ListedFile {
+			entry: file.entry(),
+			path: path_of(file.path()),
+			sight: seen.as_ref().map(Sight::of),
+		})
 		.collect();
 	let doubtful_list: Vec<&[u8]> = doubtful_set.into_iter().collect();
 	for found in parallel::map(&doubtful_list, |name| {
-		let path = path_of(name);
-		entry_on_disk(git, root, &path, submodule_map.get(name))
-			.map(|entry| entry.map(|present| (path, present)))
+		disk_file(git, root, path_of(name), submodule_map.get(name))
 	}) {
-		entry_list.extend(found?);
+		file_list.extend(found?);
 	}
-	let tree = Tree::from_entry_list(entry_list);
-	Ok(WorktreeListing {
-		untracked_set: untracked_set(&status_list, &tree),
-		tree,
-	})
+	let begun = observer.map_or(SystemTime::UNIX_EPOCH, |watching| watching.begun);
+	let mut device_map = DeviceMap::default();
+	if let Some(watching) = observer {
+		device_map.learn(root, &file_list, watching.is_local);
+	}
+	let untracked_set = untracked_set(&status_list, &file_list);
+	Ok(WorktreeListing::of(
+		file_list,
+		untracked_set,
+		begun,
+		&device_map,
+	))
 }

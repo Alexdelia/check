@@ -92,6 +92,9 @@ mod run_folder;
 mod scope;
 #[cfg(test)]
 mod scope_test;
+mod selection_memory;
+#[cfg(test)]
+mod selection_memory_test;
 mod submodule_text;
 #[cfg(test)]
 mod submodule_text_test;

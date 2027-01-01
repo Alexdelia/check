@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use capture::{Call, Capture, Captured};
 
-use crate::git::captured;
+use crate::git_call::captured;
 use crate::git_env::{quiet, scrubbed};
 use crate::record::split_once;
 use crate::{Git, GitError, ObjectFormat};

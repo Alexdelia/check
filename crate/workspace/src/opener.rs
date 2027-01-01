@@ -21,8 +21,8 @@ use crate::target_warning::target_warning_list;
 use crate::unreadable_setting::unreadable_setting;
 use crate::used_setting::{keep_used_setting, used_setting};
 use crate::{
-	BaseTree, Host, OpenError, OpenRequest, Opening, PinnedOpening, ProjectPlace, RepositoryFolder,
-	SettingFile, ShellState, View, Workspace,
+	BaseTree, Host, ListingSource, OpenError, OpenRequest, Opening, PinnedOpening, ProjectPlace,
+	RepositoryFolder, SettingFile, ShellState, View, Workspace,
 };
 
 const ATTEMPT_COUNT: usize = 3;
@@ -30,6 +30,7 @@ const ATTEMPT_COUNT: usize = 3;
 pub(crate) struct Opener<'open> {
 	pub dev_shell: DevShell<'open>,
 	pub host: &'open Host<'open>,
+	pub listing_source: ListingSource,
 	pub place: &'open ProjectPlace,
 	pub repository: &'open RepositoryFolder,
 	pub request: &'open OpenRequest,
@@ -135,9 +136,15 @@ impl Opener<'_> {
 		reader: &ProjectReader<'_>,
 		configured: Option<&str>,
 	) -> Result<BaseReading, OpenError> {
-		BaseReading::new(self.request, target, view, reader, configured, &|base| {
-			GivenSetting::of_base(&self.dev_shell, base, reader.file)
-		})
+		BaseReading::new(
+			self.request,
+			target,
+			view,
+			reader,
+			configured,
+			&self.repository.tree(),
+			&|base| GivenSetting::of_base(&self.dev_shell, base, reader.file),
+		)
 	}
 
 	fn guess(
@@ -198,12 +205,20 @@ impl Opener<'_> {
 		if target.tree_id.is_some() || !(has_failed || has_waited) {
 			return None;
 		}
-		TargetTree::read(self.place, &self.request.target, &self.repository.draft())
-			.ok()
-			.filter(|fresh| fresh.listing != target.listing)
+		TargetTree::read(
+			self.place,
+			&self.request.target,
+			&self.repository.draft(),
+			&self.listing_source,
+		)
+		.ok()
+		.filter(|fresh| fresh.listing != target.listing)
 	}
 
 	pub(crate) fn opening(&self) -> Result<Opening, OpenError> {
+		if self.request.is_forced {
+			self.listing_source.forget();
+		}
 		let ledger = self.repository.draft();
 		ledger.sweep(&self.place.root, &|| {
 			self.place
@@ -211,11 +226,16 @@ impl Opener<'_> {
 				.as_ref()
 				.map_or_else(|| Some(Tree::default()), |git| git.index_tree(None).ok())
 		});
-		let mut target =
-			TargetTree::read(self.place, &self.request.target, &ledger).map_err(|error| {
-				unreadable_setting(self.place, &self.host.caller.directory, self.request)
-					.unwrap_or(error)
-			})?;
+		let mut target = TargetTree::read(
+			self.place,
+			&self.request.target,
+			&ledger,
+			&self.listing_source,
+		)
+		.map_err(|error| {
+			unreadable_setting(self.place, &self.host.caller.directory, self.request)
+				.unwrap_or(error)
+		})?;
 		for _ in 1..ATTEMPT_COUNT {
 			let outcome = self.attempt(&target);
 			let Some(fresh) = self.moved(&target, outcome.is_err()) else {
@@ -269,6 +289,7 @@ impl Opener<'_> {
 			is_default_branch: judged.is_default_branch,
 			is_strict: self.dev_shell.is_strict(),
 			listing: target.listing.clone(),
+			listing_source: self.listing_source.clone(),
 			project,
 			repository: self.repository.clone(),
 			root: self.place.root.clone(),
