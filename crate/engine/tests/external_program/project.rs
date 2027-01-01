@@ -2,7 +2,7 @@ use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, Permissions};
 use std::iter;
-use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 
 use capture::{Call, Capture as _, Captured, System};
@@ -86,8 +86,12 @@ impl Project {
 			.count()
 	}
 
+	pub(crate) fn log_folder(&self) -> PathBuf {
+		self.path(&format!("tmp/check-{uid}/log", uid = self.uid()))
+	}
+
 	pub(crate) fn masked(&self, captured: &Captured) -> String {
-		masked(&self.path(""), captured)
+		masked(&self.path(""), self.uid(), captured)
 	}
 
 	pub(crate) fn new(setting: &str) -> Self {
@@ -182,6 +186,10 @@ impl Project {
 
 	pub(crate) fn trace_each_run(&mut self) {
 		self.outer = Some(Outer::new().unwrap());
+	}
+
+	pub(crate) fn uid(&self) -> u32 {
+		fs::metadata(self.folder.path()).unwrap().uid()
 	}
 
 	pub(crate) fn write(&self, name: &str, text: &str) {
