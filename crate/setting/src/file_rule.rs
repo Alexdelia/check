@@ -23,6 +23,7 @@ pub struct FileRule {
 	pub include_directory: GlobSet,
 	pub include_letter: LetterSet,
 	pub partial_exclude_list: Vec<PartialExclude>,
+	pub path_set: Option<Arc<BTreeSet<PathBuf>>>,
 	pub pattern_list: Vec<String>,
 	pub setting_file_set: Arc<BTreeSet<PathBuf>>,
 	pub shebang_list: Vec<String>,
@@ -49,14 +50,17 @@ impl FileRule {
 
 	#[must_use]
 	pub fn folder(&self) -> Option<&Path> {
-		if self.addition.is_some() || !self.shebang_list.is_empty() {
+		if self.addition.is_some() || self.path_set.is_some() || !self.shebang_list.is_empty() {
 			return None;
 		}
 		self.folder.as_deref()
 	}
 
 	fn includes(&self, view: &PathView<'_>) -> bool {
-		view.covered_by(&self.include, &self.include_directory, &self.include_letter)
+		self.path_set.as_ref().map_or_else(
+			|| view.covered_by(&self.include, &self.include_directory, &self.include_letter),
+			|path_set| path_set.contains(view.path()),
+		)
 	}
 
 	pub(crate) fn layered(
@@ -92,6 +96,7 @@ impl FileRule {
 			include_directory: chosen.directory,
 			include_letter: chosen.letter,
 			partial_exclude_list,
+			path_set: None,
 			pattern_list: include
 				.iter()
 				.cloned()

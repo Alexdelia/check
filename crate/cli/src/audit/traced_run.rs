@@ -52,6 +52,7 @@ impl TracedRun<'_> {
 				progress: &|_| {},
 				root: self.root,
 				scratch: self.folder.scratch(),
+				settled: &|_| {},
 				step,
 				subject_list: &self.subject_list(),
 			})
@@ -102,6 +103,7 @@ impl TracedRun<'_> {
 				reader: &reader,
 				root: self.root,
 				scratch: self.folder.scratch(),
+				settled: &|_| {},
 				step,
 				subject_list: &self.subject_list(),
 			})

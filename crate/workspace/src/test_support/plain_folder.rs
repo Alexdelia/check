@@ -65,9 +65,12 @@ impl PlainFolder {
 				caller: &Caller {
 					directory: self.root(),
 					variable_map: BTreeMap::new(),
+					..Caller::default()
 				},
 				capture: &NoGit,
+				has_terminal: false,
 				notice: &|_| {},
+				pause: &|| Ok(()),
 				running: None,
 				shell_built_after: None,
 			},

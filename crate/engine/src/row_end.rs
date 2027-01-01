@@ -23,9 +23,17 @@ pub(crate) struct RowTeller<'run> {
 	pub view: FindingView,
 }
 
-impl RowTeller<'_> {
+impl<'run> RowTeller<'run> {
 	pub(crate) fn is_touched(&self, finding: &Finding) -> bool {
 		is_touched(&self.hint.opened.scope, finding)
+	}
+
+	pub(crate) fn new(hint: RunHint<'run>, ref_name: RefName<'run>) -> Self {
+		Self {
+			hint,
+			ref_name,
+			view: FindingView::default(),
+		}
 	}
 
 	pub(crate) fn tell(&self, row: ReportRowHandle<'_>, planned: &PlannedCheck, end: &CheckEnd) {

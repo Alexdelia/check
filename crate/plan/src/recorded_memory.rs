@@ -72,7 +72,7 @@ impl RecordedMemory {
 			.push_record(key, &serde_json::to_vec(recorded)?, KEPT, now)
 	}
 
-	pub(crate) fn of_check(
+	pub(crate) fn of(
 		check: &Check,
 		identity: &Key,
 		store: Option<&VerdictStore>,

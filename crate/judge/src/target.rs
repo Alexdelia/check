@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::slice::from_ref;
 
 use setting::FileArgument;
 use verdict::Subject;
@@ -11,6 +12,7 @@ use crate::batch::batch_list;
 pub(crate) enum Target {
 	Directory(PathBuf),
 	FileList(Vec<PathBuf>),
+	Probe(PathBuf),
 	Project,
 }
 
@@ -18,14 +20,15 @@ impl Target {
 	pub(crate) fn directory<'path>(&'path self, request: &CommandRequest<'path>) -> &'path Path {
 		match self {
 			Self::Directory(directory) => directory,
-			Self::FileList(_) | Self::Project => &request.check.directory,
+			Self::FileList(_) | Self::Probe(_) | Self::Project => &request.check.directory,
 		}
 	}
 
 	pub(crate) fn file_list(&self, request: &CommandRequest<'_>) -> Option<&[PathBuf]> {
 		match self {
 			Self::FileList(file_list) if takes_file(request) => Some(file_list),
-			Self::Directory(_) | Self::FileList(_) | Self::Project => None,
+			Self::Probe(file) if takes_file(request) => Some(from_ref(file)),
+			Self::Directory(_) | Self::FileList(_) | Self::Probe(_) | Self::Project => None,
 		}
 	}
 

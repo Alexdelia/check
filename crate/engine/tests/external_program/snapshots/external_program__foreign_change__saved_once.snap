@@ -1,0 +1,7 @@
+---
+source: crate/engine/tests/external_program/foreign_change.rs
+expression: project.masked(&captured)
+---
+warning: notes.md changed while a ran: judged again
+OK 1|0/1 TIME
+exit Some(0)

@@ -2,8 +2,10 @@ use std::path::PathBuf;
 
 use finding::Finding;
 
+use crate::failure_cause::FailureCauseMap;
 use crate::failure_finding::{ProjectFolder, failure_finding};
 use crate::selection::Choice;
+use crate::test_event::TestLog;
 use crate::test_execution::TestExecution;
 
 const DETAIL_LINE_LIMIT: usize = 6;
@@ -16,24 +18,8 @@ pub(crate) fn failure_list(
 	if execution.passed {
 		return Vec::new();
 	}
-	let mut finding_list: Vec<Finding> = execution
-		.log
-		.group_list()
-		.flat_map(|(name, group)| {
-			let binary_list = binary_list(selected_list, name);
-			group.failure_list.iter().map(move |failed| {
-				let known = binary_list.iter().find_map(|binary| {
-					execution
-						.cause_map
-						.get(&(binary.clone(), failed.name.clone()))
-						.map(|cause| (binary, cause))
-				});
-				let binary =
-					known.map_or_else(|| binary_list.first().unwrap_or(name), |(binary, _)| binary);
-				failure_finding(failed, binary, known.map(|(_, cause)| cause), folder)
-			})
-		})
-		.collect();
+	let mut finding_list =
+		failed_test_list(&execution.log, &execution.cause_map, selected_list, folder);
 	finding_list.extend(unfinished_list(execution, selected_list));
 	finding_list.sort_by(|left, right| place(left).cmp(&place(right)));
 	if finding_list.is_empty() {
@@ -47,6 +33,29 @@ fn binary_list(selected_list: &[&Choice<'_>], group: &str) -> Vec<String> {
 		.iter()
 		.filter(|choice| choice.binary.group() == group)
 		.map(|choice| choice.binary.id.clone())
+		.collect()
+}
+
+pub(crate) fn failed_test_list(
+	log: &TestLog,
+	cause_map: &FailureCauseMap,
+	selected_list: &[&Choice<'_>],
+	folder: ProjectFolder<'_>,
+) -> Vec<Finding> {
+	log.group_list()
+		.flat_map(|(name, group)| {
+			let binary_list = binary_list(selected_list, name);
+			group.failure_list.iter().map(move |failed| {
+				let known = binary_list.iter().find_map(|binary| {
+					cause_map
+						.get(&(binary.clone(), failed.name.clone()))
+						.map(|cause| (binary, cause))
+				});
+				let binary =
+					known.map_or_else(|| binary_list.first().unwrap_or(name), |(binary, _)| binary);
+				failure_finding(failed, binary, known.map(|(_, cause)| cause), folder)
+			})
+		})
 		.collect()
 }
 

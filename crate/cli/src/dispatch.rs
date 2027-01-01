@@ -147,6 +147,7 @@ fn hook_run(
 		cache: &cache,
 		caller: &host.caller,
 		capture: host.capture,
+		has_terminal: host.has_terminal,
 		open_file_limit: open_file_limit(),
 		running: host.running.as_ref(),
 		started: clock.elapsed(),

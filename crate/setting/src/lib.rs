@@ -31,9 +31,14 @@ mod duration_text;
 #[cfg(test)]
 mod duration_text_test;
 mod entry;
+#[cfg(test)]
+mod exclusion_test;
 mod file_rule;
 #[cfg(test)]
 mod file_rule_test;
+mod formatted_source;
+#[cfg(test)]
+mod formatted_source_test;
 mod glob_alternative;
 mod glob_cache;
 mod glob_scan;
@@ -54,6 +59,7 @@ mod lenient_shell;
 #[cfg(test)]
 mod lenient_shell_test;
 mod letter_set;
+mod listed_source;
 mod listing;
 mod load;
 #[cfg(test)]
@@ -68,9 +74,16 @@ mod origin;
 mod origin_conflict;
 #[cfg(test)]
 mod origin_conflict_test;
+mod outline_memory;
+#[cfg(test)]
+mod outline_memory_test;
 mod own_glob;
 #[cfg(test)]
 mod own_glob_test;
+mod package_edition;
+mod package_target;
+#[cfg(test)]
+mod package_target_test;
 mod parser_reader;
 mod partial_exclude;
 mod path_view;
@@ -90,8 +103,13 @@ mod preset_scope;
 mod project;
 mod project_builder;
 mod project_view;
+mod reached_package;
+#[cfg(test)]
+mod reached_package_test;
 #[cfg(test)]
 mod readme_test;
+#[cfg(test)]
+mod refused_source_test;
 mod relative_path;
 mod repeated_judge;
 #[cfg(test)]
@@ -125,6 +143,7 @@ mod source_sign_test;
 mod source_test;
 mod stage;
 mod subject;
+mod target_kind;
 #[cfg(test)]
 mod test_support;
 mod tool_kind;
@@ -132,6 +151,7 @@ mod tool_kind;
 mod tool_kind_test;
 mod unit_rule;
 mod value_reader;
+mod workspace_member;
 
 pub use absent_file::AbsentFile;
 pub use check::{CacheRule, Check, OwnGlob, UnitRule};
@@ -152,6 +172,6 @@ pub use preset::{
 };
 pub use project::{HookSetting, Project, ShellSetting};
 pub use project_view::ProjectView;
-pub use scan_memory::{ScanMemory, ScanQuestion};
+pub use scan_memory::{ScanMemory, ScanQuestion, SourceQuestion};
 pub use setting_error::SettingError;
 pub use stage::Stage;

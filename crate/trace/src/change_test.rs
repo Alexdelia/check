@@ -222,3 +222,24 @@ fn own_links_in_a_circle_end() {
 	);
 	assert_eq!(read(text).access_map.len(), 3);
 }
+
+#[test]
+fn only_a_file_whose_whole_content_is_new_is_replaced() {
+	for (call, is_replaced) in [
+		(
+			r#"open("x", O_WRONLY|O_CREAT|O_TRUNC, 0666) = 3</work/x>"#,
+			true,
+		),
+		(r#"creat("x", 0644) = 3</work/x>"#, true),
+		(r#"rename("y", "x") = 0"#, true),
+		(r#"open("x", O_WRONLY|O_CREAT, 0666) = 3</work/x>"#, false),
+		(r#"open("x", O_RDWR) = 3</work/x>"#, false),
+		(r#"truncate("x", 0) = 0"#, false),
+	] {
+		let trace = read(&format!("1 {call}\n"));
+		let path = Path::new("/work/x");
+
+		assert!(trace.written_set.contains(path), "{call}");
+		assert_eq!(trace.replaced_set.contains(path), is_replaced, "{call}");
+	}
+}

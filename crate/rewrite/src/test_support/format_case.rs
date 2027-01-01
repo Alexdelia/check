@@ -98,6 +98,7 @@ impl FormatCase {
 			reader,
 			root: project.root(),
 			scratch: project.scratch(),
+			settled: &|_| {},
 			step,
 			subject_list,
 		})

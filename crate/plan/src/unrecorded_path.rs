@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use trace::{Access, ProjectRoot, Role, StampTable, is_repository_place};
 use tree::{EntryKind, Git, Tree};
-use workspace::Workspace;
+use workspace::{OWN_TARGET_FOLDER, Workspace};
 
 use crate::entry_text::entry_text;
 
@@ -16,7 +16,6 @@ const CARGO_HOME: &str = "CARGO_HOME";
 const CARGO_STATE_LIST: [&[u8]; 2] = [b".global-cache", b".package-cache"];
 const HIDDEN: &[u8] = b".";
 const HOME: &str = "HOME";
-const OWN_FOLDER: &str = "target/check";
 const REPOSITORY: &str = ".git";
 
 #[derive(Clone, Debug, Default)]
@@ -34,7 +33,7 @@ impl UnrecordedPath {
 		Self {
 			cargo_home_list: self.cargo_home_list.clone(),
 			fixed_list: self.fixed_list.clone(),
-			folder_list: iter::once(place.join(OWN_FOLDER))
+			folder_list: iter::once(place.join(OWN_TARGET_FOLDER))
 				.chain(self.folder_list.iter().cloned())
 				.chain(run_folder_list.iter().cloned())
 				.collect(),
@@ -57,10 +56,7 @@ impl UnrecordedPath {
 			CARGO_STATE_LIST
 				.iter()
 				.any(|start| name.as_bytes().starts_with(start))
-		}) && self
-			.cargo_home_list
-			.iter()
-			.any(|folder| path.parent() == Some(folder))
+		}) && self.is_in_cargo_home(path)
 	}
 
 	pub(crate) fn is_fixed(&self, path: &Path) -> bool {
@@ -74,6 +70,12 @@ impl UnrecordedPath {
 				.fixed_list
 				.iter()
 				.any(|folder| path.starts_with(folder))
+	}
+
+	pub(crate) fn is_in_cargo_home(&self, path: &Path) -> bool {
+		self.cargo_home_list
+			.iter()
+			.any(|folder| path.parent() == Some(folder))
 	}
 
 	fn is_repository_state(&self, path: &Path, access: Access, root: &ProjectRoot) -> bool {

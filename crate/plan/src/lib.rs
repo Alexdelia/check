@@ -30,6 +30,8 @@ mod linked_value;
 mod literal_input;
 mod message_unit;
 mod missing_program;
+#[cfg(test)]
+mod module_scope_test;
 mod named_file;
 #[cfg(test)]
 mod named_file_test;
@@ -44,6 +46,10 @@ mod outside_package_test;
 mod outside_removed_test;
 #[cfg(test)]
 mod outside_scope_test;
+mod outward_input;
+#[cfg(test)]
+mod outward_input_test;
+mod own_change;
 mod parallel;
 mod part_draft;
 mod path_text;
@@ -73,6 +79,9 @@ mod recorded_outside_test;
 mod recorded_run;
 #[cfg(test)]
 mod recorded_test;
+mod renewal_request;
+#[cfg(test)]
+mod renewal_test;
 mod repo_path;
 mod run_folder;
 mod scope;
@@ -93,12 +102,16 @@ mod unread_store;
 mod unrecorded_path;
 #[cfg(test)]
 mod unrecorded_path_test;
+mod watched_folder;
+#[cfg(test)]
+mod watched_folder_test;
 mod why;
 mod work;
 mod worktree_stamp;
 
 pub use basis::Basis;
 pub use outside_memory::OutsideMemory;
+pub use outward_input::{OutwardDifference, OutwardInput};
 pub use plan::{Plan, plan};
 pub use plan_request::{PlanOption, PlanRequest};
 pub use plan_state::{Block, PlanState, SkipReason};
@@ -107,4 +120,5 @@ pub use ready_check::{PlannedUnit, ReadyCheck, StoredFailure};
 pub use reason::Reason;
 pub use recorded_memory::RecordedOutcome;
 pub use recorded_run::{RecordEnd, RecordedRun};
+pub use renewal_request::RenewalRequest;
 pub use scope::{Scope, Whole};

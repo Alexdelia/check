@@ -13,10 +13,10 @@ use ui::resource::{diagnostic, hinted_command, path};
 use workspace::{FoundSetting, ProjectPlace, SettingFile};
 
 use super::draft::{Draft, MissingCheck};
-use super::hook_translation::{SOURCE_NAME, translate_file};
+use super::hook_translation::translate_file;
 use super::init_notice::{named_next, told};
 use super::repository_view::RepositoryView;
-use super::source_hook::SourceFile;
+use super::source_file::SourceFile;
 use crate::command::InitArgument;
 use crate::failure::{Failure, Place};
 use crate::machine::verify_git;
@@ -48,11 +48,12 @@ pub(crate) fn init_command(
 		root: place.root.clone(),
 		search_path: host.caller.search_path(),
 	};
+	let source = SourceFile::found(&view)?;
 	let is_without_nix = proposed(&view).uses_nix && !inherits(host) && !is_nix_here(host);
 	if proposed(&view).uses_nix && !is_without_nix {
 		view.search_path = shell_path(argument, host, &place, screen)?;
 	}
-	let (mut draft, unfit_list) = drafted(&view);
+	let (mut draft, unfit_list) = drafted(&view, source.as_ref());
 	if is_without_nix {
 		draft.uses_nix = false;
 		draft.note(FLAKE_NAME, WITHOUT_NIX);
@@ -76,15 +77,18 @@ pub(crate) fn init_command(
 	})
 }
 
-pub(crate) fn drafted(view: &RepositoryView) -> (Draft, Vec<MissingCheck>) {
+pub(crate) fn drafted(
+	view: &RepositoryView,
+	source: Option<&SourceFile>,
+) -> (Draft, Vec<MissingCheck>) {
 	let mut draft = proposed(view);
 	let unfit_list = unfit_list(view, &draft);
 	for missing in &unfit_list {
 		draft.remove(&missing.name);
 	}
-	if let Some(source) = source_file(view) {
-		translate_file(&source, view, &mut draft);
-		if !source.holds_nothing() {
+	if let Some(file) = source {
+		translate_file(file, view, &mut draft);
+		if !file.holds_nothing() {
 			draft.suggest_untranslated();
 		}
 	}
@@ -199,14 +203,6 @@ fn shell_path(
 			"fix it, or look at the PATH of this terminal: {}",
 			hinted_command(&["env", "CHECK_SHELL=inherit", "check", "init"])
 		))
-	})
-}
-
-fn source_file(view: &RepositoryView) -> Option<SourceFile> {
-	let path = Path::new(SOURCE_NAME);
-	view.holds(path).then(|| {
-		view.text(path)
-			.map_or_else(SourceFile::unreadable, |text| SourceFile::read(&text))
 	})
 }
 

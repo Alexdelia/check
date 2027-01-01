@@ -1,0 +1,20 @@
+[package]
+name = "check-object"
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "object"
+
+[dependencies]
+once.workspace = true
+
+[dev-dependencies]
+capture.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

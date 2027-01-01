@@ -65,6 +65,11 @@ impl RepositoryFolder {
 	}
 
 	#[must_use]
+	pub fn terminal(&self) -> PathBuf {
+		self.path.join("terminal.json")
+	}
+
+	#[must_use]
 	pub fn worktree(&self, root: &Path) -> PathBuf {
 		let real = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
 		let mut encoder = KeyEncoder::new(WORKTREE_DOMAIN, WORKTREE_VERSION);

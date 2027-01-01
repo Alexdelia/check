@@ -8,6 +8,7 @@ use once::KeyEncoder;
 use crate::file_hash::file_hash;
 use crate::memo::Memo;
 use crate::program_search::ProgramSearch;
+use crate::python_package::library_text;
 use crate::script::Script;
 use crate::store_root::root_text;
 use crate::toolchain::{Toolchain, is_proxy};
@@ -42,7 +43,11 @@ impl ProgramIdentity<'_> {
 	fn script_text(&self, hash: &str, script: &Script, seen_set: &mut BTreeSet<PathBuf>) -> String {
 		let mut encoder = KeyEncoder::new(DOMAIN, VERSION);
 		encoder.push_text(hash);
-		encoder.push_optional_text(script.package_text.as_deref());
+		let package_text = script
+			.library
+			.as_ref()
+			.map(|library| library_text(library, self.memo.now));
+		encoder.push_optional_text(package_text.as_deref());
 		let launched = script
 			.launched
 			.as_ref()

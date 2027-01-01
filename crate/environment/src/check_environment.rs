@@ -2,9 +2,12 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use once::KeyEncoder;
+use jiff::Timestamp;
+use once::{KeyEncoder, Store};
 
-use crate::{Place, Recipe};
+use crate::memo::Memo;
+use crate::python_package::fresh_library_text;
+use crate::{PackagePart, Place, Recipe, SharedPackage};
 
 const BUILD_DOMAIN: &str = "check build environment";
 const BUILD_VERSION: u32 = 1;
@@ -12,12 +15,16 @@ const PROGRAM_PREFIX: &str = "program ";
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct CheckEnvironment {
+	pub guessed: Option<String>,
 	pub link_list: Vec<PathBuf>,
 	pub missing_list: Vec<String>,
-	pub package_variable: Option<String>,
+	pub package_part: PackagePart,
 	pub part_map: BTreeMap<String, String>,
 	pub project_program_list: Vec<PathBuf>,
 	pub recipe: Recipe,
+	pub shared: SharedPackage,
+	pub uncompared: Option<String>,
+	pub warning_list: Vec<String>,
 }
 
 impl CheckEnvironment {
@@ -31,6 +38,12 @@ impl CheckEnvironment {
 			}
 		}
 		encoder.key().to_string()
+	}
+
+	#[must_use]
+	pub fn moved_package(&self, now: Timestamp, store: &Store) -> Option<String> {
+		self.package_part
+			.difference(&self.part_map, Memo { now, store }, fresh_library_text)
 	}
 
 	#[must_use]

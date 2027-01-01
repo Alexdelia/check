@@ -93,6 +93,7 @@ impl Bench {
 			progress: &|progress| self.progress_list.borrow_mut().push(progress),
 			root: &self.root(),
 			scratch: &self.scratch(),
+			settled: &|_| {},
 			step,
 			subject_list: &self.subject_list,
 		}))

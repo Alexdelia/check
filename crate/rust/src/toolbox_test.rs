@@ -33,7 +33,7 @@ fn stop_at_any_step_ends_the_run() {
 	for label in STEP_LIST {
 		assert_eq!(
 			stopped_at(label, || StepEnd::Stopped),
-			TestEnd::Stopped,
+			TestEnd::Stopped(crate::UnfinishedTest::default()),
 			"{label}"
 		);
 	}
@@ -50,9 +50,10 @@ fn time_out_at_any_step_keeps_the_output() {
 					stdout: b"out".to_vec(),
 				})
 			}),
-			TestEnd::TimedOut {
+			TestEnd::TimedOut(crate::UnfinishedTest {
+				finding_list: Vec::new(),
 				text: "out\nerr".to_owned()
-			},
+			}),
 			"{label}"
 		);
 	}
@@ -151,5 +152,8 @@ fn stop_while_cargo_explains_a_failed_build_ends_the_run() {
 			}
 		})
 	});
-	assert_eq!(project.run(&step), TestEnd::Stopped);
+	assert_eq!(
+		project.run(&step),
+		TestEnd::Stopped(crate::UnfinishedTest::default())
+	);
 }

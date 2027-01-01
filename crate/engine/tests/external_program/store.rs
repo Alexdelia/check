@@ -19,21 +19,7 @@ fn garble(folder: &Path) {
 }
 
 #[test]
-fn input_that_changes_during_the_run_is_judged_but_never_stored() {
-	let project = Project::new("[check.a]\ncommand = [\"writer\"]\ninput = [\"*.txt\"]\n");
-	project.tool(
-		"writer",
-		"echo run >>\"$top/writer.log\"; echo more >>a.txt",
-	);
-	project.write("a.txt", "a\n");
-
-	assert_snapshot!("moved", project.shown(&["run", "full"]));
-	assert_eq!(project.code(&["run", "full"]), 0_i32);
-	assert_eq!(project.line_count("writer.log"), 2);
-}
-
-#[test]
-fn input_that_changes_inside_a_snapshot_is_never_stored() {
+fn input_that_the_check_changes_inside_a_snapshot_is_red_and_never_stored() {
 	let project = Project::new("[check.a]\ncommand = [\"writer\"]\ninput = [\"*.txt\"]\n");
 	project.tool("writer", "pwd >>\"$top/writer.log\"; echo more >>a.txt");
 	project.write("a.txt", "a\n");
@@ -41,7 +27,7 @@ fn input_that_changes_inside_a_snapshot_is_never_stored() {
 	project.write("a.txt", "other\n");
 
 	for count in 1..=2 {
-		assert_eq!(project.code(&["run", "full", "--commit", "HEAD"]), 0_i32);
+		assert_eq!(project.code(&["run", "full", "--commit", "HEAD"]), 1_i32);
 		assert_eq!(project.line_count("writer.log"), count);
 	}
 	let place = fs::read_to_string(project.path("writer.log")).unwrap();
@@ -163,4 +149,23 @@ fn only_the_changed_file_is_judged_again() {
 	let mut name_list: Vec<_> = text.lines().collect();
 	name_list.sort_unstable();
 	assert_eq!(name_list, ["a.txt", "b.txt", "b.txt"]);
+}
+
+#[test]
+fn file_that_was_only_mentioned_is_judged_again_once_the_culprit_is_repaired() {
+	let project = Project::new(
+		"[check.a]\ncommand = [\"judge\"]\nfile = [\"*.txt\"]\ninput = []\nbatch = true\nparser = \"gcc\"\n",
+	);
+	project.tool(
+		"judge",
+		"echo \"$*\" >>\"$top/judge.log\"\n[[ \" $* \" == *\" a.txt \"* ]] && grep --quiet bad a.txt || exit 0\necho 'a.txt:1: error: bad'\necho 'b.txt:1: error: read by a.txt'\nexit 1",
+	);
+	project.write("a.txt", "bad\n");
+	project.write("b.txt", "good\n");
+	assert_eq!(project.code(&["run", "full"]), 1_i32);
+	assert_eq!(project.code(&["run", "full"]), 1_i32);
+	assert_eq!(project.line_count("judge.log"), 1);
+	project.write("a.txt", "good\n");
+
+	assert_eq!(project.code(&["run", "full"]), 0_i32);
 }

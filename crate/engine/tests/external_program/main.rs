@@ -1,5 +1,9 @@
 #[cfg(test)]
+mod blind_copy;
+#[cfg(test)]
 mod cargo_project;
+#[cfg(test)]
+mod copy_wait;
 #[cfg(test)]
 mod dev_shell;
 #[cfg(test)]
@@ -7,7 +11,13 @@ mod document;
 #[cfg(test)]
 mod file_name;
 #[cfg(test)]
+mod finished_unit;
+#[cfg(test)]
+mod foreign_change;
+#[cfg(test)]
 mod full_disk;
+#[cfg(test)]
+mod gate;
 #[cfg(test)]
 mod hint;
 #[cfg(test)]
@@ -15,9 +25,13 @@ mod hook;
 #[cfg(test)]
 mod hook_project;
 #[cfg(test)]
+mod idle_source;
+#[cfg(test)]
 mod index_change;
 #[cfg(test)]
 mod interrupt;
+#[cfg(test)]
+mod judged_copy;
 #[cfg(test)]
 mod kept_byte;
 #[cfg(test)]
@@ -25,11 +39,21 @@ mod kind;
 #[cfg(test)]
 mod line_end;
 #[cfg(test)]
+mod moved_input;
+#[cfg(test)]
+mod moved_package;
+#[cfg(test)]
+mod moved_unit;
+#[cfg(test)]
 mod other_encoding;
 #[cfg(test)]
 mod outcome;
 #[cfg(test)]
 mod outside_file;
+#[cfg(test)]
+mod own_copy;
+#[cfg(test)]
+mod own_touch;
 #[cfg(test)]
 mod pair;
 #[cfg(test)]
@@ -63,9 +87,17 @@ mod started;
 #[cfg(test)]
 mod store;
 #[cfg(test)]
+mod test_binary_package;
+#[cfg(test)]
 mod tool_behavior;
 #[cfg(test)]
+mod tracked_change;
+#[cfg(test)]
 mod unstored;
+#[cfg(test)]
+mod vanished_input;
+#[cfg(test)]
+mod watched_run;
 #[cfg(test)]
 mod widening;
 #[cfg(test)]

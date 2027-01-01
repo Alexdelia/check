@@ -11,6 +11,7 @@ use std::time::SystemTime;
 use capture::{Call, Capture as _, Captured};
 use environment::Caller;
 use tempfile::TempDir;
+use tree::Snapshot;
 use workspace::{
 	BaseRule, CacheFolder, Host, OpenError, OpenRequest, Opening, SettingRequest, ShellState,
 	Target, Workspace, open,
@@ -34,6 +35,8 @@ pub(crate) struct Sandbox {
 	pub caller: Caller,
 	pub capture: &'static IsolatedCapture,
 	pub folder: TempDir,
+	pub has_terminal: bool,
+	pub held_list: RefCell<Vec<Snapshot>>,
 	pub notice_list: RefCell<Vec<String>>,
 	pub root: PathBuf,
 	pub running: Option<PathBuf>,
@@ -121,7 +124,12 @@ impl Sandbox {
 				cache: self.host(),
 				caller: &self.caller,
 				capture: self.capture,
+				has_terminal: self.has_terminal,
 				notice: &|text| self.notice_list.borrow_mut().push(text.to_owned()),
+				pause: &|| {
+					drop(self.held_list.borrow_mut().pop());
+					Ok(())
+				},
 				running: self.running.clone(),
 				shell_built_after: self.shell_built_after,
 			},
@@ -176,9 +184,12 @@ impl Sandbox {
 					("HOME".into(), real.clone().into()),
 					("PATH".into(), search_path),
 				]),
+				..Caller::default()
 			},
 			capture: Box::leak(Box::new(IsolatedCapture::new(real))),
 			folder,
+			has_terminal: false,
+			held_list: RefCell::default(),
 			notice_list: RefCell::default(),
 			root,
 			running: None,

@@ -4,12 +4,13 @@ use std::time::Duration;
 
 use capture::LocalFuture;
 use once::{Flight, FlightHolder, FlightLead, FlightRun, Key};
-use verdict::SharedEnd;
 
 use crate::check_end::CheckEnd;
 use crate::check_job::CheckJob;
+use crate::leader_start::LeaderStart;
 use crate::stored::{Recalled, recalled};
 
+const LOOK_EVERY: Duration = Duration::from_millis(100);
 const NOTICE_AFTER: Duration = Duration::from_secs(10);
 const RETRY: Duration = Duration::from_millis(20);
 
@@ -39,7 +40,6 @@ fn led<'call>(
 	Box::pin(async move {
 		let clock = job.run.session.clock();
 		let flight = job.run.opened.store.store().flight(key);
-		let begun = clock.elapsed();
 		let mut is_told = false;
 		loop {
 			let since = clock.now();
@@ -56,10 +56,7 @@ fn led<'call>(
 			if holder.is_none() {
 				clock.sleep(RETRY).await;
 			}
-			let limit = job
-				.timeout()
-				.saturating_sub(clock.elapsed().saturating_sub(begun));
-			if !released(job, &flight, holder.as_ref(), limit, &mut is_told).await? {
+			if !released(job, &flight, holder.as_ref(), &mut is_told).await? {
 				return Ok(FlightTurn::Answered(Box::new(CheckEnd::broken(format!(
 					"timed out after {limit} while waiting for {holder}",
 					holder = holder_text(holder.as_ref()),
@@ -72,8 +69,9 @@ fn led<'call>(
 			let store = &job.run.opened.store;
 			if !job.planned.check.recorded
 				&& let Some(end) = store.end_since(key, since, clock.now())?
+				&& end.holds_for(job.timeout())
 			{
-				return Ok(FlightTurn::Answered(Box::new(shared_end(job, end))));
+				return Ok(FlightTurn::Answered(Box::new(CheckEnd::from(end))));
 			}
 		}
 	})
@@ -92,38 +90,33 @@ fn released<'call>(
 	job: &'call CheckJob<'call>,
 	flight: &'call Flight,
 	holder: Option<&'call FlightHolder>,
-	limit: Duration,
 	is_told: &'call mut bool,
 ) -> LocalFuture<'call, io::Result<bool>> {
 	Box::pin(async move {
 		let clock = job.run.session.clock();
+		let key = job.ready.flight();
+		let is_over = || {
+			holder
+				.and_then(|leader| LeaderStart::of(leader, &key))
+				.is_some_and(|start| start.is_over(job.timeout(), clock.now()))
+		};
+		let begun = clock.elapsed();
 		let mut released = flight.released(clock);
-		if !*is_told {
-			let patience = NOTICE_AFTER.min(limit);
+		loop {
 			tokio::select! {
 				biased;
 				end = &mut released => return end.map(|()| true),
-				() = clock.sleep(patience) => {}
+				() = clock.sleep(LOOK_EVERY) => {}
 			}
-			*is_told = true;
-			job.waits(&holder_text(holder));
-			let rest = limit.saturating_sub(patience);
-			return tokio::select! {
-				biased;
-				end = &mut released => end.map(|()| true),
-				() = clock.sleep(rest) => Ok(false),
-			};
-		}
-		tokio::select! {
-			biased;
-			end = &mut released => end.map(|()| true),
-			() = clock.sleep(limit) => Ok(false),
+			if is_over() {
+				return Ok(false);
+			}
+			if !*is_told && clock.elapsed().saturating_sub(begun) >= NOTICE_AFTER {
+				*is_told = true;
+				job.waits(&holder_text(holder));
+			}
 		}
 	})
-}
-
-fn shared_end(job: &CheckJob<'_>, end: SharedEnd) -> CheckEnd {
-	job.with_stored_failure(CheckEnd::from(end))
 }
 
 fn stored_end<'call>(job: &'call CheckJob<'call>) -> LocalFuture<'call, Option<CheckEnd>> {
@@ -133,10 +126,8 @@ fn stored_end<'call>(job: &'call CheckJob<'call>) -> LocalFuture<'call, Option<C
 		}
 		let now = job.run.session.clock().now();
 		match recalled(job.run.opened, job.planned, now).await {
-			Recalled::Failed(failure_list) => {
-				Some(job.with_stored_failure(CheckEnd::stored(&failure_list)))
-			}
-			Recalled::Passed => Some(job.with_stored_failure(CheckEnd::stored(&[]))),
+			Recalled::Failed(failure_list) => Some(CheckEnd::stored(&failure_list)),
+			Recalled::Passed => Some(CheckEnd::stored(&[])),
 			Recalled::Unknown => None,
 		}
 	})

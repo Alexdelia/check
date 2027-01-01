@@ -1,7 +1,9 @@
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt as _;
 
 use capture::{Call, Capture as _, System};
+use setting::Check;
 
 use crate::sandbox::{Sandbox, command, real_program, real_search_path};
 
@@ -57,9 +59,12 @@ fn git_reads_the_configuration_of_the_user_only_with_its_home() {
 	sandbox.set("PATH", real_search_path());
 	drop(sandbox.write("home/.gitconfig", "[user]\n\tname = somebody\n"));
 	let argv = ["git", "config", "--get", "user.name"];
-	let mut check = command(&["git"]);
-	assert_eq!(sandbox.run(&check, &argv).code, Some(1_i32));
-	check.network = true;
+	let check = command(&["git"]);
+	let private = Check {
+		env_map: BTreeMap::from([("HOME".to_owned(), "{tmp}".to_owned())]),
+		..command(&["git"])
+	};
+	assert_eq!(sandbox.run(&private, &argv).code, Some(1_i32));
 	assert_eq!(sandbox.run(&check, &argv).text(), "somebody");
 	let before = sandbox.part(&check, "home .gitconfig");
 	drop(sandbox.write("home/.gitconfig", "[user]\n\tname = another\n"));

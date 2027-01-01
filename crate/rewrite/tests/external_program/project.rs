@@ -86,6 +86,7 @@ impl Project {
 			reader: &self.reader(),
 			root: &self.root,
 			scratch: &self.top.join("scratch"),
+			settled: &|_| {},
 			step: &CaptureStep(&System),
 			subject_list: &subject_list,
 		}))

@@ -1,4 +1,3 @@
-use super::init_command::drafted;
 use crate::test_support::sample_repository::SampleRepository;
 use crate::test_support::translated_hook::{SOURCE, translated};
 
@@ -71,7 +70,7 @@ repos:
   - id: prettier
 ";
 	let sample = SampleRepository::new(&[(SOURCE, source), ("a.py", "a = 1\n")], &[]);
-	let (draft, _) = drafted(&sample.view);
+	let (draft, _) = sample.drafted();
 	assert_eq!(draft.left_out_list, []);
 	let text = draft.text();
 	for wanted in [
@@ -102,7 +101,7 @@ repos:
     language: system
 ";
 	let sample = SampleRepository::new(&[(SOURCE, source), ("a.py", "a = 1\n")], &[]);
-	let (draft, _) = drafted(&sample.view);
+	let (draft, _) = sample.drafted();
 	let text = draft.text();
 	assert!(!text.contains("[check.forbid]"), "{text}");
 	assert!(

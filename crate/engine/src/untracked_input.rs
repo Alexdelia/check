@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use plan::{PlannedCheck, ReadyCheck};
 use setting::Kind;
-use workspace::Workspace;
+use tree::WorktreeListing;
 
 use crate::check_end::Warning;
 
@@ -23,15 +23,14 @@ fn runs_nix(planned: &PlannedCheck) -> bool {
 }
 
 pub(crate) fn untracked_warning(
-	workspace: &Workspace,
+	listing: &WorktreeListing,
 	planned: &PlannedCheck,
 	ready: &ReadyCheck,
 ) -> Option<Warning> {
 	if !runs_nix(planned) {
 		return None;
 	}
-	let unseen_list: Vec<&PathBuf> = workspace
-		.listing
+	let unseen_list: Vec<&PathBuf> = listing
 		.untracked_set
 		.intersection(&ready.input_set)
 		.collect();

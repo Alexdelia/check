@@ -140,6 +140,10 @@ impl<'run> ToolRun<'run> {
 	pub(crate) fn progress(&self) {
 		let progress = self.ledger.borrow().progress();
 		(self.request.progress)(progress);
+		let untold_list = self.ledger.borrow_mut().untold_list();
+		for end in untold_list {
+			(self.request.settled)(end);
+		}
 	}
 
 	pub(crate) const fn request(&self) -> &'run FormatRequest<'run> {

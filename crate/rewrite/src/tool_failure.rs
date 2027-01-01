@@ -1,5 +1,6 @@
 use std::iter;
 use std::path::Path;
+use std::sync::Arc;
 
 use capture::Captured;
 use finding::{Finding, Parser, Severity, ToolOutput, plain_text};
@@ -20,7 +21,9 @@ pub(crate) fn tool_failure(path: &Path, code: i32, words: &Captured) -> FailedUn
 		failure: Failure {
 			finding_list,
 			text: failure_text(path, code, words),
+			..Failure::default()
 		},
+		group: Arc::default(),
 		is_proven,
 		subject: Subject::File(path.to_path_buf()),
 	}

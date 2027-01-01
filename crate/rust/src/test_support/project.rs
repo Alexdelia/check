@@ -3,7 +3,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use capture::{Call, LocalFuture, StepEnd};
+use capture::{Call, LocalFuture, StepEnd, StepRunner};
 use tempfile::TempDir;
 use tree::{Entry, EntryKind, ObjectFormat, ObjectId, Tree};
 
@@ -94,7 +94,7 @@ impl Project {
 
 	pub(crate) fn run_watched(
 		&self,
-		step: &AnswerStep<'_>,
+		step: &dyn StepRunner,
 		progress: &dyn Fn(TestProgress),
 	) -> TestEnd {
 		let _: Option<()> = fs::remove_dir_all(self.path("scratch")).ok();

@@ -22,6 +22,7 @@ use crate::idle_glob::idle_glob_list;
 use crate::message_unit::message_unit;
 use crate::missing_program::missing_program_list;
 use crate::outside_memory::{OutsideMemory, judged_change};
+use crate::own_change::own_change_set;
 use crate::parallel;
 use crate::ready_draft::ReadyDraft;
 use crate::recorded_memory::RecordedMemory;
@@ -175,7 +176,7 @@ impl<'plan> Planner<'plan> {
 				)
 			})?;
 		let planned = PlannedCheck {
-			basis,
+			basis: basis.within(self.option),
 			check: check.clone(),
 			state,
 		};
@@ -191,7 +192,7 @@ impl<'plan> Planner<'plan> {
 			return Ok((PlanState::Skipped(reason), Basis::default(), Vec::new()));
 		}
 		let message = message(self.workspace);
-		let warning_list = if message.is_some() {
+		let mut warning_list = if message.is_some() {
 			Vec::new()
 		} else {
 			idle_glob_list(check, &self.survey)?
@@ -206,8 +207,16 @@ impl<'plan> Planner<'plan> {
 		} else {
 			(self.environment)(check)?
 		};
-		let basis = Basis::new(self.workspace, &environment, &self.stamp_table);
-		let state = self.surveyed_state(&survey, environment, &basis, store)?;
+		warning_list.extend(environment.warning_list.iter().cloned());
+		let work = Work::of(self.workspace, &check.name);
+		let own_change_set = own_change_set(store, &work.anywhere, check, self.now)?;
+		let basis = Basis::new(
+			self.workspace,
+			&environment,
+			own_change_set,
+			&self.stamp_table,
+		);
+		let state = self.surveyed_state(&survey, environment, &basis, store, work)?;
 		Ok((state, basis, warning_list))
 	}
 
@@ -217,18 +226,18 @@ impl<'plan> Planner<'plan> {
 		environment: CheckEnvironment,
 		basis: &Basis,
 		store: Option<&VerdictStore>,
+		work: Work,
 	) -> io::Result<PlanState> {
 		let check = survey.check;
-		let identity = Identity::of(survey, &environment.part_map, basis.variable_set())?;
-		let recorded = RecordedMemory::of_check(check, &identity.key, store)?;
-		let work = Work::of(self.workspace, &check.name);
+		let identity = Identity::of(survey, &environment.part_map, basis)?;
+		let recorded = RecordedMemory::of(check, &identity.key, store)?;
 		let outside = survey.outside().with(&identity.draft.outside);
 		let is_disk = self.survey.view.is_disk;
 		let known_outside = OutsideMemory::read(store, work.in_place)?;
 		let scope = CheckScope {
 			has_lost_outside: known_outside.is_gone(&outside, self.change.as_ref(), is_disk),
 			identity: &identity,
-			is_narrowed: !self.option.path_list.is_empty(),
+			is_narrowed: self.option.is_narrowed(),
 			outside: &outside,
 			scope: &self.scope,
 			survey,

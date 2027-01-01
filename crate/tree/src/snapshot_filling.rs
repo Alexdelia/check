@@ -25,13 +25,9 @@ impl Filling {
 	}
 
 	pub(crate) fn keep(self) -> io::Result<()> {
-		fs::rename(self.index(), self.kept_index())?;
+		fs::rename(self.index(), kept_index(&self.directory))?;
 		discard(&self.folder());
 		Ok(())
-	}
-
-	fn kept_index(&self) -> PathBuf {
-		self.directory.join(INDEX_NAME)
 	}
 
 	pub(crate) fn start(directory: &Path, root: &Path) -> io::Result<Self> {
@@ -41,7 +37,7 @@ impl Filling {
 			directory: directory.to_path_buf(),
 			place: TempDir::new_in(&folder)?,
 		};
-		match fs::rename(filling.kept_index(), filling.index()) {
+		match fs::rename(kept_index(directory), filling.index()) {
 			Err(error) if error.kind() == ErrorKind::NotFound => filling.start_over(root)?,
 			outcome => outcome?,
 		}
@@ -57,4 +53,8 @@ impl Filling {
 
 fn discard(folder: &Path) {
 	let _: Option<()> = unlocked(folder).and_then(|()| removed(folder)).ok();
+}
+
+pub(crate) fn kept_index(directory: &Path) -> PathBuf {
+	directory.join(INDEX_NAME)
 }

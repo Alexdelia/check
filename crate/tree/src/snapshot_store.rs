@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use capture::Call;
 
@@ -35,10 +35,7 @@ pub(crate) struct SnapshotStore<'capture> {
 
 impl<'capture> SnapshotStore<'capture> {
 	fn call(&self, argument_list: &[&str]) -> Call {
-		self.git
-			.steady_call_with(argument_list, &CONFIG_LIST)
-			.env(INDEX_FILE, &self.index)
-			.env(NO_SYSTEM_ATTRIBUTE, "1")
+		snapshot_call(&self.git, &self.index, argument_list)
 	}
 
 	fn fill(&self, tree: &ObjectId, expected: &Tree) -> Result<(), GitError> {
@@ -128,4 +125,10 @@ impl<'capture> SnapshotStore<'capture> {
 			source: git.clone(),
 		}
 	}
+}
+
+pub(crate) fn snapshot_call(git: &Git<'_>, index: &Path, argument_list: &[&str]) -> Call {
+	git.steady_call_with(argument_list, &CONFIG_LIST)
+		.env(INDEX_FILE, index)
+		.env(NO_SYSTEM_ATTRIBUTE, "1")
 }

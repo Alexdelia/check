@@ -14,6 +14,7 @@ pub enum Kind {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ArgvGroup {
 	pub argv: Vec<String>,
+	pub ask_argv: Option<Vec<String>>,
 	pub directory: PathBuf,
 }
 
@@ -53,6 +54,7 @@ pub struct ToolCommand {
 pub struct ToolFormat {
 	pub argv: Vec<String>,
 	pub argv_group_list: Vec<ArgvGroup>,
+	pub ask_argv: Option<Vec<String>>,
 	pub beside: bool,
 	pub config_name_list: Vec<String>,
 	pub config_path_list: Vec<PathBuf>,
