@@ -24,6 +24,7 @@ pub struct Check {
 	pub lane: Option<String>,
 	pub name: String,
 	pub network: bool,
+	pub own_exclude: PartialExclude,
 	pub pass_env_list: Vec<String>,
 	pub preset: Option<String>,
 	pub recorded: bool,

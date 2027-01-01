@@ -6,12 +6,15 @@ mod failed_group;
 #[cfg(test)]
 mod failed_group_test;
 mod failure;
+mod finding_key;
+#[cfg(test)]
+mod finding_key_test;
 mod judge_progress;
 mod judgment;
 #[cfg(test)]
 mod judgment_test;
 #[cfg(test)]
-mod left_out_count_test;
+mod left_out_finding_test;
 mod outside_input;
 #[cfg(test)]
 mod outside_input_test;
@@ -40,6 +43,7 @@ mod verdict_store_test;
 pub use check_memory::CheckMemory;
 pub use failed_group::FailedGroup;
 pub use failure::Failure;
+pub use finding_key::finding_key;
 pub use judge_progress::JudgeProgress;
 pub use judgment::{Breakage, FailedUnit, JudgeEnd, Judgment};
 pub use outside_input::OutsideInput;

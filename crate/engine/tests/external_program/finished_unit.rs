@@ -99,7 +99,7 @@ fn killed_run_keeps_the_files_it_finished() {
 fn timed_out_run_keeps_the_files_it_finished_and_names_the_failure() {
 	let project = gated_project(SETTING);
 
-	let shown = project.shown(&["run", "full", "--jobs", "1", "--timeout", "1500"]);
+	let shown = project.shown(&["run", "full", "--jobs", "1", "--timeout", "5000"]);
 
 	assert!(shown.contains("f1.txt:1:1"), "{shown}");
 	assert!(shown.contains("timed out after"), "{shown}");

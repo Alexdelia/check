@@ -24,7 +24,7 @@ pub(crate) fn preset_clash(refused_list: &[&str]) -> Value {
 	let origin_list: Vec<Value> = ORIGIN_LIST.iter().map(|name| required(name)).collect();
 	json!({
 		"if": { "not": { "anyOf": origin_list } },
-		"then": without(refused_list.iter().copied()),
+		"then": none_of(&refused_list.iter().map(|name| refusal(name)).collect::<Vec<_>>()),
 	})
 }
 
@@ -40,8 +40,7 @@ pub(crate) fn refused_list(preset: &Preset) -> Vec<&'static str> {
 }
 
 pub(crate) fn without<'name>(name_list: impl IntoIterator<Item = &'name str>) -> Value {
-	let refused_list: Vec<Value> = name_list.into_iter().map(required).collect();
-	json!({ "not": { "anyOf": refused_list } })
+	none_of(&name_list.into_iter().map(required).collect::<Vec<_>>())
 }
 
 fn fits_unit(unit: PresetUnit, name: &str) -> bool {
@@ -49,6 +48,18 @@ fn fits_unit(unit: PresetUnit, name: &str) -> bool {
 		PresetUnit::File => name != "marker",
 		PresetUnit::Folder => true,
 		PresetUnit::Project => !matches!(name, "exclude" | "file"),
+	}
+}
+
+fn none_of(refusal_list: &[Value]) -> Value {
+	json!({ "not": { "anyOf": refusal_list } })
+}
+
+fn refusal(name: &str) -> Value {
+	if name == "exclude" {
+		json!({ "not": required("marker"), "required": [name] })
+	} else {
+		required(name)
 	}
 }
 

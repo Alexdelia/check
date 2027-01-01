@@ -68,7 +68,7 @@ stage = "push"
 target = ["{file}"]
 
 [preset]
-config = ["lock.toml"]
+config = ["lock.toml", "pyproject.toml#tool.lock"]
 start = "nearest"
 unit = "folder"
 "#,

@@ -204,7 +204,10 @@ impl<'run> JudgeState<'run> {
 	}
 
 	fn tell_settled(&self, subject: &Subject) {
-		if let Some(end) = self.tally.settled(subject, self.rule.finding) {
+		let settled = self
+			.tally
+			.settled(subject, self.rule.finding, &self.left_out);
+		if let Some(end) = settled {
 			(self.request.settled)(end);
 		}
 	}

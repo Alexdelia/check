@@ -33,6 +33,9 @@ impl Subject {
 				| Self::Test,
 				"batch",
 			) => Some("remove it, only a 'command' of your own with 'file' takes 'batch'"),
+			(Self::Test, "marker") => {
+				Some("write 1 check per folder, each with 'preset' and 'directory'")
+			}
 			(
 				Self::Command
 				| Self::Format

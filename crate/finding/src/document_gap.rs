@@ -2,6 +2,8 @@ use serde_json::value::RawValue;
 use serde_json::{Value, from_str};
 
 use crate::Parser;
+use crate::clean_entry::is_clean_entry;
+use crate::halted_entry::halted_entry;
 use crate::tool::any_json::{self, Understanding};
 use crate::tool::sarif_document::Sarif;
 use crate::tool::{Output, sarif};
@@ -25,15 +27,6 @@ pub(crate) fn document_gap(parser: &Parser, document: &str, stream: Stream) -> O
 			is_foreign(parser, document, stream).then(|| shown(document))
 		}
 	})
-}
-
-fn has_empty_list(item: &str) -> bool {
-	let Ok(Value::Object(field_map)) = from_str(item) else {
-		return false;
-	};
-	field_map
-		.values()
-		.any(|value| value.as_array().is_some_and(Vec::is_empty))
 }
 
 fn holds_only_number(value: &Value) -> bool {
@@ -74,19 +67,14 @@ fn is_read(document: &str) -> bool {
 }
 
 fn is_read_item(item: &str) -> bool {
-	is_read(item)
-		|| (any_json::understanding(item) == Understanding::Nothing && has_empty_list(item))
+	is_read(item) || is_clean_entry(item)
 }
 
 fn json_gap(document: &str) -> Option<String> {
-	let Ok(item_list) = from_str::<Vec<&RawValue>>(document) else {
-		return (!is_read(document)).then(|| shown(document));
-	};
-	item_list
-		.into_iter()
-		.map(RawValue::get)
-		.find(|item| !is_read_item(item))
-		.map(shown)
+	unread_part(document).map(shown).or_else(|| {
+		let value: Value = from_str(document).ok()?;
+		halted_entry(&value).as_deref().map(shown)
+	})
 }
 
 fn shown(document: &str) -> String {
@@ -95,4 +83,14 @@ fn shown(document: &str) -> String {
 		Some(start) if start.len() < line.len() => format!("{start} .."),
 		_ => line,
 	}
+}
+
+fn unread_part(document: &str) -> Option<&str> {
+	let Ok(item_list) = from_str::<Vec<&RawValue>>(document) else {
+		return (!is_read(document)).then_some(document);
+	};
+	item_list
+		.into_iter()
+		.map(RawValue::get)
+		.find(|item| !is_read_item(item))
 }

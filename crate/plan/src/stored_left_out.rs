@@ -19,7 +19,8 @@ pub(crate) fn left_out_warning(
 		return Ok(None);
 	};
 	let count = known
-		.left_out_count(&ready.passed_list, now)
-		.map_err(|error| UnreadStore::error(known, error))?;
+		.left_out_set(&ready.passed_list, now)
+		.map_err(|error| UnreadStore::error(known, error))?
+		.len();
 	Ok((count > 0).then(|| Remark::left_out(&check.name, count).message))
 }

@@ -85,6 +85,8 @@ mod lost_folder;
 #[cfg(test)]
 mod lost_folder_test;
 mod manifest;
+#[cfg(test)]
+mod marked_preset_test;
 mod merged;
 mod name_pattern;
 mod named_path;

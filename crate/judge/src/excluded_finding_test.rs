@@ -67,7 +67,10 @@ fn findings_in_excluded_files_alone_pass() {
 	] {
 		let judgment = judged(&bench(OWN, parser), 1, stdout, "");
 		assert!(judgment.passed(), "{stdout:.200} {judgment:#?}");
-		assert_eq!(judgment.left_out_map.values().sum::<usize>(), count);
+		assert_eq!(
+			judgment.left_out_map[&Subject::Directory(PathBuf::new())].len(),
+			count
+		);
 		let noun = if count == 1 { "finding" } else { "findings" };
 		assert_eq!(
 			told(&judgment),

@@ -1,13 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use once::Key;
+
 use crate::{Failure, Remark, Subject, UnitEnd};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Judgment {
 	pub end: JudgeEnd,
 	pub failed_list: Vec<FailedUnit>,
-	pub left_out_map: BTreeMap<Subject, usize>,
+	pub left_out_map: BTreeMap<Subject, BTreeSet<Key>>,
 	pub note: Option<String>,
 	pub passed_list: Vec<Subject>,
 	pub remark_list: Vec<Remark>,
@@ -41,7 +43,15 @@ impl Judgment {
 	pub fn add(&mut self, end: UnitEnd) {
 		match end {
 			UnitEnd::Failed(failed) => self.failed_list.push(failed),
-			UnitEnd::Passed(subject) => self.passed_list.push(subject),
+			UnitEnd::Passed {
+				left_out_set,
+				subject,
+			} => {
+				if !left_out_set.is_empty() {
+					drop(self.left_out_map.insert(subject.clone(), left_out_set));
+				}
+				self.passed_list.push(subject);
+			}
 		}
 	}
 

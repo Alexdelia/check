@@ -47,11 +47,6 @@ impl FileRule {
 	}
 
 	#[must_use]
-	pub fn excludes_by_itself(&self, path: &Path) -> bool {
-		self.takes_away(&PathView::new(path))
-	}
-
-	#[must_use]
 	pub fn folder(&self) -> Option<&Path> {
 		if self.addition.is_some() || self.path_set.is_some() || !self.shebang_list.is_empty() {
 			return None;

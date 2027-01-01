@@ -19,11 +19,11 @@ pub(crate) fn lost_folder(
 	if !check.folder_set.is_empty() {
 		return None;
 	}
-	let lost = taken_folder_set(&check.file, &unit.marker_list, project).pop_first()?;
+	let lost = taken_folder_set(&check.file, unit, project).pop_first()?;
 	let entry = table
 		.entry_map
 		.get(EXCLUDE)
-		.filter(|_| takes_any_name(lost, |path| check.file.excludes_by_itself(path)))
+		.filter(|_| takes_any_name(lost, |path| check.own_exclude.excludes(path)))
 		.or_else(|| global_list.first())?;
 	let marker_list: Vec<&str> = unit.marker_list.iter().map(ConfigName::name).collect();
 	Some(format!(

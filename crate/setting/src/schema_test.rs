@@ -221,6 +221,25 @@ fn reader_and_schema_take_the_same_keys_on_every_kind_of_preset() {
 }
 
 #[test]
+fn reader_and_schema_take_exclude_on_a_project_preset_only_beside_a_marker() {
+	let exclude = "exclude = [\"a/\"]\n";
+	let marker = "marker = \"Cargo.toml\"\n";
+	for (preset, line_list, is_right) in [
+		("clippy", [exclude, ""], false),
+		("clippy", [marker, ""], true),
+		("clippy", [exclude, marker], true),
+		("nix-flake", [exclude, marker], true),
+		("test", [exclude, marker], false),
+		("test", [marker, ""], false),
+		("typos", [exclude, marker], false),
+	] {
+		let text = format!("[check.{preset}]\n{line}", line = line_list.concat());
+		assert_eq!(read(&text).is_ok(), is_right, "{text}");
+		assert_eq!(judged(&text), is_right, "{text}");
+	}
+}
+
+#[test]
 fn own_command_under_the_name_of_a_preset_takes_its_keys() {
 	for text in [
 		"[check.file-size]\ncommand = [\"x\"]\nfix = [\"y\"]\n",

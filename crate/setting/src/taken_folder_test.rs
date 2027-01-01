@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use crate::FILE_NAME;
 use crate::test_support::folder_preset::folder_check;
 use crate::test_support::sample_load::load_repository;
@@ -78,6 +80,79 @@ fn folder_with_no_file_left_goes() {
 		for setting in setting_pair(exclude) {
 			assert_eq!(folder_list(&setting, &file_list), expected, "{setting}");
 		}
+	}
+}
+
+#[test]
+fn file_that_is_given_back_keeps_only_its_own_folder() {
+	let file_list = [
+		"app/app.lock",
+		"vendor/app.lock",
+		"vendor/a.py",
+		"vendor/lib/z.py",
+		"vendor/ours/app.lock",
+		"vendor/ours/deep/a.py",
+	];
+	for (exclude, expected) in [
+		(r#""vendor/", "!vendor/ours/""#, &["app", "vendor/ours"][..]),
+		(
+			r#""vendor/", "!vendor/ours/deep/a.py""#,
+			&["app", "vendor/ours"],
+		),
+		(r#""vendor/", "!vendor/lib/""#, &["app", "vendor"]),
+		(r#""vendor/", "!a.py""#, &["app", "vendor", "vendor/ours"]),
+		("{ regex = '^vendor/(?!ours/)' }", &["app", "vendor/ours"]),
+	] {
+		for setting in setting_pair(exclude) {
+			assert_eq!(folder_list(&setting, &file_list), expected, "{setting}");
+		}
+	}
+	let root = ["app.lock", "package/a/app.lock", "package/a/a.py"];
+	for setting in setting_pair(r#""/*", "!/package/""#) {
+		assert_eq!(folder_list(&setting, &root), ["package/a"], "{setting}");
+	}
+}
+
+#[test]
+fn nearest_folder_counts_only_with_the_table_of_its_marker() {
+	for (text, expected) in [
+		("[tool.lock]\n", "vendor/ours"),
+		("[tool.other]\n", "vendor"),
+	] {
+		let file_list = [
+			("vendor/lock.toml", ""),
+			("vendor/ours/a.py", ""),
+			("vendor/ours/pyproject.toml", text),
+		];
+		let setting = "[check.lock]\nexclude = [\"vendor/\", \"!vendor/ours/\"]\n";
+		let found = folder_check(setting, &file_list).unwrap().folder_set;
+		assert_eq!(found, [PathBuf::from(expected)].into(), "{text}");
+	}
+}
+
+#[test]
+fn outermost_folder_stays_while_a_file_in_it_is_given_back() {
+	let file_list = [
+		("app/solve.ini", ""),
+		("vendor/solve.ini", ""),
+		("vendor/lib/z.py", ""),
+		("vendor/ours/setup.cfg", "[other]\n"),
+		("vendor/ours/a.py", ""),
+		("vendor/theirs/solve.ini", ""),
+	];
+	for (exclude, expected) in [
+		(r#""vendor/""#, &["app"][..]),
+		(r#""vendor/", "!vendor/ours/""#, &["app", "vendor"]),
+		(r#""vendor/", "!vendor/theirs/""#, &["app", "vendor"]),
+	] {
+		let setting = format!("[check.solve]\nexclude = [{exclude}]\n");
+		let check = folder_check(&setting, &file_list).unwrap();
+		let found: Vec<&str> = check
+			.folder_set
+			.iter()
+			.map(|folder| folder.to_str().unwrap())
+			.collect();
+		assert_eq!(found, expected, "{setting}");
 	}
 }
 

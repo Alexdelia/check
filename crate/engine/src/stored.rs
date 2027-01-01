@@ -58,15 +58,19 @@ impl GroupMemo {
 }
 
 impl Keeping {
-	fn keep_left_out(&self, key_map: &HashMap<&Subject, Key>) -> io::Result<()> {
+	fn keep_left_out(
+		&self,
+		memory: &mut CheckMemory,
+		key_map: &HashMap<&Subject, Key>,
+	) -> io::Result<()> {
 		if !matches!(self.planned.check.unit, UnitRule::Directory(_)) {
 			return Ok(());
 		}
-		let count_map = &self.judgment.left_out_map;
+		let nothing = BTreeSet::new();
 		for subject in &self.judgment.passed_list {
 			if let Some(key) = key_map.get(subject) {
-				let count = count_map.get(subject).copied().unwrap_or_default();
-				self.store.keep_left_out(key, count, self.now)?;
+				let finding_set = self.judgment.left_out_map.get(subject).unwrap_or(&nothing);
+				memory.keep_left_out(key, finding_set, self.now)?;
 			}
 		}
 		Ok(())
@@ -89,8 +93,8 @@ impl Keeping {
 			.filter_map(|subject| key_map.get(subject).copied())
 			.chain(ready.binary_list.iter().copied())
 			.collect();
+		self.keep_left_out(&mut memory, &key_map)?;
 		memory.keep_pass(&passed_list, self.now)?;
-		self.keep_left_out(&key_map)?;
 		let mut group_memo = GroupMemo::default();
 		for failed in &self.judgment.failed_list {
 			let Some(key) = key_map.get(&failed.subject) else {
@@ -197,10 +201,8 @@ fn recall_all(
 		}
 	}
 	let (outcome, answer) = if failure_list.is_empty() {
-		{
-			let count = store.left_out_count(&key_list, now)?;
-			(RecordedOutcome::Passed, Recalled::Passed(count))
-		}
+		let count = store.left_out_set(&key_list, now)?.len();
+		(RecordedOutcome::Passed, Recalled::Passed(count))
 	} else {
 		(RecordedOutcome::Failed, Recalled::Failed(failure_list))
 	};

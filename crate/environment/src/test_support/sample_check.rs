@@ -1,7 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use setting::{CacheRule, Check, DirectoryRule, FileRule, Kind, Stage, ToolCommand, UnitRule};
+use setting::{
+	CacheRule, Check, DirectoryRule, FileRule, Kind, PartialExclude, Stage, ToolCommand, UnitRule,
+};
 
 pub(crate) fn command(argv: &[&str]) -> Check {
 	of_kind(Kind::Command(ToolCommand {
@@ -28,6 +30,7 @@ pub(crate) fn of_kind(kind: Kind) -> Check {
 		lane: None,
 		name: "sample".to_owned(),
 		network: false,
+		own_exclude: PartialExclude::default(),
 		pass_env_list: Vec::new(),
 		preset: None,
 		recorded: false,

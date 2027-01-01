@@ -49,14 +49,6 @@ impl VerdictStore {
 			.put_value(&unit_key::shared_end(flight), &byte_list)
 	}
 
-	pub fn keep_left_out(&self, unit: &Key, count: usize, now: Timestamp) -> io::Result<()> {
-		if stored_count(&self.store, unit, now)? == count {
-			return Ok(());
-		}
-		self.store
-			.put_value(&unit_key::left_out(unit), count.to_string().as_bytes())
-	}
-
 	pub fn keep_outside_record(
 		&self,
 		work: &Key,
@@ -94,10 +86,12 @@ impl VerdictStore {
 			.and_then(|byte_list| serde_json::from_slice(byte_list).ok()))
 	}
 
-	pub fn left_out_count(&self, unit_list: &[Key], now: Timestamp) -> io::Result<usize> {
-		unit_list.iter().try_fold(0_usize, |total, unit| {
-			Ok(total.saturating_add(stored_count(&self.store, unit, now)?))
-		})
+	pub fn left_out_set(&self, unit_list: &[Key], now: Timestamp) -> io::Result<BTreeSet<Key>> {
+		let mut finding_set = BTreeSet::new();
+		for unit in unit_list {
+			finding_set.extend(stored_left_out(&self.store, unit, now)?.unwrap_or_default());
+		}
+		Ok(finding_set)
 	}
 
 	pub fn memory(&self, identity: &Key, limit: Option<Duration>) -> io::Result<CheckMemory> {
@@ -136,9 +130,11 @@ impl VerdictStore {
 	}
 }
 
-fn stored_count(store: &Store, unit: &Key, now: Timestamp) -> io::Result<usize> {
+pub(crate) fn stored_left_out(
+	store: &Store,
+	unit: &Key,
+	now: Timestamp,
+) -> io::Result<Option<BTreeSet<Key>>> {
 	let found = store.value(&unit_key::left_out(unit), now)?;
-	Ok(found
-		.and_then(|byte_list| str::from_utf8(&byte_list).ok()?.parse().ok())
-		.unwrap_or_default())
+	Ok(found.and_then(|byte_list| serde_json::from_slice(&byte_list).ok()))
 }

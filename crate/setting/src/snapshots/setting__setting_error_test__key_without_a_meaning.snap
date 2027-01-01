@@ -70,7 +70,7 @@ config = "a"
 [check.unit-test]
 variant = [["a"]]
 => check.toml:2:1: key 'variant' has no meaning on the preset 'unit-test'
-  help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, marker, network, pass_env, preset, program, slot, stage, timeout
+  help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout
 
 [check.suite]
 file = ["a"]

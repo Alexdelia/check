@@ -1,6 +1,7 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use crate::test_support::key;
 use crate::{Breakage, FailedUnit, Failure, JudgeEnd, JudgeProgress, Judgment, Subject, UnitEnd};
 
 fn judgment(end: JudgeEnd, failed_list: Vec<FailedUnit>) -> Judgment {
@@ -80,12 +81,22 @@ fn units_that_end_join_the_judgment() {
 	};
 	let mut known = judgment(JudgeEnd::Judged, Vec::new());
 	known.add(UnitEnd::Failed(failed.clone()));
-	known.add(UnitEnd::Passed(Subject::Project));
+	let passed = |subject: Subject, name_list: &[&str]| UnitEnd::Passed {
+		left_out_set: name_list.iter().map(|name| key(name)).collect(),
+		subject,
+	};
+	known.add(passed(Subject::Project, &[]));
+	known.add(passed(Subject::Directory("b".into()), &["one"]));
 
 	assert_eq!(known.failed_list, [failed]);
-	assert_eq!(known.passed_list, [Subject::Project]);
+	let folder = Subject::Directory("b".into());
+	assert_eq!(known.passed_list, [Subject::Project, folder.clone()]);
+	assert_eq!(
+		known.left_out_map,
+		BTreeMap::from([(folder.clone(), BTreeSet::from([key("one")]))])
+	);
 	assert_eq!(
 		known.subject_iter().collect::<Vec<_>>(),
-		[&Subject::File("a".into()), &Subject::Project]
+		[&Subject::File("a".into()), &Subject::Project, &folder]
 	);
 }

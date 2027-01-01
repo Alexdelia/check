@@ -142,6 +142,74 @@ fn json_document_without_a_finding_is_left_over() {
 }
 
 #[test]
+fn clean_file_of_a_json_list_that_says_more_is_left_over() {
+	for more in [
+		r#""status":"crashed""#,
+		r#""status":"skipped""#,
+		r#""state":"not read""#,
+		r#""note":"cannot parse""#,
+		r#""timedOut":true"#,
+		r#""skipped":true"#,
+		r#""hasParseErrors":true"#,
+		r#""complete":false"#,
+		r#""is_parsed":false"#,
+		r#""fatalErrorCount":1"#,
+		r#""exit_code":2"#,
+		r#""detail":{"cause":"out of memory"}"#,
+		r#""detail":{"aborted":true}"#,
+		r#""ignored":["src/c.py"]"#,
+		r#""log":[{"text":"cannot read"}]"#,
+	] {
+		let item = format!(r#"{{"file":"src/b.py","messages":[],{more}}}"#);
+		for listed in [format!("[{JSON},{item}]"), format!("[{item},{JSON}]")] {
+			let found = first_leftover(&Parser::Json, &listed, "");
+			assert_eq!(found, Some(item.clone()), "{listed}");
+		}
+	}
+}
+
+#[test]
+fn clean_file_of_a_json_list_leaves_nothing() {
+	for item in [
+		r#"{"file":"src/b.py","messages":[]}"#,
+		r#"{"filePath":"src/b.js","messages":[],"suppressedMessages":[],"errorCount":0,"fatalErrorCount":0,"warningCount":0,"usedDeprecatedRules":[{"ruleId":"semi","replacedBy":["new"]}]}"#,
+		r#"{"source":"/home/a b/b.css","deprecations":[],"errored":false,"parseErrors":[],"warnings":[]}"#,
+		r#"{"path":"src/b.py","issues":[],"status":"passed","ok":true,"error":null,"output":""}"#,
+		r#"{"path":"src/b.py","issues":[],"timedOut":false,"statistic":{"source_chars":120,"duration":0.5,"timing":{}}}"#,
+	] {
+		let listed = format!("[{JSON},{item}]");
+		assert_eq!(first_leftover(&Parser::Json, &listed, ""), None, "{listed}");
+	}
+}
+
+#[test]
+fn trouble_of_a_json_report_counts_beside_a_finding_too() {
+	let crashed = r#"{"file":"src/b.py","messages":[],"status":"crashed"}"#;
+	let finding = r#"{"line":1,"message":"bad"}"#;
+	for document in [
+		format!(r#"{{"files":[{JSON},{crashed}]}}"#),
+		format!(r#"{{"report":{{"files":[{crashed},{JSON}]}}}}"#),
+		format!(r#"[{{"file":"gen/a.py","messages":[{finding}],"timedOut":true}}]"#),
+		format!(r#"{{"file":"gen/a.py","messages":[{finding}],"status":"timed out"}}"#),
+		format!(r#"{{"files":[{JSON}],"complete":false}}"#),
+		format!(r#"{{"files":[{JSON}],"summary":{{"is_truncated":true}}}}"#),
+	] {
+		assert!(
+			first_leftover(&Parser::Json, &document, "").is_some(),
+			"{document}"
+		);
+	}
+	for document in [
+		format!(r#"{{"files":[{JSON},{{"path":"src/b.py","offenses":[]}}],"version":"1"}}"#),
+		format!(r#"[{{"file":"gen/a.py","messages":[{finding}],"errored":true,"status":"failed"}}]"#),
+		format!(r#"{{"files":[{JSON}],"timedOut":false,"complete":true}}"#),
+		r#"[{"filePath":"gen/a.js","messages":[{"fatal":true,"line":1,"message":"bad"}],"fatalErrorCount":1}]"#.to_owned(),
+	] {
+		assert_eq!(first_leftover(&Parser::Json, &document, ""), None, "{document}");
+	}
+}
+
+#[test]
 fn json_document_with_nothing_to_tell_leaves_nothing() {
 	for document in ["{}", "[]", r#"{"error":1,"file":{"bad":1}}"#] {
 		for stdout in [

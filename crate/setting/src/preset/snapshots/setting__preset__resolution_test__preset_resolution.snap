@@ -407,9 +407,7 @@ coverage
   input
     input: Some("[\"**\", \"!*.md\"] [] [] false + [\"dx/**\", \"!*.md\"] [] [] false")
   marker
-    file: ["**"] [(["*.md", ".envrc", ".gitattributes", ".gitignore", "/.github/**", "/check.toml", "LICENSE*", "!**/benches/**", "!**/examples/**", "!**/src/**", "!**/tests/**"], "")] [] false
-    unit: Directory(UnitFolder { marker_list: [ConfigName { path: "Cargo.toml", table: None }], rule: Nearest })
-    folder: {"", "app", "old"}
+    check.toml:2:1: key 'marker' has no meaning on the preset 'coverage'   help: write 1 check per folder, each with 'preset' and 'directory'
   network
     cache: For(86400s)
     network: true
@@ -424,13 +422,13 @@ coverage
     timeout: Some(180s)
     warning: ["check.toml:9: check.coverage: 'slot' does nothing here, it takes the processors that are free: take it out"]
   parser
-    check.toml:2:1: key 'parser' has no meaning on the preset 'coverage'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, marker, network, pass_env, preset, program, slot, stage, timeout, function, line, profile, region
+    check.toml:2:1: key 'parser' has no meaning on the preset 'coverage'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout, function, line, profile, region
   program
     test: TestRule { argument_list: ["--workspace"], config: None, coverage: Some(CoverageRule { function: 100.0, line: 100.0, region: 100.0 }), outside_list: [], profile: None, program_list: ["extra"] }
   fix
-    check.toml:2:1: key 'fix' has no meaning on the preset 'coverage'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, marker, network, pass_env, preset, program, slot, stage, timeout, function, line, profile, region
+    check.toml:2:1: key 'fix' has no meaning on the preset 'coverage'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout, function, line, profile, region
   variant
-    check.toml:2:1: key 'variant' has no meaning on the preset 'coverage'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, marker, network, pass_env, preset, program, slot, stage, timeout, function, line, profile, region
+    check.toml:2:1: key 'variant' has no meaning on the preset 'coverage'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout, function, line, profile, region
   function
     test: TestRule { argument_list: ["--workspace"], config: None, coverage: Some(CoverageRule { function: 90.5, line: 100.0, region: 100.0 }), outside_list: [], profile: None, program_list: [] }
   line
@@ -1961,9 +1959,7 @@ test
   input
     input: Some("[\"**\", \"!*.md\"] [] [] false + [\"dx/**\", \"!*.md\"] [] [] false")
   marker
-    file: ["**"] [(["*.md", ".envrc", ".gitattributes", ".gitignore", "/.github/**", "/check.toml", "LICENSE*", "!**/benches/**", "!**/examples/**", "!**/src/**", "!**/tests/**"], "")] [] false
-    unit: Directory(UnitFolder { marker_list: [ConfigName { path: "Cargo.toml", table: None }], rule: Nearest })
-    folder: {"", "app", "old"}
+    check.toml:2:1: key 'marker' has no meaning on the preset 'test'   help: write 1 check per folder, each with 'preset' and 'directory'
   network
     cache: For(86400s)
     network: true
@@ -1978,13 +1974,13 @@ test
     timeout: Some(180s)
     warning: ["check.toml:9: check.test: 'slot' does nothing here, it takes the processors that are free: take it out"]
   parser
-    check.toml:2:1: key 'parser' has no meaning on the preset 'test'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, marker, network, pass_env, preset, program, slot, stage, timeout, profile
+    check.toml:2:1: key 'parser' has no meaning on the preset 'test'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout, profile
   program
     test: TestRule { argument_list: ["--workspace"], config: None, coverage: None, outside_list: [], profile: None, program_list: ["extra"] }
   fix
-    check.toml:2:1: key 'fix' has no meaning on the preset 'test'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, marker, network, pass_env, preset, program, slot, stage, timeout, profile
+    check.toml:2:1: key 'fix' has no meaning on the preset 'test'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout, profile
   variant
-    check.toml:2:1: key 'variant' has no meaning on the preset 'test'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, marker, network, pass_env, preset, program, slot, stage, timeout, profile
+    check.toml:2:1: key 'variant' has no meaning on the preset 'test'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout, profile
   profile
     test: TestRule { argument_list: ["--workspace"], config: None, coverage: None, outside_list: [], profile: Some("ci"), program_list: [] }
 tombi

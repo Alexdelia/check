@@ -29,17 +29,19 @@ impl FolderSource<'_> {
 		if let Some(directory) = &self.value.directory {
 			return Ok(unit.map(|_| directory.clone()).into_iter().collect());
 		}
-		let Some(UnitFolder { marker_list, rule }) = unit else {
+		let Some(unit_folder) = unit else {
 			return Ok(self.start_folder_set());
 		};
+		let rule = unit_folder.rule;
 		if rule == DirectoryRule::Outermost && self.gives_config() {
 			return Ok(BTreeSet::from([PathBuf::new()]));
 		}
 		let kept = self.kept()?;
-		let taken_set = taken_folder_set(&kept, &marker_list, self.project);
-		let mut folder_set = config_folder_set(&marker_list, rule, self.project, |folder| {
-			!taken_set.contains(folder)
-		});
+		let taken_set = taken_folder_set(&kept, &unit_folder, self.project);
+		let mut folder_set =
+			config_folder_set(&unit_folder.marker_list, rule, self.project, |folder| {
+				!taken_set.contains(folder)
+			});
 		if folder_set.is_empty() && rule == DirectoryRule::Outermost {
 			let _: bool = folder_set.insert(PathBuf::new());
 		}

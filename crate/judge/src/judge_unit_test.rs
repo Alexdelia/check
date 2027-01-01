@@ -176,3 +176,26 @@ fn failure_without_a_finding_stays_a_failure() {
 	);
 	assert_eq!(judged(|| ran(0, "")).failed_list.len(), 0);
 }
+
+#[test]
+fn excluded_finding_that_2_units_tell_counts_once() {
+	let bench = unit(&["tool"], &["one", "one/deep"]);
+	for name in ["one/gen/a", "one/deep/gen/b"] {
+		bench.write(name, "");
+	}
+	let judgment = bench.judge(&FakeTool::new(|call| {
+		if call.directory().ends_with("deep") {
+			ran(1, "gen/b:2: error: bad\n")
+		} else {
+			ran(
+				1,
+				"gen/a:1: error: bad\ndeep/gen/b:2: error: bad\ndeep/gen/b:2: error: worse\n",
+			)
+		}
+	}));
+	assert_eq!(passed_name_list(&judgment), ["one", "one/deep"]);
+	assert_eq!(
+		judgment.remark_list[0].message,
+		"tool: 3 findings in files that 'exclude' takes away"
+	);
+}

@@ -1,4 +1,5 @@
 use std::fs;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -33,6 +34,10 @@ impl Scratch {
 			}
 		}
 		file_list.len()
+	}
+
+	pub(crate) fn folder(&self) -> PathBuf {
+		self.dir.path().to_path_buf()
 	}
 
 	pub(crate) fn memory(&self) -> CheckMemory {

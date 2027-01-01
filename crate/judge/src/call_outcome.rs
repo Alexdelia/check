@@ -4,6 +4,7 @@ use std::sync::Arc;
 use capture::{Captured, LocalFuture, StepEnd};
 use finding::{Finding, ProjectFile};
 use setting::{Check, ToolCommand};
+use verdict::finding_key;
 
 use crate::answer::{Answer, CallEnd};
 use crate::call_place::CallPlace;
@@ -56,13 +57,14 @@ impl EndedCall<'_> {
 		let passed = has_pass_code || (is_all_apart && obstacle.is_none());
 		Answer {
 			code,
-			left_out: Excluded {
-				count: apart_list
+			left_out: Box::new(Excluded {
+				finding_set: apart_list
 					.iter()
 					.filter(|finding| self.is_left_out(finding))
-					.count(),
-				obstacle: obstacle.filter(|_| is_all_apart && !passed).map(Box::new),
-			},
+					.map(finding_key)
+					.collect(),
+				obstacle: obstacle.filter(|_| is_all_apart && !passed),
+			}),
 			passed,
 			finding_list,
 			guess: Arc::clone(&reading.guess),
@@ -75,7 +77,7 @@ impl EndedCall<'_> {
 		self.is_unit
 			&& finding.path.as_ref().is_some_and(|path| {
 				path.is_relative()
-					&& self.check.file.excludes_by_itself(path)
+					&& self.check.own_exclude.excludes(path)
 					&& self.place.root.join(path).exists()
 			})
 	}

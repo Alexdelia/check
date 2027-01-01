@@ -9,7 +9,9 @@ use capture::{Call, Capture as _, Captured, System};
 use environment::{Caller, CheckEnvironment, EnvironmentSource, Place};
 use jiff::Timestamp;
 use once::Store;
-use setting::{CacheRule, Check, DirectoryRule, FileRule, Kind, Stage, ToolCommand, UnitRule};
+use setting::{
+	CacheRule, Check, DirectoryRule, FileRule, Kind, PartialExclude, Stage, ToolCommand, UnitRule,
+};
 use shell::ShellEnv;
 use tempfile::TempDir;
 
@@ -153,6 +155,7 @@ pub(crate) fn command(argv: &[&str]) -> Check {
 		lane: None,
 		name: "sample".to_owned(),
 		network: false,
+		own_exclude: PartialExclude::default(),
 		pass_env_list: Vec::new(),
 		preset: None,
 		recorded: false,

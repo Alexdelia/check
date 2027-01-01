@@ -71,6 +71,7 @@ impl CheckBuilder<'_> {
 				.or_else(|| preset.and_then(|found| found.lane).map(str::to_owned)),
 			name: name.to_owned(),
 			network,
+			own_exclude: selection.own_exclude,
 			pass_env_list: pass_env_list(value.pass_env.as_deref(), preset),
 			preset: preset.map(|found| found.name.to_owned()),
 			recorded: selection.recorded,

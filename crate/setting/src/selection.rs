@@ -26,6 +26,7 @@ pub(crate) struct Selection {
 	pub file: FileRule,
 	pub glob_list: Vec<OwnGlob>,
 	pub input: Option<FileRule>,
+	pub own_exclude: PartialExclude,
 	pub recorded: bool,
 	pub unit: UnitRule,
 }
@@ -133,6 +134,9 @@ impl SelectionSource<'_> {
 			file,
 			glob_list: own_glob_list(self.cache, table, self.value, &unit)?,
 			input,
+			own_exclude: self
+				.own_exclude()
+				.map_err(|cause| table.place.error(cause))?,
 			recorded: self.value.input == Some(InputValue::Recorded),
 			unit,
 		})
@@ -173,6 +177,10 @@ impl SelectionSource<'_> {
 
 	fn other_input(self) -> Result<FileRule, String> {
 		self.input_rule(&[owned(&[EVERY_FILE]), self.taken_list()].concat(), &[])
+	}
+
+	fn own_exclude(self) -> Result<PartialExclude, String> {
+		PartialExclude::build(self.cache, &self.value.exclude.clone().unwrap_or_default())
 	}
 
 	fn part_input(self, preset: &Preset) -> Result<FileRule, String> {

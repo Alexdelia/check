@@ -50,7 +50,7 @@ fn run_that_waited_for_another_tells_the_excluded_findings() {
 	let first = Started::new(&project, "first", &["run", "full"]);
 	drop(fs::read_to_string(project.path("started")).unwrap());
 	let second = Started::new(&project, "second", &["run", "full"]);
-	wait_until(&|| second.has_flight(&project));
+	wait_until(&|| second.is_waiting(&project));
 	fs::write(project.path("gate"), "go\n").unwrap();
 	for started in [first, second] {
 		let end = started.end();
@@ -58,4 +58,54 @@ fn run_that_waited_for_another_tells_the_excluded_findings() {
 		assert!(text(&end).contains(TOLD), "{told}", told = text(&end));
 	}
 	assert_eq!(project.line_count("tool.log"), 1);
+}
+
+#[test]
+fn run_that_ended_early_does_not_lose_the_excluded_findings() {
+	let tool = "
+echo run >>\"$top/tool.log\"
+cat app.toml
+case $PWD in
+*/one)
+	echo \"gen/a.txt:1: error: bad\"
+	exit 1
+	;;
+esac
+if [ -e \"$top/broken\" ]; then exit 3; fi
+if [ -e \"$top/gate\" ]; then
+	echo $$ >\"$top/started\"
+	read -r answer <\"$top/gate\"
+fi
+";
+	for is_stopped in [false, true] {
+		let project = Project::new(SETTING);
+		project.tool("tool", tool);
+		for (name, text) in [
+			("one/app.toml", ""),
+			("one/gen/a.txt", "bad\n"),
+			("two/app.toml", ""),
+		] {
+			project.write(name, text);
+		}
+		let argument_list = ["run", "full", "--jobs", "1"];
+		if is_stopped {
+			drop(project.fifo("started"));
+			drop(project.fifo("gate"));
+			let started = Started::new(&project, "stopped", &argument_list);
+			drop(fs::read_to_string(project.path("started")).unwrap());
+			started.signal(&project, "-INT");
+			assert!(!started.end().passed());
+			fs::remove_file(project.path("gate")).unwrap();
+		} else {
+			fs::write(project.path("broken"), "").unwrap();
+			assert_ne!(project.code(&argument_list), 0_i32);
+			fs::remove_file(project.path("broken")).unwrap();
+		}
+		for _ in 0_i32..2_i32 {
+			let shown = project.shown(&argument_list);
+			assert!(shown.contains(TOLD), "{is_stopped} {shown}");
+			assert!(shown.contains("OK "), "{is_stopped} {shown}");
+			assert_eq!(project.line_count("tool.log"), 3, "{is_stopped} {shown}");
+		}
+	}
 }

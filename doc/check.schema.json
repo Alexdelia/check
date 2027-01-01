@@ -307,6 +307,11 @@
               ]
             },
             {
+              "not": {
+                "required": [
+                  "marker"
+                ]
+              },
               "required": [
                 "exclude"
               ]
@@ -593,6 +598,11 @@
               ]
             },
             {
+              "not": {
+                "required": [
+                  "marker"
+                ]
+              },
               "required": [
                 "exclude"
               ]
@@ -662,6 +672,11 @@
               ]
             },
             {
+              "not": {
+                "required": [
+                  "marker"
+                ]
+              },
               "required": [
                 "exclude"
               ]
@@ -766,6 +781,11 @@
               ]
             },
             {
+              "not": {
+                "required": [
+                  "marker"
+                ]
+              },
               "required": [
                 "exclude"
               ]
@@ -783,6 +803,11 @@
             {
               "required": [
                 "fix"
+              ]
+            },
+            {
+              "required": [
+                "marker"
               ]
             },
             {

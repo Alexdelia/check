@@ -7,6 +7,7 @@ mod binary_output_test;
 mod byte_text;
 #[cfg(test)]
 mod byte_text_test;
+mod clean_entry;
 mod clean_path;
 #[cfg(test)]
 mod clean_path_test;
@@ -25,6 +26,8 @@ mod finding;
 #[cfg(test)]
 mod finding_test;
 mod guess;
+mod halted_entry;
+mod key_word;
 mod left_out;
 mod leftover;
 #[cfg(test)]
