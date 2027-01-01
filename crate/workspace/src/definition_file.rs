@@ -35,6 +35,7 @@ const LOCK_ENDING_LIST: [&str; 5] = [
 	"-lock.yaml",
 	"-lock.yml",
 ];
+const LIBRARY_LOCK_LIST: [&str; 2] = ["Cargo.lock", "pubspec.lock"];
 const TOOL_FOLDER_LIST: [&str; 5] = [".config", ".devenv", ".flox", ".mise", "mise"];
 
 pub(crate) fn is_definition(word_list: &[String], path: &Path) -> bool {
@@ -51,7 +52,8 @@ pub(crate) fn is_definition(word_list: &[String], path: &Path) -> bool {
 }
 
 fn is_lock(name: &str) -> bool {
-	name.contains(".lock.") || LOCK_ENDING_LIST.iter().any(|ending| name.ends_with(ending))
+	let is_ending = LOCK_ENDING_LIST.iter().any(|ending| name.ends_with(ending));
+	(is_ending || name.contains(".lock.")) && !LIBRARY_LOCK_LIST.contains(&name)
 }
 
 pub(crate) fn is_requirement(name: &str) -> bool {

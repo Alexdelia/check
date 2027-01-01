@@ -25,6 +25,8 @@ fn file_a_tool_reads_or_the_command_names_defines_the_environment() {
 		("requirements.txt", true),
 		("requirements-dev.txt", true),
 		("requirements.md", false),
+		("Cargo.lock", false),
+		("sub/pubspec.lock", false),
 		("src/file-lock.rs", false),
 		("src/lock.rs", false),
 		("lock", false),

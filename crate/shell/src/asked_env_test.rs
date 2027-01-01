@@ -264,6 +264,9 @@ fn second_run_does_not_wait_for_a_nix_file_that_is_still_asked() {
 	let profile_list = ["key-1.profile", "key.profile"];
 	assert_eq!(held(&sandbox, ".profile"), profile_list);
 	assert_eq!(held(&sandbox, ".tmp"), [""; 0]);
+	drop(asked(&slow));
+	assert_eq!(held(&sandbox, ".profile"), ["key.profile"]);
+	assert_eq!(held(&sandbox, ".kept"), ["key.kept"]);
 }
 
 fn held(sandbox: &ShellSandbox, ending: &str) -> Vec<String> {
