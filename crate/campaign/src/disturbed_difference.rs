@@ -39,7 +39,7 @@ where
 	}
 }
 
-fn is_of_content(found: &Difference) -> bool {
+const fn is_of_content(found: &Difference) -> bool {
 	found.kind.is_about_check()
 		&& !matches!(
 			found.kind,
