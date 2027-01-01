@@ -123,6 +123,20 @@ fn a_refusal_that_a_forced_run_repeats_is_told_and_is_no_fault() {
 }
 
 #[test]
+fn a_refusal_of_several_answers_is_no_fault_either() {
+	let bench = Bench::new(REFUSING);
+	let walked = bench.walk("work", 6, &["--seed", "17"]);
+	assert_eq!(walked.code, Some(0_i32), "{walked:?}");
+	let report = bench.campaign(&["report", "work"]);
+	assert!(
+		report
+			.output
+			.contains("refused with a reason: (idle file; in 6 answers; the same with --force)"),
+		"{report:?}"
+	);
+}
+
+#[test]
 fn a_refusal_that_a_forced_run_does_not_repeat_is_a_false_ko() {
 	let bench = Bench::new(&format!("if [[ $* != *--force* ]]; then {REFUSING}; fi"));
 	bench.blamed(14, 1, "false KO: (idle file; with --force: OK)");

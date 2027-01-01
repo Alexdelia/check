@@ -6,6 +6,7 @@ use crate::asker::Asker;
 use crate::damage::shown;
 use crate::difference::Difference;
 use crate::difference_kind::DifferenceKind;
+use crate::joint_difference::is_told_as;
 use crate::plan::PlainCheck;
 use crate::random_blame::{answered, excused, is_fresh_blame, unrepeated};
 use crate::steady::{changing_set, is_stored_blame, judged_beside, steady};
@@ -160,7 +161,11 @@ impl<'step, 'run> Resolution<'step, 'run> {
 		let Watched { answer, found } = self.watched("with --force", |asker, question| {
 			asker.forced(question, None)
 		})?;
-		let judged = if answer.refusal.as_ref() == Some(&difference.detail) {
+		let is_repeated = answer
+			.refusal
+			.as_ref()
+			.is_some_and(|reason| is_told_as(&difference.detail, reason));
+		let judged = if is_repeated {
 			told(difference, "the same with --force")
 		} else {
 			let wrong = Difference {

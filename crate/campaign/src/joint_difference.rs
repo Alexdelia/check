@@ -1,5 +1,7 @@
 use crate::difference::Difference;
 
+const COUNT_MARK: &str = "; in ";
+
 fn is_same(known: &Difference, other: &Difference) -> bool {
 	if known.check.is_none() {
 		return known == other;
@@ -9,6 +11,12 @@ fn is_same(known: &Difference, other: &Difference) -> bool {
 		..other.clone()
 	};
 	*known == same_detail
+}
+
+pub(crate) fn is_told_as(detail: &str, reason: &str) -> bool {
+	detail
+		.strip_prefix(reason)
+		.is_some_and(|rest| rest.is_empty() || rest.starts_with(COUNT_MARK))
 }
 
 pub(crate) fn joined(all: Vec<Difference>) -> Vec<Difference> {
@@ -30,7 +38,10 @@ pub(crate) fn joined(all: Vec<Difference>) -> Vec<Difference> {
 				return difference;
 			}
 			Difference {
-				detail: format!("{detail}; in {count} answers", detail = difference.detail),
+				detail: format!(
+					"{detail}{COUNT_MARK}{count} answers",
+					detail = difference.detail
+				),
 				..difference
 			}
 		})
