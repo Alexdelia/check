@@ -35,13 +35,7 @@ pub(crate) fn effect_of(finding_list: &[Finding]) -> Effect {
 }
 
 fn gives_a_mode(finding: &Finding) -> bool {
-	let Finding::Done(action) = finding else {
-		return false;
-	};
-	let moment = Moment::Mode;
-	[false, true]
-		.map(|follows| ActionKind::Note { follows, moment })
-		.contains(&action.kind)
+	finding.has_moment(Moment::Mode)
 }
 
 fn moves(doubt: &Doubt) -> bool {

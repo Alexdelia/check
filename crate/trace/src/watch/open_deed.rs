@@ -150,7 +150,7 @@ fn found(caller: &mut Caller<'_>, target: &Target, thing: &Thing, wish: Wish) {
 		done,
 		otherwise: action_list(target, &doubtful, wish.follows()),
 		sign: Sign::Changed {
-			before: thing.identity,
+			before: thing.stamp,
 			path: thing.real.clone().unwrap_or_else(|| target.path.clone()),
 		},
 	}));

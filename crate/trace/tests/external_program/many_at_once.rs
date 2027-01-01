@@ -2,7 +2,8 @@ use std::fs;
 use std::thread;
 
 use capture::{Capture as _, System};
-use trace::Access;
+use launcher::launcher_argument_list;
+use trace::{Access, Journal};
 
 use crate::program::{example, launcher};
 use crate::project::Project;
@@ -16,15 +17,23 @@ fn count(folder: &str) -> usize {
 	fs::read_dir(folder).unwrap().count()
 }
 
+fn await_watchers() {
+	while count(THREAD_FOLDER) > 3 {
+		thread::yield_now();
+	}
+}
+
 fn assert_watched(project: &Project, name: &str) {
-	let supervised = project.supervisor().expect(false);
+	let journal = Journal::default();
+	let supervised = project.supervisor().expect(&journal);
 	let call = project
 		.call(&launcher())
-		.argument_list(supervised.word_list().to_vec())
+		.argument_list(launcher_argument_list(supervised.word_list()))
 		.argument(project.shell().as_os_str())
 		.argument_list(["-c", "read -r line <\"$1\"", "shell", name]);
 	assert!(System.run(&call).unwrap().passed());
-	let trace = supervised.report().trace.unwrap();
+	supervised.report().trace.unwrap();
+	let trace = journal.take_trace();
 	assert_eq!(
 		trace.access_map.get(&project.path(name)),
 		Some(&Access::Read)
@@ -44,6 +53,8 @@ fn many_commands_at_once_are_told_apart_and_leave_nothing_behind() {
 	for name in &name_list {
 		project.write(name, "a\n");
 	}
+	assert_watched(&project, &name_list[0]);
+	await_watchers();
 	let descriptor_count = count(DESCRIPTOR_FOLDER);
 	for _ in 0..ROUND_COUNT {
 		thread::scope(|scope| {
@@ -52,9 +63,7 @@ fn many_commands_at_once_are_told_apart_and_leave_nothing_behind() {
 			}
 		});
 	}
-	while count(THREAD_FOLDER) > 3 {
-		thread::yield_now();
-	}
+	await_watchers();
 	assert_eq!(count(DESCRIPTOR_FOLDER), descriptor_count);
 }
 
@@ -67,7 +76,11 @@ fn many_commands_at_once_go_on_without_descriptors() {
 		let script = format!("prlimit --nofile={limit}:{limit} \"$1\" cat input");
 		for _ in 0..ROUND_COUNT {
 			let captured = project.run_shell(&["-c", &script, "shell", &crowd]);
-			assert!(captured.passed(), "{limit}: {captured:?}");
+			assert!(
+				captured.passed(),
+				"{limit}: {text}",
+				text = captured.error_text()
+			);
 		}
 	}
 }

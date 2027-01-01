@@ -81,7 +81,7 @@ After that, `check` is enough.
 | files a check reads without saying so | `check audit <name>` |
 | size and cleanup of what is stored | `check cache`, `check cache clean --older-than 7d` |
 
-Exit: `0` passed, `1` a check failed or `check init` did not understand a hook, `64` usage, `69` only programs are missing (git too, or it is too old), or `check report` finds no such run or 1 that has not ended, `71` git or the system failed, `73` file already there or no temporary folder to use, `74` cannot write, `78` bad or missing `check.toml`, `129` `130` `143` stopped by a signal. The same problem ends every command with the same code.
+Exit: `0` passed, `1` a check failed or `check init` did not understand a hook, `64` usage, `69` only programs are missing (git too, or it is too old), or `check report` finds no such run or 1 that has not ended, `71` git or the system failed, `73` file already there, or neither the temporary folder nor the cache can be written, `74` cannot write what was asked for (a log that cannot be written is a warning, the verdict stays), `78` bad or missing `check.toml`, `129` `130` `143` stopped by a signal. The same problem ends every command with the same code.
 
 ## check.toml
 
@@ -272,7 +272,7 @@ A check without `--fix` changes no file: a preset switches off what a configurat
 - a program: the check fails with the command that installs it (`uv tool install ruff`), or the package to add to the dev shell
 - the interpreter in the first line of a script, also behind `env`: named, with the line to write or the program to install
 - a temporary folder that can be written: 1 error, set `TMPDIR`
-- few open files allowed (`ulimit -n`): fewer checks at the same time, the same verdicts
+- few open files allowed (`ulimit -n`): `check` raises its own soft limit, a command keeps the one you set; with a low hard limit fewer checks run at the same time, the verdicts are the same
 - output that is not text: `<binary, 3000 bytes>`
 
 ## Speed
@@ -401,7 +401,10 @@ Not seen, so a stored result can be too old. `check audit <name>` finds most of 
 
 Also:
 
-- `input = "recorded"` costs 80 to 300 ms per traced command, and does not see permission bits other than execute, nor extended attributes
+- `check` traces by itself, no `strace` is needed: Linux 5.9 or later, x86_64 or aarch64. Where it cannot (an older kernel, a container that forbids `seccomp`, `check` inside of a traced `check`) the result counts, a check with `input = "recorded"` is not stored, and 1 warning, `check doctor` and `--plan` say why
+- a traced program gets no rights of another user (`sudo`, `ping` with file capabilities), no `io_uring`, and cannot trace or filter others. A check that needs one of these is run once more without a trace and that result counts, not stored; it is remembered and runs without a trace for 1, 2, 4, 8, then 16 runs before it is traced again; `check --force <name>` traces it at once. A check whose program asks for `io_uring` (node) runs 2 times, traced and without a trace, each time it has to run. The same result both times is stored, and every file of the repository counts as its input, because the traced run may read less; a file outside of it that is read only with `io_uring` is not seen. Another result only without a trace counts, is not stored, and says so. A listed `input` runs such a check once
+- what a command leaves running is ended after it and named: `left running: postgres (pid 4711), ended`. What ends by itself within 100 ms, and the helpers of `multiprocessing` in Python, are not named. A daemon that made its own session is found only when the check is traced
+- `input = "recorded"` costs about 2 ms per process a check starts, up to 4 times the time of a parallel `make` of tiny files and up to 10 times that of a program that only opens or looks at files; it does not see permission bits other than execute, nor extended attributes. A check that reached for a port or socket where nobody listened is not stored. A check that reaches its time limit while traced runs once more without a trace, unless it just waited. A failed check that the trace slowed by more than about 2 s says so: a listed `input` runs it without a trace
 - `input = "recorded"`: a file counts by its content and its execute bit, also one the command only looked at, never by its time. A folder that was only looked at counts for being there, one that was listed for the names in it. `.git` counts for being there when a command looks at it; one that reads the state in it or lists it is not stored, also when the git folder has another name (`.bare`, `--separate-git-dir`) or is reached through a link
 - `input = "recorded"`: a pass is not stored when a folder the command looked at was made or moved in by another program during the run. A file that cannot be read but was looked at counts by its size, mode and times
 - `input = "recorded"` reads each file it does not know yet whole, whatever its size: a 10 GB disk image that a command only looks at costs about 4 s in every run that finds it with a new time. A file younger than 3 minutes (longer where `dirty_expire_centisecs` or `dirty_writeback_centisecs` of the kernel are set high), on a RAM disk (`tmpfs`) or on a network file system is read in every run
@@ -411,7 +414,7 @@ Also:
 - a commit hook lists the index a last time right before it ends, and refuses the commit when it is no longer the judged one; a `git add` in the 2 to 20 ms between that and git reading the index is committed unjudged
 - cache folder deleted right after a SIGKILL inside `--fix`: drafts stay beside the files, delete `.check-<digits>-*`
 - a waiting run suspended with ctrl+z holds the others back until `fg`
-- after SIGKILL of `check`, the tool it was running goes on to its end
+- after SIGKILL of `check`, a traced tool is ended too, one that is not traced goes on to its end
 
 ## License
 

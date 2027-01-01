@@ -22,8 +22,9 @@ fn report_of(project: &Project, way: &str) -> Report {
 	project.report()
 }
 
-fn used(project: &Project, report: Report, name: &str) -> Option<Access> {
-	let trace = report.trace.unwrap();
+fn used(project: &Project, report: &Report, name: &str) -> Option<Access> {
+	assert_eq!(report.trace, Ok(()));
+	let trace = project.watched_trace();
 	assert_eq!(trace.unseen_list, [], "{name}");
 	trace.access_map.get(&project.path(name)).copied()
 }
@@ -47,7 +48,7 @@ fn every_way_to_reach_a_file_is_seen() {
 		let report = report_of(&project, way);
 		assert_eq!(report.changed_list, [], "{way}");
 		assert_eq!(
-			used(&project, report, "folder/input"),
+			used(&project, &report, "folder/input"),
 			Some(Access::Read),
 			"{way}"
 		);
@@ -60,7 +61,7 @@ fn rare_way_to_look_is_seen() {
 	for way in ["fanotify_mark", "fspick", "mount_setattr"] {
 		let report = report_of(&project, way);
 		assert_eq!(
-			used(&project, report, "folder/input"),
+			used(&project, &report, "folder/input"),
 			Some(Access::Stat),
 			"{way}"
 		);
@@ -71,13 +72,15 @@ fn rare_way_to_look_is_seen() {
 fn program_started_by_its_descriptor_is_seen() {
 	let project = project();
 	let report = report_of(&project, "executed descriptor");
-	assert_eq!(used(&project, report, "folder/tool"), Some(Access::Read));
+	assert_eq!(used(&project, &report, "folder/tool"), Some(Access::Read));
 }
 
 #[test]
 fn path_too_long_to_be_named_is_told() {
 	for way in ["far ahead", "far below"] {
-		let trace = report_of(&project(), way).trace.unwrap();
+		let project = project();
+		report_of(&project, way).trace.unwrap();
+		let trace = project.watched_trace();
 		assert!(
 			matches!(trace.unseen_list.as_slice(), [Unseen::NotFollowed(_), ..]),
 			"{way}: {list:?}",
@@ -96,7 +99,7 @@ fn what_the_tracer_changes_is_told() {
 		let report = report_of(&project, way);
 		assert_eq!(report.changed_list, [expected], "{way}");
 		assert_eq!(
-			used(&project, report, "folder/input"),
+			used(&project, &report, "folder/input"),
 			Some(Access::Read),
 			"{way}"
 		);

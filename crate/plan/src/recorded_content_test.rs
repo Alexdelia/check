@@ -1,9 +1,10 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use trace::{Access, StampTable, Trace};
+use tree::Stamp;
 
 use crate::RecordEnd;
 use crate::recorded_test::{LATER, bench, keep, trace_of};
@@ -117,4 +118,28 @@ fn place_of_the_repository_is_an_input_and_its_state_is_not_looked_at() {
 	assert!(bench.outcome()[0].starts_with("a run "));
 	fs::remove_dir_all(bench.disk.path(".git")).unwrap();
 	assert!(bench.outcome()[0].starts_with("a run "));
+}
+
+#[test]
+fn input_somebody_changed_before_the_run_wrote_its_known_content_back_proves_nothing() {
+	let mut bench = bench();
+	let before_the_run = bench.now.checked_sub(Duration::from_secs(1)).unwrap();
+	bench.now = LATER;
+	bench.disk.write("../outside", "1");
+	let mut trace = looked_at(&bench, "outside");
+	assert_eq!(keep(&bench, &trace, LATER), RecordEnd::Kept);
+	let path = bench.disk.root.parent().unwrap().join("outside");
+	let first = Stamp::of(&fs::metadata(&path).unwrap());
+	trace.modified_set = BTreeSet::from([path.clone()]);
+	trace.first_seen_map = BTreeMap::from([(path, first)]);
+
+	bench.disk.write("../outside", "2");
+	bench.disk.write("../outside", "1");
+	let RecordEnd::LeftOut(cause) = keep(&bench, &trace, before_the_run) else {
+		panic!("the run read 2");
+	};
+	assert!(
+		cause.starts_with("the run changed its own input"),
+		"{cause}"
+	);
 }

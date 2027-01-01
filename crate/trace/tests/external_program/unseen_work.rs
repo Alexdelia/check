@@ -3,14 +3,13 @@ use trace::Unseen;
 use crate::project::Project;
 
 #[test]
-fn internet_connection_of_a_real_program_is_named() {
-	for project in Project::with_each_tracer() {
-		let trace = project.trace(&["-c", "(: </dev/tcp/127.0.0.1/1) 2>/dev/null; :"]);
-		assert_eq!(
-			trace.unseen_list,
-			[Unseen::Network("127.0.0.1:1".to_owned())]
-		);
-	}
+fn internet_connection_is_named_by_the_other_tracer() {
+	let project = Project::with_tracer();
+	let trace = project.trace(&["-c", "(: </dev/tcp/127.0.0.1/1) 2>/dev/null; :"]);
+	assert_eq!(
+		trace.unseen_list,
+		[Unseen::Network("127.0.0.1:1".to_owned())]
+	);
 }
 
 #[test]

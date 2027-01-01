@@ -2,7 +2,7 @@ use std::fs;
 use std::iter;
 use std::time::Duration;
 
-use crate::check_end::{CheckEnd, Origin, Verdict, Warning};
+use crate::check_end::{CheckEnd, Origin, Verdict};
 use crate::check_job::CheckJob;
 use crate::check_run::CheckRun;
 use crate::execution::Execution;
@@ -52,6 +52,9 @@ fn verdict_text(end: &CheckEnd) -> String {
 }
 
 pub(crate) fn written(run: &CheckRun<'_>, name: &str, end: CheckEnd) -> CheckEnd {
+	if !run.session.has_log() {
+		return end;
+	}
 	let head = match end.log_head.as_str() {
 		"" if !end.is_failure() || end.text.is_empty() => return end,
 		"" if end.shows_stored || end.origin != Origin::Run => STORED_HEAD,
@@ -69,7 +72,7 @@ pub(crate) fn written(run: &CheckRun<'_>, name: &str, end: CheckEnd) -> CheckEnd
 			..end
 		},
 		Err(error) => {
-			run.warn_once(&Warning::new(format!("cannot write a log: {error}")));
+			run.session.log_failed(error);
 			end
 		}
 	}

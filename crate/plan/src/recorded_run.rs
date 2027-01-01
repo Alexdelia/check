@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::fs::{self, Metadata};
 use std::io;
 use std::os::unix::fs::MetadataExt as _;
@@ -13,11 +12,13 @@ use workspace::View;
 
 use crate::recorded_memory::{RecordedMemory, RecordedOutcome, with_place};
 use crate::unrecorded_path::UnrecordedPath;
+use crate::whole_tree::with_whole_tree;
 
 const CLOCK_STEP: Duration = Duration::from_millis(20);
 
 #[derive(Clone, Copy, Debug)]
 pub struct RecordedRun<'run> {
+	pub counts_whole_tree: bool,
 	pub now: Timestamp,
 	pub outcome: RecordedOutcome,
 	pub run_folder_list: &'run [PathBuf],
@@ -50,6 +51,13 @@ impl RecordedRun<'_> {
 		let is_moved_in =
 			(metadata.ctime(), metadata.ctime_nsec()) != (metadata.mtime(), metadata.mtime_nsec());
 		self.is_since_start(changed_at(metadata)) && (access == Access::List || is_moved_in)
+	}
+
+	fn is_made_by_itself(&self, path: &Path) -> bool {
+		let absolute = self.view.place.join(path);
+		absolute.ancestors().any(|made| {
+			self.trace.written_set.contains(made) || self.trace.created_set.contains(made)
+		})
 	}
 
 	fn is_other_folder(&self, metadata: &Metadata) -> bool {
@@ -93,15 +101,13 @@ impl RecordedRun<'_> {
 
 	fn recorded(&self, unrecorded: &UnrecordedPath) -> Result<RecordedInput, String> {
 		if let Some(unseen) = self.trace.unseen_list.first() {
-			return Err(format!("the run did what cannot be recorded: {unseen:?}"));
+			return Err(unseen.to_string());
+		}
+		if let Some(refused) = self.trace.refused_set.first() {
+			return Err(refused.to_string());
 		}
 		let modified = with_place(self.view, unrecorded, |place| {
-			changed_input(
-				self.trace,
-				&BTreeMap::new(),
-				place,
-				unrecorded.stamp_table(),
-			)
+			changed_input(self.trace, place)
 		});
 		if let Some(path) = modified {
 			return Err(format!(
@@ -109,13 +115,18 @@ impl RecordedRun<'_> {
 				path = path.display()
 			));
 		}
+		let whole = self
+			.counts_whole_tree
+			.then(|| with_whole_tree(self.trace, self.view))
+			.transpose()?;
+		let trace = whole.as_ref().unwrap_or(self.trace);
 		let recorded = with_place(self.view, unrecorded, |place| {
-			RecordedInput::new(self.trace, place)
+			RecordedInput::new(trace, place)
 		})
 		.map_err(|error| error.to_string())?;
 		let moved = recorded
 			.path_list()
-			.filter(|(_, access)| *access != Access::Absent)
+			.filter(|(path, access)| *access != Access::Absent || !self.is_made_by_itself(path))
 			.find(|(path, access)| self.is_changed_since_start(path, *access))
 			.map(|(path, _)| path);
 		if let Some(path) = moved {

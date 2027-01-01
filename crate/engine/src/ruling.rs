@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use crate::attempt::Attempt;
 use crate::movement::Movement;
+use crate::trace_report::TraceRetry;
 use crate::workplace::PlaceKind;
 use crate::writer::Writer;
 
@@ -18,10 +19,10 @@ pub(crate) struct Case<'call> {
 	pub attempt: &'call Attempt,
 	pub can_prove: bool,
 	pub declared_set: &'call BTreeSet<PathBuf>,
-	pub is_traced_for_proof: bool,
 	pub kind: PlaceKind,
 	pub movement: &'call Movement,
 	pub outcome: Outcome,
+	pub retry: Option<TraceRetry>,
 	pub writer: &'call Writer,
 }
 
@@ -30,6 +31,7 @@ pub(crate) enum Ruling {
 	AgainInDoubt,
 	AgainInSnapshot,
 	AgainUnwatched,
+	AgainWatched,
 	AgainWhole,
 	Blamed(BTreeSet<PathBuf>),
 	Counted,
@@ -122,8 +124,10 @@ pub(crate) fn ruling(case: &Case<'_>) -> Ruling {
 			PlaceKind::Snapshot | PlaceKind::Worktree => Ruling::AgainInDoubt,
 		};
 	}
-	if case.outcome != Outcome::Passed && case.is_traced_for_proof {
-		return Ruling::AgainUnwatched;
+	match case.retry {
+		Some(TraceRetry::Traced) => return Ruling::AgainWatched,
+		Some(TraceRetry::Untraced) => return Ruling::AgainUnwatched,
+		None => {}
 	}
 	let kept_touch_set = case.kept_touch_set();
 	let unexplained_set = case.unexplained_set();

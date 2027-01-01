@@ -5,19 +5,33 @@ use std::sync::mpsc::Receiver;
 use launcher::Reason;
 
 use crate::watch::bell::Bell;
+use crate::watch::ending::Ending;
 use crate::watch::report::Report;
+use crate::watch::session_set::SessionSet;
 use crate::watch::visit::Tidings;
 
 #[derive(Debug)]
 pub struct Supervised {
 	bell: Arc<Bell>,
+	ending: Ending,
 	receiver: Receiver<Tidings>,
 	report: Option<Report>,
+	session_set: SessionSet,
 	unit: u64,
 	word_list: Vec<OsString>,
 }
 
 impl Supervised {
+	#[must_use]
+	pub fn ending(&self) -> Ending {
+		self.ending.clone()
+	}
+
+	#[must_use]
+	pub fn has_arrived(&self) -> bool {
+		self.session_set.is_known()
+	}
+
 	pub fn left_after_the_command(&mut self) -> Vec<u32> {
 		match self.next() {
 			Some(Tidings::Left(left_list)) => left_list,
@@ -31,14 +45,18 @@ impl Supervised {
 
 	pub(crate) const fn new(
 		bell: Arc<Bell>,
+		ending: Ending,
 		receiver: Receiver<Tidings>,
+		session_set: SessionSet,
 		unit: u64,
 		word_list: Vec<OsString>,
 	) -> Self {
 		Self {
 			bell,
+			ending,
 			receiver,
 			report: None,
+			session_set,
 			unit,
 			word_list,
 		}
@@ -61,6 +79,11 @@ impl Supervised {
 				None => return Report::not_traced(Reason::Gone, None),
 			}
 		}
+	}
+
+	#[must_use]
+	pub fn session_list(&self) -> Vec<u32> {
+		self.session_set.list()
 	}
 
 	#[must_use]

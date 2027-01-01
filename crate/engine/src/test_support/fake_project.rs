@@ -73,8 +73,8 @@ impl FakeProject {
 			cache: &CacheFolder::new(top.join("cache")),
 			caller: &caller,
 			capture: &NoGit,
+			file_limit: None,
 			has_terminal: false,
-			open_file_limit: None,
 			running: None,
 			started: Duration::ZERO,
 		};

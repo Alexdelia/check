@@ -23,6 +23,7 @@ mod execute_bit;
 mod file_system;
 #[cfg(test)]
 mod file_system_test;
+mod first_use;
 #[cfg(test)]
 mod fixture_test;
 #[cfg(test)]
@@ -52,6 +53,8 @@ mod lookup_test;
 mod moved_change_test;
 mod named_flag;
 mod never_input;
+#[cfg(test)]
+mod never_input_test;
 mod opening;
 mod other_root;
 #[cfg(test)]
@@ -84,6 +87,7 @@ mod recorded_part;
 mod recorded_way_test;
 mod recorder;
 mod recording;
+mod refused;
 mod repository;
 #[cfg(test)]
 mod repository_test;
@@ -143,6 +147,7 @@ pub use listing::listing_hash;
 pub use place::Place;
 pub use project_root::ProjectRoot;
 pub use recorded_input::RecordedInput;
+pub use refused::Refused;
 pub use repository::is_repository_place;
 pub use role::Role;
 pub use stamp_table::StampTable;
@@ -150,4 +155,4 @@ pub use trace_text::Trace;
 pub use tracer::tracer_argument_list;
 pub use unseen::Unseen;
 pub use used_path::{UsedPath, used_list};
-pub use watch::{Changed, Report, Supervised, Supervisor};
+pub use watch::{Changed, Ended, Ending, Journal, KEPT_FILE_COUNT, Report, Supervised, Supervisor};

@@ -7,14 +7,28 @@ use listener::Listener;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::process::{Pid, PidfdFlags, pidfd_open};
 
+use crate::watch::allowance::Allowance;
+use crate::watch::book::Book;
+use crate::watch::ending::Ending;
+use crate::watch::guard_post::GuardPost;
+use crate::watch::journal::Journal;
 use crate::watch::memory::Memory;
 use crate::watch::report::Report;
+use crate::watch::session_set::SessionSet;
 use crate::watch::watcher::Watcher;
 
 const PAUSE: Timespec = Timespec {
 	tv_nsec: 10_000_000,
 	tv_sec: 0,
 };
+
+#[derive(Debug)]
+pub(crate) struct Expected {
+	pub ending: Ending,
+	pub journal: Journal,
+	pub sender: Sender<Tidings>,
+	pub session_set: SessionSet,
+}
 
 #[derive(Debug)]
 pub(crate) enum Tidings {
@@ -24,16 +38,18 @@ pub(crate) enum Tidings {
 
 #[derive(Debug)]
 pub(crate) struct Visit<'run> {
+	pub allowance: &'run Allowance,
+	pub expected: Expected,
+	pub guard_post: &'run GuardPost,
 	pub guest: Guest,
 	pub hello: Hello,
 	pub process: Pid,
-	pub sender: Sender<Tidings>,
 	pub stop: BorrowedFd<'run>,
 }
 
 impl Visit<'_> {
 	fn is_readable(&self) -> bool {
-		Memory::default()
+		Memory::new(self.allowance.clone())
 			.read(
 				self.process.as_raw_pid().cast_unsigned(),
 				self.hello.sample,
@@ -96,7 +112,7 @@ impl Visit<'_> {
 		if self
 			.guest
 			.reserve()
-			.and_then(|()| self.guest.let_in())
+			.and_then(|()| self.guest.let_in(self.guard_post.calls_for_guard()))
 			.is_err()
 		{
 			return self.not_let_in(Reason::Gone);
@@ -116,21 +132,37 @@ impl Visit<'_> {
 	}
 
 	fn tell(&self, tidings: Tidings) {
-		let _: Option<()> = self.sender.send(tidings).ok();
+		let _: Option<()> = self.expected.sender.send(tidings).ok();
 	}
 
 	fn watched(mut self, listener: Listener, command: &OwnedFd) {
+		self.guard_post.entrust(&listener);
+		let _: Option<()> = self.guest.thank().ok();
 		let number = self.process.as_raw_pid().cast_unsigned();
-		let mut watcher = Watcher::new(listener, self.stop, number, self.hello.is_restricted);
+		let book = Book::new(
+			number,
+			self.hello.is_restricted,
+			self.expected.journal.clone(),
+			self.expected.session_set.clone(),
+		);
+		let watcher = Watcher::new(
+			listener,
+			self.stop,
+			self.expected.ending.clone(),
+			book,
+			self.allowance.clone(),
+		);
 		watcher.run(command, &self.guest, |left_list| {
 			self.tell(Tidings::Left(left_list));
 		});
-		let (trace, changed_list) = watcher.into_trace();
+		let notes = watcher.into_notes();
 		let not_started = self.not_started();
 		self.tell(Tidings::Report(Report {
-			changed_list,
+			call_count: notes.call_count,
+			changed_list: notes.changed_list,
+			ended_list: notes.ended_list,
 			not_started,
-			trace: Ok(trace),
+			trace: Ok(()),
 		}));
 	}
 }

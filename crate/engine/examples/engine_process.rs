@@ -5,15 +5,15 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use app::{AppId, Context, DefaultRunSetting, Exit, unaugmented};
+use app::{AppId, Context, DefaultRunSetting, Exit, session_launcher_after, unaugmented};
 use capture::System;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use engine::{
-	EngineHost, HookRequest, Output, RunOption, RunRequest, THEME, TypedScope, open_file_limit,
-	run, run_hook,
+	EngineHost, HookRequest, Output, RunOption, RunRequest, THEME, TypedScope, run, run_hook,
 };
 use environment::Caller;
 use hook::HookEvent;
+use launcher::{FileLimit, LAUNCHER, WatchStep};
 use plan::{CheckChoice, PlanOption};
 use proc::UninheritedEnv;
 use setting::Stage;
@@ -164,6 +164,10 @@ fn main() -> ExitCode {
 	if let Some(exit) = environment_word(&word_list, vars_os()) {
 		return ExitCode::from(exit);
 	}
+	let step = WatchStep::default();
+	if let Some(exit) = session_launcher_after(APP, SHOWN_THEME, LAUNCHER, &word_list, step) {
+		return ExitCode::from(exit);
+	}
 	app::main::<Cli, _>(
 		APP,
 		UninheritedEnv::NONE,
@@ -198,8 +202,8 @@ fn performed(
 		cache: &cache,
 		caller: &caller,
 		capture: &System,
+		file_limit: Some(FileLimit::raised()),
 		has_terminal: false,
-		open_file_limit: open_file_limit(),
 		running: running.as_ref(),
 		started: Duration::ZERO,
 	};

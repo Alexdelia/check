@@ -1,9 +1,9 @@
 use std::cell::RefCell;
-use std::env;
 use std::path::{Path, PathBuf};
 
 use app::{Context, Exit, OpenedRun, opened_report_session_run};
 use notification::{Notification, notification_due, notify};
+use tempfile::env::temp_dir;
 use ui::{ReportConfig, ReportStream};
 
 use crate::document::Document;
@@ -64,12 +64,7 @@ impl ReportSession<'_> {
 }
 
 fn folder_parent(context: &Context<'_>) -> PathBuf {
-	context
-		.env
-		.tmpdir
-		.clone()
-		.unwrap_or_else(env::temp_dir)
-		.join(format!("check-{uid}.tmp", uid = context.env.uid))
+	temp_dir().join(format!("check-{uid}.tmp", uid = context.env.uid))
 }
 
 fn notified(start: &Start<'_>, context: &mut Context<'_>, exit: Exit, run_dir: Option<&Path>) {
@@ -89,7 +84,8 @@ fn notified(start: &Start<'_>, context: &mut Context<'_>, exit: Exit, run_dir: O
 		target: target.as_deref(),
 	};
 	let ended = start.clock.now();
-	notify(context, start.option, &notification, exit, run_dir, ended);
+	let known_dir = run_dir.filter(|folder| folder.is_dir());
+	notify(context, start.option, &notification, exit, known_dir, ended);
 }
 
 fn told(

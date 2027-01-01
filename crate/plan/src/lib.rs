@@ -1,5 +1,7 @@
 mod age_limit;
 mod answer;
+#[cfg(test)]
+mod appeared_input_test;
 mod basis;
 mod binary_file;
 mod blocked_state;
@@ -111,6 +113,9 @@ mod unrecorded_path_test;
 mod watched_folder;
 #[cfg(test)]
 mod watched_folder_test;
+mod whole_tree;
+#[cfg(test)]
+mod whole_tree_test;
 mod why;
 mod work;
 mod worktree_stamp;

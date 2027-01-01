@@ -84,7 +84,7 @@ impl Writer {
 	}
 }
 
-fn inside_set<'path, L>(root: &Path, path_list: L) -> BTreeSet<PathBuf>
+pub(crate) fn inside_set<'path, L>(root: &Path, path_list: L) -> BTreeSet<PathBuf>
 where
 	L: IntoIterator<Item = &'path PathBuf>,
 {

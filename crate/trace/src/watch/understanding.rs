@@ -1,3 +1,4 @@
+use std::fs;
 use std::io;
 
 use launcher::{Call, Deed, Follow, Place};
@@ -31,7 +32,7 @@ pub(crate) fn understood(caller: &mut Caller<'_>, call: &'static Call) -> io::Re
 		return understood_without_a_path(caller, call);
 	}
 	match call.deed() {
-		Deed::AsyncRing => caller.tell(Finding::Changed(Changed::AsyncRing)),
+		Deed::AsyncRing => asked_for_a_ring(caller),
 		Deed::Bind => bound(caller)?,
 		Deed::ByHandle => other_view(caller, READ_ANY_FILE, call),
 		Deed::ChangeMode(place, follow) => mode_changed(caller, place, follow)?,
@@ -71,6 +72,13 @@ pub(crate) fn understood(caller: &mut Caller<'_>, call: &'static Call) -> io::Re
 	Ok(())
 }
 
+fn asked_for_a_ring(caller: &mut Caller<'_>) {
+	let program = fs::read_link(format!("/proc/{thread}/exe", thread = caller.thread));
+	caller.tell(Finding::Changed(Changed::AsyncRing(
+		program.unwrap_or_default(),
+	)));
+}
+
 fn cloned(caller: &mut Caller<'_>, place: Place, call: &'static Call) -> io::Result<()> {
 	if caller.argument(2) & CLONE_TREE != 0 {
 		other_view(caller, MOUNT, call);
@@ -98,7 +106,7 @@ fn in_new_session(caller: &mut Caller<'_>) {
 fn understood_without_a_path(caller: &mut Caller<'_>, call: &'static Call) -> io::Result<()> {
 	let deed = call.deed();
 	if deed == Deed::AsyncRing {
-		caller.tell(Finding::Changed(Changed::AsyncRing));
+		asked_for_a_ring(caller);
 	}
 	if matches!(deed, Deed::Execute(_, _)) {
 		caller.tell(Finding::Changed(Changed::AnyPrivilege));

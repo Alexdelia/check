@@ -21,7 +21,7 @@ tree.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
-rustix = { workspace = true, features = ["fs", "process", "thread"] }
+rustix = { workspace = true, features = ["fs", "net", "process", "thread"] }
 serde_json.workspace = true
 
 [lints]

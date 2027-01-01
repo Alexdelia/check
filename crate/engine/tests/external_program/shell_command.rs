@@ -87,11 +87,14 @@ fn absent_command_is_told_right_above_the_last_line_also_on_stored_results() {
 	assert_snapshot!("absent_command_stored", stored);
 	assert_snapshot!("absent_command_full", project.shown(&["run", "full"]));
 	assert_snapshot!("absent_command_plan", project.shown(&["run", "plan"]));
-	assert!(
-		project.document(&["run", "json"])["warning"]
-			.to_string()
-			.contains("no-such-tool not found")
-	);
+	for argument_list in [["run", "json"].as_slice(), &["run", "plan", "json"]] {
+		let warning = project.document(argument_list)["warning"].to_string();
+		assert_eq!(
+			warning.matches("no-such-tool not found").count(),
+			1,
+			"{warning}"
+		);
+	}
 	project.set("CI", "true");
 	assert_eq!(project.code(&["run"]), 69_i32);
 }

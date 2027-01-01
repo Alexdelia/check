@@ -68,20 +68,6 @@ impl StampTable {
 		Ok(content)
 	}
 
-	pub(crate) fn holds_its_content(&self, path: &Path, first_seen: Option<&Stamp>) -> bool {
-		let (Some(known), Some(first)) = (self.known(path), first_seen) else {
-			return false;
-		};
-		known.stamp == *first
-			&& fs::metadata(path).is_ok_and(|metadata| {
-				metadata.is_file()
-					&& Stamp::of(&metadata).mode() == known.stamp.mode()
-					&& self
-						.content(path, &metadata)
-						.is_ok_and(|content| content == known.text())
-			})
-	}
-
 	fn is_hard_linked_only(&self, used: &UsedPath, now: &Metadata) -> bool {
 		let (Some(known), Some(first)) = (self.known(&used.path), &used.first_seen) else {
 			return false;
@@ -272,6 +258,6 @@ fn is_still_a_folder(used: &UsedPath, now: &Metadata, is_link: bool) -> bool {
 	used.access != Access::List
 		&& now.is_dir()
 		&& used.first_seen.is_some_and(|first| {
-			is_folder(&first) && (!is_link || first.is_of_the_same_inode(&Stamp::of(now)))
+			is_folder(&first) && (!is_link || first.is_same_file(&Stamp::of(now)))
 		})
 }
