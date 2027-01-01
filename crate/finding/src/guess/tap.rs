@@ -7,6 +7,7 @@ use crate::guess::placed_hit::placed;
 use crate::guess::resolver::{Known, Resolver};
 use crate::matcher::{Matcher, group};
 
+const DOCUMENT_START: &str = "---";
 const REMARK: &[char] = &['#', ' ', '\t'];
 
 static FAILED: LazyLock<Matcher> = LazyLock::new(|| {
@@ -36,8 +37,11 @@ impl<'run> TapBlock<'run> {
 			return None;
 		}
 		let first = start.saturating_add(1);
+		let limit = (line.trim_start().starts_with('n')
+			|| page.line(first).trim() == DOCUMENT_START)
+			.then(|| indent(line));
 		let end = (first..page.len())
-			.find(|position| !is_body(page.line(*position), indent(line)))
+			.find(|position| !is_body(page.line(*position), limit))
 			.unwrap_or_else(|| page.len());
 		page.mark_all(start..end);
 		let failed = FAILED
@@ -46,7 +50,7 @@ impl<'run> TapBlock<'run> {
 		let result = failed.map_or(TapResult::Fine, |captures| {
 			let body: Vec<&str> = (first..end)
 				.map(|position| page.line(position).trim_start_matches(REMARK))
-				.filter(|bare| !matches!(*bare, "" | "---" | "..."))
+				.filter(|bare| !bare.is_empty() && !matches!(*bare, DOCUMENT_START | "..."))
 				.collect();
 			let name = group(&captures, "name").unwrap_or_default();
 			failure(resolver, name, &body)
@@ -86,6 +90,7 @@ const fn is_result_start(first: char) -> bool {
 	first.is_ascii_digit() || matches!(first, 'n' | 'o')
 }
 
-fn is_body(line: &str, limit: usize) -> bool {
-	!RESULT.fits(line) && (line.trim_start().starts_with('#') || indent(line) > limit)
+fn is_body(line: &str, limit: Option<usize>) -> bool {
+	!RESULT.fits(line)
+		&& (line.trim_start().starts_with('#') || limit.is_some_and(|known| indent(line) > known))
 }

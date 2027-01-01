@@ -3,6 +3,8 @@ use std::sync::LazyLock;
 
 use crate::matcher::{Matcher, group};
 
+static ARROW: LazyLock<Matcher> =
+	LazyLock::new(|| Matcher::new(r"^\s*--> (?P<folder>[^/\s][^:]*)/[^/:]+:[0-9]+"));
 static BUILT: LazyLock<Matcher> = LazyLock::new(|| {
 	Matcher::new(concat!(
 		r"^\s*(?:Checking|Compiling|Documenting|Testing) \S+ v\S+ ",
@@ -26,24 +28,25 @@ pub(crate) enum FolderMove<'text> {
 
 #[derive(Debug, Default)]
 pub(crate) struct FolderTrail {
-	built_set: BTreeSet<String>,
-	entered_set: BTreeSet<(u32, String)>,
+	built: BTreeSet<String>,
+	entered: BTreeSet<(u32, String)>,
+	pointed: BTreeSet<String>,
 }
 
 impl FolderTrail {
 	pub(crate) fn builds(&self, folder: &str) -> bool {
-		self.built_set.contains(folder)
+		self.built.contains(folder)
 	}
 
 	pub(crate) fn folder_iter(&self) -> impl Iterator<Item = &str> {
-		self.built_set
+		self.built
 			.iter()
-			.chain(self.entered_set.iter().map(|(_, folder)| folder))
+			.chain(self.entered.iter().map(|(_, folder)| folder))
 			.map(String::as_str)
 	}
 
 	pub(crate) fn has_built(&self) -> bool {
-		!self.built_set.is_empty()
+		!self.built.is_empty()
 	}
 
 	pub(crate) fn of_level(&self, line: &str) -> Option<&str> {
@@ -51,18 +54,29 @@ impl FolderTrail {
 			return None;
 		}
 		let level: u32 = group(&LEVEL.capture(line)?, "level")?.parse().ok()?;
-		let mut found = self.entered_set.iter().filter(|(known, _)| *known == level);
+		let mut found = self.entered.iter().filter(|(known, _)| *known == level);
 		let (_, folder) = found.next()?;
 		found.next().is_none().then_some(folder)
 	}
 
+	pub(crate) fn points_into(&self, folder: &str) -> bool {
+		self.pointed.iter().any(|pointed| {
+			pointed
+				.strip_prefix(folder)
+				.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+		})
+	}
+
 	pub(crate) fn read(&mut self, text: &str) {
 		for line in text.lines() {
-			if let Some(folder) = built(line) {
-				let _: bool = self.built_set.insert(folder.to_owned());
+			if let Some(folder) = pointed_folder(line) {
+				let _: bool = self.pointed.insert(folder.to_owned());
+			}
+			if let Some(folder) = built_folder(line) {
+				let _: bool = self.built.insert(folder.to_owned());
 			}
 			if let Some((level, FolderMove::Entered(folder))) = folder_move(line) {
-				let _: bool = self.entered_set.insert((level, folder.to_owned()));
+				let _: bool = self.entered.insert((level, folder.to_owned()));
 			}
 		}
 	}
@@ -84,9 +98,16 @@ pub(crate) fn folder_move(line: &str) -> Option<(u32, FolderMove<'_>)> {
 	Some((level, moved))
 }
 
-fn built(line: &str) -> Option<&str> {
+fn built_folder(line: &str) -> Option<&str> {
 	if !line.contains(" (/") {
 		return None;
 	}
 	group(&BUILT.capture(line)?, "folder")
+}
+
+fn pointed_folder(line: &str) -> Option<&str> {
+	if !line.contains("--> ") {
+		return None;
+	}
+	group(&ARROW.capture(line)?, "folder")
 }

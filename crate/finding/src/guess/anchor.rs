@@ -4,7 +4,7 @@ use regex::Captures;
 
 use crate::matcher::Matcher;
 
-const LINE_WORD: &str = "ine";
+const LINE_WORD_LIST: [&str; 2] = ["line", "Line"];
 
 static BEHIND: LazyLock<Matcher> = LazyLock::new(|| {
 	Matcher::new(concat!(
@@ -21,13 +21,13 @@ static BEHIND: LazyLock<Matcher> = LazyLock::new(|| {
 });
 static HEAD: LazyLock<Matcher> = LazyLock::new(|| {
 	Matcher::new(concat!(
-		r"^\s*(?:[Ll]ine )?(?P<line>[0-9]+)(?::|, ?[Cc]ol(?:umn)?\.? )(?P<column>[0-9]+)(?:-[0-9:]*[0-9])?",
+		r"^\s*(?:(?:Line|line) )?(?P<line>[0-9]+)(?::|, ?[Cc]ol(?:umn)?\.? )(?P<column>[0-9]+)(?:-[0-9:]*[0-9])?",
 		r"|\((?:at )?(?P<round>[0-9]+):(?P<round_column>[0-9]+)\)",
 	))
 });
 static LINE_WORDS: LazyLock<Matcher> = LazyLock::new(|| {
 	Matcher::new(concat!(
-		r"\b[Ll]ines? #?(?P<line>[0-9]+)",
+		r"\b(?:Lines?|lines?) #?(?P<line>[0-9]+)",
 		r"(?:(?:,| and)? (?:[Cc]ol|[Cc]olumn|[Cc]har|[Cc]haracter)\.? (?P<column>[0-9]+))?",
 	))
 });
@@ -56,7 +56,7 @@ impl Anchor {
 	}
 
 	pub(crate) fn line_word(rest: &str) -> Option<Self> {
-		if !rest.contains(LINE_WORD) {
+		if !LINE_WORD_LIST.iter().any(|word| rest.contains(word)) {
 			return None;
 		}
 		Self::read(&LINE_WORDS, rest)

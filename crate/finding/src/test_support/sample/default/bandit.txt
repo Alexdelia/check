@@ -8,7 +8,7 @@ Test results:
    Location: ./demo/a.py:2:0
 1	import os
 2	import subprocess
-3	
+3
 
 --------------------------------------------------
 >> Issue: [B607:start_process_with_partial_path] Starting a process with a partial executable path

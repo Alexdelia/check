@@ -1,4 +1,4 @@
-use crate::guess::line_tone::{is_bad, is_chatter, is_fine_place, is_progress};
+use crate::guess::line_tone::{PlaceTone, is_bad, is_chatter, is_progress, place_tone};
 
 #[test]
 fn line_sounds_bad_by_its_words_and_not_by_a_count_of_nothing() {
@@ -40,23 +40,29 @@ fn summary_tells_nothing_new() {
 }
 
 #[test]
-fn place_of_a_log_or_of_a_passed_item_is_fine() {
-	for (lead, rest) in [
-		("ok ", " passed"),
-		("INFO  opened ", ""),
-		("2026-01-01 12:00:01,123 DEBUG ", " value is now 3"),
-		("test ", " ... ok"),
-		("checking ", " ..."),
+fn place_is_judged_by_the_text_in_front_of_it_and_a_whole_good_word() {
+	for (lead, rest, tone) in [
+		("ok ", " passed", PlaceTone::Fine),
+		("test ", " ... ok", PlaceTone::Fine),
+		("INFO  opened ", "", PlaceTone::Log),
+		(
+			"2026-01-01 12:00:01,123 DEBUG ",
+			" value is now 3",
+			PlaceTone::Log,
+		),
+		("checking ", " ...", PlaceTone::Log),
+		("", " unused variable 'ok'", PlaceTone::Telling),
+		("ERROR ", " the check passed too early", PlaceTone::Telling),
+		("Checking ", " failed", PlaceTone::Telling),
+		("", ": argument passed twice", PlaceTone::Telling),
+		("", ": width of 100% is redundant here", PlaceTone::Telling),
+		(
+			"",
+			": test passes None to a parameter ... done",
+			PlaceTone::Telling,
+		),
 	] {
-		assert!(is_fine_place(lead, rest), "{lead}{rest}");
-	}
-	for (lead, rest) in [
-		("", " unused variable 'ok'"),
-		("ERROR ", " the check passed too early"),
-		("Checking ", " failed"),
-		("", ": argument passed twice"),
-	] {
-		assert!(!is_fine_place(lead, rest), "{lead}{rest}");
+		assert_eq!(place_tone(lead, rest), tone, "{lead}{rest}");
 	}
 	assert!(is_progress("Checking ", ""));
 	assert!(!is_progress("Formatted ", ""));

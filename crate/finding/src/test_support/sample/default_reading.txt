@@ -88,6 +88,7 @@ info run.sh:2 Double quote to prevent globbing and word splitting [SC2086]
 == statix
 == taplo
 error t.toml:2:1 conflicting keys [-]
+error t.toml ERROR taplo:lint_files: invalid file error=semantic errors found path=" [-]
 and the output
 == tombi
 error t.toml:2:1 duplicate key: a [-]

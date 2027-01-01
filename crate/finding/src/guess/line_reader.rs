@@ -1,3 +1,4 @@
+use std::ops::Range;
 use std::sync::LazyLock;
 
 use crate::guess::anchor::Anchor;
@@ -6,14 +7,18 @@ use crate::guess::collection::Collection;
 use crate::guess::file_search::{Hit, hit_list};
 use crate::guess::header::Header;
 use crate::guess::line_message::{diagnostic, is_telling};
-use crate::guess::line_tone::{is_chatter, is_command, is_fine_place};
-use crate::guess::mention::{Mention, Weight, mention};
+use crate::guess::line_tone::{PlaceTone, is_command, is_remark, is_summary_place, place_tone};
+use crate::guess::mention::{Mention, MentionForm, mention};
+use crate::guess::mention_list::MentionList;
 use crate::guess::page::{Page, indent};
 use crate::guess::place_message::{PlaceText, place_message};
 use crate::guess::placed_hit::{PlacedHit, placed};
 use crate::guess::resolver::{Known, Resolver};
 use crate::guess::tap::{TapBlock, TapResult};
-use crate::guess::test_report::{dart_failure, pytest_failure, repeated_end};
+use crate::guess::test_report::{
+	dart_failure, listed_name, pytest_failure, read_pytest_summary, repeated_list,
+};
+use crate::guess::told_test::ToldTest;
 use crate::guess::trace_group::trace;
 use crate::matcher::Matcher;
 use crate::tool::github::Annotation;
@@ -32,12 +37,14 @@ static UNPLACED: LazyLock<Matcher> =
 pub(crate) struct LineReader<'read, 'run> {
 	collection: &'read mut Collection,
 	header: Option<Header<'run>>,
-	mention_list: Vec<Mention<'run>>,
+	mention_list: MentionList<'run>,
 	resolver: &'read Resolver<'run>,
+	told_test: ToldTest,
 }
 
 impl<'read, 'run> LineReader<'read, 'run> {
 	fn add(&mut self, known: Known<'run>, anchor: Anchor, text: PlaceText<'_>) {
+		self.told_test.add_panic(&text.message);
 		let told = diagnostic(&text.message);
 		let is_note =
 			told.code.is_none() && told.word.is_some_and(|word| NOTE_LIST.contains(&word));
@@ -79,30 +86,16 @@ impl<'read, 'run> LineReader<'read, 'run> {
 	}
 
 	pub(crate) fn finish(self) {
-		for mention in self.mention_list {
-			let has_path = self.collection.has_path(mention.known.path);
-			match mention.weight {
-				Weight::Bad if !has_path => {
-					if mention.is_difference {
-						self.collection.mark_partial();
-					}
-					self.collection.add(mention.known, mention.finding());
-				}
-				Weight::Plain if !has_path => self.collection.leave_out_path(mention.known),
-				Weight::Bad | Weight::Plain | Weight::Progress => {}
-			}
-		}
+		self.mention_list.finish(self.collection);
 	}
 
-	pub(crate) const fn new(
-		collection: &'read mut Collection,
-		resolver: &'read Resolver<'run>,
-	) -> Self {
+	pub(crate) fn new(collection: &'read mut Collection, resolver: &'read Resolver<'run>) -> Self {
 		Self {
 			collection,
 			header: None,
-			mention_list: Vec::new(),
+			mention_list: MentionList::default(),
 			resolver,
+			told_test: ToldTest::default(),
 		}
 	}
 
@@ -153,16 +146,26 @@ impl<'read, 'run> LineReader<'read, 'run> {
 			return Some(tap.end);
 		}
 		let has_finding = !self.collection.is_empty();
-		if has_finding && let Some(end) = repeated_end(page, start) {
-			return Some(end);
+		if let Some(next) = read_pytest_summary(page, start, &mut self.told_test) {
+			return Some(next);
 		}
-		let block = pytest_failure(page, self.resolver, start)
-			.or_else(|| dart_failure(page, self.resolver, start))
-			.or_else(|| trace(page, self.resolver, start, has_finding))?;
+		if has_finding && let Some(item_list) = repeated_list(page, start) {
+			return Some(self.read_repeated(page, item_list));
+		}
+		let test = pytest_failure(page, self.resolver, start)
+			.or_else(|| dart_failure(page, self.resolver, start));
+		if let Some(failed) = test {
+			self.told_test.add(failed.name);
+			return Some(self.add_block(failed.block));
+		}
+		let block = trace(page, self.resolver, start, has_finding)?;
 		Some(self.add_block(block))
 	}
 
 	fn read_headed(&mut self, page: &Page<'_>, position: usize) -> bool {
+		if is_remark(page.line(position)) {
+			return false;
+		}
 		let Some(header) = self.header.as_mut() else {
 			return false;
 		};
@@ -177,6 +180,7 @@ impl<'read, 'run> LineReader<'read, 'run> {
 		};
 		header.is_used = true;
 		let known = header.known;
+		self.mention_list.lead(header.mention);
 		let anchor = Anchor {
 			column: found.column,
 			end: 0,
@@ -197,57 +201,65 @@ impl<'read, 'run> LineReader<'read, 'run> {
 			let _: &str = page.mark(position);
 			return;
 		}
-		if page.is_code(position) && !line.starts_with("L:") {
-			return;
-		}
+		let is_code = page.is_code(position) && !line.starts_with("L:");
 		let is_inside = self.resolver.stand_at_level_of(line);
 		let hit_list: Vec<Hit<'run>> = hit_list(self.resolver, line);
 		if is_inside {
 			self.resolver.step_back();
 		}
-		if let Some(found) =
-			placed(line, &hit_list).filter(|_| !is_chatter(line) || MAKE_END.fits(line))
-		{
-			self.read_placed(page, position, &found);
+		let place = placed(line, &hit_list);
+		if is_code && !place.as_ref().is_some_and(|found| found.leads(line)) {
+			return;
+		}
+		let is_placed = place
+			.as_ref()
+			.is_some_and(|found| !is_summary_place(line, found.lead(line)) || MAKE_END.fits(line));
+		if let Some(found) = place.as_ref().filter(|_| is_placed) {
+			self.read_placed(page, position, found);
 		} else if hit_list.is_empty() {
 			if !self.read_headed(page, position) && line.contains('.') && UNPLACED.fits(line) {
 				let _: &str = page.mark(position);
 				self.collection.leave_out();
 			}
 		} else {
-			self.read_mention(page, position, &hit_list);
+			let found = mention(page, position, &hit_list).map(|known| Mention {
+				anchor: place
+					.filter(|found| found.hit.known == known.known)
+					.map(|found| found.anchor),
+				..known
+			});
+			if let Some(known) = found {
+				self.read_mention(page, position, known);
+			}
 		}
 	}
 
-	fn read_mention(&mut self, page: &Page<'_>, position: usize, hit_list: &[Hit<'run>]) {
-		let Some(found) = mention(page, position, hit_list) else {
-			return;
-		};
-		let line = page.line(position);
-		let is_last = line.trim_end().ends_with(found.known.path) || found.is_alone;
-		let owns_deeper = found.is_alone && line.trim_end().ends_with(':');
-		if found.is_alone || line.starts_with("== [") || is_last {
+	fn read_mention(&mut self, page: &Page<'_>, position: usize, found: Mention<'run>) {
+		let line = page.mark(position);
+		let is_last =
+			line.trim_end().ends_with(found.known.path) || found.form == MentionForm::Alone;
+		let owns_deeper = found.form == MentionForm::Alone && line.trim_end().ends_with(':');
+		let (is_alone, known) = (found.form == MentionForm::Alone, found.known);
+		let mention = self.mention_list.add(found);
+		if is_alone || line.starts_with("== [") || is_last {
 			self.header = Some(Header {
 				indent: owns_deeper.then(|| indent(line)),
 				is_used: false,
-				known: found.known,
+				known,
+				mention,
 			});
 		}
-		if !(found.weight == Weight::Bad && self.collection.has_path(found.known.path)) {
-			let _: &str = page.mark(position);
-		}
-		self.mention_list.push(found);
 	}
 
 	fn read_placed(&mut self, page: &Page<'_>, position: usize, found: &PlacedHit<'run>) {
 		let line = page.line(position);
-		let lead = line.get(..found.hit.start).unwrap_or_default();
 		let rest = line.get(found.anchor.end..).unwrap_or_default();
-		if is_command(line) || is_fine_place(lead, rest) {
+		let tone = place_tone(found.lead(line), rest);
+		if is_command(line) || tone == PlaceTone::Fine {
 			let _: &str = page.mark(position);
 			return;
 		}
-		if self.collection.is_full() {
+		if tone == PlaceTone::Log || self.collection.is_full() {
 			let _: &str = page.mark(position);
 			return self.collection.leave_out();
 		}
@@ -263,6 +275,20 @@ impl<'read, 'run> LineReader<'read, 'run> {
 			return self.collection.add_sequel(found.hit.known, finding);
 		}
 		self.add(found.hit.known, found.anchor, text);
+	}
+
+	fn read_repeated(&mut self, page: &Page<'_>, item_list: Range<usize>) -> usize {
+		for item in item_list.clone().map(|position| page.line(position)) {
+			let is_told = self.told_test.has(listed_name(item))
+				|| placed(item, &hit_list(self.resolver, item)).is_some_and(|found| {
+					self.collection
+						.has_place(found.hit.known.path, found.anchor.line)
+				});
+			if !is_told {
+				self.collection.leave_out();
+			}
+		}
+		item_list.end
 	}
 }
 

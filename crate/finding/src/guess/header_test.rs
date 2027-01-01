@@ -55,3 +55,14 @@ fn table_with_a_wrapped_message_is_read() {
 		]
 	);
 }
+
+#[test]
+fn time_of_a_test_runner_is_no_place_in_the_file_above_it() {
+	assert_eq!(
+		read(concat!(
+			"00:00 +0: loading src/a.py\n",
+			"00:12 +0 -2: Some tests failed.\n",
+		)),
+		[""; 0]
+	);
+}

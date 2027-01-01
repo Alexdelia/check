@@ -2,12 +2,14 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use crate::guess::guess_result::Guess;
+use crate::guess::line_message::is_telling;
 use crate::guess::resolver::Known;
 use crate::report::Report;
 use crate::{Finding, LeftOut, Severity, byte_text};
 
 const DETAIL_LIMIT: usize = 6;
 const FINDING_LIMIT: usize = 1000;
+const LOOK_LIMIT: usize = 100;
 
 #[derive(Debug, Default)]
 pub(crate) struct Collection {
@@ -15,6 +17,7 @@ pub(crate) struct Collection {
 	finding_list: Vec<Finding>,
 	is_partial: bool,
 	left_out: LeftOut,
+	path_map: HashMap<PathBuf, Vec<usize>>,
 	path_set: HashSet<PathBuf>,
 	place_map: HashMap<(PathBuf, Option<u32>), Vec<usize>>,
 	sequel_list: Vec<Finding>,
@@ -48,6 +51,10 @@ impl Collection {
 		} else if self.is_full() {
 			self.leave_out();
 		} else {
+			self.path_map
+				.entry(path.clone())
+				.or_default()
+				.push(self.finding_list.len());
 			self.place_map
 				.entry(place)
 				.or_default()
@@ -115,8 +122,20 @@ impl Collection {
 		}
 	}
 
-	pub(crate) fn has_path(&self, path: &str) -> bool {
-		self.path_set.contains(&byte_text::path(path))
+	pub(crate) fn has_failure(&self, path: &str) -> bool {
+		self.of_path(path)
+			.any(|finding| finding.severity != Severity::Info)
+	}
+
+	pub(crate) fn has_place(&self, path: &str, line: Option<u32>) -> bool {
+		self.place_map.contains_key(&(byte_text::path(path), line))
+	}
+
+	pub(crate) fn holds(&self, path: &str, message: &str) -> bool {
+		self.of_path(path).take(LOOK_LIMIT).any(|finding| {
+			is_told(finding, message)
+				|| (is_telling(&finding.message) && message.contains(&finding.message))
+		})
 	}
 
 	pub(crate) const fn is_empty(&self) -> bool {
@@ -143,6 +162,14 @@ impl Collection {
 
 	pub(crate) const fn mark_partial(&mut self) {
 		self.is_partial = true;
+	}
+
+	fn of_path(&self, path: &str) -> impl Iterator<Item = &Finding> {
+		self.path_map
+			.get(&byte_text::path(path))
+			.into_iter()
+			.flatten()
+			.filter_map(|position| self.finding_list.get(*position))
 	}
 
 	fn tell_twin<'run>(&mut self, twin_of: impl Fn(&str) -> Vec<&'run str>) {
@@ -173,6 +200,14 @@ impl Collection {
 	}
 }
 
+fn is_told(finding: &Finding, message: &str) -> bool {
+	finding.message.contains(message)
+		|| finding
+			.detail
+			.as_ref()
+			.is_some_and(|detail| detail.contains(message))
+}
+
 const fn is_same_column(left: Option<u32>, right: Option<u32>) -> bool {
 	match (left, right) {
 		(Some(one), Some(other)) => one == other,
@@ -182,12 +217,7 @@ const fn is_same_column(left: Option<u32>, right: Option<u32>) -> bool {
 
 fn merge(known: &mut Finding, other: &Finding) -> bool {
 	known.column = known.column.or(other.column);
-	let is_told = known.message.contains(&other.message)
-		|| known
-			.detail
-			.as_ref()
-			.is_some_and(|detail| detail.contains(&other.message));
-	if is_told {
+	if is_told(known, &other.message) {
 		return true;
 	}
 	if known.message.is_empty() {
@@ -196,9 +226,8 @@ fn merge(known: &mut Finding, other: &Finding) -> bool {
 		known.code.clone_from(&other.code);
 		return true;
 	}
-	if known.severity == Severity::Info {
-		known.severity = other.severity;
-	}
+	known.severity =
+		Severity::stronger(Some(known.severity), Some(other.severity)).unwrap_or_default();
 	tell_more(known, &other.message)
 }
 

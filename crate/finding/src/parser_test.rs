@@ -1,4 +1,4 @@
-use crate::test_support::parse_stdout;
+use crate::test_support::{parse_both, parse_stdout};
 use crate::{Parser, ToolOutput};
 
 const JSON_NAME_LIST: [&str; 11] = [
@@ -69,6 +69,18 @@ fn unreadable_output_lands_in_text_and_an_unreadable_report_is_a_refusal() {
 			parsed.text,
 			format!("{shown}\n{{\"type\":\nTraceback"),
 			"{name}"
+		);
+	}
+}
+
+#[test]
+fn error_line_holds_no_private_character() {
+	let stderr = b"note\nerror: bad \xff\xfe name\n";
+	for parser in [Parser::Guess, Parser::Gcc, Parser::Sarif] {
+		assert_eq!(
+			parse_both(&parser, b"", stderr).error_line.as_deref(),
+			Some("error: bad \u{FFFD}\u{FFFD} name"),
+			"{parser:?}"
 		);
 	}
 }

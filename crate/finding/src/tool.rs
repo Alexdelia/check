@@ -1,6 +1,8 @@
 pub(crate) mod any_json;
 #[cfg(test)]
 mod any_json_test;
+#[cfg(test)]
+mod any_json_verdict_test;
 pub(crate) mod biome;
 #[cfg(test)]
 mod biome_test;
@@ -42,10 +44,13 @@ pub(crate) mod hadolint;
 #[cfg(test)]
 mod hadolint_test;
 mod json;
-pub(crate) mod json_fact;
+pub(crate) mod json_draft;
+mod json_fact;
 mod json_key;
 #[cfg(test)]
 mod json_key_test;
+mod json_state;
+mod json_told;
 pub(crate) mod json_walk;
 mod network_failure;
 #[cfg(test)]

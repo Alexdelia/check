@@ -91,3 +91,62 @@ fn failed_example_of_a_document_is_one_finding() {
 		]
 	);
 }
+
+#[test]
+fn failed_test_nobody_told_before_is_told_by_the_summary() {
+	assert_eq!(
+		read(concat!(
+			"demo/a.py:1:6: E501 line too long\n",
+			"=========================== short test summary info ============================\n",
+			"FAILED test_a.py::test_one - assert 1 == 2\n",
+			"FAILED test_a.py::test_two\n",
+			"ERROR test_a.py::test_three - ValueError: odd\n",
+			"============================== 2 failed in 0.02s ===============================\n",
+		)),
+		[
+			"error demo/a.py:1:6 line too long [E501]",
+			"error test_a.py test_one - assert 1 == 2 [-]\ntest_two\ntest_three - ValueError: odd",
+		]
+	);
+}
+
+#[test]
+fn summary_repeats_only_the_tests_that_were_told() {
+	assert_eq!(
+		read(concat!(
+			"______________________________ TestA.test_one[3] _______________________________\n",
+			"E       assert 3 == 4\n",
+			"test_a.py:5: AssertionError\n",
+			"_________________________ ERROR at setup of test_three _________________________\n",
+			"E       ValueError: odd\n",
+			"test_a.py:9: ValueError\n",
+			"=========================== short test summary info ============================\n",
+			"FAILED test_a.py::TestA::test_one[3] - assert 3 == 4\n",
+			"FAILED test_a.py::test_two - assert 5 == 6\n",
+			"ERROR test_a.py::test_three - ValueError: odd\n",
+		)),
+		[
+			"error test_a.py:5 assert 3 == 4 [-]\nTestA.test_one[3]",
+			"error test_a.py:9 ValueError: odd [-]\nERROR at setup of test_three",
+			"error test_a.py test_two - assert 5 == 6 [-]",
+		]
+	);
+}
+
+#[test]
+fn listed_test_nobody_told_is_counted() {
+	assert_eq!(
+		read(concat!(
+			"thread 'it_adds' (7) panicked at src/lib.rs:9:9:\n",
+			"no\n",
+			"\n",
+			"failures:\n",
+			"    it_adds\n",
+			"    it_ends\n",
+		)),
+		[
+			"error src/lib.rs:9:9 thread 'it_adds' (7) panicked: no [-]",
+			"+1 more in the log",
+		]
+	);
+}

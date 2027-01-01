@@ -3,6 +3,8 @@ use crate::byte_text::readable_owned;
 use crate::plain_text::{plain_byte_list, plain_owned};
 use crate::tool::Output;
 
+const BYTE_ORDER_MARK: char = '\u{FEFF}';
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ToolText {
 	stderr: String,
@@ -28,8 +30,8 @@ impl ToolText {
 	#[must_use]
 	pub fn new(stdout: Vec<u8>, stderr: Vec<u8>) -> Self {
 		Self {
-			stderr: plain_owned(stderr),
-			stdout: plain_owned(stdout),
+			stderr: unmarked(plain_owned(stderr)),
+			stdout: unmarked(plain_owned(stdout)),
 		}
 	}
 
@@ -44,8 +46,16 @@ impl ToolText {
 impl From<ToolOutput<'_>> for ToolText {
 	fn from(output: ToolOutput<'_>) -> Self {
 		Self {
-			stderr: plain_byte_list(output.stderr),
-			stdout: plain_byte_list(output.stdout),
+			stderr: unmarked(plain_byte_list(output.stderr)),
+			stdout: unmarked(plain_byte_list(output.stdout)),
 		}
+	}
+}
+
+fn unmarked(text: String) -> String {
+	if text.starts_with(BYTE_ORDER_MARK) {
+		text.trim_start_matches(BYTE_ORDER_MARK).to_owned()
+	} else {
+		text
 	}
 }

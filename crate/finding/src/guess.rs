@@ -24,6 +24,9 @@ mod line_tone;
 #[cfg(test)]
 mod line_tone_test;
 mod mention;
+mod mention_list;
+#[cfg(test)]
+mod mention_list_test;
 mod order;
 #[cfg(test)]
 mod order_test;
@@ -31,12 +34,15 @@ mod page;
 mod place_message;
 mod placed_hit;
 #[cfg(test)]
+mod placed_line_test;
+#[cfg(test)]
 mod real_output_test;
 mod resolver;
 mod tap;
 mod test_report;
 #[cfg(test)]
 mod test_report_test;
+mod told_test;
 mod trace_group;
 mod unread;
 #[cfg(test)]

@@ -21,6 +21,7 @@ pub(crate) struct Known<'run> {
 pub(crate) struct Resolver<'run> {
 	folder: String,
 	here: RefCell<Vec<String>>,
+	names_part: bool,
 	project_file: &'run ProjectFile,
 	root: String,
 	trail: FolderTrail,
@@ -36,6 +37,11 @@ impl<'run> Known<'run> {
 }
 
 impl<'run> Resolver<'run> {
+	fn base(&self, text: &str) -> Option<&'run str> {
+		self.below(&self.folder, text)
+			.or_else(|| self.below(&self.root, text))
+	}
+
 	fn below(&self, folder: &str, text: &str) -> Option<&'run str> {
 		if text.starts_with("../") {
 			let whole = format!("{folder}/{text}");
@@ -102,12 +108,20 @@ impl<'run> Resolver<'run> {
 	}
 
 	pub(crate) fn new(request: GuessRequest<'run>, trail: FolderTrail) -> Self {
-		Self {
+		let resolver = Self {
 			folder: byte_text::of_path(&clean_path(request.folder)),
 			here: RefCell::default(),
+			names_part: false,
 			project_file: request.project_file,
 			root: byte_text::of_path(&clean_path(request.root)),
 			trail,
+		};
+		let names_part = resolver
+			.part_iter()
+			.any(|part| resolver.trail.points_into(part));
+		Self {
+			names_part,
+			..resolver
 		}
 	}
 
@@ -115,6 +129,13 @@ impl<'run> Resolver<'run> {
 		let (_, inside) = text.split_once('/')?;
 		let source = format!("{DART_SOURCE}{inside}");
 		self.exact(&source).or_else(|| self.unique_end(&source))
+	}
+
+	fn part_iter(&self) -> impl Iterator<Item = &str> {
+		self.trail
+			.folder_iter()
+			.filter_map(|folder| self.below_root(folder))
+			.filter(|part| !part.is_empty())
 	}
 
 	pub(crate) fn path(&self, text: &str) -> Option<Known<'run>> {
@@ -125,16 +146,18 @@ impl<'run> Resolver<'run> {
 	}
 
 	fn relative(&self, text: &str) -> Option<Known<'run>> {
-		let base = self
-			.below(&self.folder, text)
-			.or_else(|| self.below(&self.root, text));
+		let base = self.base(text);
 		let told_list = self.told_list(text, base);
 		let is_built_elsewhere = self.trail.has_built()
 			&& !self.trail.builds(&self.folder)
 			&& !self.trail.builds(&self.root);
 		match (base, told_list.as_slice()) {
 			(None, [one]) => Some(Known::sure(one)),
-			(Some(_), [one]) if is_built_elsewhere => Some(Known::sure(one)),
+			(Some(path), _) if is_built_elsewhere && self.names_part => Some(Known::sure(path)),
+			(Some(_), [one]) if is_built_elsewhere => Some(Known {
+				is_sure: false,
+				path: one,
+			}),
 			(path, _) => path.map(|known| Known {
 				is_sure: false,
 				path: known,
@@ -170,6 +193,9 @@ impl<'run> Resolver<'run> {
 	}
 
 	pub(crate) fn twin_list(&self, path: &str) -> Vec<&'run str> {
+		if let Some(twin) = self.twin_of_part(path) {
+			return vec![twin];
+		}
 		let folder = self
 			.below_root(&self.folder)
 			.filter(|folder| !folder.is_empty())
@@ -183,6 +209,13 @@ impl<'run> Resolver<'run> {
 			.end_iter(text)
 			.filter(|other| *other != path && other.starts_with(&folder))
 			.collect()
+	}
+
+	fn twin_of_part(&self, path: &str) -> Option<&'run str> {
+		let inside = self
+			.part_iter()
+			.find_map(|part| path.strip_prefix(part)?.strip_prefix('/'))?;
+		self.base(inside).filter(|base| *base != path)
 	}
 
 	pub(crate) fn unique_end(&self, text: &str) -> Option<Known<'run>> {

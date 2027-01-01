@@ -1,12 +1,16 @@
+use std::ops::Range;
 use std::sync::LazyLock;
 
 use crate::guess::block::{Block, Frame};
 use crate::guess::page::{Page, indent};
 use crate::guess::resolver::Resolver;
+use crate::guess::told_test::ToldTest;
 use crate::guess::trace_group::frame;
 use crate::matcher::{Matcher, group};
 
+const DART_END: &str = ".dart: ";
 const ERROR_START: &str = "E  ";
+const ITEM_START_LIST: &[&str] = &["FAILED ", "ERROR "];
 const REPEATED_LIST: &[&str] = &["Failing tests:", "failures:"];
 const GROUP_END: &str = "::endgroup::";
 
@@ -26,11 +30,16 @@ static PYTEST_TITLE: LazyLock<Matcher> =
 static SECTION: LazyLock<Matcher> =
 	LazyLock::new(|| Matcher::new(r"^(?:={3,} (?P<name>\S.*?) ={3,}|_{3,} \S.* _{3,})$"));
 
+pub(crate) struct TestBlock<'run, 'text> {
+	pub block: Block<'run, 'text>,
+	pub name: &'text str,
+}
+
 pub(crate) fn dart_failure<'run, 'text>(
 	page: &Page<'text>,
 	resolver: &Resolver<'run>,
 	start: usize,
-) -> Option<Block<'run, 'text>> {
+) -> Option<TestBlock<'run, 'text>> {
 	let title = page.line(start);
 	if !title.ends_with([']', ')']) {
 		return None;
@@ -57,14 +66,17 @@ pub(crate) fn dart_failure<'run, 'text>(
 	}
 	page.mark_all(start..end);
 	let detail_list: Vec<&str> = more.iter().copied().chain([name]).collect();
-	Some(Block::told(end, &frame_list, message, &detail_list))
+	Some(TestBlock {
+		block: Block::told(end, &frame_list, message, &detail_list),
+		name,
+	})
 }
 
 pub(crate) fn pytest_failure<'run, 'text>(
 	page: &Page<'text>,
 	resolver: &Resolver<'run>,
 	start: usize,
-) -> Option<Block<'run, 'text>> {
+) -> Option<TestBlock<'run, 'text>> {
 	let title = page.line(start);
 	if !title.starts_with('_') {
 		return None;
@@ -99,29 +111,42 @@ pub(crate) fn pytest_failure<'run, 'text>(
 		.split_first()
 		.map_or((last, &[][..]), |(message, more)| (*message, more));
 	let detail_list: Vec<&str> = more.iter().copied().chain([name]).collect();
-	Some(Block::told(end, &frame_list, message, &detail_list))
+	Some(TestBlock {
+		block: Block::told(end, &frame_list, message, &detail_list),
+		name,
+	})
 }
 
-pub(crate) fn repeated_end(page: &Page<'_>, start: usize) -> Option<usize> {
-	let line = page.line(start);
-	let first = start.saturating_add(1);
-	let is_pytest = line.starts_with('=') && line.contains(" short test summary info ");
-	if is_pytest {
-		let end = section_end(page, first);
-		let is_repeated = |position: &usize| {
-			let text = page.line(*position);
-			text.starts_with("FAILED ") || text.starts_with("ERROR ")
-		};
-		for position in (first..end).filter(is_repeated) {
-			let _: &str = page.mark(position);
-		}
-		return Some(first);
-	}
-	REPEATED_LIST.contains(&line).then(|| {
+pub(crate) fn repeated_list(page: &Page<'_>, start: usize) -> Option<Range<usize>> {
+	REPEATED_LIST.contains(&page.line(start)).then(|| {
 		let end = page.below(start).last().unwrap_or(start).saturating_add(1);
 		page.mark_all(start..end);
-		end
+		start.saturating_add(1)..end
 	})
+}
+
+pub(crate) fn listed_name(item: &str) -> &str {
+	let text = item.trim();
+	text.split_once(DART_END).map_or(text, |(_, name)| name)
+}
+
+pub(crate) fn read_pytest_summary(
+	page: &Page<'_>,
+	start: usize,
+	told_test: &mut ToldTest,
+) -> Option<usize> {
+	let line = page.line(start);
+	if !(line.starts_with('=') && line.contains(" short test summary info ")) {
+		return None;
+	}
+	let first = start.saturating_add(1);
+	for position in first..section_end(page, first) {
+		let is_told = pytest_name(page.line(position)).is_some_and(|name| told_test.take(&name));
+		if is_told {
+			let _: &str = page.mark(position);
+		}
+	}
+	Some(first)
 }
 
 fn is_in_dart_failure(line: &str, is_grouped: bool) -> bool {
@@ -130,6 +155,15 @@ fn is_in_dart_failure(line: &str, is_grouped: bool) -> bool {
 	} else {
 		line.trim().is_empty() || indent(line) > 0
 	}
+}
+
+fn pytest_name(line: &str) -> Option<String> {
+	let item = ITEM_START_LIST
+		.iter()
+		.find_map(|start| line.strip_prefix(start))?;
+	let node = item.split(" - ").next()?;
+	let name = node.split_once("::").map_or(node, |(_, name)| name);
+	Some(name.replace("::", "."))
 }
 
 fn section_end(page: &Page<'_>, first: usize) -> usize {

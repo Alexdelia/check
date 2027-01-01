@@ -34,12 +34,13 @@ fn code_that_is_a_quote_is_no_rule() {
 }
 
 #[test]
-fn object_without_a_path_is_no_finding() {
+fn object_without_a_path_is_told_without_one() {
 	for text in [
 		r#"{"message": "odd", "line": 1}"#,
 		r#"{"name": "rule", "message": "odd", "line": 1}"#,
+		r#"{"file": "<stdin>", "message": "odd", "line": 1}"#,
 	] {
-		assert_eq!(read(text), [""; 0], "{text}");
+		assert_eq!(read(text), ["error  odd [-]"], "{text}");
 	}
 }
 

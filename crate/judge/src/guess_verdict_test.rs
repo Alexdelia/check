@@ -224,3 +224,33 @@ fn what_the_guess_left_out_is_counted_apart() {
 	assert_eq!(failure.finding_list, [guessed("bad thing", "a.sh", 3)]);
 	assert_eq!(failure.left_out.count, 1);
 }
+
+#[test]
+fn run_without_a_place_is_told_beside_the_places_of_another() {
+	let output_of = |name: &str| match name {
+		"one" => "error: cannot link the program\n",
+		"two" => "a.sh:3:1: warning: odd thing here\ngone.sh:4: error: gone\n",
+		_ => "b.sh:4: error: bad thing here\n",
+	};
+	for order in [
+		["one", "two", "three"],
+		["two", "one", "three"],
+		["three", "two", "one"],
+	] {
+		let mut bench = guessing(Bench::new(&["tool", "{variant}"], vec![Subject::Project]));
+		bench.command.variant_list = order.map(|name| vec![name.to_owned()]).to_vec();
+		let judgment = bench.judge(&FakeTool::new(|call| {
+			let word = call.argv().last().unwrap().to_string_lossy().into_owned();
+			ran(1, output_of(&word))
+		}));
+		let failure = &judgment.failed_list[0].failure;
+		let message_list: Vec<&str> = failure
+			.finding_list
+			.iter()
+			.map(|finding| finding.message.as_str())
+			.collect();
+		assert_eq!(message_list.len(), 3, "{order:?} {message_list:?}");
+		assert_eq!(message_list[2], "cannot link the program", "{order:?}");
+		assert_eq!(failure.left_out.count, 1, "{order:?}");
+	}
+}

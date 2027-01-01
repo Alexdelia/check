@@ -1,3 +1,4 @@
+use crate::guess::anchor::Anchor;
 use crate::guess::file_search::Hit;
 use crate::guess::line_message::{diagnostic, has_letter, is_telling, trimmed};
 use crate::guess::line_tone::{is_bad, is_chatter, is_command, is_progress};
@@ -19,14 +20,50 @@ pub(crate) enum Weight {
 	Progress,
 }
 
+impl Weight {
+	fn of(text_list: &[&str]) -> Self {
+		if text_list.iter().any(|text| is_bad(text)) {
+			Self::Bad
+		} else {
+			Self::Plain
+		}
+	}
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Mention<'run> {
-	pub is_alone: bool,
-	pub is_difference: bool,
+	pub anchor: Option<Anchor>,
+	pub form: MentionForm,
+	pub is_leading: bool,
 	pub known: Known<'run>,
 	pub message: String,
 	pub severity: Option<Severity>,
 	pub weight: Weight,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum MentionForm {
+	Alone,
+	Difference,
+	Summary,
+	Text,
+}
+
+impl MentionForm {
+	fn of(line: &str, is_alone: bool) -> Self {
+		let is_difference = DIFFERENCE_START_LIST
+			.iter()
+			.any(|start| line.starts_with(start));
+		if is_chatter(line) {
+			Self::Summary
+		} else if is_difference {
+			Self::Difference
+		} else if is_alone {
+			Self::Alone
+		} else {
+			Self::Text
+		}
+	}
 }
 
 impl Mention<'_> {
@@ -34,6 +71,8 @@ impl Mention<'_> {
 		let told = diagnostic(&self.message);
 		Finding {
 			code: told.code.map(ToOwned::to_owned),
+			column: self.anchor.and_then(|anchor| anchor.column),
+			line: self.line(),
 			severity: told.severity.or(self.severity).unwrap_or_default(),
 			..Finding::error(if is_severity(told.message) {
 				""
@@ -41,6 +80,10 @@ impl Mention<'_> {
 				told.message
 			})
 		}
+	}
+
+	pub(crate) fn line(&self) -> Option<u32> {
+		self.anchor?.line
 	}
 }
 
@@ -59,13 +102,11 @@ pub(crate) fn mention<'run>(
 	if is_setting(lead) || !(is_alone || hit.is_path_like()) {
 		return None;
 	}
-	let is_difference = DIFFERENCE_START_LIST
-		.iter()
-		.any(|start| line.starts_with(start));
 	let is_quoted = before.ends_with(QUOTE_LIST) && after.starts_with(QUOTE_LIST);
-	let message = if is_chatter(line) {
+	let form = MentionForm::of(line, is_alone);
+	let message = if form == MentionForm::Summary {
 		trimmed(line).to_owned()
-	} else if is_difference {
+	} else if form == MentionForm::Difference {
 		DIFFERENCE.to_owned()
 	} else if is_alone {
 		sentence_around(page, position)
@@ -81,14 +122,13 @@ pub(crate) fn mention<'run>(
 	};
 	let weight = if is_command(line) || is_progress(start, end) {
 		Weight::Progress
-	} else if [lead, rest, message.as_str()].into_iter().any(is_bad) {
-		Weight::Bad
 	} else {
-		Weight::Plain
+		Weight::of(&[lead, rest, &message])
 	};
 	Some(Mention {
-		is_alone,
-		is_difference,
+		anchor: None,
+		form,
+		is_leading: false,
 		known: hit.known,
 		message,
 		severity: lead_severity(lead),

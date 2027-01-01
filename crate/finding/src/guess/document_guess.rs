@@ -104,7 +104,8 @@ impl DocumentReader<'_, '_> {
 	}
 
 	fn read_walked(&mut self, document: &str) -> bool {
-		let draft_list = from_str::<Walked>(document).unwrap_or_default().draft_list;
+		let mut draft_list = from_str::<Walked>(document).unwrap_or_default().draft_list;
+		draft_list.retain(|draft| draft.finding.line.is_some() || !draft.place_list.is_empty());
 		let has_finding = !draft_list.is_empty();
 		for draft in draft_list {
 			if self.is_done() {
@@ -113,7 +114,7 @@ impl DocumentReader<'_, '_> {
 			}
 			let address_list: Vec<&str> =
 				draft.place_list.iter().map(|place| &*place.text).collect();
-			if draft.is_bare {
+			if draft.is_bare() {
 				self.add_bare(&address_list);
 			} else {
 				self.add(draft.finding, &address_list);

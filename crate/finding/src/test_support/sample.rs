@@ -10,6 +10,7 @@ pub(crate) const CARGO_MACRO: &[u8] = include_bytes!("sample/cargo-macro.jsonl")
 pub(crate) const CARGO_MANIFEST_KEY: &[u8] = include_bytes!("sample/cargo-manifest-key.jsonl");
 pub(crate) const CARGO_OUTDATED: &[u8] = include_bytes!("sample/cargo-outdated.jsonl");
 pub(crate) const CARGO_TYPE: &[u8] = include_bytes!("sample/cargo-type.jsonl");
+pub(crate) const CHECKOV_JSON: &[u8] = include_bytes!("sample/checkov.json");
 pub(crate) const HADOLINT_SARIF: &[u8] = include_bytes!("sample/hadolint.sarif");
 pub(crate) const LYCHEE_JSON: &[u8] = include_bytes!("sample/lychee.json");
 pub(crate) const RUFF_JSON: &[u8] = include_bytes!("sample/ruff.json");
@@ -17,6 +18,7 @@ pub(crate) const RUFF_SARIF: &[u8] = include_bytes!("sample/ruff.sarif");
 pub(crate) const SEMGREP_JSON: &[u8] = include_bytes!("sample/semgrep.json");
 pub(crate) const SQLFLUFF_JSON: &[u8] = include_bytes!("sample/sqlfluff.json");
 pub(crate) const STATIX_JSON: &[u8] = include_bytes!("sample/statix.json");
+pub(crate) const TRIVY_JSON: &[u8] = include_bytes!("sample/trivy.json");
 
 pub(crate) const DEFAULT_LIST: &[(&str, &str)] = &[
 	("actionlint", include_str!("sample/default/actionlint.txt")),

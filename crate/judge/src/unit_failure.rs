@@ -21,14 +21,32 @@ pub(crate) struct UnitFailure {
 }
 
 impl UnitFailure {
+	const fn is_explained(&self) -> bool {
+		let is_guessed = self.guess.is_whole && !self.guess.finding_list.is_empty();
+		is_guessed || self.is_told_beside || !self.finding_list.is_empty() || self.text.is_empty()
+	}
+
 	pub(crate) fn join(&mut self, other: Self) {
+		if *self == Self::default() {
+			*self = other;
+			return;
+		}
+		let is_whole = self.is_explained() && other.is_explained();
 		if self.code == 0_i32 {
 			self.code = other.code;
 		}
 		self.group = joined(&self.group, other.group);
 		self.finding_list.extend(other.finding_list);
-		self.guess = joined_guess(mem::take(&mut self.guess), other.guess);
-		self.is_told_beside |= other.is_told_beside;
+		self.guess = Guess {
+			finding_list: [
+				mem::take(&mut self.guess.finding_list),
+				other.guess.finding_list,
+			]
+			.concat(),
+			is_whole,
+			left_out: self.guess.left_out.with(other.guess.left_out),
+		};
+		self.is_told_beside &= other.is_told_beside;
 		if other.text.is_empty() || other.text == self.text {
 			return;
 		}
@@ -122,20 +140,6 @@ fn joined(known: &Arc<BTreeSet<Subject>>, next: Arc<BTreeSet<Subject>>) -> Arc<B
 		next
 	} else {
 		Arc::new(known.union(&next).cloned().collect())
-	}
-}
-
-fn joined_guess(known: Guess, other: Guess) -> Guess {
-	if known.finding_list.is_empty() {
-		return other;
-	}
-	if other.finding_list.is_empty() {
-		return known;
-	}
-	Guess {
-		finding_list: [known.finding_list, other.finding_list].concat(),
-		is_whole: known.is_whole && other.is_whole,
-		left_out: known.left_out.with(other.left_out),
 	}
 }
 

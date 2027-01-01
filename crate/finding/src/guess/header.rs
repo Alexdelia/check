@@ -24,6 +24,7 @@ pub(crate) struct Header<'run> {
 	pub indent: Option<usize>,
 	pub is_used: bool,
 	pub known: Known<'run>,
+	pub mention: usize,
 }
 
 #[derive(Debug, Default, Eq, PartialEq)]
