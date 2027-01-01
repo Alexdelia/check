@@ -9,7 +9,7 @@ use crate::sandbox::{PLAIN, SHELL, Sandbox, staged, worktree};
 fn program(sandbox: &Sandbox, name: &str) -> PathBuf {
 	let path = sandbox.path(name);
 	fs::create_dir_all(path.parent().unwrap()).unwrap();
-	fs::write(&path, "").unwrap();
+	let _: u64 = fs::copy(sandbox.path("running/environment-program"), &path).unwrap();
 	fs::set_permissions(&path, Permissions::from_mode(0o755)).unwrap();
 	path
 }

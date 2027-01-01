@@ -1,6 +1,7 @@
 use serde::Deserialize;
+use serde::de::IgnoredAny;
 
-use crate::document::{Piece, piece_list, position};
+use crate::document::{Piece, Span, piece_list, position, span_iter};
 
 #[derive(Debug, Deserialize, PartialEq, Eq)]
 struct Item {
@@ -62,4 +63,28 @@ fn position_out_of_range_is_unknown() {
 			"{line}"
 		);
 	}
+}
+
+#[test]
+fn lines_that_stay_open_are_read_no_further_than_their_length() {
+	let line = format!("{{\"a\":[\"{long}\",\n", long = "x".repeat(20_000));
+	let text = line.repeat(300);
+	let piece_list = piece_list::<IgnoredAny>(&text);
+	assert_eq!(piece_list.last(), Some(&Piece::Unread));
+	assert!(piece_list.len() < 20, "{count}", count = piece_list.len());
+	let span_list: Vec<Span<'_>> = span_iter(&text).collect();
+	assert_eq!(span_list, [Span::Text(&text)]);
+}
+
+#[test]
+fn text_between_documents_is_one_span() {
+	let span_list: Vec<Span<'_>> = span_iter("a\nb\n{\"id\":1}\n[x]\n[1]\n").collect();
+	assert_eq!(
+		span_list,
+		[
+			Span::Text("a\nb\n"),
+			Span::Document("{\"id\":1}"),
+			Span::Text("[x]\n[1]\n"),
+		]
+	);
 }

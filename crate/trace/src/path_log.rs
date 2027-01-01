@@ -53,7 +53,7 @@ impl PathLog {
 		self.note(path, Moment::Write, false, line);
 	}
 
-	fn name(&self, path: Vec<u8>) -> Vec<u8> {
+	pub(crate) fn name(&self, path: Vec<u8>) -> Vec<u8> {
 		self.real_folder_set.reduced(normal(path))
 	}
 

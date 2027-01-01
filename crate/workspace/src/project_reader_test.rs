@@ -22,7 +22,7 @@ fn target_only_the_disk_holds_leads_to_its_modules() {
 		file: Path::new("check.toml"),
 		shared: SharedContent::default(),
 	};
-	let project = reader.project(&disk_view(&root, &listing)).unwrap();
+	let project = reader.project(&disk_view(&root, &listing), None).unwrap();
 	let path_set = project.check_list[0].file.path_set.as_ref().unwrap();
 	let found_list: Vec<&PathBuf> = path_set.iter().collect();
 	assert_eq!(

@@ -1,0 +1,17 @@
+commit = "496a9db8afade4e21334133af92fabff15f7cf4e"
+count = ["cargo-nextest"]
+image = "rust"
+replay = 5
+source = ["crates/**/*.rs", "tests/*.rs", "build.rs", "Cargo.toml"]
+url = "https://github.com/BurntSushi/ripgrep"
+setting = """
+preset = ["test"]
+
+[check.test]
+stage = "commit"
+"""
+
+[check.test]
+command = ["cargo", "nextest", "run", "--locked", "--workspace", "--no-fail-fast"]
+finding = true
+reader = "nextest"

@@ -1,7 +1,8 @@
 use std::fs;
+use std::path::Path;
 use std::thread::scope;
 
-use workspace::{Host, Opening, ShellState, open};
+use workspace::{Host, Opening, STORE_FOLDER, ShellState, open};
 
 use crate::sandbox::{PLAIN, Sandbox, variable, worktree};
 
@@ -35,12 +36,16 @@ fn flake_that_never_stops_changing_ends_as_a_failed_shell() {
 #[test]
 fn file_edited_during_the_build_is_seen() {
 	let sandbox = Sandbox::with_shell(&format!(
-		"{MOVE_ONCE} sed -i 's/check.a/check.b/' check.toml; echo new >new.txt; }}"
+		"{MOVE_ONCE} sed -i 's/\"true\"/\"false\"/' check.toml; echo new >new.txt; }}"
 	));
 
 	let workspace = sandbox.ready(&worktree());
 
-	assert_eq!(workspace.project.check_list[0].name, "b");
+	assert!(
+		workspace.project.check_list[0]
+			.definition()
+			.contains("false")
+	);
 	assert_eq!(workspace.listing, workspace.disk().unwrap());
 	assert_eq!(sandbox.nix_folder_list().len(), 1);
 }
@@ -75,6 +80,7 @@ fn shell_built_for_another_opening_is_waited_for() {
 	let cache = sandbox.host();
 	let caller = &sandbox.caller;
 	let capture = sandbox.capture;
+	let running = &sandbox.running;
 
 	scope(|threads| {
 		for _ in 0_i32..3_i32 {
@@ -84,10 +90,12 @@ fn shell_built_for_another_opening_is_waited_for() {
 					cache: own_cache,
 					caller,
 					capture,
+					has_terminal: false,
 					notice: &|_| {},
 					pause: &|| Ok(()),
-					running: None,
+					running: running.clone(),
 					shell_built_after: None,
+					store: Path::new(STORE_FOLDER),
 				};
 				let Opening::Ready(ready) = open(&host, &worktree()).unwrap() else {
 					panic!("pinned");

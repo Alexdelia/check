@@ -5,7 +5,7 @@ use app::{Context, Exit};
 use clock::{Clock as _, SystemClock};
 use engine::{EngineHost, Output, RunOption, RunRequest, TypedScope};
 use launcher::FileLimit;
-use plan::PlanOption;
+use plan::{CheckChoice, PlanOption};
 use setting::Stage;
 use ui::OutputOption;
 use workspace::{
@@ -44,6 +44,7 @@ pub(crate) fn run_command(
 		caller: &host.caller,
 		capture: host.capture,
 		file_limit: Some(FileLimit::raised()),
+		has_terminal: host.has_terminal,
 		running: host.running.as_ref(),
 		started: clock.elapsed(),
 	};
@@ -68,6 +69,11 @@ pub(crate) fn request(
 		fix: run.action.fix,
 		open: opened(run, setting),
 		option: PlanOption {
+			choice: if run.format.is_only {
+				CheckChoice::Format
+			} else {
+				CheckChoice::Every
+			},
 			force: run.selection.force,
 			full: run.selection.full,
 			name_list: run.selection.name_list.clone(),
@@ -110,6 +116,7 @@ fn opened(run: &RunArgument, setting: SettingRequest) -> OpenRequest {
 			(None, true) => BaseRule::Head,
 			(None, false) => BaseRule::Configured,
 		},
+		is_full: run.selection.full,
 		setting,
 		target: match (&run.target.commit, run.target.staged) {
 			(Some(revision), _) => Target::Commit(revision.clone()),

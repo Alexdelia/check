@@ -1,0 +1,7 @@
+# a new dart_test.yaml that names a missing test, looked for in vain before
+diff --git a/pkgs/shelf/dart_test.yaml b/pkgs/shelf/dart_test.yaml
+new file mode 100644
+--- /dev/null
++++ b/pkgs/shelf/dart_test.yaml
+@@ -0,0 +1 @@
++paths: [test/zebra_test.dart]

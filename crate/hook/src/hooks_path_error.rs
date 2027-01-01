@@ -13,7 +13,9 @@ pub(crate) fn not_a_directory(
 ) -> Result<HookError, HookError> {
 	let error = HookError::at(path, "not a directory, so git runs no hook");
 	Ok(match setting {
-		Some(found) => error.with_help(&hooks_path_repair(git, found)?),
+		Some(found) => error
+			.of_setting()
+			.with_help(&hooks_path_repair(git, found)?),
 		None => error,
 	})
 }
@@ -38,6 +40,7 @@ pub(crate) fn outside_setting(
 				origin = setting.origin_path().display()
 			),
 		)
+		.of_setting()
 		.with_help(&hooks_path_repair(git, setting)?),
 	))
 }
@@ -57,10 +60,11 @@ pub(crate) fn relative_setting(
 			value = setting.value().display()
 		),
 	)
+	.of_setting()
 	.with_help(&hooks_path_repair(git, setting)?))
 }
 
-fn relative_folder_list(
+pub(crate) fn relative_folder_list(
 	git: &GitQuery<'_>,
 	setting: &HooksPathSetting,
 ) -> Result<Vec<PathBuf>, HookError> {

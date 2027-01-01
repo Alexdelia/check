@@ -104,20 +104,28 @@ impl From<GitError> for Failure {
 
 impl From<HookError> for Failure {
 	fn from(error: HookError) -> Self {
-		Self::new(Exit::Usage, error.message).with_plain_help(error.help.as_deref())
+		let exit = if error.is_of_setting {
+			Exit::Config
+		} else {
+			Exit::Usage
+		};
+		Self::new(exit, error.message).with_plain_help(error.help.as_deref())
 	}
 }
 
 impl From<OpenError> for Failure {
 	fn from(error: OpenError) -> Self {
+		let help = error.help.or_else(|| {
+			let log = error.cause?.log?;
+			Some(format!("the whole output: {log}", log = log.display()))
+		});
 		Self {
 			place: error.path.map(|path| Place {
 				column: error.column,
 				line: error.line,
 				path,
 			}),
-			..Self::new(problem_exit(error.kind), error.message)
-				.with_plain_help(error.help.as_deref())
+			..Self::new(problem_exit(error.kind), error.message).with_plain_help(help.as_deref())
 		}
 	}
 }

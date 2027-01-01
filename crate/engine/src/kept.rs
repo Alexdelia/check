@@ -17,12 +17,15 @@ use crate::judged::Judged;
 use crate::movement::Movement;
 use crate::recorded::{OwnTrace, keep_recorded};
 use crate::ruling::Outcome;
+use crate::shared_package::{moved_refusal, package_refusal};
 use crate::stored::Keeping;
 use crate::trace_report::FirstRun;
 use crate::tracing::RunTrace;
 use crate::unkeyed_input::unkeyed_message;
 use crate::writer::Writer;
 use crate::writer_memory::WriterMemory;
+
+const CHANGED_BY_THE_TRACE: &str = "it ran traced, and a program of it behaves otherwise then";
 
 enum Obstacle {
 	Note(String),
@@ -33,6 +36,19 @@ enum Obstacle {
 fn confirmed<'run>(job: &'run CheckJob<'_>, outcome: Outcome) -> Option<&'run FirstRun> {
 	let change = job.attempt.change.as_ref()?;
 	change.is_confirmed_by(outcome).then_some(&change.first)
+}
+
+fn is_failure_of_a_watched_run(
+	job: &CheckJob<'_>,
+	execution: &Execution<'_>,
+	judgment: &Judgment,
+) -> bool {
+	execution.is_watched(job) && !judgment.failed_list.is_empty()
+}
+
+fn keeps_part(job: &CheckJob<'_>) -> bool {
+	let check = &job.planned.check;
+	!check.recorded && check.cache != CacheRule::Never
 }
 
 fn keeping(job: &CheckJob<'_>, judgment: Judgment) -> Keeping {
@@ -53,6 +69,10 @@ pub(crate) fn kept<'call>(
 	mut end: CheckEnd,
 ) -> LocalFuture<'call, CheckEnd> {
 	Box::pin(async move {
+		if let Some(cause) = moved_refusal(job, execution).await {
+			end.warning_list.push(Warning::new(not_stored(&cause)));
+			return end;
+		}
 		let found = match obstacle(job, execution, &judged) {
 			None => recorded(job, execution, &judged.judgment, trace).await,
 			known => Ok(known),
@@ -73,25 +93,34 @@ pub(crate) fn kept<'call>(
 }
 
 pub(crate) fn can_keep_part(job: &CheckJob<'_>, execution: &Execution<'_>) -> bool {
-	let check = &job.planned.check;
-	let is_kept = !check.recorded && check.cache != CacheRule::Never;
-	is_kept && cargo_folder(check).is_none() && standing_obstacle(job, execution).is_none()
+	keeps_part(job)
+		&& cargo_folder(&job.planned.check).is_none()
+		&& standing_obstacle(job, execution).is_none()
 }
 
 pub(crate) fn kept_part<'call>(
 	job: &'call CheckJob<'call>,
 	execution: &'call Execution<'call>,
 	judged: Judged,
-) -> LocalFuture<'call, ()> {
+) -> LocalFuture<'call, bool> {
 	Box::pin(async move {
 		let judgment = &judged.judgment;
 		let is_empty = judgment.failed_list.is_empty() && judgment.passed_list.is_empty();
-		if is_empty || obstacle(job, execution, &judged).is_some() {
-			return;
+		if is_empty
+			|| !keeps_part(job)
+			|| is_failure_of_a_watched_run(job, execution, judgment)
+			|| obstacle(job, execution, &judged).is_some()
+			|| package_refusal(job, execution).await.is_some()
+		{
+			return false;
 		}
 		let part = keeping(job, judged.judgment);
-		stored(job, move || part.keep_part()).await;
+		is_stored(job, move || part.keep_part()).await
 	})
+}
+
+fn not_stored(cause: &str) -> String {
+	format!("{cause}: result not stored")
 }
 
 fn obstacle(job: &CheckJob<'_>, execution: &Execution<'_>, judged: &Judged) -> Option<Obstacle> {
@@ -103,22 +132,37 @@ fn obstacle(job: &CheckJob<'_>, execution: &Execution<'_>, judged: &Judged) -> O
 }
 
 fn standing_obstacle(job: &CheckJob<'_>, execution: &Execution<'_>) -> Option<Obstacle> {
-	if let Some(variable) = &job.ready.environment.package_variable {
-		return Some(Obstacle::Note(format!(
-			"{variable} leads out of /nix/store, its packages are not compared: result not stored"
-		)));
+	if let Some(cause) = &job.ready.environment.uncompared {
+		return Some(Obstacle::Note(not_stored(cause)));
 	}
 	if let Some(link) = &job.ready.unkeyed {
-		return Some(warned(format!(
-			"{link} leads to a folder too large to compare: result not stored",
+		return Some(warned(not_stored(&format!(
+			"{link} leads to a folder too large to compare",
 			link = link.display()
-		)));
+		))));
 	}
-	execution
-		.prepared
-		.blind_text
-		.as_ref()
-		.map(|_| Obstacle::Told)
+	if execution.prepared.blind_text.is_some() {
+		return Some(Obstacle::Told);
+	}
+	let is_changed_by_the_trace =
+		execution.is_watched(job) && execution.step.trace_report.borrow().has_change();
+	is_changed_by_the_trace.then(|| warned(not_stored(CHANGED_BY_THE_TRACE)))
+}
+
+pub(crate) fn storing_obstacle<'call>(
+	job: &'call CheckJob<'call>,
+	execution: &'call Execution<'call>,
+) -> LocalFuture<'call, Option<String>> {
+	Box::pin(async move {
+		match standing_obstacle(job, execution) {
+			Some(Obstacle::Note(text)) => Some(text),
+			Some(Obstacle::Warning(warning)) => Some(warning.message),
+			Some(Obstacle::Told) => execution.prepared.blind_text.clone(),
+			None => package_refusal(job, execution)
+				.await
+				.map(|cause| not_stored(&cause)),
+		}
+	})
 }
 
 fn recorded<'call>(
@@ -151,7 +195,7 @@ fn recorded<'call>(
 		let recorded = keep_recorded(job, own, outcome).await?;
 		Ok(match recorded {
 			RecordEnd::Kept => None,
-			RecordEnd::LeftOut(cause) => Some(warned(format!("{cause}: result not stored"))),
+			RecordEnd::LeftOut(cause) => Some(warned(not_stored(&cause))),
 		})
 	})
 }
@@ -230,6 +274,7 @@ pub(crate) fn share<'call>(
 		let shared = SharedEnd {
 			ended: job.run.session.clock().now(),
 			finding_list: end.finding_list.clone(),
+			left_out: end.left_out,
 			limit,
 			state,
 			text: end.text.clone(),
@@ -240,14 +285,25 @@ pub(crate) fn share<'call>(
 	})
 }
 
+fn is_stored<'call, Work>(job: &'call CheckJob<'call>, work: Work) -> LocalFuture<'call, bool>
+where
+	Work: FnOnce() -> io::Result<()> + Send + 'static,
+{
+	Box::pin(async move {
+		let written = on_thread(work).await.flatten();
+		if let Err(error) = &written {
+			job.run.warn_cache(error);
+		}
+		written.is_ok()
+	})
+}
+
 pub(crate) fn stored<'call, Work>(job: &'call CheckJob<'call>, work: Work) -> LocalFuture<'call, ()>
 where
 	Work: FnOnce() -> io::Result<()> + Send + 'static,
 {
 	Box::pin(async move {
-		if let Err(error) = on_thread(work).await.flatten() {
-			job.run.warn_cache(&error);
-		}
+		let _: bool = is_stored(job, work).await;
 	})
 }
 

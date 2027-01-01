@@ -99,6 +99,10 @@ impl TraceReport {
 		COST_OF_A_CALL.saturating_mul(u32::try_from(self.call_count).unwrap_or(u32::MAX))
 	}
 
+	pub(crate) fn has_change(&self) -> bool {
+		!self.changed_set.is_empty()
+	}
+
 	pub(crate) fn kind(&self, seen: &Seen) -> Option<ChangeKind> {
 		if self.lasting().is_some() {
 			return Some(ChangeKind::Lasting);
@@ -162,6 +166,7 @@ impl TraceReport {
 		is_slowed.then(|| Warning {
 			help: Some("list its input to run it without a trace".to_owned()),
 			message: "it ran traced, which made it slower".to_owned(),
+			names_check: false,
 		})
 	}
 }

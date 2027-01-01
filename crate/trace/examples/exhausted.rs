@@ -13,8 +13,7 @@ use trace::{Journal, KEPT_FILE_COUNT, Supervisor};
 
 const HERE: &str = ".";
 const LAST_TO_CLOSE: &str = "\n";
-const WAIT_UNTIL_NOTHING_IS_LEFT: &str =
-	"read -r -d '' _; echo >started; until [ -e exhausted ]; do sleep 0.01; done; exec \"$@\"";
+const WAIT_UNTIL_NOTHING_IS_LEFT: &str = "read -r -d '' _; echo >started; until [ -e exhausted ] || ((SECONDS >= 30)); do sleep 0.01; done; exec \"$@\"";
 
 fn hold_all() -> Vec<File> {
 	iter::repeat_with(|| File::open(HERE))

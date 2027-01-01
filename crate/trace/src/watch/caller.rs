@@ -5,15 +5,17 @@ use launcher::Place;
 
 use crate::action::{Action, ActionKind};
 use crate::byte_path::{is_absolute, joined, lexical, parent, path_buf};
+use crate::first_use::FirstUse;
 use crate::path_use::Moment;
 use crate::unseen::Unseen;
-use crate::watch::door::{folder_behind, outside_a_door, through_own_door};
+use crate::watch::door::{at_door, folder_behind, outside_a_door, through_own_door};
 use crate::watch::finding::Finding;
 use crate::watch::memory::Memory;
 use crate::watch::right::has_own_rights;
 use crate::watch::sight::{Sight, sight};
 use crate::watch::target::Target;
-use crate::watch::thing::Thing;
+use crate::watch::thing::{Thing, followed_stamp_at, stamp_at};
+use crate::witness::is_link;
 
 const FOLDER_END_LIST: [&[u8]; 3] = [b"/", b"/.", b"/.."];
 const HERE: Place = Place {
@@ -164,6 +166,9 @@ impl Caller<'_> {
 				path = path_buf(path.clone()).display()
 			))));
 		}
+		if let Some(first) = first_use(&path, &sight) {
+			self.tell(Finding::Named(path.clone(), first));
+		}
 		if let Some((real, stamp)) = sight.thing().and_then(Thing::seen) {
 			self.tell(Finding::Seen(real, stamp));
 		}
@@ -231,6 +236,25 @@ pub(crate) fn alias(path: Vec<u8>, real: Vec<u8>) -> Action {
 pub(crate) const fn descriptor_of(argument: u64) -> i32 {
 	let [first, second, third, fourth, ..] = argument.to_le_bytes();
 	i32::from_le_bytes([first, second, third, fourth])
+}
+
+fn first_use(path: &[u8], sight: &Sight) -> Option<FirstUse> {
+	if at_door(path).is_some() {
+		return None;
+	}
+	let Some(thing) = sight.thing() else {
+		return Some(FirstUse::leads_nowhere(stamp_at(path)));
+	};
+	if thing.real.as_deref() != Some(path) {
+		return Some(FirstUse {
+			own: stamp_at(path),
+			seen: Some(thing.stamp),
+		});
+	}
+	is_link(&thing.stamp).then(|| FirstUse {
+		own: Some(thing.stamp),
+		seen: followed_stamp_at(path).or(Some(thing.stamp)),
+	})
 }
 
 pub(crate) fn number(byte_list: &[u8]) -> u64 {

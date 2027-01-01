@@ -100,6 +100,20 @@ impl<'text> Entry<'text> {
 		Ok(list)
 	}
 
+	pub(crate) fn glob(&self) -> Result<String, SettingError> {
+		let text = self.string().map_err(|error| {
+			if self.value.get_ref().is_table() {
+				error.with_help(
+					"a regex is for 'file' and 'exclude', write a pattern such as 'src/'",
+				)
+			} else {
+				error
+			}
+		})?;
+		drop(Pattern::parse(&text).map_err(|cause| self.error(cause))?);
+		Ok(text)
+	}
+
 	pub(crate) fn glob_list(&self) -> Result<Vec<String>, SettingError> {
 		self.pattern_list("a list of patterns")
 	}
@@ -166,13 +180,7 @@ impl<'text> Entry<'text> {
 	pub(crate) fn pattern_list(&self, expected: &str) -> Result<Vec<String>, SettingError> {
 		self.element_list(expected)?
 			.iter()
-			.map(|element| {
-				let text = element.string()?;
-				match Pattern::parse(&text) {
-					Ok(_) => Ok(text),
-					Err(cause) => Err(element.error(cause)),
-				}
-			})
+			.map(Self::glob)
 			.collect()
 	}
 

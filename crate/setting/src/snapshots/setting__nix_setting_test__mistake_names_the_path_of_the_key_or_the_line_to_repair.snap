@@ -1,0 +1,39 @@
+---
+source: crate/setting/src/nix_setting_test.rs
+expression: shown
+---
+check.shellcheck.arguments: unknown key 'arguments'
+help: Some("did you mean 'argument'? keys: after, argument, cache, config, description, directory, enable, env, exclude, file, finding_exit, fix, hint, input, lane, marker, network, parser, pass_env, pass_exit, preset, program, slot, stage, timeout, variant, warning_fails")
+
+presets: unknown key 'presets'
+help: Some("did you mean 'preset'? keys: base, check, exclude, extend, hook, minimum_version, preset, shell, timeout")
+
+preset: unknown preset 'typo'
+help: Some("did you mean 'typos' or 'ty'?")
+
+check.own.command: key 'command' must be a list of strings, not a string
+help: Some("write command = [\"jq\", \".\"]")
+
+check.typos.config: file 'gone.toml' does not exist
+help: Some("a path is relative to the repo root, or absolute")
+
+shell: the setting written in nix cannot choose its own dev shell
+help: Some("write [shell] in check.toml")
+
+minimum_version: check 900.0.0 or newer is needed, 0.1.0 is running
+help: Some("nix profile upgrade check")
+
+check.toml:1:19: check 900.0.0 or newer is needed, 0.1.0 is running
+help: Some("nix flake update check")
+
+check.toml:1:1: 2 settings: config = true takes the one written in nix, 'preset' stands here
+help: Some("move 'preset' into the setting of the flake, or take config = true out")
+
+check.toml:4:2: 2 settings: config = true takes the one written in nix, 'check' stands here
+help: Some("move 'check' into the setting of the flake, or take config = true out")
+
+dx/shell.toml:3:1: config = true counts only in check.toml
+help: Some("move it below [shell] in check.toml")
+
+check.toml:3:1: the setting is written in nix, its dev shell was not asked
+help: None

@@ -1,3 +1,5 @@
+use std::fs;
+
 use crate::project::{Project, engine_program};
 
 const COUNT: usize = 24;
@@ -28,6 +30,24 @@ fn side_by_side(pause: &str) -> String {
 	format!(
 		"for turn in {{1..8}}; do (read -r word <word.txt; sleep {pause}; read -r word <word.txt) & done; wait"
 	)
+}
+
+fn limits_told_by(setting: &str, tool: &str, word_list: &str) -> String {
+	let mut project = Project::new(setting);
+	project.set("CHECK_SHELL", "");
+	project.write("a.txt", "a\n");
+	project.commit("files");
+	project.tool(tool, "ulimit -S -n >>\"$top/limit\"; shift 2; exec \"$@\"");
+	let engine = engine_program().display().to_string();
+	let script = format!("ulimit -S -n 300; exec \"$0\" {word_list}");
+	drop(project.run("bash", &["-c", &script, &engine]));
+	fs::read_to_string(project.path("limit")).unwrap_or_default()
+}
+
+#[test]
+fn tool_of_the_environment_keeps_the_limit_of_open_files_of_the_caller() {
+	let setting = "[shell]\ncommand = [\"tool\", \"exec\", \"--\"]\n\n[check.a]\ncommand = [\"true\"]\ninput = [\"*.txt\"]\n";
+	assert_eq!(limits_told_by(setting, "tool", "run full"), "300\n");
 }
 
 #[test]

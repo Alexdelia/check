@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::io::{self, ErrorKind};
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -18,6 +19,7 @@ const GRACE: Duration = Duration::from_secs(2);
 pub(crate) struct LongCapture {
 	base: &'static dyn Capture,
 	interrupt: OnceLock<Interrupt>,
+	lowered_limit: Option<OsString>,
 	runtime: fn() -> io::Result<Runtime>,
 }
 
@@ -41,11 +43,13 @@ impl Capture for LongCapture {
 		let runtime = (self.runtime)()?;
 		let _entered = runtime.enter();
 		let clock = SystemClock::start();
+		let word_list = self.lowered_limit.clone().into_iter().collect();
+		let program = call_program(call).tell_launcher(word_list);
 		let run = LongRun {
 			captured: Captured::default(),
 			listener: ProcessSignal.listen(&clock)?,
 			child: Real::new(UninheritedEnv::NONE)
-				.spawn(&call_program(call), None, &clock)
+				.spawn(&program, None, &clock)
 				.map_err(|error| error.source)?,
 			clock: &clock,
 			interrupt: &self.interrupt,
@@ -65,11 +69,13 @@ impl LongCapture {
 
 	pub(crate) fn of_process(
 		base: &'static dyn Capture,
+		lowered_limit: Option<OsString>,
 		runtime: fn() -> io::Result<Runtime>,
 	) -> &'static Self {
 		Box::leak(Box::new(Self {
 			base,
 			interrupt: OnceLock::new(),
+			lowered_limit,
 			runtime,
 		}))
 	}

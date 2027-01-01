@@ -1,0 +1,5 @@
+t.md:3:1: [MD012] Multiple consecutive blank lines between content (3 found, 1 allowed) [*]
+t.md:5:9: [MD057] Relative link 'none.md' does not exist
+
+Issues: Found 2 issues in 1 file (39ms)
+Run `rumdl fmt` to automatically fix 1 of the 2 issues

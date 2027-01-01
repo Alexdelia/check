@@ -17,6 +17,7 @@ use crate::movement::{Movement, Watch};
 use crate::renewal::renewed_at_once;
 use crate::retrial::{RunEnd, retrial};
 use crate::ruling::Outcome;
+use crate::shared_package::{broken_end, changed_package};
 use crate::tracing::{RunTrace, run_trace};
 use crate::unit_flow::kept_ended;
 use crate::untracked_input::untracked_warning;
@@ -31,11 +32,10 @@ pub(crate) fn concluded<'call>(
 ) -> LocalFuture<'call, AttemptEnd> {
 	Box::pin(async move {
 		if job.is_stopped() {
-			kept_ended(job, execution).await;
-			return AttemptEnd::ended(with_failure_list(
-				&judged.judgment.failure_list(),
-				job.stopped_end(),
-			));
+			return stopped(job, execution, &judged).await;
+		}
+		if let Some(end) = package_end(job, execution).await {
+			return AttemptEnd::ended(end);
 		}
 		let ended = job.run.session.clock().now();
 		let end = warned_end(job, execution, &judged);
@@ -99,6 +99,33 @@ fn found_writer<'call>(
 	})
 }
 
+fn guessed_warning(job: &CheckJob<'_>, end: &CheckEnd) -> Option<Warning> {
+	let name = job.ready.environment.guessed.as_ref()?;
+	end.is_failure().then(|| Warning {
+		help: Some("activate the one it needs, or name it .venv".to_owned()),
+		message: format!("ran in {name}, the only environment found"),
+		names_check: false,
+	})
+}
+
+fn package_end<'call>(
+	job: &'call CheckJob<'call>,
+	execution: &'call Execution<'call>,
+) -> LocalFuture<'call, Option<CheckEnd>> {
+	Box::pin(async move {
+		match changed_package(job, execution).await {
+			Ok(found) => {
+				let end = broken_end(found?);
+				share(job, execution, &end, None).await;
+				Some(end)
+			}
+			Err(error) => Some(CheckEnd::broken(format!(
+				"cannot read the packages it used: {error}"
+			))),
+		}
+	})
+}
+
 fn without_outcome<'call>(
 	job: &'call CheckJob<'call>,
 	execution: &'call Execution<'call>,
@@ -141,6 +168,20 @@ fn seen_movement(
 	}
 }
 
+fn stopped<'call>(
+	job: &'call CheckJob<'call>,
+	execution: &'call Execution<'call>,
+	judged: &'call Judged,
+) -> LocalFuture<'call, AttemptEnd> {
+	Box::pin(async move {
+		kept_ended(job, execution).await;
+		AttemptEnd::ended(with_failure_list(
+			&judged.judgment.failure_list(),
+			job.stopped_end(),
+		))
+	})
+}
+
 fn warned_end(job: &CheckJob<'_>, execution: &Execution<'_>, judged: &Judged) -> CheckEnd {
 	let mut end = verdict_end(job, execution, &judged.judgment);
 	end.warning_list
@@ -152,5 +193,7 @@ fn warned_end(job: &CheckJob<'_>, execution: &Execution<'_>, judged: &Judged) ->
 		job.planned,
 		job.ready,
 	));
+	let guessed = guessed_warning(job, &end);
+	end.warning_list.extend(guessed);
 	end
 }

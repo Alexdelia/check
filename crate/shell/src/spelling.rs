@@ -34,6 +34,21 @@ pub(crate) fn path_spelling_list(path: &Path) -> Vec<PathBuf> {
 		.collect()
 }
 
+pub(crate) fn plain_spelling(name: &OsStr, spelled: &OsStr) -> OsString {
+	let byte_list = spelled.as_bytes();
+	let name_text = name.to_string_lossy();
+	[
+		byte_list.split_first().map(|(_, rest)| rest),
+		byte_list.split_last().map(|(_, rest)| rest),
+	]
+	.into_iter()
+	.flatten()
+	.map(OsStr::from_bytes)
+	.find(|plain| other_spelling(&name_text, plain) == spelled)
+	.unwrap_or(spelled)
+	.to_owned()
+}
+
 pub(crate) fn tidy_path(path: &Path) -> PathBuf {
 	path.components().collect()
 }

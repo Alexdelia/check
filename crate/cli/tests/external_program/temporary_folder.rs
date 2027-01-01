@@ -49,3 +49,22 @@ fn folders_that_cannot_be_written_are_the_same_refusal_everywhere() {
 		}
 	}
 }
+
+#[test]
+fn failure_is_told_new_and_stored_without_a_folder_for_its_log() {
+	let project = Project::sample();
+	let nowhere = project.outside("nowhere/at/all");
+	project.write("data.txt", "forbidden\n");
+	for _ in 0_i32..2_i32 {
+		let judged = ended(
+			project
+				.command(&project.root())
+				.arg("--full")
+				.env("TMPDIR", &nowhere),
+		);
+		assert_eq!(judged.code, Some(1_i32), "{judged:?}");
+		assert!(judged.output.contains("KO word"), "{judged:?}");
+		let lost_count = judged.output.matches("No such file or directory").count();
+		assert_eq!(lost_count, 1, "{judged:?}");
+	}
+}

@@ -12,6 +12,7 @@ fn shell(value: &str) -> ShellEnv {
 	ShellEnv {
 		path_list: Vec::new(),
 		variable_map: [("DX_DIR".into(), value.into())].into(),
+		..ShellEnv::default()
 	}
 }
 

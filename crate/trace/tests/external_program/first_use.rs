@@ -53,3 +53,54 @@ fn file_made_by_the_command_has_no_stamp() {
 		assert_eq!(first_stamp(&trace, &project, name), None, "{name}");
 	}
 }
+
+#[test]
+fn used_link_has_its_own_stamp_and_the_one_of_its_file() {
+	for script in ["[ -L link ]", "[ -f link ]", "read -r line <link"] {
+		let project = Project::with_supervisor();
+		project.write("input", "good\n");
+		project.link("input", "link");
+		let [link, input] = ["link", "input"].map(|name| stamp_of(&project, name));
+		let trace = project.trace(&["-c", script]);
+		let path = project.path("link");
+		assert_eq!(trace.first_own_map.get(&path), Some(&link), "{script}");
+		assert_eq!(trace.first_seen_map.get(&path), Some(&input), "{script}");
+	}
+}
+
+#[test]
+fn link_moved_only_when_it_was_replaced() {
+	let project = Project::with_supervisor();
+	project.write("one/input", "good\n");
+	project.link("one", "two");
+	project.link("one/input", "link");
+	let trace = project.trace(&["-c", "read -r line <link"]);
+	assert_eq!(project.moved_list(&trace), Vec::<String>::new());
+	project.link("two/input", "link");
+	assert_eq!(project.moved_list(&trace), ["link"]);
+}
+
+#[test]
+fn file_that_became_a_link_to_itself_and_a_link_that_became_its_file_moved() {
+	let project = Project::with_supervisor();
+	project.write("file", "good\n");
+	project.write("other", "good\n");
+	project.link("other", "link");
+	let trace = project.trace(&["-c", "read -r line <file; read -r line <link"]);
+	assert_eq!(project.moved_list(&trace), Vec::<String>::new());
+	fs::rename(project.path("file"), project.path("aside")).unwrap();
+	project.link("aside", "file");
+	fs::rename(project.path("other"), project.path("link")).unwrap();
+	assert_eq!(project.moved_list(&trace), ["file", "link", "other"]);
+}
+
+#[test]
+fn link_to_nothing_and_a_name_that_is_not_there_moved_only_when_they_changed() {
+	let project = Project::with_supervisor();
+	project.link("nothing", "link");
+	let trace = project.trace(&["-c", "[ ! -e link ] && [ ! -e gone ]"]);
+	assert_eq!(project.moved_list(&trace), Vec::<String>::new());
+	project.link("nothing", "gone");
+	project.remove("link");
+	assert_eq!(project.moved_list(&trace), ["gone", "link"]);
+}

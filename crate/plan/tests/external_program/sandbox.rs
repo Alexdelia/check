@@ -11,11 +11,11 @@ use clock::ManualClock;
 use environment::Caller;
 use jiff::Timestamp;
 use once::{Key, Store};
-use plan::{Plan, PlanOption, PlanRequest, PlanState, plan};
+use plan::{CheckChoice, Plan, PlanOption, PlanRequest, PlanState, plan};
 use setting::Stage;
 use tempfile::TempDir;
 use verdict::{Subject, VerdictStore};
-use workspace::{CacheFolder, Host, OpenRequest, Opening, Target, Workspace, open};
+use workspace::{CacheFolder, Host, OpenRequest, Opening, STORE_FOLDER, Target, Workspace, open};
 
 use crate::isolated_capture::IsolatedCapture;
 
@@ -62,6 +62,7 @@ impl Sandbox {
 			caller: Caller {
 				directory: root.clone(),
 				variable_map: self.caller.variable_map.clone(),
+				..Caller::default()
 			},
 			capture: self.capture,
 			folder: Arc::clone(&self.folder),
@@ -168,10 +169,12 @@ impl Sandbox {
 					("HOME".into(), real.clone().into()),
 					("PATH".into(), search_path),
 				]),
+				..Caller::default()
 			},
 			capture: Box::leak(Box::new(IsolatedCapture { home: real })),
 			folder,
 			option: PlanOption {
+				choice: CheckChoice::Every,
 				force: false,
 				full: false,
 				name_list: Vec::new(),
@@ -192,10 +195,12 @@ impl Sandbox {
 				cache: CacheFolder::new(self.path("cache")),
 				caller: &self.caller,
 				capture: self.capture,
+				has_terminal: false,
 				notice: &|text| panic!("{text}"),
 				pause: &|| Ok(()),
 				running: None,
 				shell_built_after: None,
+				store: Path::new(STORE_FOLDER),
 			},
 			&OpenRequest {
 				target,

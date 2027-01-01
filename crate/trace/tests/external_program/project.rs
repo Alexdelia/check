@@ -2,20 +2,24 @@ use std::env;
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, BufReader};
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::{Duration, UNIX_EPOCH};
 
 use capture::{Call, Capture as _, Captured, System};
 use launcher::launcher_argument_list;
 use tempfile::TempDir;
 use trace::{
-	Journal, KEPT_FILE_COUNT, Place, RecordedInput, Report, Supervised, Supervisor, Trace,
-	tracer_argument_list,
+	Access, Journal, KEPT_FILE_COUNT, Place, ProjectRoot, RecordedInput, Report, Role, StampTable,
+	Supervised, Supervisor, Trace, changed_input, tracer_argument_list, used_list,
 };
 
 use crate::program::{launcher, program_on_path};
 
+const EXCLUDE_FILE: &str = "info/exclude";
 const IGNORED_LIST: [&str; 3] = [".git", "home", "ignored"];
+const MUCH_LATER: Duration = Duration::from_secs(4_000_000_000);
 const NOTHING: &str = ":";
 
 pub(crate) struct Project {
@@ -41,6 +45,10 @@ impl Project {
 			.env("TMPDIR", &home)
 	}
 
+	pub(crate) fn changed_input(&self, trace: &Trace) -> Option<PathBuf> {
+		self.with_place(|place| changed_input(trace, place))
+	}
+
 	pub(crate) fn difference(&self, recorded: &RecordedInput) -> Option<String> {
 		self.with_place(|place| recorded.difference(place))
 			.unwrap()
@@ -52,6 +60,24 @@ impl Project {
 		let supervised = self.supervisor().expect(&journal);
 		*self.journal.lock().unwrap() = journal;
 		supervised
+	}
+
+	pub(crate) fn link(&self, target: &str, name: &str) {
+		let path = self.path(name);
+		let _: Option<()> = fs::remove_file(&path).ok();
+		symlink(target, path).unwrap();
+	}
+
+	pub(crate) fn moved_list(&self, trace: &Trace) -> Vec<String> {
+		let later = UNIX_EPOCH.checked_add(MUCH_LATER).unwrap();
+		let used_list = self.with_place(|place| used_list(trace, later, place));
+		let inside =
+			|path: PathBuf| Some(path.strip_prefix(&self.root).ok()?.display().to_string());
+		StampTable::default()
+			.moved_list(&used_list, 1)
+			.into_iter()
+			.filter_map(inside)
+			.collect()
 	}
 
 	fn new() -> Self {
@@ -201,12 +227,24 @@ impl Project {
 				.iter()
 				.any(|name| path.starts_with(self.path(name)))
 		};
-		act(&Place {
-			fixed: &|_| false,
-			ignored: &ignored,
-			root: &self.root,
-			tracked: &|_| None,
-		})
+		let root = ProjectRoot::new(&self.root);
+		let role = |path: &Path, _: Access| {
+			let name = root.name(path);
+			if ignored(path) && !name.ends_with(EXCLUDE_FILE) {
+				Role::Never
+			} else if name.is_relative() {
+				Role::Tree {
+					id: None,
+					path: name,
+				}
+			} else {
+				Role::Environment(name)
+			}
+		};
+		let table = StampTable::default();
+		act(&Place::new(&self.root, &role, &|path, metadata| {
+			table.content(path, metadata)
+		}))
 	}
 
 	pub(crate) fn with_supervisor() -> Self {

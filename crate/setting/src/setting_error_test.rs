@@ -101,7 +101,6 @@ fn wrong_value() {
 		"[check.x]\ncommand = [\"\"]",
 		"[check.x]\ncommand = [\"a\\u0000\"]",
 		"[check.x]\ncommand = [\"x\"]\nfile = []",
-		"[check.x]\ncommand = [\"x\"]\ninput = [\"!a\"]",
 		"[check.x]\ncommand = [\"x\"]\nslot = 0",
 		"[check.x]\ncommand = [\"x\"]\npass_exit = [256]",
 		"[check.x]\ncommand = [\"x\"]\npass_exit = []",

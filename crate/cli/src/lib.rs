@@ -15,6 +15,7 @@ mod doctor_probe;
 mod duration_argument;
 #[cfg(test)]
 mod duration_argument_test;
+mod environment_status;
 mod failure;
 mod failure_document;
 mod folder_content;
@@ -46,9 +47,15 @@ mod run_command;
 #[cfg(test)]
 mod run_command_test;
 mod screen;
+mod shell_project;
+#[cfg(test)]
+mod shell_project_test;
 mod snapshot_place;
 #[cfg(test)]
 mod snapshot_place_test;
+mod stable_program;
+#[cfg(test)]
+mod stable_program_test;
 mod standard_input;
 mod table;
 #[cfg(test)]

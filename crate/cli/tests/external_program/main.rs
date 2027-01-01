@@ -11,6 +11,8 @@ mod config;
 #[cfg(test)]
 mod doctor;
 #[cfg(test)]
+mod found_environment;
+#[cfg(test)]
 mod help;
 #[cfg(test)]
 mod hidden_finding;
@@ -24,6 +26,8 @@ mod json;
 mod launcher;
 #[cfg(test)]
 mod list;
+#[cfg(test)]
+mod lost_hook;
 #[cfg(test)]
 mod odd_name;
 #[cfg(test)]
@@ -46,6 +50,8 @@ mod run;
 mod setting_choice;
 #[cfg(test)]
 mod setting_hook;
+#[cfg(test)]
+mod shared_package;
 #[cfg(test)]
 mod target_runner;
 #[cfg(test)]

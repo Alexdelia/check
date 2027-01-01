@@ -12,6 +12,8 @@ fn folder_is_private_and_holds_a_repository_only_without_git() {
 	let work = WorkFolder::create(&sandbox.request("key")).unwrap();
 	let mode = fs::metadata(work.path()).unwrap().permissions().mode();
 	assert_eq!(mode & 0o777, 0o700);
+	let file = fs::metadata(work.environment()).unwrap();
+	assert_eq!(file.permissions().mode() & 0o777, 0o600);
 	assert!(work.git().join("HEAD").is_file());
 	assert_eq!(work.git_folder(sandbox.root()).own, work.git());
 	let entry = sandbox.root().join(".git");
@@ -27,7 +29,10 @@ fn environment_of_an_earlier_run_is_never_read() {
 	let request = sandbox.request("key");
 	let work = WorkFolder::create(&request).unwrap();
 	fs::write(work.environment(), "OLD=1").unwrap();
-	assert!(!WorkFolder::create(&request).unwrap().environment().exists());
+	assert_eq!(work.printed(), None, "the program was never started");
+	let next = WorkFolder::create(&request).unwrap();
+	fs::remove_file(next.environment()).unwrap();
+	assert_eq!(next.printed().unwrap(), b"");
 	fs::create_dir_all(work.environment()).unwrap();
 	drop(WorkFolder::create(&request).unwrap_err());
 }

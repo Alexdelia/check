@@ -3,11 +3,11 @@ use std::fs;
 use std::os::unix::ffi::OsStringExt as _;
 use std::path::{Path, PathBuf};
 
-use crate::ShellRequest;
 use crate::known_path::KnownPath;
 use crate::place::{Place, PlaceFolder};
 use crate::template::Template;
 use crate::test_support::ShellSandbox;
+use crate::{ShellOrigin, ShellRequest};
 
 const REPOSITORY: &str = "/a/repo";
 
@@ -17,10 +17,12 @@ fn known(path: &str) -> KnownPath {
 
 fn in_root(template: &Template, root: &str) -> OsString {
 	let folder = PlaceFolder::of(&ShellRequest {
-		attribute: None,
 		built_after: None,
 		directory: Path::new("/d"),
+		given_list: &[],
 		key: "key",
+		origin: ShellOrigin::Flake(None),
+		program: None,
 		root: Path::new(root),
 		temporary: Path::new("/t"),
 	});

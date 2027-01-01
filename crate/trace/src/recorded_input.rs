@@ -1,38 +1,38 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsString;
 use std::io;
-use std::ops::Bound;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::other_root::OtherRoot;
+use crate::known_trace::known_trace;
+use crate::recorded_part::RecordedPart;
 use crate::recording::Recording;
-use crate::state::Fingerprint;
-use crate::stored_input::StoredInput;
-use crate::survey::Survey;
-use crate::{Access, Place, Trace};
-
-#[derive(Debug)]
-pub(crate) struct RecordedPart {
-	pub input_map: BTreeMap<PathBuf, Fingerprint>,
-	pub own_set: BTreeSet<PathBuf>,
-	pub root: PathBuf,
-}
+use crate::state::{Fingerprint, State};
+use crate::used_name::{NameKind, UsedName};
+use crate::{Access, EnvironmentPart, Place, Trace};
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(into = "StoredInput", try_from = "StoredInput")]
+#[serde(deny_unknown_fields)]
 pub struct RecordedInput {
-	input_map: BTreeMap<PathBuf, Fingerprint>,
-	own_set: BTreeSet<PathBuf>,
-	root: PathBuf,
+	environment: RecordedPart,
+	tree: RecordedPart,
 }
 
 impl RecordedInput {
-	fn beneath(&self, path: &Path) -> impl Iterator<Item = &Fingerprint> {
-		self.input_map
-			.range::<Path, _>((Bound::Excluded(path), Bound::Unbounded))
-			.take_while(move |entry| entry.0.starts_with(path))
-			.map(|entry| entry.1)
+	pub fn changed_list(&self, place: &Place<'_>) -> io::Result<Vec<PathBuf>> {
+		self.changed_list_of(place, &|_| true, usize::MAX)
+	}
+
+	fn changed_list_of(
+		&self,
+		place: &Place<'_>,
+		counts: &dyn Fn(&Path) -> bool,
+		limit: usize,
+	) -> io::Result<Vec<PathBuf>> {
+		let mut changed_list = self.tree.changed_list(place, counts, limit)?;
+		let left = limit.saturating_sub(changed_list.len());
+		changed_list.extend(self.environment.changed_list(place, counts, left)?);
+		Ok(changed_list)
 	}
 
 	pub fn difference(&self, place: &Place<'_>) -> io::Result<Option<PathBuf>> {
@@ -44,71 +44,59 @@ impl RecordedInput {
 		place: &Place<'_>,
 		counts: &dyn Fn(&Path) -> bool,
 	) -> io::Result<Option<PathBuf>> {
-		let mut survey = Survey::new(place);
-		let real_root = survey.real_root().to_path_buf();
-		let other = OtherRoot::between(&self.root, &real_root, place);
-		for (path, recorded) in self.input_map.iter().filter(|entry| counts(entry.0)) {
-			let now = survey.fingerprint(path, recorded.access, &self.own_set)?;
-			if !recorded.holds(&now) {
-				return Ok(Some(path.clone()));
-			}
-			if let Some(own) = other.as_ref().and_then(|known| known.counterpart(path))
-				&& !recorded.holds(&survey.fingerprint(&own, recorded.access, &self.own_set)?)
-			{
-				return Ok(Some(own));
-			}
-		}
-		Ok(None)
+		self.changed_list_of(place, counts, 1)
+			.map(|changed_list| changed_list.into_iter().next())
 	}
 
-	pub(crate) fn into_part(self) -> RecordedPart {
-		RecordedPart {
-			input_map: self.input_map,
-			own_set: self.own_set,
-			root: self.root,
-		}
-	}
-
-	fn is_new_entry_of_a_listed_folder(&self, path: &Path) -> bool {
-		let mut entry = path;
-		while let Some(folder) = entry.parent() {
-			match self.input_map.get(folder) {
-				Some(known) if known.is_listing() => return !self.own_set.contains(entry),
-				Some(known) => return known.access == Access::Absent,
-				None if self.was_there(folder) => return false,
-				None => entry = folder,
-			}
-		}
-		false
+	fn input_list(&self) -> impl Iterator<Item = (&UsedName, &Fingerprint)> {
+		self.tree
+			.input_map
+			.iter()
+			.chain(&self.environment.input_map)
 	}
 
 	pub fn new(trace: &Trace, place: &Place<'_>) -> io::Result<Self> {
-		Recording::new(trace, place).recorded()
+		let (tree, environment) = Recording::new(trace, place).recorded()?;
+		Ok(Self { environment, tree })
 	}
 
-	pub(crate) fn of_part(part: RecordedPart) -> Self {
-		Self {
-			input_map: part.input_map,
-			own_set: part.own_set,
-			root: part.root,
-		}
+	pub fn of_path_list(path_list: &[(PathBuf, Access)], place: &Place<'_>) -> io::Result<Self> {
+		Self::new(&known_trace(path_list, place.root), place)
 	}
 
 	pub fn path_list(&self) -> impl Iterator<Item = (&Path, Access)> {
-		self.input_map
-			.iter()
-			.map(|(path, fingerprint)| (path.as_path(), fingerprint.access))
+		self.input_list()
+			.filter(|(name, _)| name.kind == NameKind::Path)
+			.map(|(name, fingerprint)| (name.path.as_path(), fingerprint.access))
+	}
+
+	#[must_use]
+	pub fn split(self) -> (Self, EnvironmentPart) {
+		let tree = Self {
+			environment: RecordedPart::default(),
+			tree: self.tree,
+		};
+		(tree, EnvironmentPart::new(self.environment))
 	}
 
 	#[must_use]
 	pub fn touches(&self, path: &Path) -> bool {
-		self.input_map.contains_key(path)
-			|| self.beneath(path).next().is_some()
-			|| self.is_new_entry_of_a_listed_folder(path)
+		self.tree.touches(path) || self.environment.touches(path)
 	}
 
-	fn was_there(&self, folder: &Path) -> bool {
-		self.beneath(folder)
-			.any(|fingerprint| fingerprint.access != Access::Absent)
+	#[must_use]
+	pub fn with_refused<List>(mut self, address_list: List) -> Self
+	where
+		List: IntoIterator<Item = OsString>,
+	{
+		self.environment
+			.input_map
+			.extend(address_list.into_iter().map(|address| {
+				(
+					UsedName::new(NameKind::Address, address.into()),
+					Fingerprint::new(Access::Stat, State::Refused),
+				)
+			}));
+		self
 	}
 }

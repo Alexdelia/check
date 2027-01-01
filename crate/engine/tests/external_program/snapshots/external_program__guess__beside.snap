@@ -1,0 +1,12 @@
+---
+source: crate/engine/tests/external_program/guess.rs
+expression: project.shown(&FULL)
+---
+KO lint TIME
+error: src/a.txt:1:2: odd one
+error: cannot reach the database
+$ tool
+exit code 1
+log: TOP/tmp/check-1000/log/RUN/lint.log
+KO 0|1/1 TIME lint
+exit Some(1)

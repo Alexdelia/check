@@ -29,7 +29,7 @@ pub(crate) fn target_warning_list(target: &TargetTree, setting: &ShellSetting) -
 fn untracked_warning(target: &TargetTree, setting: &ShellSetting) -> Option<String> {
 	let untracked_list: Vec<&str> = FLAKE_FILE_LIST
 		.into_iter()
-		.filter(|name| setting.nix && target.listing.untracked_set.contains(Path::new(name)))
+		.filter(|name| setting.uses_nix() && target.listing.untracked_set.contains(Path::new(name)))
 		.collect();
 	untracked_list.first().map(|first| {
 		format!(

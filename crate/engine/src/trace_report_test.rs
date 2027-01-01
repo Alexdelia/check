@@ -131,6 +131,17 @@ fn lost_report_of_1_of_several_commands_makes_the_trace_unusable() {
 }
 
 #[test]
+fn slowed_check_is_named_where_its_warning_stands_alone() {
+	let warning = called(100_000, Vec::new(), false)
+		.slowness(Outcome::Failed, 10 * SECOND)
+		.unwrap();
+	assert_eq!(
+		warning.named("unit"),
+		"unit: it ran traced, which made it slower"
+	);
+}
+
+#[test]
 fn only_a_failure_that_the_tracer_slowed_by_seconds_says_so() {
 	let message = |call_count, outcome, spent| {
 		called(call_count, Vec::new(), false)

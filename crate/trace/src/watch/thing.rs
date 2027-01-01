@@ -69,13 +69,16 @@ pub(crate) fn is_missing(path: Vec<u8>, follows: bool) -> bool {
 	matches!(found, Err(Errno::NOENT | Errno::NOTDIR))
 }
 
+pub(crate) fn followed_stamp_at(path: &[u8]) -> Option<Stamp> {
+	stamp_with(path, AtFlags::NO_AUTOMOUNT)
+}
+
 pub(crate) fn stamp_at(path: &[u8]) -> Option<Stamp> {
-	statx(
-		CWD,
-		path_buf(path.to_vec()),
-		AtFlags::SYMLINK_NOFOLLOW | AtFlags::NO_AUTOMOUNT,
-		StatxFlags::BASIC_STATS,
-	)
-	.ok()
-	.map(|found| Stamp::of_statx(&found))
+	stamp_with(path, AtFlags::SYMLINK_NOFOLLOW | AtFlags::NO_AUTOMOUNT)
+}
+
+fn stamp_with(path: &[u8], flag: AtFlags) -> Option<Stamp> {
+	statx(CWD, path_buf(path.to_vec()), flag, StatxFlags::BASIC_STATS)
+		.ok()
+		.map(|found| Stamp::of_statx(&found))
 }

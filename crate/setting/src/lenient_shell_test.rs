@@ -2,10 +2,15 @@ use std::io;
 use std::path::Path;
 
 use crate::lenient_shell::lenient_shell;
+use crate::{NixSource, ShellSetting, ShellSource};
 
 fn shell_of(text: Option<&str>) -> (Option<String>, Vec<String>, bool) {
 	let shell = lenient_shell(Path::new("check.toml"), &|_| Ok(text.map(str::to_owned)));
-	(shell.attribute, shell.input_list, shell.nix)
+	(
+		shell.attribute().map(str::to_owned),
+		shell.input_list.clone(),
+		shell.uses_nix(),
+	)
 }
 
 #[test]
@@ -36,7 +41,7 @@ fn key_or_value_it_does_not_know_is_passed_over() {
 	);
 	assert_eq!(
 		shell_of(Some(
-			"[shell]\nnix = \"yes\"\nattribute = 1\ninput = \"nix/**\"\n"
+			"[shell]\nnix = 1\nattribute = 1\ninput = \"nix/**\"\n"
 		)),
 		(None, Vec::new(), false)
 	);
@@ -56,5 +61,34 @@ fn text_that_is_no_toml_or_cannot_be_read_gives_no_shell() {
 	let unreadable = lenient_shell(Path::new("check.toml"), &|_| {
 		Err(io::Error::from(io::ErrorKind::PermissionDenied))
 	});
-	assert!(!unreadable.nix);
+	assert_eq!(unreadable, ShellSetting::default());
+}
+
+#[test]
+fn every_source_is_read_and_2_of_them_are_none() {
+	let source = |text: &str| {
+		lenient_shell(Path::new("check.toml"), &|_| {
+			Ok(Some(format!("[shell]\n{text}")))
+		})
+		.source
+	};
+	let nix = |file: Option<&str>| {
+		Some(ShellSource::Nix(NixSource {
+			attribute: None,
+			file: file.map(str::to_owned),
+		}))
+	};
+	let command = Some(ShellSource::Command(vec![
+		"mise".to_owned(),
+		"exec".to_owned(),
+	]));
+
+	assert_eq!(source("command = [\"mise\", \"exec\"]"), command);
+	assert_eq!(
+		source("nix = false\ncommand = [\"mise\", \"exec\"]"),
+		command
+	);
+	assert_eq!(source("nix = true\ncommand = [\"mise\", \"exec\"]"), None);
+	assert_eq!(source("nix = \"dx/shell.nix\""), nix(Some("dx/shell.nix")));
+	assert_eq!(source("nix = \"flake.nix\""), nix(None));
 }

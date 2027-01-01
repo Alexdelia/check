@@ -51,6 +51,15 @@ fn check_of_the_dev_shell_takes_over_with_the_same_arguments_and_its_exit() {
 }
 
 #[test]
+fn check_of_the_dev_shell_gets_the_limit_of_open_files_of_the_caller() {
+	let project = pinned_project("ulimit -S -n >\"$top/limit\"");
+	let engine = engine_program().display().to_string();
+	let script = "ulimit -S -n 300; exec \"$0\" run full";
+	drop(project.run("bash", &["-c", script, &engine]));
+	assert_eq!(text(&project, "limit"), "300\n");
+}
+
+#[test]
 fn check_that_was_taken_over_never_hands_over_again() {
 	let project = pinned_project(&format!(
 		"{RECORD}; exec -a check {program} \"$@\"",

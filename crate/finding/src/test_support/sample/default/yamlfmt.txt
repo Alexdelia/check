@@ -1,0 +1,2 @@
+encountered the following formatting errors:
+t.yaml: yaml: line 3: did not find expected node content

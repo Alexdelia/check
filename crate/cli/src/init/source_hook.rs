@@ -1,9 +1,11 @@
+use setting::PathRegex;
 use yaml::Yaml;
 
+use super::hook_pattern::pattern_of;
+use super::known_hook::KnownHook;
 use super::yaml_key::{missing, value_of};
 
 const ID_KEY: &str = "id";
-const NO_PATTERN_LIST: [&str; 2] = ["", "^$"];
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct LostHook {
@@ -13,19 +15,22 @@ pub(crate) struct LostHook {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct SourceHook {
+	pub always_run: bool,
 	pub argument_list: Option<Vec<String>>,
 	pub dependency_list: Vec<String>,
 	pub entry: Option<String>,
-	pub exclude: Option<String>,
-	pub excluded_type_list: Vec<String>,
-	pub file: Option<String>,
+	pub exclude: Option<PathRegex>,
+	pub excluded_type_list: Option<Vec<String>>,
+	pub file: Option<PathRegex>,
 	pub id: String,
 	pub is_local: bool,
 	pub language: Option<String>,
 	pub pass_filenames: Option<bool>,
+	pub revision: Option<String>,
+	pub source: String,
 	pub stage_list: Vec<String>,
-	pub type_list: Vec<String>,
-	pub type_or_list: Vec<String>,
+	pub type_list: Option<Vec<String>>,
+	pub type_or_list: Option<Vec<String>>,
 }
 
 impl LostHook {
@@ -35,21 +40,28 @@ impl LostHook {
 }
 
 impl SourceHook {
+	pub(super) fn manifest(&self) -> Option<KnownHook> {
+		KnownHook::find(&self.id).filter(|_| !self.is_local || self.entry.is_none())
+	}
+
 	fn named(id: &str, hook: &Yaml) -> Result<Self, String> {
 		Ok(Self {
+			always_run: value_of(hook, "always_run")?.unwrap_or_default(),
 			argument_list: value_of(hook, "args")?,
 			dependency_list: value_of(hook, "additional_dependencies")?.unwrap_or_default(),
 			entry: value_of(hook, "entry")?,
 			exclude: pattern_of(hook, "exclude")?,
-			excluded_type_list: value_of(hook, "exclude_types")?.unwrap_or_default(),
+			excluded_type_list: value_of(hook, "exclude_types")?,
 			file: pattern_of(hook, "files")?,
 			id: id.to_owned(),
 			is_local: false,
 			language: value_of(hook, "language")?,
 			pass_filenames: value_of(hook, "pass_filenames")?,
+			revision: None,
+			source: String::new(),
 			stage_list: value_of(hook, "stages")?.unwrap_or_default(),
-			type_list: value_of(hook, "types")?.unwrap_or_default(),
-			type_or_list: value_of(hook, "types_or")?.unwrap_or_default(),
+			type_list: value_of(hook, "types")?,
+			type_or_list: value_of(hook, "types_or")?,
 		})
 	}
 
@@ -62,10 +74,8 @@ impl SourceHook {
 			id: Some(id),
 		})
 	}
-}
 
-pub(super) fn pattern_of(map: &Yaml, name: &str) -> Result<Option<String>, String> {
-	value_of(map, name).map(|found: Option<String>| {
-		found.filter(|pattern| !NO_PATTERN_LIST.contains(&pattern.as_str()))
-	})
+	pub(super) fn repository_name(&self) -> &str {
+		self.source.trim_end_matches('/').trim_end_matches(".git")
+	}
 }

@@ -77,7 +77,7 @@ fn other_key_attribute_format_or_broken_file_is_none() {
 	sandbox.set_attribute(None);
 	let path = sandbox.directory().join("key.json");
 	let text = fs::read_to_string(&path).unwrap();
-	fs::write(&path, text.replace("\"format\":3", "\"format\":2")).unwrap();
+	fs::write(&path, text.replace("\"format\":4", "\"format\":3")).unwrap();
 	assert_eq!(cached_env(&sandbox.request("key")), None);
 	fs::write(&path, text.trim_end_matches('}')).unwrap();
 	assert_eq!(cached_env(&sandbox.request("key")), None);

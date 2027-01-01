@@ -32,8 +32,7 @@ pub(crate) fn parse(pattern: &str, output: Output<'_>) -> Parsed {
 			.filter_map(|line| finding(&regex.captures(line)?))
 			.for_each(|finding| report.add(finding));
 	}
-	report.text(output.stdout);
-	report.text(output.stderr);
+
 	report.finish()
 }
 

@@ -66,7 +66,7 @@ impl CheckScope<'_> {
 
 	fn is_shell_changed(&self) -> bool {
 		if matches!(self.survey.check.kind, Kind::Policy(_)) {
-			self.workspace.project.shell.nix
+			self.workspace.project.shell.uses_nix()
 				&& self.scope.touched_set.contains(Path::new(SHELL_LOCK))
 		} else {
 			self.workspace.shell_changed

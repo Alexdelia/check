@@ -1,4 +1,4 @@
-use std::fs;
+use std::fs::{self, Metadata};
 use std::io;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 use once::Key;
-use trace::{Access, RecordedInput, Trace};
+use trace::{Access, RecordedInput, Trace, changed_input};
 use verdict::VerdictStore;
 use workspace::View;
 
@@ -35,25 +35,22 @@ pub enum RecordEnd {
 }
 
 impl RecordedRun<'_> {
-	fn is_changed_since_start(&self, path: &Path) -> bool {
-		let Ok(metadata) = fs::symlink_metadata(self.view.place.join(path)) else {
-			return false;
-		};
-		let is_folder_of_a_written_file = metadata.is_dir()
-			&& self
-				.trace
-				.written_set
-				.iter()
-				.any(|written| written.parent() == Some(&self.view.place.join(path)));
-		let limit = self
-			.started
-			.saturating_sub(CLOCK_STEP)
-			.unwrap_or(self.started);
-		let changed = Timestamp::new(
-			metadata.ctime(),
-			i32::try_from(metadata.ctime_nsec()).unwrap_or_default(),
-		);
-		!is_folder_of_a_written_file && changed.is_ok_and(|time| time >= limit)
+	fn is_changed_since_start(&self, path: &Path, access: Access) -> bool {
+		let used = self.view.place.join(path);
+		fs::symlink_metadata(&used).is_ok_and(|metadata| {
+			if metadata.is_dir() {
+				self.is_other_folder(&metadata)
+					|| (self.is_folder_changed(&metadata, access) && !self.is_written_into(&used))
+			} else {
+				self.is_since_start(changed_at(&metadata))
+			}
+		})
+	}
+
+	fn is_folder_changed(&self, metadata: &Metadata, access: Access) -> bool {
+		let is_moved_in =
+			(metadata.ctime(), metadata.ctime_nsec()) != (metadata.mtime(), metadata.mtime_nsec());
+		self.is_since_start(changed_at(metadata)) && (access == Access::List || is_moved_in)
 	}
 
 	fn is_made_by_itself(&self, path: &Path) -> bool {
@@ -61,6 +58,29 @@ impl RecordedRun<'_> {
 		absolute.ancestors().any(|made| {
 			self.trace.written_set.contains(made) || self.trace.created_set.contains(made)
 		})
+	}
+
+	fn is_other_folder(&self, metadata: &Metadata) -> bool {
+		let born = metadata
+			.created()
+			.ok()
+			.and_then(|time| Timestamp::try_from(time).ok());
+		self.is_since_start(born.or_else(|| changed_at(metadata)))
+	}
+
+	fn is_since_start(&self, time: Option<Timestamp>) -> bool {
+		let limit = self
+			.started
+			.saturating_sub(CLOCK_STEP)
+			.unwrap_or(self.started);
+		time.is_some_and(|moment| moment >= limit)
+	}
+
+	fn is_written_into(&self, folder: &Path) -> bool {
+		self.trace
+			.written_set
+			.iter()
+			.any(|written| written.parent() == Some(folder))
 	}
 
 	pub(crate) fn keep(
@@ -71,6 +91,7 @@ impl RecordedRun<'_> {
 		let place_unrecorded = unrecorded.at(self.view.place, self.run_folder_list);
 		match self.recorded(&place_unrecorded) {
 			Ok(recorded) => {
+				let _: Option<()> = unrecorded.stamp_table().keep().ok();
 				RecordedMemory::keep(self.store, &self.outcome.key(identity), &recorded, self.now)
 					.map(|()| RecordEnd::Kept)
 			}
@@ -85,11 +106,9 @@ impl RecordedRun<'_> {
 		if let Some(refused) = self.trace.refused_set.first() {
 			return Err(refused.to_string());
 		}
-		let modified = self
-			.trace
-			.modified_set
-			.iter()
-			.find(|path| !unrecorded.covers(path));
+		let modified = with_place(self.view, unrecorded, |place| {
+			changed_input(self.trace, place)
+		});
 		if let Some(path) = modified {
 			return Err(format!(
 				"the run changed its own input {path}",
@@ -108,8 +127,8 @@ impl RecordedRun<'_> {
 		let moved = recorded
 			.path_list()
 			.filter(|(path, access)| *access != Access::Absent || !self.is_made_by_itself(path))
-			.map(|(path, _)| path)
-			.find(|path| self.is_changed_since_start(path));
+			.find(|(path, access)| self.is_changed_since_start(path, *access))
+			.map(|(path, _)| path);
 		if let Some(path) = moved {
 			return Err(format!(
 				"{path} changed during the run",
@@ -118,4 +137,9 @@ impl RecordedRun<'_> {
 		}
 		Ok(recorded)
 	}
+}
+
+fn changed_at(metadata: &Metadata) -> Option<Timestamp> {
+	let nanosecond = i32::try_from(metadata.ctime_nsec()).ok()?;
+	Timestamp::new(metadata.ctime(), nanosecond).ok()
 }

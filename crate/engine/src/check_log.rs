@@ -2,11 +2,13 @@ use std::fs;
 use std::iter;
 use std::time::Duration;
 
-use crate::check_end::{CheckEnd, Verdict};
+use crate::check_end::{CheckEnd, Origin, Verdict};
 use crate::check_job::CheckJob;
 use crate::check_run::CheckRun;
 use crate::execution::Execution;
 use crate::step_record::StepRecord;
+
+const STORED_HEAD: &str = "stored result\n";
 
 pub(crate) fn log_head(job: &CheckJob<'_>, execution: &Execution<'_>) -> String {
 	let variable_list: Vec<String> = execution
@@ -49,10 +51,15 @@ fn verdict_text(end: &CheckEnd) -> String {
 	}
 }
 
-pub(crate) fn written(run: &CheckRun<'_>, name: &str, head: &str, end: CheckEnd) -> CheckEnd {
+pub(crate) fn written(run: &CheckRun<'_>, name: &str, end: CheckEnd) -> CheckEnd {
 	if !run.session.has_log() {
 		return end;
 	}
+	let head = match end.log_head.as_str() {
+		"" if !end.is_failure() || end.text.is_empty() => return end,
+		"" if end.shows_stored || end.origin != Origin::Run => STORED_HEAD,
+		head => head,
+	};
 	let path = run.session.run_dir().join(run.ref_name.log(name));
 	let text = format!(
 		"{head}{verdict}\n\n{text}\n",

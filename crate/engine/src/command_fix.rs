@@ -65,11 +65,12 @@ impl CommandFix<'_> {
 		Box::pin(async move {
 			let name = &self.planned.check.name;
 			let workspace = &self.run.opened.workspace;
-			let subject_list = match writable_subject_list(workspace, self.ready).await {
-				Ok(subject_list) if subject_list.is_empty() => return None,
-				Ok(subject_list) => subject_list,
-				Err(error) => return Some(format!("{name} repaired nothing: {error}")),
-			};
+			let subject_list =
+				match writable_subject_list(workspace, self.planned, self.ready).await {
+					Ok(subject_list) if subject_list.is_empty() => return None,
+					Ok(subject_list) => subject_list,
+					Err(error) => return Some(format!("{name} repaired nothing: {error}")),
+				};
 			let attempt = Attempt::first(self.run.opened.listed);
 			let job = CheckJob {
 				attempt: &attempt,
@@ -136,6 +137,7 @@ impl CommandFix<'_> {
 				permit: &self.run.permit,
 				permit_count: self.run.permit_count,
 				progress: &|told| execution.progress.tell(told),
+				project_file: &job.project_file(),
 				root: &admission.place.root,
 				scratch: &prepared.folder.scratch,
 				settled: &|_| {},

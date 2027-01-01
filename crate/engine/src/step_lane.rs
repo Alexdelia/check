@@ -246,13 +246,9 @@ impl<'run> StepLane<'run> {
 	}
 
 	fn word_list(&self, supervised: Option<&Supervised>) -> Vec<OsString> {
-		let limit = self
-			.run
+		self.run
 			.host
-			.file_limit
-			.filter(|limit| limit.command < limit.own);
-		limit
-			.map(|known| known.word())
+			.lowered_limit()
 			.into_iter()
 			.chain(supervised.map_or_default(|known| known.word_list().to_vec()))
 			.collect()

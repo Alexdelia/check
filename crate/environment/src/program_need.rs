@@ -5,6 +5,8 @@ use setting::{Check, Kind, ROOT_PLACEHOLDER, TestRule, ToolFormat};
 
 const CARGO: &str = "cargo";
 const COVERAGE_PROGRAM: &str = "cargo-llvm-cov";
+const DART: &str = "dart";
+const FLUTTER: &str = "flutter";
 const NIX: &str = "nix";
 const PLACE_SEPARATOR: char = '/';
 const TEST_PROGRAM_LIST: [&str; 3] = [CARGO, "cargo-nextest", "rustc"];
@@ -53,6 +55,10 @@ impl ProgramNeed {
 
 	pub(crate) fn uses_cargo(&self) -> bool {
 		self.uses(CARGO)
+	}
+
+	pub(crate) fn uses_flutter(&self) -> bool {
+		self.uses(DART) || self.uses(FLUTTER)
 	}
 
 	pub(crate) fn uses_nix(&self) -> bool {

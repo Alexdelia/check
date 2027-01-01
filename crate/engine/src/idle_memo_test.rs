@@ -19,6 +19,7 @@ fn last_list_is_read_back_without_the_files_that_are_gone() {
 	let caller = Caller {
 		directory: root.to_path_buf(),
 		variable_map: [("CHECK_CACHE_DIR".into(), root.join("cache").into())].into(),
+		..Caller::default()
 	};
 	let cache = CacheFolder::find(&caller).unwrap().unwrap();
 	let now = SystemClock::start().now();

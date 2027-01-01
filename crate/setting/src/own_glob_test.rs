@@ -12,10 +12,9 @@ const OWN: &str = concat!(
 
 fn place(glob: &OwnGlob) -> String {
 	format!(
-		"{path}:{line} {pattern}",
-		line = glob.line,
-		path = glob.source.display(),
-		pattern = glob.pattern
+		"{place} {pattern}",
+		pattern = glob.pattern,
+		place = glob.place
 	)
 }
 

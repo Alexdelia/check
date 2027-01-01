@@ -44,10 +44,12 @@ struct Leak {
 pub(crate) fn parse(output: Output<'_>) -> Parsed {
 	let mut leak_list = Vec::new();
 	let mut line_list = Vec::new();
+	let mut is_cut = false;
 	for piece in piece_list::<Vec<Leak>>(output.stdout) {
 		match piece {
 			Piece::Document(found) => leak_list.extend(found),
 			Piece::Line(line) => line_list.push(line),
+			Piece::Unread => is_cut = true,
 		}
 	}
 	let mut redaction = Redaction::default();
@@ -56,6 +58,9 @@ pub(crate) fn parse(output: Output<'_>) -> Parsed {
 		redaction.add(&leak.secret);
 	}
 	let mut report = Report::default();
+	if is_cut {
+		report.refuse_unread();
+	}
 	let other = other_text(&line_list, &redaction);
 	let log = redaction.apply(output.stderr);
 	if other == HIDDEN {

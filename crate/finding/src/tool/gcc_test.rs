@@ -136,3 +136,24 @@ fn path_that_is_not_utf8_is_kept() {
 	assert_eq!(parsed.finding_list[0].message, "bad \u{fffd}");
 	assert_eq!(parsed.text, "caf\u{fffd}.c:3:5: bad \u{fffd}");
 }
+
+#[test]
+fn name_of_the_tool_before_the_path_and_no_column_is_read() {
+	let parsed = parse_stdout(
+		&Parser::Gcc,
+		concat!(
+			"hadolint:Dockerfile:1: DL3006 warning: tag the version\n",
+			"docs/a.md:3: two spaces\n",
+			"a.c:3:4: error: bad\n",
+		)
+		.as_bytes(),
+	);
+	assert_eq!(
+		view(&parsed),
+		[
+			"warning Dockerfile:1 tag the version [DL3006]",
+			"error docs/a.md:3 two spaces [-]",
+			"error a.c:3:4 bad [-]",
+		]
+	);
+}

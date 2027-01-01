@@ -23,7 +23,7 @@ struct Reader<'run> {
 	run: &'run Run,
 }
 
-impl Reader<'_> {
+impl<'run> Reader<'run> {
 	fn finding(&self, result: &SarifResult) -> Finding {
 		let rule = self.rule(result);
 		let place = result
@@ -73,7 +73,7 @@ impl Reader<'_> {
 		}
 	}
 
-	fn rule(&self, result: &SarifResult) -> Option<&Rule> {
+	fn rule(&self, result: &SarifResult) -> Option<&'run Rule> {
 		let rule_list = &self.run.tool.driver.rules;
 		result
 			.rule_index
@@ -129,6 +129,20 @@ pub(crate) fn read(document: &Sarif, address: Address, report: &mut Report) {
 	for run in &document.runs {
 		Reader { address, run }.read(report);
 	}
+}
+
+pub(crate) fn severity_iter(document: &Sarif) -> impl Iterator<Item = Severity> {
+	document.runs.iter().flat_map(|run| {
+		let reader = Reader {
+			address: Address::Uri,
+			run,
+		};
+		run.results
+			.iter()
+			.flatten()
+			.filter(|result| inactive_reason(result).is_none())
+			.map(move |result| severity(result, reader.rule(result)))
+	})
 }
 
 fn filled(template: &str, argument_list: &[String]) -> String {

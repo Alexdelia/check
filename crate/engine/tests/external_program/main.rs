@@ -15,9 +15,15 @@ mod finished_unit;
 #[cfg(test)]
 mod foreign_change;
 #[cfg(test)]
+mod format_only;
+#[cfg(test)]
 mod full_disk;
 #[cfg(test)]
 mod gate;
+#[cfg(test)]
+mod given_up_regex;
+#[cfg(test)]
+mod guess;
 #[cfg(test)]
 mod hint;
 #[cfg(test)]
@@ -42,6 +48,8 @@ mod left_running;
 mod line_end;
 #[cfg(test)]
 mod moved_input;
+#[cfg(test)]
+mod moved_package;
 #[cfg(test)]
 mod moved_unit;
 #[cfg(test)]
@@ -89,6 +97,8 @@ mod setting_file;
 #[cfg(test)]
 mod shared_work;
 #[cfg(test)]
+mod shell_command;
+#[cfg(test)]
 mod shown;
 #[cfg(test)]
 mod slot;
@@ -96,6 +106,8 @@ mod slot;
 mod started;
 #[cfg(test)]
 mod store;
+#[cfg(test)]
+mod test_binary_package;
 #[cfg(test)]
 mod tool_behavior;
 #[cfg(test)]
@@ -108,6 +120,8 @@ mod tracked_change;
 mod unstored;
 #[cfg(test)]
 mod vanished_input;
+#[cfg(test)]
+mod watched_part;
 #[cfg(test)]
 mod watched_run;
 #[cfg(test)]

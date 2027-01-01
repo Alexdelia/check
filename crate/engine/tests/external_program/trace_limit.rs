@@ -29,7 +29,7 @@ fn project_of(project: Project, body: &str) -> Project {
 #[test]
 fn check_that_only_the_tracer_makes_too_slow_passes() {
 	let project = project(&format!(
-		"if {watched}; then while :; do [ -e word.txt ]; done; fi",
+		"if {watched}; then while ((SECONDS < 30)); do [ -e word.txt ]; done; exit 1; fi",
 		watched = when_watched()
 	));
 	assert_eq!(

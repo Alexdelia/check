@@ -73,6 +73,16 @@ fn stamp_is_old_100_milliseconds_after_its_change() {
 }
 
 #[test]
+fn stamp_of_a_whole_second_is_old_when_that_second_is_over() {
+	let whole = changed_at("1000,0");
+	for young in [1_000_100, 1_000_999, 1_001_099] {
+		assert!(!whole.is_old_at(moment(young)), "{young}");
+	}
+	assert!(whole.is_old_at(moment(1_001_100)));
+	assert!(changed_at("1000,1").is_old_at(moment(1_000_101)));
+}
+
+#[test]
 fn stamp_from_the_future_or_without_a_real_time_is_never_old() {
 	let known = stamp(STORED);
 	assert!(!known.is_old_at(moment(0)));
@@ -105,4 +115,15 @@ fn file_replaced_by_one_of_the_same_size_and_time_has_another_stamp() {
 	assert!(!known.is_same_but_for_change_time(&replaced));
 	fs::set_permissions(path("file"), Permissions::from_mode(0o700)).unwrap();
 	assert!(!replaced.is_same_but_for_change_time(&stamp_of("file")));
+}
+
+#[test]
+fn numbers_of_a_stamp_give_the_same_stamp_again() {
+	for time in [CHANGED, "-5,0", "9223372036854775807,1"] {
+		let known = changed_at(time);
+		assert_eq!(Stamp::of_number_list(known.number_list()), Some(known));
+	}
+	assert_eq!(stamp(STORED).device(), 1);
+	assert_eq!(stamp(STORED).mode(), 3);
+	assert_eq!(Stamp::of_number_list([u64::MAX; 8]), None);
 }

@@ -1,0 +1,63 @@
+---
+source: crate/setting/src/shell_table_test.rs
+expression: shown
+---
+command = ["mise"]
+nix = true
+=> check.toml:2:1: [shell] has 'command' and 'nix': the programs come from 1 of them
+  help: take 1 of the 2 lines out
+
+command = ["mise"]
+attribute = "ci"
+=> check.toml:3:1: key 'attribute' of [shell] needs the key 'nix'
+  help: take the line out: it is for nix only
+
+command = ["mise"]
+config = true
+=> check.toml:3:1: config = true needs the dev shell of a flake
+  help: nix = true, or write the checks in this file
+
+command = "mise exec --"
+=> check.toml:2:11: key 'command' must be a list of strings, not a string
+  help: write command = ["mise", "exec", "--"]
+
+command = []
+=> check.toml:2:11: key 'command' must not be empty
+
+command = [" "]
+=> check.toml:2:11: key 'command' starts with an empty program name
+
+config = true
+=> check.toml:2:1: key 'config' of [shell] needs the key 'nix'
+  help: add nix = true
+
+nix = "dx/shell.nix"
+config = true
+=> check.toml:3:1: config = true needs the dev shell of a flake
+  help: nix = true, or write the checks in this file
+
+nix = "dx/flake.nix"
+=> check.toml:2:7: key 'nix' takes only the flake.nix of the root
+  help: command = ["nix", "develop", "./<folder>", "--command"] instead of nix
+
+nix = "dx/shel.nix"
+=> check.toml:2:7: file 'dx/shel.nix' does not exist
+  help: a path is relative to the repo root, or absolute
+
+nix = "../shell.nix"
+=> check.toml:2:7: path '../shell.nix' must be relative to the repo root and stay inside of it
+
+nix = ""
+=> check.toml:2:7: a path must not be empty
+
+nix = 1
+=> check.toml:2:7: key 'nix' must be true, false or a file such as 'shell.nix', not an integer
+
+pass_env = ["A"]
+=> check.toml:2:1: key 'pass_env' of [shell] needs the key 'command' or 'nix'
+  help: add nix = true, or command = ["mise", "exec", "--"]
+
+nix = false
+config = true
+=> check.toml:3:1: config = true needs the dev shell of a flake
+  help: nix = true, or write the checks in this file

@@ -65,7 +65,11 @@ impl Look {
 	fn answer_for_everybody(&self, finding_list: &[Finding]) -> Option<Answer> {
 		let is_opened = matches!(self.way, LookWay::Opens(_));
 		let has_plain_findings = finding_list.iter().all(|finding| {
-			is_seen(finding) || matches!(finding, Finding::Done(_) | Finding::Folder(_))
+			is_seen(finding)
+				|| matches!(
+					finding,
+					Finding::Done(_) | Finding::Folder(_) | Finding::Named(..)
+				)
 		});
 		if !has_plain_findings {
 			return None;

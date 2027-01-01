@@ -16,6 +16,7 @@ use crate::cargo_target::CargoTarget;
 use crate::check_job::CheckJob;
 use crate::companion::companion_list;
 use crate::execution::Execution;
+use crate::package_memory::PackageMemory;
 use crate::place_reader::place_reader;
 use crate::unkeyed_input::unkeyed_input_list;
 
@@ -47,6 +48,7 @@ impl Judged {
 			failed_list: Vec::new(),
 			note: None,
 			passed_list: Vec::new(),
+			remark_list: Vec::new(),
 			text: String::new(),
 		})
 	}
@@ -133,6 +135,7 @@ fn command_judged<'call>(
 			permit: &job.run.permit,
 			permit_count: job.run.permit_count,
 			progress: &|progress| execution.progress.tell(progress),
+			project_file: &job.project_file(),
 			root: &execution.admission.place.root,
 			scratch: &execution.prepared.folder.scratch,
 			settled: &|end| execution.flow.add(end),
@@ -245,7 +248,7 @@ fn test_judged<'call>(
 		let Some(target_dir) = &execution.prepared.target_dir else {
 			return Judged::broken("a test needs a target folder".to_owned());
 		};
-		let memory = match test_memory(job) {
+		let memory = match test_memory(job, execution) {
 			Ok(memory) => memory,
 			Err(error) => return Judged::broken(format!("cannot read the cache: {error}")),
 		};
@@ -267,6 +270,7 @@ fn test_judged<'call>(
 			tree: &job.listing().get().tree,
 		})
 		.await;
+		drop(memory);
 		Judged {
 			unkeyed_input_list: judged.unkeyed_input_list,
 			judgment: judged.judgment,
@@ -274,9 +278,12 @@ fn test_judged<'call>(
 	})
 }
 
-fn test_memory(job: &CheckJob<'_>) -> io::Result<StoredTestMemory> {
+fn test_memory<'call>(
+	job: &'call CheckJob<'call>,
+	execution: &'call Execution<'call>,
+) -> io::Result<PackageMemory<'call>> {
 	let opened = job.run.opened;
-	Ok(StoredTestMemory {
+	let memory = StoredTestMemory {
 		memory: RefCell::new(
 			opened
 				.store
@@ -285,5 +292,10 @@ fn test_memory(job: &CheckJob<'_>) -> io::Result<StoredTestMemory> {
 		now: job.run.session.clock().now(),
 		profile: opened.workspace.repository.root().join(PROFILE_FOLDER),
 		store: opened.store.store().clone(),
+	};
+	Ok(PackageMemory {
+		execution,
+		job,
+		memory,
 	})
 }

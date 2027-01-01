@@ -25,6 +25,7 @@ cli_core = { workspace = true, features = ["lockfile", "once", "report"] }
 clock.workspace = true
 engine.workspace = true
 environment.workspace = true
+finding.workspace = true
 hook.workspace = true
 jiff.workspace = true
 judge.workspace = true

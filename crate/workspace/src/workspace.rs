@@ -2,6 +2,7 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
+use environment::Caller;
 use setting::Project;
 use tree::{Git, GitError, ObjectId, Snapshot, WorktreeListing};
 
@@ -16,9 +17,11 @@ use crate::{BaseTree, CacheFolder, RepositoryFolder, SettingFile, ShellState, Ta
 pub struct Workspace {
 	pub base: Option<BaseTree>,
 	pub cache: CacheFolder,
+	pub caller: Caller,
 	pub git: Option<Git<'static>>,
 	pub head: Option<ObjectId>,
 	pub is_default_branch: bool,
+	pub is_strict: bool,
 	pub listing: WorktreeListing,
 	pub project: Project,
 	pub repository: RepositoryFolder,

@@ -1,10 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use tree::Stamp;
-
-use crate::Access;
 use crate::action::{Action, ActionKind};
 use crate::byte_path::path_buf;
+use crate::first_use::FirstUse;
 use crate::never_input::is_never_input;
 use crate::path_log::PathLog;
 use crate::refused::Refused;
@@ -17,7 +15,7 @@ const ABSTRACT: &[u8] = b"@";
 #[derive(Debug, Default)]
 pub(crate) struct RunLog {
 	daemon_set: BTreeSet<Vec<u8>>,
-	first_seen_map: BTreeMap<Vec<u8>, Stamp>,
+	first_use_map: BTreeMap<Vec<u8>, FirstUse>,
 	own_socket_set: BTreeSet<Vec<u8>>,
 	path_log: PathLog,
 	refused_set: BTreeSet<Refused>,
@@ -46,9 +44,10 @@ impl RunLog {
 		}
 	}
 
-	pub(crate) fn first_seen(&mut self, path: Vec<u8>, stamp: Stamp) {
-		if !is_never_input(&path) {
-			let _: &mut Stamp = self.first_seen_map.entry(path).or_insert(stamp);
+	pub(crate) fn first_used(&mut self, path: Vec<u8>, first: FirstUse) {
+		let name = self.path_log.name(path);
+		if !is_never_input(&name) {
+			let _: &mut FirstUse = self.first_use_map.entry(name).or_insert(first);
 		}
 	}
 
@@ -60,19 +59,31 @@ impl RunLog {
 				.filter(|name| !is_harmless(name) && !self.own_socket_set.contains(name))
 				.map(|name| Unseen::Daemon(path_buf(name))),
 		);
+		let mut first_use_map: BTreeMap<Vec<u8>, FirstUse> = BTreeMap::new();
+		for (name, first) in self.first_use_map {
+			let known = first_use_map
+				.entry(self.path_log.name(name))
+				.or_insert(first);
+			if *known != first {
+				*known = FirstUse::default();
+			}
+		}
 		let mut trace = self.path_log.into_trace();
 		unseen_set.extend(trace.unseen_list.drain(..));
 		trace.unseen_list.extend(unseen_set);
 		trace.refused_set = self.refused_set;
-		trace.first_seen_map = self
-			.first_seen_map
-			.into_iter()
-			.map(|(name, stamp)| (path_buf(name), stamp))
-			.filter(|(path, _)| {
-				let access = trace.access_map.get(path);
-				access.is_some_and(|used| *used != Access::Absent)
-			})
-			.collect();
+		for (name, first) in first_use_map {
+			let path = path_buf(name);
+			let access = trace.access_map.get(&path).copied();
+			if access.is_some_and(|used| first.is_of(used)) {
+				trace
+					.first_own_map
+					.extend(first.own.map(|stamp| (path.clone(), stamp)));
+				trace
+					.first_seen_map
+					.extend(first.seen.map(|stamp| (path, stamp)));
+			}
+		}
 		trace
 	}
 

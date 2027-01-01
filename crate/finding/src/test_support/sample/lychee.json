@@ -1,0 +1,42 @@
+{
+  "total": 1,
+  "unique": 1,
+  "successful": 0,
+  "unknown": 0,
+  "unsupported": 0,
+  "timeouts": 0,
+  "redirects": 0,
+  "remaps": 0,
+  "excludes": 0,
+  "errors": 1,
+  "cached": 0,
+  "success_map": {},
+  "error_map": {
+    "t.md": [
+      {
+        "url": "file:///repo/none.md",
+        "status": {
+          "text": "File not found. Check if file exists and path is correct",
+          "details": "File not found. Check if file exists and path is correct"
+        },
+        "span": {
+          "line": 5,
+          "column": 5
+        },
+        "duration": {
+          "secs": 0,
+          "nanos": 1505064
+        }
+      }
+    ]
+  },
+  "timeout_map": {},
+  "suggestion_map": {},
+  "redirect_map": {},
+  "excluded_map": {},
+  "duration": {
+    "secs": 0,
+    "nanos": 9275257
+  },
+  "detailed_stats": false
+}

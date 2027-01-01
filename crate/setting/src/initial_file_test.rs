@@ -25,7 +25,7 @@ fn proposes_what_the_files_ask_for() {
 	);
 	let project = project(&text);
 	assert_eq!(project.check_list.len(), 4);
-	assert!(project.shell.nix);
+	assert!(project.shell.uses_nix());
 }
 
 #[test]
@@ -91,7 +91,7 @@ fn catalog_proposes_a_file_that_loads() {
 		})
 	})
 	.unwrap();
-	assert!(project.shell.nix);
+	assert!(project.shell.uses_nix());
 	assert!(!project.check_list.is_empty(), "{text}");
 }
 

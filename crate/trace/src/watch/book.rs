@@ -1,5 +1,6 @@
 use listener::Notification;
 
+use crate::first_use::FirstUse;
 use crate::unseen::Unseen;
 use crate::watch::changed::Changed;
 use crate::watch::doubt::DoubtList;
@@ -48,6 +49,7 @@ impl Book {
 			Finding::Done(action) => page.run_log.done(action, line),
 			Finding::Doubt(doubt) => self.doubt_list.add(doubt, thread, line),
 			Finding::Folder(folder) => page.run_log.know_folder(&folder),
+			Finding::Named(path, first) => page.run_log.first_used(path, first),
 			Finding::NewSession(session) => self.household.add_session(session),
 			Finding::OtherView(name) => {
 				self.is_lost = true;
@@ -55,7 +57,9 @@ impl Book {
 					"`{name}` changed what a path means"
 				)));
 			}
-			Finding::Seen(path, stamp) => page.run_log.first_seen(path, stamp),
+			Finding::Seen(path, stamp) => {
+				page.run_log.first_used(path, FirstUse::of_file(stamp));
+			}
 			Finding::Socket { is_own, name } => page.run_log.name_socket(is_own, name),
 			Finding::Unseen(unseen) => page.run_log.unseen(unseen),
 		}

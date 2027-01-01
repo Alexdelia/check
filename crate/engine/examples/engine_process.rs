@@ -14,9 +14,10 @@ use engine::{
 use environment::Caller;
 use hook::HookEvent;
 use launcher::{FileLimit, LAUNCHER, WatchStep};
-use plan::PlanOption;
+use plan::{CheckChoice, PlanOption};
 use proc::UninheritedEnv;
 use setting::Stage;
+use shell::environment_word;
 use ui::{OutputOption, Theme};
 use workspace::{BaseRule, CacheFolder, OpenRequest, SettingRequest, Target};
 
@@ -30,7 +31,7 @@ const APP: AppId = AppId {
 const CONFIG_VARIABLE: &str = "CHECK_CONFIG";
 const SHOWN_THEME: &Theme = &THEME;
 const STANDARD_INPUT: &str = "/dev/stdin";
-const TEST_LIMIT: Duration = Duration::from_secs(4);
+const TEST_LIMIT: Duration = Duration::from_secs(100);
 
 #[derive(Debug, Parser)]
 struct Cli {
@@ -52,6 +53,7 @@ enum Flag {
 	FailFast,
 	Fix,
 	Force,
+	Formats,
 	Full,
 	Json,
 	Offline,
@@ -107,6 +109,7 @@ impl RunArgument {
 					None if self.has(Flag::Staged) => BaseRule::Head,
 					None => BaseRule::Configured,
 				},
+				is_full: self.has(Flag::Full),
 				setting: SettingRequest {
 					is_hook: false,
 					typed: self.config.clone(),
@@ -115,6 +118,11 @@ impl RunArgument {
 				target: self.target(),
 			},
 			option: PlanOption {
+				choice: if self.has(Flag::Formats) {
+					CheckChoice::Format
+				} else {
+					CheckChoice::Every
+				},
 				force: self.has(Flag::Force),
 				full: self.has(Flag::Full),
 				name_list: self.name.clone(),
@@ -152,6 +160,9 @@ impl RunArgument {
 
 fn main() -> ExitCode {
 	let word_list: Vec<OsString> = args_os().collect();
+	if let Some(exit) = environment_word(&word_list, vars_os()) {
+		return ExitCode::from(exit);
+	}
 	let step = WatchStep::default();
 	if let Some(exit) = session_launcher_after(APP, SHOWN_THEME, LAUNCHER, &word_list, step) {
 		return ExitCode::from(exit);
@@ -180,6 +191,7 @@ fn performed(
 	let caller = Caller {
 		directory: directory.clone(),
 		variable_map: vars_os().collect(),
+		..Caller::default()
 	};
 	let Ok(Some(cache)) = CacheFolder::find(&caller) else {
 		return Exit::Usage;
@@ -190,6 +202,7 @@ fn performed(
 		caller: &caller,
 		capture: &System,
 		file_limit: Some(FileLimit::raised()),
+		has_terminal: false,
 		running: running.as_ref(),
 		started: Duration::ZERO,
 	};

@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
 
+use crate::test_support::with_plain_place;
 use crate::{Access, Place, RecordedInput, Trace};
 
 struct Pair {
@@ -13,18 +14,17 @@ struct Pair {
 impl Pair {
 	fn difference(&self, recorded: &RecordedInput, root: &str, fixed: &str) -> Option<String> {
 		let fixed_folder = self.top.join(fixed);
-		recorded
-			.difference(&Place {
+		with_plain_place(&self.top.join(root), |place| {
+			recorded.difference(&Place {
 				fixed: &|path| !fixed.is_empty() && path.starts_with(&fixed_folder),
-				ignored: &|_| false,
-				root: &self.top.join(root),
-				tracked: &|_| None,
+				..*place
 			})
-			.unwrap()
-			.map(|path| {
-				let shown = path.strip_prefix(&self.top).unwrap_or(&path);
-				shown.display().to_string()
-			})
+		})
+		.unwrap()
+		.map(|path| {
+			let shown = path.strip_prefix(&self.top).unwrap_or(&path);
+			shown.display().to_string()
+		})
 	}
 
 	fn new() -> Self {
@@ -47,15 +47,9 @@ impl Pair {
 				.collect(),
 			..Trace::default()
 		};
-		RecordedInput::new(
-			&trace,
-			&Place {
-				fixed: &|_| false,
-				ignored: &|_| false,
-				root: &self.top.join("one/w"),
-				tracked: &|_| None,
-			},
-		)
+		with_plain_place(&self.top.join("one/w"), |place| {
+			RecordedInput::new(&trace, place)
+		})
 		.unwrap()
 	}
 

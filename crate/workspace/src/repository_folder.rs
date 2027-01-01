@@ -1,3 +1,5 @@
+use std::fs;
+use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
 use once::{Key, KeyEncoder};
@@ -6,6 +8,8 @@ use tree::DraftLedger;
 const KEY_DOMAIN: &str = "lane";
 const KEY_VERSION: u32 = 1;
 const PLAIN_NAME_LENGTH: usize = 100;
+const WORKTREE_DOMAIN: &str = "worktree";
+const WORKTREE_VERSION: u32 = 1;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RepositoryFolder {
@@ -58,6 +62,19 @@ impl RepositoryFolder {
 	#[must_use]
 	pub fn temporary(&self) -> PathBuf {
 		self.path.join("temporary")
+	}
+
+	#[must_use]
+	pub fn terminal(&self) -> PathBuf {
+		self.path.join("terminal.json")
+	}
+
+	#[must_use]
+	pub fn worktree(&self, root: &Path) -> PathBuf {
+		let real = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+		let mut encoder = KeyEncoder::new(WORKTREE_DOMAIN, WORKTREE_VERSION);
+		encoder.push_byte_list(real.as_os_str().as_bytes());
+		self.path.join("worktree").join(encoder.key().to_string())
 	}
 }
 

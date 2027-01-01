@@ -1,3 +1,4 @@
+use std::fs::File;
 use std::io::{self, ErrorKind, Write as _};
 use std::os::unix::process::CommandExt as _;
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -30,11 +31,12 @@ impl Capture for System {
 
 #[must_use]
 pub fn replaced_by(call: &Call) -> io::Error {
-	command(call)
-		.stdin(Stdio::inherit())
-		.stdout(Stdio::inherit())
-		.stderr(Stdio::inherit())
-		.exec()
+	replaced(call, Stdio::inherit(), Stdio::inherit())
+}
+
+#[must_use]
+pub fn replaced_into(call: &Call, stdout: File, stderr: File) -> io::Error {
+	replaced(call, Stdio::from(stdout), Stdio::from(stderr))
 }
 
 fn captured(child: Child) -> io::Result<Captured> {
@@ -72,6 +74,14 @@ fn ignore_closed(written: io::Result<()>) -> io::Result<()> {
 		Err(error) if error.kind() == ErrorKind::BrokenPipe => Ok(()),
 		other => other,
 	}
+}
+
+fn replaced(call: &Call, stdout: Stdio, stderr: Stdio) -> io::Error {
+	command(call)
+		.stdin(Stdio::inherit())
+		.stdout(stdout)
+		.stderr(stderr)
+		.exec()
 }
 
 fn with_env<'command>(command: &'command mut Command, setting: &CallEnv) -> &'command mut Command {

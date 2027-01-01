@@ -48,9 +48,12 @@ impl<'run> Conclusion<'run> {
 		doubtful_set: &BTreeSet<Subject>,
 	) -> LocalFuture<'run, AttemptEnd> {
 		let settled = self.judged.without(doubtful_set);
-		let next = attempt.settled_by(self.job.ready, &settled.judgment);
+		let settling = attempt
+			.clone()
+			.settled_by(self.job.ready, &settled.judgment);
 		Box::pin(async move {
-			kept_part(self.job, self.execution, settled).await;
+			let is_kept = kept_part(self.job, self.execution, settled).await;
+			let next = if is_kept { settling } else { attempt };
 			Renewal {
 				attempt: next,
 				original: self.job.original,

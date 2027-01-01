@@ -14,6 +14,7 @@ const LONGEST_NAME: usize = 200;
 pub struct Trace {
 	pub access_map: BTreeMap<PathBuf, Access>,
 	pub created_set: BTreeSet<PathBuf>,
+	pub first_own_map: BTreeMap<PathBuf, Stamp>,
 	pub first_seen_map: BTreeMap<PathBuf, Stamp>,
 	pub modified_set: BTreeSet<PathBuf>,
 	pub refused_set: BTreeSet<Refused>,

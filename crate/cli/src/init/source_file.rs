@@ -1,11 +1,13 @@
 use std::path::{Path, PathBuf};
 
 use app::Exit;
+use setting::PathRegex;
 use ui::prose;
 use yaml::{Yaml, YamlError, document_list};
 
+use super::hook_pattern::pattern_of;
 use super::repository_view::RepositoryView;
-use super::source_hook::{LostHook, SourceHook, pattern_of};
+use super::source_hook::{LostHook, SourceHook};
 use super::yaml_key::{list_of, value_of};
 use crate::failure::{Failure, Place};
 
@@ -18,8 +20,8 @@ pub(super) const SOURCE_NAME: &str = ".pre-commit-config.yaml";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct SourceFile {
-	pub exclude: Option<String>,
-	pub file: Option<String>,
+	pub exclude: Option<PathRegex>,
+	pub file: Option<PathRegex>,
 	pub hook_list: Vec<SourceHook>,
 	pub is_bare_list: bool,
 	pub lost_list: Vec<LostHook>,
@@ -82,11 +84,14 @@ impl SourceFile {
 			.list()
 			.map_or_else(|| list_of(whole, REPOSITORY_KEY), Ok);
 		for repository in self.kept(repository_list).unwrap_or_default() {
-			let is_local = repository.get("repo").and_then(Yaml::text) == Some(LOCAL);
+			let origin = repository.get("repo").and_then(Yaml::text);
+			let revision = repository.get("rev").and_then(Yaml::text);
 			for hook in self.kept(list_of(repository, "hooks")).unwrap_or_default() {
 				match SourceHook::read(hook) {
 					Ok(read) => self.hook_list.push(SourceHook {
-						is_local,
+						is_local: origin == Some(LOCAL),
+						revision: revision.map(str::to_owned),
+						source: origin.unwrap_or_default().to_owned(),
 						stage_list: if read.stage_list.is_empty() {
 							default_stage_list.clone()
 						} else {

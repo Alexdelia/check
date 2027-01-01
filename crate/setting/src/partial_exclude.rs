@@ -1,24 +1,27 @@
 use std::path::Path;
 
-use crate::PatternSet;
 use crate::glob_cache::GlobCache;
+use crate::path_choice::PathChoice;
 use crate::path_view::PathView;
 use crate::pattern::{Pattern, is_negated, pattern_list};
+use crate::{PathRegex, PatternSet};
 
 #[derive(Clone, Debug, Default)]
 pub struct PartialExclude {
 	pub exclude: PatternSet,
 	pub keep: PatternSet,
 	pub pattern_list: Vec<String>,
+	pub regex_list: Vec<PathRegex>,
 }
 
 impl PartialExclude {
-	pub(crate) fn build(cache: &GlobCache, text_list: &[String]) -> Result<Self, String> {
-		let (keep, taken) = split(text_list)?;
+	pub(crate) fn build(cache: &GlobCache, choice: &PathChoice) -> Result<Self, String> {
+		let (keep, taken) = split(&choice.glob_list)?;
 		Ok(Self {
 			exclude: PatternSet::build(cache, &taken)?,
 			keep: PatternSet::build(cache, &keep)?,
-			pattern_list: text_list.to_vec(),
+			pattern_list: choice.glob_list.clone(),
+			regex_list: choice.regex_list.clone(),
 		})
 	}
 
@@ -27,17 +30,25 @@ impl PartialExclude {
 		self.takes(&PathView::new(path))
 	}
 
-	pub(crate) fn gives_back(&self) -> bool {
-		gives_back(&self.pattern_list)
+	pub(crate) fn is_plain(&self) -> bool {
+		self.regex_list.is_empty() && !self.pattern_list.iter().any(|text| is_negated(text))
+	}
+
+	pub(crate) fn is_unsure(&self, view: &PathView<'_>) -> bool {
+		self.regex_list
+			.iter()
+			.any(|regex| regex.gave_up(view.path()))
+			&& !self.keep.covers(view)
 	}
 
 	pub(crate) fn takes(&self, view: &PathView<'_>) -> bool {
-		self.exclude.covers(view) && !self.keep.covers(view)
+		(self.exclude.covers(view)
+			|| self
+				.regex_list
+				.iter()
+				.any(|regex| regex.finds(view.path()) == Some(true)))
+			&& !self.keep.covers(view)
 	}
-}
-
-pub(crate) fn gives_back(text_list: &[String]) -> bool {
-	text_list.iter().any(|text| is_negated(text))
 }
 
 pub(crate) fn split(text_list: &[String]) -> Result<(Vec<Pattern>, Vec<Pattern>), String> {

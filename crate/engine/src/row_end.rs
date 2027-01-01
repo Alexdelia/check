@@ -66,19 +66,7 @@ impl<'run> RowTeller<'run> {
 	}
 
 	fn tell_failure(&self, row: &ReportRowHandle<'_>, planned: &PlannedCheck, end: &CheckEnd) {
-		let hint = planned.check.hint.as_deref();
-		if let Some(finding) = unread_finding(planned, end) {
-			let text = without_line(&end.text, |line| line == finding.message);
-			tell_tail(row, finding_head(finding), &text, hint);
-		} else {
-			self.view.tell(
-				row,
-				&planned.check.name,
-				&end.finding_list,
-				hint,
-				&|finding| self.is_touched(finding),
-			);
-		}
+		self.tell_finding_list(row, planned, end);
 		if let Verdict::Broken(breakage) = &end.verdict {
 			tell_broken(row, breakage, &end.text);
 		}
@@ -93,6 +81,38 @@ impl<'run> RowTeller<'run> {
 				)),
 				prose: prose!("{} is set in your shell but not passed", message(variable)),
 			});
+		}
+	}
+
+	fn tell_finding_list(&self, row: &ReportRowHandle<'_>, planned: &PlannedCheck, end: &CheckEnd) {
+		let hint = planned.check.hint.as_deref();
+		let raw = unread_finding(planned, end);
+		let told_list: Vec<&Finding> = end
+			.finding_list
+			.iter()
+			.filter(|finding| raw.is_none() || finding.is_guess)
+			.collect();
+		if raw.is_none() || !told_list.is_empty() {
+			self.view.tell(
+				row,
+				&planned.check.name,
+				&told_list,
+				hint.filter(|_| raw.is_none()),
+				&|finding| self.is_touched(finding),
+			);
+		}
+		if let Some(finding) = raw {
+			let is_told = |line: &str| {
+				line == finding.message
+					|| told_list
+						.iter()
+						.any(|known| !known.message.is_empty() && line.contains(&known.message))
+			};
+			let text = without_line(&end.text, is_told);
+			tell_tail(row, finding_head(finding), &text, hint);
+		}
+		if let Some(text) = end.left_out.message() {
+			row.warn(prose!("{}", message(&text)));
 		}
 	}
 }
@@ -135,6 +155,7 @@ pub(crate) const fn skip_text(reason: SkipReason) -> &'static str {
 		SkipReason::Offline => "offline",
 		SkipReason::Skipped => "skipped",
 		SkipReason::Untouched => "untouched",
+		SkipReason::WithoutNix => "nix not found",
 	}
 }
 
@@ -177,13 +198,13 @@ pub(crate) fn tell_tail(row: &ReportRowHandle<'_>, head: Fragment, text: &str, h
 }
 
 fn unread_finding<'end>(planned: &PlannedCheck, end: &'end CheckEnd) -> Option<&'end Finding> {
-	let is_raw =
-		matches!(&planned.check.kind, Kind::Command(command) if command.parser == Parser::Raw);
+	let is_raw = matches!(&planned.check.kind, Kind::Command(command) if matches!(command.parser, Parser::Guess | Parser::Raw));
 	let line_count = end.text.lines().filter(|line| is_tool_line(line)).count();
-	match end.finding_list.as_slice() {
-		[finding] if is_raw && line_count > 1 && end.verdict == Verdict::Failed => Some(finding),
-		_ => None,
-	}
+	let mut own_iter = end.finding_list.iter().filter(|finding| !finding.is_guess);
+	let finding = own_iter.next()?;
+	let has_guess = end.finding_list.iter().any(|known| known.is_guess);
+	let is_shown = is_raw && line_count > 1 && end.verdict == Verdict::Failed;
+	(is_shown && (has_guess || own_iter.next().is_none())).then_some(finding)
 }
 
 pub(crate) fn without_line(text: &str, is_told: impl Fn(&str) -> bool) -> String {
@@ -197,7 +218,7 @@ fn warning_notice(name: &str, end: &CheckEnd, warning: &Warning) -> Notice {
 	let text = if end.is_failure() {
 		warning.message.clone()
 	} else {
-		format!("{name}: {message}", message = warning.message)
+		warning.named(name)
 	};
 	Notice {
 		help: warning

@@ -7,6 +7,8 @@ mod foreign_hooks_path;
 #[cfg(test)]
 mod git_sandbox;
 #[cfg(test)]
+mod lost_hook;
+#[cfg(test)]
 mod merge;
 #[cfg(test)]
 mod program;

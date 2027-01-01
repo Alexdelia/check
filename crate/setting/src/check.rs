@@ -33,10 +33,9 @@ pub struct Check {
 #[derive(Clone, Debug)]
 pub struct OwnGlob {
 	pub key: &'static str,
-	pub line: u32,
 	pub pattern: String,
+	pub place: String,
 	pub rule: FileRule,
-	pub source: PathBuf,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

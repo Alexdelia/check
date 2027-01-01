@@ -1,6 +1,10 @@
 use std::iter::once;
+use std::slice;
 
 use toml::{Table, Value};
+
+use super::check_name::check_name;
+use super::file_choice::{file_choice, value_text};
 
 const CHECK_KEY: &str = "check";
 const COMPANION_TITLE: &str = "\n# to install beside these, without it they judge less:\n";
@@ -15,6 +19,7 @@ const VARIANT_KEY: &str = "variant";
 pub(crate) struct Draft {
 	pub check_list: Vec<DraftCheck>,
 	pub companion_list: Vec<Note>,
+	pub exclude: Option<String>,
 	pub is_unread: bool,
 	pub left_out_list: Vec<Note>,
 	pub missing_list: Vec<MissingCheck>,
@@ -180,8 +185,12 @@ impl Draft {
 		};
 		let table_text: String = detailed.iter().map(|check| check.text()).collect();
 		format!(
-			"{list}{shell}{table_text}{companion}{left_out}",
+			"{list}{exclude}{shell}{table_text}{companion}{left_out}",
 			companion = comment_text(COMPANION_TITLE, &self.companion_list),
+			exclude = self.exclude.as_ref().map_or_default(|regex| {
+				let choice = file_choice(&[], slice::from_ref(regex));
+				format!("exclude = {text}\n", text = value_text(&choice))
+			}),
 			left_out = comment_text(LEFT_OUT_TITLE, &self.left_out_list),
 			list = preset_text(&plain)
 		)
@@ -193,7 +202,7 @@ impl DraftCheck {
 		let line_list: Vec<String> = self
 			.table
 			.iter()
-			.map(|(key, value)| format!("{key} = {value}\n"))
+			.map(|(key, value)| format!("{key} = {text}\n", text = value_text(value)))
 			.collect();
 		line_list.concat()
 	}
@@ -256,21 +265,6 @@ impl Note {
 		)
 		.replace(char::is_control, " ")
 	}
-}
-
-pub(crate) fn check_name(wanted: &str) -> String {
-	let name: String = wanted
-		.to_lowercase()
-		.chars()
-		.map(|letter| {
-			if letter.is_ascii_alphanumeric() || letter == '_' {
-				letter
-			} else {
-				'-'
-			}
-		})
-		.collect();
-	name.trim_matches(['-', '_']).to_owned()
 }
 
 fn comment_text(title: &str, note_list: &[Note]) -> String {

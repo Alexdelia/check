@@ -7,10 +7,10 @@ use crate::check_key::{CHECK_KEY_LIST, misplaced_key, unknown_key};
 use crate::check_name::name_error;
 use crate::check_table::CheckTable;
 use crate::entry::Entry;
+use crate::shell_table::{COMMAND_KEY, NIX_KEY, NIX_KEY_LIST, SHELL_KEY_LIST};
 use crate::source::Source;
 
 const HOOK_KEY_LIST: [&str; 1] = ["fix"];
-const SHELL_KEY_LIST: [&str; 3] = ["attribute", "input", "nix"];
 const TOP_KEY_LIST: [&str; 9] = [
 	"base",
 	"check",
@@ -47,7 +47,7 @@ impl<'text> Merged<'text> {
 				"extend" | "minimum_version" => {}
 				"hook" => self.hook_map.extend(section(&entry, &HOOK_KEY_LIST)?),
 				"preset" => self.add_preset_list(&entry)?,
-				"shell" => self.shell_map.extend(section(&entry, &SHELL_KEY_LIST)?),
+				"shell" => self.add_shell(section(&entry, &SHELL_KEY_LIST)?),
 				"timeout" => self.timeout = Some(entry),
 				_ => return Err(unknown_top_key(&entry)),
 			}
@@ -81,6 +81,18 @@ impl<'text> Merged<'text> {
 			self.add_check(CheckTable::from_list(element, name, place));
 		}
 		Ok(())
+	}
+
+	fn add_shell(&mut self, entry_list: Vec<(&'text str, Entry<'text>)>) {
+		let replaced_list: &[&str] = if entry_list.iter().any(|(key, _)| *key == COMMAND_KEY) {
+			&NIX_KEY_LIST
+		} else if entry_list.iter().any(|(key, _)| *key == NIX_KEY) {
+			&[COMMAND_KEY]
+		} else {
+			&[]
+		};
+		self.shell_map.retain(|key, _| !replaced_list.contains(key));
+		self.shell_map.extend(entry_list);
 	}
 
 	fn add_table(&mut self, entry: &Entry<'text>) -> Result<(), SettingError> {

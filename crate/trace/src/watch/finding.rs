@@ -1,6 +1,7 @@
 use tree::Stamp;
 
 use crate::action::{Action, ActionKind};
+use crate::first_use::FirstUse;
 use crate::path_use::Moment;
 use crate::unseen::Unseen;
 use crate::watch::changed::Changed;
@@ -12,6 +13,7 @@ pub(crate) enum Finding {
 	Done(Action),
 	Doubt(Doubt),
 	Folder(Vec<u8>),
+	Named(Vec<u8>, FirstUse),
 	NewSession(u32),
 	OtherView(&'static str),
 	Seen(Vec<u8>, Stamp),

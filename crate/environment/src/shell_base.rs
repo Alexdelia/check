@@ -35,6 +35,7 @@ impl ShellBase {
 				.filter(|(name, _)| *name != HOME && !is_barred(name))
 				.map(|(name, value)| (name.clone(), value.clone()))
 				.collect(),
+			..ShellEnv::default()
 		};
 		let moved = MovedValue::new(&env.variable_map, root, Path::new(ROOT_PLACEHOLDER));
 		let part_map = moved

@@ -88,6 +88,14 @@ impl Project {
 		)
 	}
 
+	pub(crate) fn git_end_with(&self, search_path: &Path, argument_list: &[&str]) -> Ended {
+		ended(
+			self.sandboxed(Command::new(program_on_path("git")), &self.root())
+				.env("PATH", search_path)
+				.args(argument_list),
+		)
+	}
+
 	pub(crate) fn new(file_list: &[(&str, &str)]) -> Self {
 		let project = Self::bare(file_list);
 		project.git(&["init", "--quiet", "--initial-branch=main"]);

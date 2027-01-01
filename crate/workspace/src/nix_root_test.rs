@@ -1,11 +1,8 @@
 use std::path::PathBuf;
 
-use setting::ShellSetting;
-
 use crate::nix_binding::NixBinding;
 use crate::nix_literal::nix_literal_list;
-use crate::shell_source::shell_key;
-use crate::test_support::{PlainFolder, disk_view};
+use crate::test_support::{PlainFolder, flake_setting, listed_key};
 
 fn from_root(text: &str) -> Vec<PathBuf> {
 	nix_literal_list(text.as_bytes(), &NixBinding::default())
@@ -23,10 +20,7 @@ fn is_read(expression: &str, name: &str) -> bool {
 		("dx/word.txt", ""),
 		("data/deep/word.txt", ""),
 	]);
-	let key = || {
-		let setting = ShellSetting::default();
-		shell_key(&disk_view(&place.root(), &place.listing()), &setting).unwrap()
-	};
+	let key = || listed_key(&place, &flake_setting(None), &place.listing());
 	let before = key();
 	place.write(name, "edited");
 	key() != before
@@ -157,10 +151,7 @@ fn argument_is_followed_to_the_file_that_hands_it_over() {
 			("dx/shell.nix", "{ place }: \"cp ${place}/word.txt .\""),
 			("word.txt", ""),
 		]);
-		let key = || {
-			let setting = ShellSetting::default();
-			shell_key(&disk_view(&place.root(), &place.listing()), &setting).unwrap()
-		};
+		let key = || listed_key(&place, &flake_setting(None), &place.listing());
 		let before = key();
 		place.write("word.txt", "edited");
 		key() != before

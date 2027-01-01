@@ -24,6 +24,10 @@ impl FileLimit {
 		}
 	}
 
+	pub fn give_back(self) {
+		lower_to(&self.word());
+	}
+
 	#[must_use]
 	pub fn raised() -> Self {
 		*RAISED.get_or_init(Self::found)

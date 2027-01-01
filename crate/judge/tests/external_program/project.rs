@@ -4,6 +4,7 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
 use capture::{LocalFuture, StepRunner};
+use finding::ProjectFile;
 use futures::executor::block_on;
 use judge::{CommandRequest, judge_command, repair_command};
 use setting::{Check, Kind, ToolCommand, load};
@@ -84,6 +85,7 @@ impl Project {
 			permit: &Semaphore::new(self.permit_count),
 			permit_count: self.permit_count,
 			progress: &|_| {},
+			project_file: &ProjectFile::new(Vec::new),
 			root: &self.root(),
 			scratch: &self.path("scratch"),
 			settled: &|_| {},
