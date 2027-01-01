@@ -183,6 +183,7 @@ fn worst(record: &StepRecord) -> Option<Difference> {
 			| DifferenceKind::NoRoom
 			| DifferenceKind::NoVerdict
 			| DifferenceKind::RedBase
+			| DifferenceKind::Refused
 			| DifferenceKind::StaleTruth
 			| DifferenceKind::Unsteady => 5,
 		})

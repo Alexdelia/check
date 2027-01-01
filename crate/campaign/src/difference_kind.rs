@@ -17,6 +17,7 @@ pub(crate) enum DifferenceKind {
 	NoRoom,
 	NoVerdict,
 	RedBase,
+	Refused,
 	StaleTruth,
 	Unsteady,
 	WrongPass,
@@ -31,6 +32,7 @@ impl DifferenceKind {
 				| Self::FlakyTruth
 				| Self::NoPlain
 				| Self::RedBase
+				| Self::Refused
 				| Self::StaleTruth
 				| Self::Unsteady
 		)
@@ -52,6 +54,7 @@ impl DifferenceKind {
 			Self::NoRoom => "no room",
 			Self::NoVerdict => "no verdict",
 			Self::RedBase => "red commit below",
+			Self::Refused => "refused with a reason",
 			Self::StaleTruth => "plain command stale",
 			Self::Unsteady => "not steady",
 			Self::WrongPass => "wrong pass",

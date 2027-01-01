@@ -65,6 +65,22 @@ fn a_red_answer_about_a_green_suite_is_a_false_ko() {
 }
 
 #[test]
+fn a_refusal_with_a_reason_is_told_and_hides_no_wrong_pass() {
+	let refused = Answer {
+		refusal: Some("compiled by nothing: src/idle.rs".to_owned()),
+		..answer(false, vec![answered(Status::Passed, &[])])
+	};
+	let found = compared(Question::Full, &refused, &passed_end());
+	assert_eq!(found.len(), 1, "{found:?}");
+	assert_eq!(found[0].kind, DifferenceKind::Refused);
+	assert_eq!(found[0].detail, "compiled by nothing: src/idle.rs");
+	assert_eq!(
+		kind_list(&refused, &failed_end(&["a::one"])),
+		[DifferenceKind::WrongPass, DifferenceKind::NoVerdict]
+	);
+}
+
+#[test]
 fn a_red_answer_without_room_is_never_the_fault_of_the_plain_command() {
 	let crowded = AnsweredCheck {
 		log_text: "bash: fork: Resource temporarily unavailable\n".to_owned(),

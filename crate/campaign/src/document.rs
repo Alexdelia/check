@@ -46,18 +46,26 @@ impl Document {
 			.collect()
 	}
 
-	pub(crate) const fn passed(&self) -> bool {
-		self.passed
-	}
-
-	pub(crate) fn trouble(&self) -> Option<String> {
-		let error = self.error.as_ref().filter(|_| self.check.is_empty())?;
+	fn error_text(&self) -> Option<String> {
+		let error = self.error.as_ref()?;
 		Some(
 			error
 				.get("message")
 				.and_then(Value::as_str)
 				.map_or_else(|| error.to_string(), ToOwned::to_owned),
 		)
+	}
+
+	pub(crate) const fn passed(&self) -> bool {
+		self.passed
+	}
+
+	pub(crate) fn refusal(&self) -> Option<String> {
+		self.error_text().filter(|_| !self.check.is_empty())
+	}
+
+	pub(crate) fn trouble(&self) -> Option<String> {
+		self.error_text().filter(|_| self.check.is_empty())
 	}
 }
 

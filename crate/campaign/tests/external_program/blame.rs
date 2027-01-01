@@ -4,6 +4,8 @@ use serde_json::json;
 
 use crate::checker::Bench;
 
+const REFUSING: &str = "printf() { builtin printf \"${1/\\\"error\\\":null/\\\"error\\\":{\\\"message\\\":\\\"idle file\\\"\\}}\" \"${@:2}\"; }; passed=false";
+
 #[test]
 fn a_checker_that_always_says_ok_is_wrong_and_the_step_repeats_it() {
 	let bench = Bench::new("status=passed passed=true");
@@ -104,6 +106,26 @@ fn a_checker_that_hangs_gives_no_answer() {
 fn a_checker_that_blames_a_green_suite_is_told() {
 	let bench = Bench::new("status=failed passed=false");
 	bench.blamed(14, 1, "false KO: suite (KO; with --force: KO)");
+}
+
+#[test]
+fn a_refusal_that_a_forced_run_repeats_is_told_and_is_no_fault() {
+	let bench = Bench::new(REFUSING);
+	let walked = bench.walk("work", 1, &["--seed", "14"]);
+	assert_eq!(walked.code, Some(0_i32), "{walked:?}");
+	let report = bench.campaign(&["report", "work"]);
+	assert!(
+		report
+			.output
+			.contains("refused with a reason: (idle file; the same with --force)"),
+		"{report:?}"
+	);
+}
+
+#[test]
+fn a_refusal_that_a_forced_run_does_not_repeat_is_a_false_ko() {
+	let bench = Bench::new(&format!("if [[ $* != *--force* ]]; then {REFUSING}; fi"));
+	bench.blamed(14, 1, "false KO: (idle file; with --force: OK)");
 }
 
 #[test]
