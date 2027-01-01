@@ -8,22 +8,22 @@ use jiff::Timestamp;
 use verdict::Subject;
 
 use crate::attempt::{Attempt, AttemptEnd, TraceWish};
-use crate::check_end::CheckEnd;
+use crate::check_end::{CheckEnd, Warning};
 use crate::check_job::CheckJob;
 use crate::compiled_source::kept_compiled;
 use crate::execution::Execution;
 use crate::judged::Judged;
-use crate::kept::{
-	kept, kept_part, remembered_change, remembered_unwatchable, remembered_writer, share,
-};
+use crate::kept::{kept, kept_part, remembered_change, remembered_writer, share};
 use crate::moved_end::{Cause, blamed_end, lost_end, restless_end, unproven_end};
 use crate::movement::Movement;
 use crate::proof::proof;
 use crate::renewal::Renewal;
+use crate::retrial::Retrial;
 use crate::ruling::{Case, Outcome, Ruling, ruling};
 use crate::trace_report::TraceRetry;
 use crate::tracing::RunTrace;
 use crate::unit_flow::kept_ended;
+use crate::watch_learning::remembered_watch;
 use crate::workplace::PlaceKind;
 use crate::writer::Writer;
 
@@ -36,7 +36,7 @@ pub(crate) struct Conclusion<'run> {
 	pub judged: Judged,
 	pub movement: Movement,
 	pub outcome: Outcome,
-	pub retry: Option<TraceRetry>,
+	pub retry: Option<Retrial>,
 	pub trace: io::Result<RunTrace>,
 	pub writer: Writer,
 }
@@ -84,10 +84,12 @@ impl<'run> Conclusion<'run> {
 		})
 	}
 
-	fn counted(self, is_judged_again: bool) -> LocalFuture<'run, AttemptEnd> {
+	fn counted(mut self, is_judged_again: bool) -> LocalFuture<'run, AttemptEnd> {
 		Box::pin(async move {
 			self.tell_change(is_judged_again);
-			remembered_unwatchable(self.job, self.outcome).await;
+			remembered_watch(self.job, self.execution, self.outcome).await;
+			let slowness = self.slowness();
+			self.end.warning_list.extend(slowness);
 			remembered_writer(self.job, &self.movement, &self.writer).await;
 			remembered_change(self.job, &self.movement, &BTreeSet::new()).await;
 			if self.outcome == Outcome::Broken {
@@ -120,14 +122,12 @@ impl<'run> Conclusion<'run> {
 			.job
 			.attempt
 			.after(self.kind(), &self.movement, &self.writer);
-		let next = match self.retry {
-			Some(TraceRetry::Traced) => Attempt {
+		let next = match &self.retry {
+			Some(known) if known.wish == TraceRetry::Traced => Attempt {
 				trace: TraceWish::Again,
 				..after
 			},
-			Some(TraceRetry::Untraced) => {
-				after.unwatched(self.execution.step.trace_report.borrow().change())
-			}
+			Some(known) => after.unwatched(known.change.clone()),
 			None => after,
 		};
 		if self.kind() == PlaceKind::Snapshot {
@@ -190,7 +190,7 @@ impl<'run> Conclusion<'run> {
 			kind: self.kind(),
 			movement: &self.movement,
 			outcome: self.outcome,
-			retry: self.retry,
+			retry: self.retry.as_ref().map(|known| known.wish),
 			writer: &self.writer,
 		});
 		match ruling {
@@ -221,6 +221,19 @@ impl<'run> Conclusion<'run> {
 			Ruling::Restless(path_set) => self.restless(&path_set),
 			Ruling::Unstored(path_set) => self.unstored(path_set),
 		}
+	}
+
+	fn slowness(&self) -> Option<Warning> {
+		let step = self.execution.step;
+		let is_slowed = self.outcome != Outcome::Passed
+			&& step
+				.trace_report
+				.borrow()
+				.has_slowed(step.stopwatch.spent());
+		is_slowed.then(|| Warning {
+			help: Some("list its input to run it without a trace".to_owned()),
+			message: "it ran traced, which made it slower".to_owned(),
+		})
 	}
 
 	fn tell_change(&self, is_judged_again: bool) {

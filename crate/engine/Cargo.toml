@@ -19,6 +19,7 @@ futures.workspace = true
 hook.workspace = true
 jiff.workspace = true
 judge.workspace = true
+launcher.workspace = true
 lockfile.workspace = true
 notification.workspace = true
 once.workspace = true
@@ -44,7 +45,7 @@ app = { workspace = true, features = ["report", "test-util"] }
 capture = { workspace = true, features = ["test-util"] }
 clap.workspace = true
 insta.workspace = true
-launcher.workspace = true
+rustix = { workspace = true, features = ["net"] }
 tokio = { workspace = true, features = ["test-util"] }
 ui = { workspace = true, features = ["report", "test-util"] }
 

@@ -16,6 +16,10 @@ fn each_process_left_is_named_until_there_are_too_many() {
 		leftover_text(&[leftover("postgres", 4711)]).as_deref(),
 		Some("left running: postgres (pid 4711), ended")
 	);
+	assert_eq!(
+		leftover_text(&[leftover("postgres", 4711), leftover("postgres", 4711)]).as_deref(),
+		Some("left running: postgres (pid 4711), ended")
+	);
 	let many: Vec<Leftover> = (1..=6).map(|pid| leftover("sleep", pid)).collect();
 	assert_eq!(
 		leftover_text(&many).as_deref(),

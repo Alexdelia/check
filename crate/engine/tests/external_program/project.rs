@@ -91,7 +91,11 @@ impl Project {
 	}
 
 	pub(crate) fn new(setting: &str) -> Self {
-		let folder = TempDir::new().unwrap();
+		Self::new_in(env::temp_dir(), setting)
+	}
+
+	pub(crate) fn new_in(parent: impl AsRef<Path>, setting: &str) -> Self {
+		let folder = TempDir::new_in(parent).unwrap();
 		let real = fs::canonicalize(folder.path()).unwrap();
 		let root = real.join("work");
 		for name in ["bin", "tmp", "work"] {

@@ -9,12 +9,11 @@ use app::{AppId, Context, DefaultRunSetting, Exit, session_launcher_after, unaug
 use capture::System;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use engine::{
-	EngineHost, HookRequest, Output, RunOption, RunRequest, THEME, TypedScope, open_file_limit,
-	run, run_hook,
+	EngineHost, HookRequest, Output, RunOption, RunRequest, THEME, TypedScope, run, run_hook,
 };
 use environment::Caller;
 use hook::HookEvent;
-use launcher::{LAUNCHER, WatchStep};
+use launcher::{FileLimit, LAUNCHER, WatchStep};
 use plan::PlanOption;
 use proc::UninheritedEnv;
 use setting::Stage;
@@ -190,7 +189,7 @@ fn performed(
 		cache: &cache,
 		caller: &caller,
 		capture: &System,
-		open_file_limit: open_file_limit(),
+		file_limit: Some(FileLimit::raised()),
 		running: running.as_ref(),
 		started: Duration::ZERO,
 	};

@@ -7,12 +7,15 @@ use listener::Listener;
 use proc::LaunchStep;
 use rustix::net::connect;
 use rustix::thread::no_new_privs;
-use ui::Prose;
+use ui::{Prose, prose};
 
+use crate::file_limit::lower_to;
 use crate::filtered::filtered;
+use crate::guard::leave_guard;
 use crate::letter_box::LetterBox;
 use crate::message::{Hello, Message};
 use crate::order::Order;
+use crate::told::Told;
 use crate::witness::leave_witness;
 
 #[derive(Debug, Default)]
@@ -20,13 +23,28 @@ pub struct WatchStep {
 	letter_box: Option<LetterBox>,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Start {
+	Allowed,
+	WithoutAnybody,
+}
+
 impl LaunchStep for WatchStep {
 	fn before_command(&mut self, word_list: &[OsString]) -> Result<(), Prose> {
-		self.letter_box = Order::read(word_list).and_then(|order| visited(&order).ok());
-		if let Some(known) = &self.letter_box {
-			drop(watched(known));
+		let told = Told::read(word_list);
+		if let Some(limit) = told.file_limit {
+			lower_to(limit);
 		}
-		Ok(())
+		let Some(order) = told.order else {
+			return Ok(());
+		};
+		self.letter_box = visited(&order).ok();
+		match &self.letter_box {
+			Some(known) if watched(known, &order) == Start::WithoutAnybody => Err(prose!(
+				"not started, the `check` that asked for this command has ended"
+			)),
+			_ => Ok(()),
+		}
 	}
 
 	fn command_not_started(&mut self, error: &io::Error) {
@@ -37,12 +55,18 @@ impl LaunchStep for WatchStep {
 	}
 }
 
-fn handed_over(letter_box: &LetterBox, listener: &Listener) -> io::Result<()> {
+fn handed_over(letter_box: &LetterBox, listener: &Listener) -> Start {
 	loop {
-		letter_box.hand_over(listener.as_fd(), listener.holds_calls())?;
-		let answer = letter_box.read()?.map(|letter| letter.message);
-		if answer != Some(Message::Again) {
-			return Ok(());
+		let sent = letter_box.hand_over(listener.as_fd(), listener.holds_calls());
+		let answer = sent
+			.and_then(|()| letter_box.read())
+			.ok()
+			.flatten()
+			.map(|letter| letter.message);
+		match answer {
+			Some(Message::Again) => {}
+			Some(Message::Thanks) => return Start::Allowed,
+			_ => return Start::WithoutAnybody,
 		}
 	}
 }
@@ -59,20 +83,30 @@ fn visited(order: &Order<'_>) -> io::Result<LetterBox> {
 	Ok(letter_box)
 }
 
-fn watched(letter_box: &LetterBox) -> io::Result<()> {
-	let is_let_in = letter_box
-		.read()?
-		.is_some_and(|letter| letter.message == Message::Go);
-	if !is_let_in {
-		return Ok(());
+fn watched(letter_box: &LetterBox, order: &Order<'_>) -> Start {
+	let answer = letter_box
+		.read()
+		.ok()
+		.flatten()
+		.map(|letter| letter.message);
+	let Some(Message::Go(needs_guard)) = answer else {
+		return Start::Allowed;
+	};
+	if needs_guard {
+		let _: Option<()> = leave_guard(order.folder).ok();
 	}
 	match filtered() {
 		Ok(listener) => {
-			handed_over(letter_box, &listener)?;
-			leave_witness(letter_box)
+			let start = handed_over(letter_box, &listener);
+			if start == Start::Allowed {
+				let _: Option<()> = leave_witness(letter_box).ok();
+			}
+			start
 		}
-		Err(error) => letter_box.send(Message::NotInstalled(
-			error.raw_os_error().unwrap_or_default(),
-		)),
+		Err(error) => {
+			let number = error.raw_os_error().unwrap_or_default();
+			let _: Option<()> = letter_box.send(Message::NotInstalled(number)).ok();
+			Start::Allowed
+		}
 	}
 }

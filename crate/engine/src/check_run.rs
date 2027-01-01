@@ -45,6 +45,7 @@ pub(crate) struct CheckRun<'run> {
 	pub host: &'run EngineHost<'run>,
 	pub is_cache_told: Cell<bool>,
 	pub is_failed_fast: Cell<bool>,
+	pub kept_file_count: usize,
 	pub lane_set: RefCell<BTreeSet<PathBuf>>,
 	pub opened: &'run Opened,
 	pub option: RunOption,
@@ -111,9 +112,14 @@ impl<'run> CheckRun<'run> {
 		let OpenFileShare {
 			check_count,
 			job_count,
+			kept_file_count,
 		} = OpenFileShare::of(
-			host.open_file_limit,
+			host.file_limit,
 			option.job_count.unwrap_or_else(processor_count),
+			opened
+				.check_list
+				.iter()
+				.any(|planned| planned.check.recorded),
 		);
 		let permit_count = usize::try_from(job_count)
 			.unwrap_or(usize::MAX)
@@ -131,6 +137,7 @@ impl<'run> CheckRun<'run> {
 			host,
 			is_cache_told: Cell::new(false),
 			is_failed_fast: Cell::new(false),
+			kept_file_count,
 			lane_set: RefCell::default(),
 			opened,
 			option,
@@ -172,7 +179,8 @@ impl<'run> CheckRun<'run> {
 				.map_err(|error| error.to_string())?
 				.path()
 				.join(WATCH_FOLDER);
-			on_thread(move || opened_supervisor(&folder))
+			let kept_file_count = self.kept_file_count;
+			on_thread(move || opened_supervisor(&folder, kept_file_count))
 				.await
 				.unwrap_or_else(|error| Err(error.to_string()))
 		});
@@ -216,12 +224,12 @@ impl<'run> CheckRun<'run> {
 	}
 }
 
-fn opened_supervisor(folder: &Path) -> Result<Arc<Supervisor>, String> {
+fn opened_supervisor(folder: &Path, kept_file_count: usize) -> Result<Arc<Supervisor>, String> {
 	probe().map_err(|reason| reason.to_string())?;
 	DirBuilder::new()
 		.mode(OWNER_ONLY)
 		.create(folder)
-		.and_then(|()| Supervisor::open(folder))
+		.and_then(|()| Supervisor::open(folder, kept_file_count))
 		.map(Arc::new)
 		.map_err(|error| error.to_string())
 }

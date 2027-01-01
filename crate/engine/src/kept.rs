@@ -15,19 +15,24 @@ use crate::check_job::CheckJob;
 use crate::execution::Execution;
 use crate::judged::Judged;
 use crate::movement::Movement;
-use crate::recorded::keep_recorded;
+use crate::recorded::{OwnTrace, keep_recorded};
 use crate::ruling::Outcome;
 use crate::stored::Keeping;
+use crate::trace_report::FirstRun;
 use crate::tracing::RunTrace;
 use crate::unkeyed_input::unkeyed_message;
-use crate::watch_memory::keep_unwatchable;
 use crate::writer::Writer;
 use crate::writer_memory::WriterMemory;
 
 enum Obstacle {
 	Note(String),
 	Told,
-	Warning(String),
+	Warning(Warning),
+}
+
+fn confirmed<'run>(job: &'run CheckJob<'_>, outcome: Outcome) -> Option<&'run FirstRun> {
+	let change = job.attempt.change.as_ref()?;
+	change.is_confirmed_by(outcome).then_some(&change.first)
 }
 
 fn keeping(job: &CheckJob<'_>, judgment: Judgment) -> Keeping {
@@ -59,7 +64,7 @@ pub(crate) fn kept<'call>(
 			}
 			Ok(Some(Obstacle::Note(text))) => end.note = Some(text),
 			Ok(Some(Obstacle::Told)) => {}
-			Ok(Some(Obstacle::Warning(text))) => end.warning_list.push(Warning::new(text)),
+			Ok(Some(Obstacle::Warning(warning))) => end.warning_list.push(warning),
 			Err(error) => job.run.warn_cache(&error),
 		}
 		share(job, execution, &end, None).await;
@@ -93,7 +98,7 @@ fn obstacle(job: &CheckJob<'_>, execution: &Execution<'_>, judged: &Judged) -> O
 	judged
 		.unkeyed_input_list
 		.first()
-		.map(|path| Obstacle::Warning(unkeyed_message(path, &job.listing().get().tree)))
+		.map(|path| warned(unkeyed_message(path, &job.listing().get().tree)))
 		.or_else(|| standing_obstacle(job, execution))
 }
 
@@ -104,7 +109,7 @@ fn standing_obstacle(job: &CheckJob<'_>, execution: &Execution<'_>) -> Option<Ob
 		)));
 	}
 	if let Some(link) = &job.ready.unkeyed {
-		return Some(Obstacle::Warning(format!(
+		return Some(warned(format!(
 			"{link} leads to a folder too large to compare: result not stored",
 			link = link.display()
 		)));
@@ -127,26 +132,26 @@ fn recorded<'call>(
 		if !check.recorded || check.cache == CacheRule::Never {
 			return Ok(None);
 		}
-		let known = match trace? {
-			RunTrace::Traced(known) => known,
-			RunTrace::Refused | RunTrace::Unasked => return Ok(Some(Obstacle::Told)),
-			RunTrace::Without(cause) => {
-				return Ok(Some(Obstacle::Warning(format!(
-					"{cause}: result not stored"
-				))));
-			}
-		};
-		let outcome = if judgment.passed() {
-			RecordedOutcome::Passed
+		let (outcome, end) = if judgment.passed() {
+			(RecordedOutcome::Passed, Outcome::Passed)
 		} else {
-			RecordedOutcome::Failed
+			(RecordedOutcome::Failed, Outcome::Failed)
 		};
-		let recorded = keep_recorded(job, execution, known, outcome).await?;
+		let own = match trace? {
+			RunTrace::Traced(known) => OwnTrace::of(execution, known),
+			RunTrace::Refused | RunTrace::Unasked => return Ok(Some(Obstacle::Told)),
+			RunTrace::Without(warning) => match confirmed(job, end) {
+				None => return Ok(Some(Obstacle::Warning(warning))),
+				Some(first) => match OwnTrace::of_first(first) {
+					None => return Ok(Some(Obstacle::Told)),
+					Some(known) => known,
+				},
+			},
+		};
+		let recorded = keep_recorded(job, own, outcome).await?;
 		Ok(match recorded {
 			RecordEnd::Kept => None,
-			RecordEnd::LeftOut(cause) => {
-				Some(Obstacle::Warning(format!("{cause}: result not stored")))
-			}
+			RecordEnd::LeftOut(cause) => Some(warned(format!("{cause}: result not stored"))),
 		})
 	})
 }
@@ -173,25 +178,6 @@ pub(crate) fn remembered_change<'call>(
 		};
 		let store = job.run.opened.store.clone();
 		stored(job, move || store.keep_path_set(&key, &still_set)).await;
-	})
-}
-
-pub(crate) fn remembered_unwatchable<'call>(
-	job: &'call CheckJob<'call>,
-	outcome: Outcome,
-) -> LocalFuture<'call, ()> {
-	Box::pin(async move {
-		let Some(change) = &job.attempt.change else {
-			return;
-		};
-		let tells_apart = outcome == Outcome::Passed && !change.is_by_chance;
-		if !change.is_lasting && !tells_apart {
-			return;
-		}
-		let store = job.run.opened.store.clone();
-		let identity = job.ready.identity;
-		let cause = change.cause.clone();
-		stored(job, move || keep_unwatchable(&store, &identity, &cause)).await;
 	})
 }
 
@@ -254,7 +240,7 @@ pub(crate) fn share<'call>(
 	})
 }
 
-fn stored<'call, Work>(job: &'call CheckJob<'call>, work: Work) -> LocalFuture<'call, ()>
+pub(crate) fn stored<'call, Work>(job: &'call CheckJob<'call>, work: Work) -> LocalFuture<'call, ()>
 where
 	Work: FnOnce() -> io::Result<()> + Send + 'static,
 {
@@ -263,4 +249,8 @@ where
 			job.run.warn_cache(&error);
 		}
 	})
+}
+
+const fn warned(text: String) -> Obstacle {
+	Obstacle::Warning(Warning::new(text))
 }

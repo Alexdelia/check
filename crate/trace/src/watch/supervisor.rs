@@ -7,11 +7,14 @@ use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, Builder, JoinHandle, Scope};
 
-use launcher::{Guest, Meeting, Order};
+use launcher::{Guest, Meeting, Order, Visitor};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::process::{getpid, set_child_subreaper};
 
+use crate::watch::allowance::Allowance;
 use crate::watch::bell::Bell;
+use crate::watch::ending::Ending;
+use crate::watch::guard_post::GuardPost;
 use crate::watch::journal::Journal;
 use crate::watch::session_set::SessionSet;
 use crate::watch::supervised::Supervised;
@@ -43,8 +46,10 @@ pub struct Supervisor {
 
 #[derive(Debug)]
 struct Room {
+	allowance: Allowance,
 	bell: Arc<Bell>,
 	expected_map: Mutex<ExpectedMap>,
+	guard_post: Arc<GuardPost>,
 	meeting: Meeting,
 	stop: Bell,
 }
@@ -54,8 +59,10 @@ impl Supervisor {
 	pub fn expect(&self, journal: &Journal) -> Supervised {
 		let unit = self.next_unit.fetch_add(1, Ordering::Relaxed);
 		let (sender, receiver) = channel();
-		let session_set = SessionSet::default();
+		let ending = Ending::default();
+		let session_set = SessionSet::guarded_by(Arc::clone(&self.room.guard_post));
 		let expected = Expected {
+			ending: ending.clone(),
 			journal: journal.clone(),
 			sender,
 			session_set: session_set.clone(),
@@ -67,6 +74,7 @@ impl Supervisor {
 		};
 		Supervised::new(
 			Arc::clone(&self.room.bell),
+			ending,
 			receiver,
 			session_set,
 			unit,
@@ -74,11 +82,13 @@ impl Supervisor {
 		)
 	}
 
-	pub fn open(folder: &Path) -> io::Result<Self> {
+	pub fn open(folder: &Path, kept_file_count: usize) -> io::Result<Self> {
 		set_child_subreaper(Some(getpid()))?;
 		let room = Arc::new(Room {
+			allowance: Allowance::new(kept_file_count),
 			bell: Arc::new(Bell::new()?),
 			expected_map: Mutex::new(ExpectedMap::new()),
+			guard_post: Arc::new(GuardPost::new()?),
 			meeting: Meeting::open(folder)?,
 			stop: Bell::new()?,
 		});
@@ -99,6 +109,7 @@ impl Drop for Supervisor {
 	fn drop(&mut self) {
 		self.room.stop.ring();
 		let _: Option<()> = self.thread.take().and_then(|known| known.join().ok());
+		self.room.guard_post.dismiss();
 	}
 }
 
@@ -184,11 +195,19 @@ impl Room {
 	fn visit(&self, guest: Guest) -> Option<Visit<'_>> {
 		let mut waited = [PollFd::new(&guest, PollFlags::IN)];
 		let has_spoken = poll(&mut waited, Some(&PATIENCE)).is_ok_and(|count| count > 0);
-		let hello = has_spoken.then(|| guest.hello().ok()).flatten()?;
+		let hello = match has_spoken.then(|| guest.visitor().ok()).flatten()? {
+			Visitor::Command(hello) => hello,
+			Visitor::Guard => {
+				self.guard_post.take(guest);
+				return None;
+			}
+		};
 		let process = guest.process().ok()?;
 		let expected = self.expected().remove(&hello.unit)?;
 		Some(Visit {
+			allowance: &self.allowance,
 			expected,
+			guard_post: &self.guard_post,
 			guest,
 			hello,
 			process,

@@ -4,19 +4,21 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use capture::{Call, Captured, LocalFuture, Step, StepEnd, StepRunner, on_thread};
+use capture::{Call, Captured, LocalFuture, Step, StepEnd, StepRunner};
 use pipeline::StopSignal;
 use proc::{BoundedRun, End, Leftover, RunBound, RunHook, RunStop, SpawnErrorKind};
 use rust::BuiltUnitSet;
 use trace::Supervised;
-use ui::{ChildExit, ChildLine, Label};
+use ui::{ChildLine, Label};
 
 use crate::call_program::call_program;
 use crate::check_job::JOB_VARIABLE;
 use crate::check_run::CheckRun;
 use crate::interpreter::LostInterpreter;
 use crate::program_path::{ProgramFound, ProgramSearch};
+use crate::report_wait::ReportWait;
 use crate::slot_holding::SlotHolding;
+use crate::step_end::{end_text, step_end};
 use crate::step_record::StepRecord;
 use crate::stopwatch::Stopwatch;
 use crate::trace_report::TraceReport;
@@ -52,9 +54,7 @@ impl<'run> StepLane<'run> {
 		Box::pin(async move {
 			let call = self.widened(step.call.clone());
 			let supervised = self.tracer.map(Tracer::expect);
-			let word_list = supervised
-				.as_ref()
-				.map_or_default(|known| known.word_list().to_vec());
+			let word_list = self.word_list(supervised.as_ref());
 			let session_list = || supervised.as_ref().map_or_default(Supervised::session_list);
 			let line = |line: &ChildLine| {
 				if let Some(told) = step.line {
@@ -74,19 +74,20 @@ impl<'run> StepLane<'run> {
 			};
 			let program = call_program(&call).tell_launcher(word_list);
 			let running = self.stopwatch.running();
-			let mut run = self
+			let ended = self
 				.run
 				.session
 				.run_bounded(self.label(step.label), None, program, bound)
-				.await
-				.ok()?;
+				.await;
 			drop(running);
+			let was_cut = ended.as_ref().map_or(true, |run| run.stop.is_some());
+			if let Some(known) = supervised {
+				self.keep_report(known, was_cut).await;
+			}
+			let mut run = ended.ok()?;
 			self.leftover_list
 				.borrow_mut()
 				.append(&mut run.leftover_list);
-			if let Some(known) = supervised {
-				self.keep_report(known, run.stop.is_some()).await;
-			}
 			Some(run)
 		})
 	}
@@ -99,9 +100,20 @@ impl<'run> StepLane<'run> {
 
 	fn keep_report(&self, supervised: Supervised, was_cut: bool) -> LocalFuture<'_, ()> {
 		Box::pin(async move {
-			if let Ok(report) = on_thread(move || supervised.report()).await {
-				self.trace_report.borrow_mut().add(report, was_cut);
-			}
+			let wait = ReportWait {
+				clock: self.run.session.clock(),
+				stop: self.stop,
+				was_cut,
+			};
+			let Ok(mut report) = wait.report(supervised).await else {
+				return self.trace_report.borrow_mut().lose();
+			};
+			let ended_list = report.ended_list.drain(..).map(|ended| Leftover {
+				name: ended.name,
+				pid: ended.process,
+			});
+			self.leftover_list.borrow_mut().extend(ended_list);
+			self.trace_report.borrow_mut().add(report, was_cut);
 		})
 	}
 
@@ -225,6 +237,19 @@ impl<'run> StepLane<'run> {
 			None => call,
 		}
 	}
+
+	fn word_list(&self, supervised: Option<&Supervised>) -> Vec<OsString> {
+		let limit = self
+			.run
+			.host
+			.file_limit
+			.filter(|limit| limit.command < limit.own);
+		limit
+			.map(|known| known.word())
+			.into_iter()
+			.chain(supervised.map_or_default(|known| known.word_list().to_vec()))
+			.collect()
+	}
 }
 
 impl StepRunner for StepLane<'_> {
@@ -236,51 +261,12 @@ impl StepRunner for StepLane<'_> {
 	}
 }
 
-fn end_text(run: &BoundedRun) -> String {
-	match (run.stop, run.finished.end) {
-		(Some(RunStop::OutputLimit), _) => "stopped, more than 64 MiB of output".to_owned(),
-		(Some(RunStop::Stopped), _) => "stopped".to_owned(),
-		(Some(RunStop::TimedOut), _) => "timed out".to_owned(),
-		(None, End::Exited(Some(ChildExit::Code(code)))) => format!("exit code {code}"),
-		(None, End::Exited(Some(ChildExit::Signal(signal)))) => format!("signal {signal}"),
-		(None, End::Exited(None)) => "unknown end".to_owned(),
-		(None, End::SpawnFailed(kind)) => format!("not started, {kind:?}"),
-	}
-}
-
 fn search_path(call: &Call) -> Option<OsString> {
 	call.env_list()
 		.iter()
 		.rev()
 		.find(|entry| entry.name.as_bytes() == b"PATH")
 		.and_then(|entry| entry.value.clone())
-}
-
-fn step_end(run: &BoundedRun) -> StepEnd {
-	let captured = |code| Captured {
-		code,
-		stderr: run.finished.stderr.clone(),
-		stdout: run.finished.stdout.clone(),
-	};
-	match (run.stop, run.finished.end) {
-		(Some(RunStop::Stopped), _) => StepEnd::Stopped,
-		(Some(RunStop::TimedOut), _) => StepEnd::TimedOut(captured(None)),
-		(None, End::Exited(Some(ChildExit::Code(code)))) => StepEnd::Ran(captured(Some(code))),
-		(Some(RunStop::OutputLimit), _) | (None, End::Exited(_)) => StepEnd::Ran(captured(None)),
-		(None, End::SpawnFailed(kind)) => StepEnd::NotStarted(refusal_text(kind).to_owned()),
-	}
-}
-
-const fn refusal_text(kind: SpawnErrorKind) -> &'static str {
-	match kind {
-		SpawnErrorKind::LauncherMissing | SpawnErrorKind::NotFound => {
-			"the program of its first line is not found"
-		}
-		SpawnErrorKind::NotExecutable => "the system does not let it run",
-		SpawnErrorKind::Other | SpawnErrorKind::Unrecorded => {
-			"the system refused, the run log has its words"
-		}
-	}
 }
 
 fn text_of(argv: &[&OsStr]) -> String {

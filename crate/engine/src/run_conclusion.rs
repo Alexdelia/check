@@ -3,7 +3,7 @@ use std::io;
 use capture::LocalFuture;
 use verdict::JudgeEnd;
 
-use crate::attempt::{AttemptEnd, TraceWish};
+use crate::attempt::AttemptEnd;
 use crate::check_end::{CheckEnd, Warning};
 use crate::check_job::CheckJob;
 use crate::conclusion::Conclusion;
@@ -15,12 +15,13 @@ use crate::leftover_text::leftover_text;
 use crate::moved_end::unsure_end;
 use crate::movement::{Movement, Watch};
 use crate::renewal::renewed_at_once;
+use crate::retrial::{RunEnd, retrial};
 use crate::ruling::Outcome;
-use crate::trace_report::TraceRetry;
 use crate::tracing::{RunTrace, run_trace};
 use crate::unit_flow::kept_ended;
 use crate::untracked_input::untracked_warning;
 use crate::verdict_end::{outcome, verdict_end};
+use crate::writer::Writer;
 use crate::writer_search::{WriterSearch, can_prove};
 
 pub(crate) fn concluded<'call>(
@@ -46,18 +47,17 @@ pub(crate) fn concluded<'call>(
 			Err(error) => return AttemptEnd::ended(unsure_end(end, &error)),
 		};
 		let trace = run_trace(job, execution).await;
-		let movement = seen_movement(job, execution, whole_movement, &trace);
-		let found = WriterSearch {
-			before_set: &job.attempt.changed_set,
-			execution,
+		let retry = retrial(
 			job,
-			known: &job.attempt.writer,
-			movement: &movement,
-			trace: &trace,
-		}
-		.writer()
-		.await;
-		let writer = match found {
+			execution,
+			RunEnd {
+				is_over_limit: false,
+				outcome,
+				trace: Some(&trace),
+			},
+		);
+		let movement = seen_movement(job, execution, whole_movement, &trace);
+		let writer = match found_writer(job, execution, &movement, &trace).await {
 			Ok(writer) => writer,
 			Err(error) => return AttemptEnd::ended(unsure_end(end, &error)),
 		};
@@ -70,11 +70,31 @@ pub(crate) fn concluded<'call>(
 			judged,
 			movement,
 			outcome,
-			retry: trace_retry(job, execution, outcome),
+			retry,
 			trace,
 			writer,
 		}
 		.ruled()
+		.await
+	})
+}
+
+fn found_writer<'call>(
+	job: &'call CheckJob<'call>,
+	execution: &'call Execution<'call>,
+	movement: &'call Movement,
+	trace: &'call io::Result<RunTrace>,
+) -> LocalFuture<'call, io::Result<Writer>> {
+	Box::pin(async move {
+		WriterSearch {
+			before_set: &job.attempt.changed_set,
+			execution,
+			job,
+			known: &job.attempt.writer,
+			movement,
+			trace,
+		}
+		.writer()
 		.await
 	})
 }
@@ -86,10 +106,14 @@ fn without_outcome<'call>(
 	end: CheckEnd,
 ) -> LocalFuture<'call, AttemptEnd> {
 	Box::pin(async move {
-		if trace_retry(job, execution, Outcome::Broken).is_some() {
+		let end_of_run = RunEnd {
+			is_over_limit: matches!(judge_end, JudgeEnd::TimedOut),
+			outcome: Outcome::Broken,
+			trace: None,
+		};
+		if let Some(known) = retrial(job, execution, end_of_run) {
 			let kind = execution.admission.place.kind;
-			let change = execution.step.trace_report.borrow().change();
-			return renewed_at_once(job, job.attempt.unwatched(change), kind).await;
+			return renewed_at_once(job, job.attempt.unwatched(known.change), kind).await;
 		}
 		kept_ended(job, execution).await;
 		match judge_end {
@@ -115,21 +139,6 @@ fn seen_movement(
 		}
 		Ok(_) | Err(_) => whole,
 	}
-}
-
-fn trace_retry(
-	job: &CheckJob<'_>,
-	execution: &Execution<'_>,
-	outcome: Outcome,
-) -> Option<TraceRetry> {
-	if execution.is_watched(job) {
-		return (outcome != Outcome::Passed).then_some(TraceRetry::Untraced);
-	}
-	execution
-		.step
-		.trace_report
-		.borrow()
-		.retry(outcome, job.attempt.trace == TraceWish::Again)
 }
 
 fn warned_end(job: &CheckJob<'_>, execution: &Execution<'_>, judged: &Judged) -> CheckEnd {

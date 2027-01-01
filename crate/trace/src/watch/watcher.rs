@@ -7,23 +7,29 @@ use launcher::Guest;
 use listener::Listener;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
-use crate::watch::book::Book;
-use crate::watch::changed::Changed;
+use crate::unseen::Unseen;
+use crate::watch::allowance::{Allowance, Allowed};
+use crate::watch::book::{Book, Notes};
 use crate::watch::effect::{Effect, effect_of};
+use crate::watch::ending::Ending;
 use crate::watch::finding::Finding;
 use crate::watch::known_look::{KnownLookSet, Look};
-use crate::watch::memory::Memory;
+use crate::watch::memory::{MOST_OPEN, Memory};
 use crate::watch::pace::Pace;
 use crate::watch::process_state::is_alive;
 use crate::watch::question::Question;
 use crate::watch::queue::Queue;
 use crate::watch::wake::Wake;
 
+const FILES_OF_A_HELPER: usize = 2;
 const MOST_HELPERS: usize = 3;
+pub const KEPT_FILE_COUNT: usize = MOST_OPEN + MOST_HELPERS * (MOST_OPEN + FILES_OF_A_HELPER);
 
 #[derive(Debug)]
 pub(crate) struct Watcher<'visit> {
+	allowance: Allowance,
 	book: Mutex<Book>,
+	ending: Ending,
 	execution_count: AtomicU64,
 	gate: RwLock<()>,
 	known_look_set: KnownLookSet,
@@ -57,27 +63,30 @@ impl<'visit> Watcher<'visit> {
 			&& waited.iter().all(|one| one.revents() == PollFlags::HUP)
 	}
 
-	fn help(&self) {
-		let mut memory = Memory::default();
+	fn help(&self, _place: &Allowed<()>) {
+		let mut memory = self.memory();
 		while self.queue.wait() {
 			self.serve_waiting(&mut memory, || {});
 		}
 	}
 
-	pub(crate) fn into_changed_list(self) -> Vec<Changed> {
+	pub(crate) fn into_notes(self) -> Notes {
 		self.book
 			.into_inner()
 			.unwrap_or_else(PoisonError::into_inner)
-			.into_changed_list()
+			.into_notes()
 	}
 
 	fn is_help_there<'scope, 'watcher>(
 		&'watcher self,
 		scope: &'scope Scope<'scope, 'watcher>,
 	) -> bool {
+		let Some(place) = self.allowance.hold(FILES_OF_A_HELPER, ()) else {
+			return false;
+		};
 		Builder::new()
 			.name("watcher".to_owned())
-			.spawn_scoped(scope, || self.help())
+			.spawn_scoped(scope, move || self.help(&place))
 			.is_ok()
 	}
 
@@ -87,15 +96,19 @@ impl<'visit> Watcher<'visit> {
 			return false;
 		};
 		let look = question.look(memory);
+		let mut unfollowed_list = Vec::new();
 		if look
 			.as_ref()
 			.is_some_and(|known| self.known_look_set.contains(known))
 		{
 			self.book().look_again(question.found());
 		} else {
-			self.look_first(question, look, line, memory);
+			unfollowed_list = self.look_first(question, look, line, memory);
 		}
 		let answered = self.listener.go_on(question.found().id);
+		if answered.is_ok() && !unfollowed_list.is_empty() {
+			self.book().note(question.found(), unfollowed_list, line);
+		}
 		if answered.is_err() && self.may_go_on(question) {
 			self.book().lose_call(question.found().id);
 		}
@@ -113,24 +126,46 @@ impl<'visit> Watcher<'visit> {
 		}
 	}
 
-	fn look_first(&self, question: &Question, look: Option<Look>, line: u64, memory: &mut Memory) {
-		let finding_list = question.finding_list(memory, false);
+	fn look_first(
+		&self,
+		question: &Question,
+		look: Option<Look>,
+		line: u64,
+		memory: &mut Memory,
+	) -> Vec<Finding> {
+		let (unfollowed_list, finding_list): (Vec<Finding>, Vec<Finding>) = question
+			.finding_list(memory, false)
+			.into_iter()
+			.partition(|finding| matches!(finding, Finding::Unseen(Unseen::NotFollowed(_))));
 		if question.is_execution() {
 			let _before = self.execution_count.fetch_add(1, Ordering::Release);
 		}
-		if let Some(first) = look {
+		if let Some(first) = look.filter(|_| unfollowed_list.is_empty()) {
 			self.known_look_set.add(first, &finding_list);
 		}
 		self.book().note(question.found(), finding_list, line);
+		unfollowed_list
 	}
 
 	fn may_go_on(&self, question: &Question) -> bool {
 		!self.listener.holds_calls() && is_alive(question.found().thread)
 	}
 
-	pub(crate) fn new(listener: Listener, stop: BorrowedFd<'visit>, book: Book) -> Self {
+	fn memory(&self) -> Memory {
+		Memory::new(self.allowance.clone())
+	}
+
+	pub(crate) fn new(
+		listener: Listener,
+		stop: BorrowedFd<'visit>,
+		ending: Ending,
+		book: Book,
+		allowance: Allowance,
+	) -> Self {
 		Self {
+			allowance,
 			book: Mutex::new(book),
+			ending,
 			execution_count: AtomicU64::new(0),
 			gate: RwLock::new(()),
 			known_look_set: KnownLookSet::default(),
@@ -152,6 +187,10 @@ impl<'visit> Watcher<'visit> {
 	}
 
 	fn serve(&self, question: &Question, memory: &mut Memory) {
+		if self.ending.has_begun() && !question.is_the_end() {
+			self.book().end_caller(question.found());
+			return;
+		}
 		self.pace
 			.lock()
 			.unwrap_or_else(PoisonError::into_inner)
@@ -215,9 +254,12 @@ impl<'visit> Watcher<'visit> {
 			PollFd::new(command, PollFlags::IN),
 		];
 		let mut helper_count = 0;
-		let mut memory = Memory::default();
+		let mut memory = self.memory();
 		let mut tell = Some(tell_left);
 		loop {
+			if tell.is_none() && self.ending.has_begun() {
+				self.book().end_all_left();
+			}
 			match Wake::next(&self.listener, self.stop, awaited_list.last()) {
 				Wake::Asked => self.serve_waiting(&mut memory, || {
 					if helper_count < MOST_HELPERS && self.is_help_there(scope) {

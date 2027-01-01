@@ -8,6 +8,8 @@ pub struct Order<'word> {
 }
 
 impl<'word> Order<'word> {
+	pub(crate) const LENGTH: usize = 2;
+
 	pub(crate) fn read(word_list: &'word [OsString]) -> Option<Self> {
 		let [folder, unit] = word_list else {
 			return None;

@@ -1,7 +1,7 @@
 use std::env;
 
 use tempfile::TempDir;
-use trace::{Journal, Supervisor};
+use trace::{Journal, KEPT_FILE_COUNT, Supervisor};
 
 use crate::project::{Project, check_program, ended, program_on_path};
 
@@ -98,7 +98,7 @@ fn an_audit_that_cannot_be_done_says_why() {
 	assert_eq!(empty.code, Some(0_i32), "{empty:?}");
 	assert!(empty.output.contains("no file matches"), "{empty:?}");
 	let folder = TempDir::new().expect("no temporary folder");
-	let supervisor = Supervisor::open(folder.path()).expect("no supervisor");
+	let supervisor = Supervisor::open(folder.path(), KEPT_FILE_COUNT).expect("no supervisor");
 	let supervised = supervisor.expect(&Journal::default());
 	let program = check_program().display().to_string();
 	let mut line = vec!["launcher"];
@@ -140,4 +140,18 @@ fn an_audit_says_that_it_builds_the_dev_shell() {
 	);
 
 	assert!(ended.error.contains("building the dev shell"), "{ended:?}");
+}
+
+#[test]
+fn process_that_holds_the_output_of_the_command_does_not_hold_the_audit() {
+	let project = Project::new(&[
+		(
+			"check.toml",
+			"[check.holds]\ncommand = [\"bash\", \"-c\", \"(sleep 15; echo late >late.txt) & cat a.txt\"]\ninput = [\"a.txt\"]\n",
+		),
+		("a.txt", "a\n"),
+	]);
+	let ended = project.check(&["audit", "holds"]);
+	assert_eq!(ended.code, Some(0_i32), "{ended:?}");
+	assert!(!project.root().join("late.txt").exists());
 }

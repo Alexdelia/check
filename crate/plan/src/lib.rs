@@ -1,5 +1,7 @@
 mod age_limit;
 mod answer;
+#[cfg(test)]
+mod appeared_input_test;
 mod basis;
 mod binary_file;
 mod check_scope;

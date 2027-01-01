@@ -9,7 +9,7 @@ use capture::{Call, Capture as _, Captured, System};
 use launcher::launcher_argument_list;
 use tempfile::TempDir;
 use trace::{
-	Journal, Place, RecordedInput, Report, Supervised, Supervisor, Trace, tracer_argument_list,
+	Journal, KEPT_FILE_COUNT, Place, RecordedInput, Report, Supervised, Supervisor, Trace, tracer_argument_list,
 };
 
 use crate::program::{launcher, program_on_path};
@@ -212,7 +212,7 @@ impl Project {
 		let mut project = Self::new();
 		let folder = project.root.with_file_name("meeting");
 		fs::create_dir_all(&folder).unwrap();
-		project.supervisor = Some(Supervisor::open(&folder).unwrap());
+		project.supervisor = Some(Supervisor::open(&folder, KEPT_FILE_COUNT).unwrap());
 		project
 	}
 

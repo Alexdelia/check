@@ -221,7 +221,7 @@ A check without `--fix` changes no file: a preset switches off what a configurat
 - a program: the check fails with the command that installs it (`uv tool install ruff`), or the package to add to the dev shell
 - the interpreter in the first line of a script, also behind `env`: named, with the line to write or the program to install
 - a temporary folder that can be written: 1 error, set `TMPDIR`
-- few open files allowed (`ulimit -n`): fewer checks at the same time, the same verdicts
+- few open files allowed (`ulimit -n`): `check` raises its own soft limit, a command keeps the one you set; with a low hard limit fewer checks run at the same time, the verdicts are the same
 - output that is not text: `<binary, 3000 bytes>`
 
 ## Speed
@@ -287,15 +287,15 @@ Not seen, so a stored result can be too old. `check audit <name>` finds most of 
 Also:
 
 - `check` traces by itself, no `strace` is needed: Linux 5.9 or later, x86_64 or aarch64. Where it cannot (an older kernel, a container that forbids `seccomp`, `check` inside of a traced `check`) the result counts, a check with `input = "recorded"` is not stored, and 1 warning, `check doctor` and `--plan` say why
-- a traced program gets no rights of another user (`sudo`, `ping` with file capabilities), no `io_uring`, and cannot trace or filter others. A check that needs one of these is run once more without a trace and that result counts; it is remembered and runs without a trace from then on, not stored, until `--force`
-- what a command leaves running is ended after it and named: `left running: postgres (pid 4711), ended`
-- `input = "recorded"` costs about 2 ms per process a check starts, up to 4 times the time of a parallel `make` of tiny files and up to 8 times that of a program that only opens files; it does not see permission bits other than execute, nor extended attributes
+- a traced program gets no rights of another user (`sudo`, `ping` with file capabilities), no `io_uring`, and cannot trace or filter others. A check that needs one of these is run once more without a trace and that result counts, not stored; it is remembered and runs without a trace for 1, 2, 4, 8, then 16 runs before it is traced again; `check --force <name>` traces it at once. A program that asks for `io_uring` (node) costs 1 more run without a trace: with the same result both times it is stored, and after a pass that program is known to do as well without `io_uring`. Another result only without a trace counts, is not stored, and says so
+- what a command leaves running is ended after it and named: `left running: postgres (pid 4711), ended`. A daemon that made its own session is found only when the check is traced
+- `input = "recorded"` costs about 2 ms per process a check starts, up to 4 times the time of a parallel `make` of tiny files and up to 10 times that of a program that only opens or looks at files; it does not see permission bits other than execute, nor extended attributes, nor the time of a file. A check that reached for a port or socket where nobody listened is not stored. A check that reaches its time limit while traced runs once more without a trace, unless it just waited. A traced check that fails and was slowed a lot says so: a listed `input` runs it without a trace
 - `input = "recorded"` is a record, no protection: a program that rewrites the text of a path, or changes the working folder, in one thread while another thread opens a file can hide that file
 - `--fix`: an edit made by an editor in the same microseconds can be lost; extended attributes of a repaired file are lost
 - a commit hook lists the index a last time right before it ends, and refuses the commit when it is no longer the judged one; a `git add` in the 2 to 20 ms between that and git reading the index is committed unjudged
 - cache folder deleted right after a SIGKILL inside `--fix`: drafts stay beside the files, delete `.check-<digits>-*`
 - a waiting run suspended with ctrl+z holds the others back until `fg`
-- after SIGKILL of `check`, the tool it was running goes on to its end
+- after SIGKILL of `check`, a traced tool is ended too, one that is not traced goes on to its end
 
 ## License
 

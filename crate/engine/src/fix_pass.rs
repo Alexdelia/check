@@ -229,7 +229,7 @@ impl FixPass<'_> {
 		Box::pin(async move {
 			let workspace = Arc::clone(&opened.workspace);
 			let rule = self.rule.clone();
-			let share = OpenFileShare::of(self.host.open_file_limit, DRAFT_THREAD_COUNT);
+			let share = OpenFileShare::of(self.host.file_limit, DRAFT_THREAD_COUNT, false);
 			let thread_count = usize::try_from(share.job_count).unwrap_or(1);
 			on_thread(move || {
 				let settled_list = match &workspace.git {

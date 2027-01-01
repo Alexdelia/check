@@ -5,9 +5,10 @@ use launcher::{Architecture, Call, Deed, OpenFlag, Place};
 use listener::{MARK, Notification};
 use rustix::fs::OFlags;
 
-use crate::byte_path::{has_parent_step, is_absolute};
+use crate::byte_path::{has_parent_step, is_absolute, joined};
 use crate::unseen::Unseen;
-use crate::watch::caller::Caller;
+use crate::watch::caller::{Caller, WORKING_FOLDER, descriptor_of, place_link};
+use crate::watch::door::folder_behind;
 use crate::watch::finding::Finding;
 use crate::watch::known_look::{Look, LookWay};
 use crate::watch::memory::Memory;
@@ -84,10 +85,21 @@ impl Question {
 		let (place, way) = way_of(self.deed()?, argument_list)?;
 		let address = *argument_list.get(place.path)?;
 		let path = memory.text(self.found.thread, address).ok()??;
-		let is_same_for_all = is_absolute(&path)
-			&& !OWN_LIST.iter().any(|own| path.starts_with(own))
-			&& !has_parent_step(&path);
-		is_same_for_all.then_some(Look { path, way })
+		if path.is_empty() {
+			return None;
+		}
+		let folder = if is_absolute(&path) {
+			None
+		} else {
+			let told = place.folder.and_then(|at| argument_list.get(at));
+			let number = told.map_or(WORKING_FOLDER, |argument| descriptor_of(*argument));
+			let link = place_link(self.found.thread, number);
+			Some(folder_behind(link.as_bytes()).ok()??)
+		};
+		let whole = joined(folder.as_deref().unwrap_or_default(), &path);
+		let is_same_for_all =
+			!OWN_LIST.iter().any(|own| whole.starts_with(own)) && !has_parent_step(&whole);
+		is_same_for_all.then_some(Look { folder, path, way })
 	}
 }
 

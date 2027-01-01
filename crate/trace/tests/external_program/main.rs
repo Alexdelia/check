@@ -23,6 +23,8 @@ mod other_right;
 #[cfg(test)]
 mod other_view;
 #[cfg(test)]
+mod outside_writer;
+#[cfg(test)]
 mod path_attack;
 #[cfg(test)]
 mod process_attack;

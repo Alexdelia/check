@@ -59,6 +59,16 @@ impl Thing {
 	}
 }
 
+pub(crate) fn is_missing(path: Vec<u8>, follows: bool) -> bool {
+	let flag = if follows {
+		AtFlags::NO_AUTOMOUNT
+	} else {
+		AtFlags::NO_AUTOMOUNT | AtFlags::SYMLINK_NOFOLLOW
+	};
+	let found = statx(CWD, path_buf(path), flag, StatxFlags::TYPE);
+	matches!(found, Err(Errno::NOENT | Errno::NOTDIR))
+}
+
 pub(crate) fn stamp_at(path: &[u8]) -> Option<Stamp> {
 	statx(
 		CWD,

@@ -10,7 +10,8 @@ use crate::check_end::Warning;
 use crate::check_job::CheckJob;
 use crate::check_run::CheckRun;
 use crate::execution::Execution;
-use crate::watch_memory::{forget_unwatchable, unwatchable};
+use crate::kept::stored;
+use crate::watch_memory::WatchMemory;
 
 const UNKNOWN: &str = "it ran without a trace";
 
@@ -25,7 +26,7 @@ pub(crate) enum Tracing {
 	By(Tracer),
 	Refused,
 	Unasked,
-	Without(String),
+	Without(Warning),
 }
 
 #[derive(Clone, Debug)]
@@ -33,7 +34,7 @@ pub(crate) enum RunTrace {
 	Refused,
 	Traced(Arc<Trace>),
 	Unasked,
-	Without(String),
+	Without(Warning),
 }
 
 impl Tracer {
@@ -60,31 +61,9 @@ pub(crate) fn can_trace<'call>(
 			Tracing::By(_) => true,
 			Tracing::Refused | Tracing::Without(_) => false,
 			Tracing::Unasked => {
-				known_cause(job).await.is_none() && job.run.supervisor().await.is_ok()
+				watch_memory(job).await.obstacle().is_none() && job.run.supervisor().await.is_ok()
 			}
 		}
-	})
-}
-
-fn known_cause<'call>(job: &'call CheckJob<'call>) -> LocalFuture<'call, Option<String>> {
-	Box::pin(async move {
-		let store = job.run.opened.store.clone();
-		let identity = job.ready.identity;
-		let is_forced = job.run.opened.is_forced;
-		let now = job.run.session.clock().now();
-		let known = on_thread(move || {
-			if is_forced {
-				forget_unwatchable(&store, &identity, now).map(|()| None)
-			} else {
-				unwatchable(&store, &identity, now)
-			}
-		})
-		.await
-		.flatten();
-		known.unwrap_or_else(|error| {
-			job.run.warn_cache(&error);
-			None
-		})
 	})
 }
 
@@ -97,11 +76,11 @@ pub(crate) fn run_trace<'call>(
 			Tracing::By(tracer) => tracer,
 			Tracing::Refused => return Ok(RunTrace::Refused),
 			Tracing::Unasked => return Ok(RunTrace::Unasked),
-			Tracing::Without(cause) => return Ok(RunTrace::Without(cause.clone())),
+			Tracing::Without(warning) => return Ok(RunTrace::Without(warning.clone())),
 		};
 		let refusal = execution.step.trace_report.borrow().refusal();
 		match refusal {
-			Some(Reason::Gone) => Ok(RunTrace::Without(Reason::Gone.to_string())),
+			Some(Reason::Gone) => Ok(RunTrace::Without(not_stored(&Reason::Gone.to_string()))),
 			Some(reason) => {
 				tell_refusal(job.run, &reason.to_string());
 				Ok(RunTrace::Refused)
@@ -112,6 +91,10 @@ pub(crate) fn run_trace<'call>(
 			}
 		}
 	})
+}
+
+fn not_stored(cause: &str) -> Warning {
+	Warning::new(format!("{cause}: result not stored"))
 }
 
 pub(crate) fn planned_refusal(check_list: &[Arc<PlannedCheck>]) -> Option<String> {
@@ -131,6 +114,12 @@ fn refusal_text(reason: &str) -> String {
 	)
 }
 
+fn skipped<'call>(job: &'call CheckJob<'call>, memory: WatchMemory) -> LocalFuture<'call, ()> {
+	let store = job.run.opened.store.clone();
+	let identity = job.ready.identity;
+	stored(job, move || memory.skipped().keep(&store, &identity))
+}
+
 fn tell_refusal(run: &CheckRun<'_>, reason: &str) {
 	run.warn_once(&Warning::new(refusal_text(reason)));
 }
@@ -146,12 +135,23 @@ pub(crate) fn tracing<'call>(
 		}
 		if wish == TraceWish::Never {
 			let change = job.attempt.change.as_ref();
-			return Tracing::Without(
-				change.map_or_else(|| UNKNOWN.to_owned(), |known| known.cause.clone()),
-			);
+			return Tracing::Without(not_stored(
+				change.map_or(UNKNOWN, |known| known.cause.as_str()),
+			));
 		}
-		if let Some(cause) = known_cause(job).await {
-			return Tracing::Without(cause);
+		let memory = watch_memory(job).await;
+		if let Some(cause) = memory.obstacle() {
+			let warning = Warning {
+				help: Some(format!(
+					"check --force {name} traces it again",
+					name = job.planned.check.name
+				)),
+				..not_stored(&format!("{cause}, as seen in an earlier run"))
+			};
+			if is_recorded {
+				skipped(job, memory).await;
+			}
+			return Tracing::Without(warning);
 		}
 		match job.run.supervisor().await {
 			Ok(supervisor) => Tracing::By(Tracer {
@@ -165,5 +165,28 @@ pub(crate) fn tracing<'call>(
 				Tracing::Refused
 			}
 		}
+	})
+}
+
+fn watch_memory<'call>(job: &'call CheckJob<'call>) -> LocalFuture<'call, WatchMemory> {
+	Box::pin(async move {
+		let store = job.run.opened.store.clone();
+		let identity = job.ready.identity;
+		let is_forced = job.run.opened.is_forced;
+		let now = job.run.session.clock().now();
+		let known = on_thread(move || {
+			let known = WatchMemory::of(&store, &identity, now)?;
+			if !is_forced || known == WatchMemory::default() {
+				return Ok(known);
+			}
+			let nothing = WatchMemory::default();
+			nothing.keep(&store, &identity).map(|()| nothing)
+		})
+		.await
+		.flatten();
+		known.unwrap_or_else(|error| {
+			job.run.warn_cache(&error);
+			WatchMemory::default()
+		})
 	})
 }

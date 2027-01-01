@@ -2,8 +2,9 @@ use std::ffi::OsString;
 
 use app::{Context, Exit};
 use clock::{Clock as _, SystemClock};
-use engine::{EngineHost, HookRequest, open_file_limit};
+use engine::{EngineHost, HookRequest};
 use hook::HookEvent;
+use launcher::FileLimit;
 use notification::{Notification, notification_due, notify};
 use ui::OutputOption;
 
@@ -147,7 +148,7 @@ fn hook_run(
 		cache: &cache,
 		caller: &host.caller,
 		capture: host.capture,
-		open_file_limit: open_file_limit(),
+		file_limit: Some(FileLimit::raised()),
 		running: host.running.as_ref(),
 		started: clock.elapsed(),
 	};

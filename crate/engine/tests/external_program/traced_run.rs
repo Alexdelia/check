@@ -24,7 +24,13 @@ fn check_that_fails_only_when_traced_is_judged_without_a_trace_and_remembered() 
 		"warning: a: it traces another program: result not stored\nOK 1|0/1 TIME\nexit Some(0)\n"
 	);
 	assert_eq!(project.line_count("tool.log"), 2);
-	assert_eq!(project.shown(&FULL), shown);
+	assert_eq!(
+		project.shown(&FULL),
+		shown.replace(
+			": result not stored\n",
+			", as seen in an earlier run: result not stored\nhelp: check --force a traces it again\n"
+		)
+	);
 	assert_eq!(project.line_count("tool.log"), 3);
 	assert_eq!(project.shown(&FORCE), shown);
 	assert_eq!(project.line_count("tool.log"), 5);

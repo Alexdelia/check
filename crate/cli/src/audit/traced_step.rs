@@ -4,9 +4,11 @@ use std::ffi::{OsStr, OsString};
 use std::fmt::{self, Debug, Formatter};
 use std::io;
 use std::path::{Component, Path, PathBuf};
+use std::thread::{Builder, scope};
 
 use capture::{Call, Capture, Captured, LocalFuture, Step, StepEnd, StepRunner, on_thread};
 use launcher::launcher_argument_list;
+use rustix::event::{Timespec, poll};
 use rustix::process::{Pid, Signal, kill_process};
 use trace::{Access, Journal, Report, Supervised, Supervisor, Trace};
 use tree::Tree;
@@ -14,6 +16,10 @@ use tree::Tree;
 use super::declared_input::StepRead;
 
 const OWN_PROGRAM: &str = "/proc/self/exe";
+const PAUSE: Timespec = Timespec {
+	tv_nsec: 5_000_000,
+	tv_sec: 0,
+};
 
 pub(crate) struct TracedStep<'run> {
 	pub capture: &'static dyn Capture,
@@ -135,9 +141,19 @@ fn watched(
 	traced: &Call,
 	mut supervised: Supervised,
 ) -> io::Result<(Captured, Report)> {
-	let captured = capture.run(traced)?;
-	end(&supervised.left_after_the_command());
-	Ok((captured, supervised.report()))
+	scope(|scope| {
+		let running = Builder::new().spawn_scoped(scope, || capture.run(traced))?;
+		while !running.is_finished() && !supervised.has_arrived() {
+			let _: Option<usize> = poll(&mut [], Some(&PAUSE)).ok();
+		}
+		if supervised.has_arrived() {
+			end(&supervised.left_after_the_command());
+		}
+		let captured = running
+			.join()
+			.map_err(|_panic| io::Error::other("the thread that reads its output was lost"))??;
+		Ok((captured, supervised.report()))
+	})
 }
 
 fn word_path(word: &OsStr) -> &Path {

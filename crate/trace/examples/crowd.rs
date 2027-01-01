@@ -8,7 +8,7 @@ use std::thread;
 use capture::{Call, Capture as _, System};
 use launcher::{LAUNCHER, WatchStep, launcher_argument_list};
 use tempfile::TempDir;
-use trace::{Journal, Supervisor};
+use trace::{Journal, KEPT_FILE_COUNT, Supervisor};
 
 const AT_ONCE: usize = 32;
 const HERE: &str = ".";
@@ -31,10 +31,10 @@ fn main() -> io::Result<()> {
 	let argument_list: Vec<OsString> = env::args_os().collect();
 	if let Some(launch) = LAUNCHER.enter(&argument_list) {
 		let ended = launch.become_command_after(WatchStep::default());
-		return Err(io::Error::other(format!("{end:?}", end = ended.end)));
+		return Err(io::Error::other(format!("{ended:?}")));
 	}
 	let folder = TempDir::new()?;
-	let supervisor = Supervisor::open(folder.path())?;
+	let supervisor = Supervisor::open(folder.path(), KEPT_FILE_COUNT)?;
 	let word_list: Vec<OsString> = argument_list.into_iter().skip(1).collect();
 	thread::scope(|scope| {
 		let running_list: Vec<_> =

@@ -65,6 +65,9 @@ mod push;
 #[cfg(test)]
 mod refusal;
 #[cfg(test)]
+#[cfg(target_arch = "x86_64")]
+mod refused_ring;
+#[cfg(test)]
 mod refused_start;
 #[cfg(test)]
 mod repair;
@@ -72,6 +75,9 @@ mod repair;
 mod repair_race;
 #[cfg(test)]
 mod repair_state;
+#[cfg(test)]
+#[cfg(target_arch = "x86_64")]
+mod ring_tool;
 #[cfg(test)]
 mod scope_hint;
 #[cfg(test)]
@@ -88,6 +94,8 @@ mod started;
 mod store;
 #[cfg(test)]
 mod tool_behavior;
+#[cfg(test)]
+mod trace_limit;
 #[cfg(test)]
 mod traced_run;
 #[cfg(test)]

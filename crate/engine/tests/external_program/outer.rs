@@ -3,7 +3,7 @@ use std::ffi::OsString;
 use std::io;
 
 use tempfile::TempDir;
-use trace::{Journal, Supervised, Supervisor};
+use trace::{Journal, KEPT_FILE_COUNT, Supervised, Supervisor};
 
 #[derive(Debug)]
 pub(crate) struct Outer {
@@ -17,7 +17,7 @@ impl Outer {
 		let folder = TempDir::new()?;
 		Ok(Self {
 			supervised_list: RefCell::default(),
-			supervisor: Supervisor::open(folder.path())?,
+			supervisor: Supervisor::open(folder.path(), KEPT_FILE_COUNT)?,
 			_folder: folder,
 		})
 	}

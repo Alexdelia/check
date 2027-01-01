@@ -39,7 +39,7 @@ fn process_left_behind_is_named_and_its_end_is_awaited() {
 }
 
 #[test]
-fn command_goes_on_when_nobody_watches_any_more() {
+fn command_is_ended_when_nobody_watches_any_more() {
 	let mut project = Project::with_supervisor();
 	project.write("a", "a\n");
 	let supervised = project.expect();
@@ -47,13 +47,17 @@ fn command_goes_on_when_nobody_watches_any_more() {
 		.call(&launcher())
 		.argument_list(launcher_argument_list(supervised.word_list()))
 		.argument(project.shell().as_os_str())
-		.argument_list(["-c", "echo >started; while [ -e a ]; do :; done; echo end"]);
+		.argument_list([
+			"-c",
+			"echo >started; while [ -e a ] && ((SECONDS < 30)); do :; done; echo end",
+		]);
 	let running = thread::spawn(move || System.run(&call).unwrap());
 	while !project.path("started").exists() {
 		thread::yield_now();
 	}
 	project.stop_watching();
-	assert_eq!(running.join().unwrap().text(), "end");
+	let ended = running.join().unwrap();
+	assert_eq!((ended.code, ended.text().as_str()), (None, ""));
 	supervised.report().trace.unwrap();
 	let trace = project.watched_trace();
 	assert_eq!(
@@ -109,6 +113,9 @@ fn child_list() -> String {
 #[test]
 fn ended_orphan_is_reaped() {
 	let project = Project::with_supervisor();
+	let _first: (Vec<u32>, Report) = left_by(&project, ":");
+	let guard = child_list();
+	assert_eq!(guard.split_whitespace().count(), 1, "{guard}");
 	for script in [
 		"(sleep 0.02 &)",
 		"(sleep 0.02 &); sleep 0.1",
@@ -120,6 +127,27 @@ fn ended_orphan_is_reaped() {
 			&format!("{{ {script}; }} </dev/null >/dev/null 2>&1"),
 		);
 		report.trace.unwrap();
-		assert_eq!(child_list(), "", "{script}");
+		assert_eq!(child_list(), guard, "{script}");
 	}
+}
+
+#[test]
+fn chain_of_sessions_that_outlives_the_command_is_ended_and_named() {
+	const CHAIN: &str = "echo '((SECONDS < 30)) && [ -e input ] && setsid bash next &' >next; setsid bash next & : ";
+	let project = Project::with_supervisor();
+	project.write("input", "a\n");
+	let mut supervised = project.expect();
+	let call = project
+		.call(&launcher())
+		.argument_list(launcher_argument_list(supervised.word_list()))
+		.argument(project.shell().as_os_str())
+		.argument_list(["-c", &format!("{{ {CHAIN}; }} </dev/null >/dev/null 2>&1")]);
+	assert!(System.run(&call).unwrap().passed());
+	let _left: Vec<u32> = supervised.left_after_the_command();
+	supervised.ending().begin();
+	let report = supervised.report();
+	report.trace.unwrap();
+	assert_eq!(report.changed_list, []);
+	assert_ne!(report.ended_list, []);
+	assert!(report.ended_list.iter().all(|ended| !ended.name.is_empty()));
 }

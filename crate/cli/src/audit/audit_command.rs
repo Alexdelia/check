@@ -11,10 +11,11 @@ use std::time::Duration;
 use app::Exit;
 use cli_core::once::Store;
 use clock::{Clock as _, SystemClock};
+use launcher::FileLimit;
 use plan::{Block, PlanOption, PlanRequest, PlanState, PlannedCheck, ReadyCheck, plan};
 use setting::{Kind, Stage};
 use tokio::runtime::Runtime;
-use trace::{Supervisor, probe};
+use trace::{KEPT_FILE_COUNT, Supervisor, probe};
 use verdict::{Subject, VerdictStore};
 use workspace::{Host, OpenRequest, Opening, Workspace, open};
 
@@ -30,6 +31,7 @@ use crate::unknown_name::{KnownName, unknown_name};
 
 const CARGO_LANE: &str = "cargo";
 const PAUSE: Duration = Duration::from_millis(100);
+const SHARE_OF_KEPT_FILE: u64 = 4;
 
 pub(crate) fn audit_command(
 	argument: &AuditArgument,
@@ -72,7 +74,7 @@ pub(crate) fn audit_command(
 		tree: &workspace.listing.tree,
 	};
 	let supervisor =
-		Supervisor::open(folder.trace()).map_err(|error| Failure::at(folder.trace(), &error))?;
+		Supervisor::open(folder.trace(), kept_file_count()).map_err(|error| Failure::at(folder.trace(), &error))?;
 	let step = run.step(&supervisor);
 	let judgment = runtime()
 		.and_then(|started| started.block_on(run.judged(&step)))
@@ -88,6 +90,12 @@ pub(crate) fn audit_command(
 	}
 	let result = declared(&planned, ready).compared(&step.read_list.take());
 	told(name, &result, screen)
+}
+
+fn kept_file_count() -> usize {
+	usize::try_from(FileLimit::raised().own.div_euclid(SHARE_OF_KEPT_FILE))
+		.unwrap_or(usize::MAX)
+		.min(KEPT_FILE_COUNT)
 }
 
 fn blocked(name: &str, block: &Block) -> Failure {

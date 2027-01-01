@@ -88,10 +88,12 @@ pub(crate) fn can_prove<'call>(
 ) -> LocalFuture<'call, bool> {
 	Box::pin(async move {
 		let is_quiet = movement.changed_set.is_empty() && job.attempt.changed_set.is_empty();
-		if is_quiet || execution.admission.place.kind == PlaceKind::Snapshot {
+		if execution.admission.place.kind == PlaceKind::Snapshot {
 			return true;
 		}
-		does_all_again(job)
+		let is_asked = !is_quiet || job.attempt.is_last();
+		is_asked
+			&& does_all_again(job)
 			&& job.attempt.trace != TraceWish::Never
 			&& can_trace(job, execution).await
 	})

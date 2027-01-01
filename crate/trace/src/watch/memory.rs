@@ -3,17 +3,19 @@ use std::fs::File;
 use std::io::{self, ErrorKind};
 use std::os::unix::fs::FileExt as _;
 
+use crate::watch::allowance::{Allowance, Allowed};
 use crate::watch::mapping::is_mapped;
 
 const ADDRESS: u64 = 0x00ff_ffff_ffff_ffff;
 const LONGEST_PATH: usize = 4096;
-const MOST_OPEN: usize = 8;
+pub(crate) const MOST_OPEN: usize = 8;
 const SHORT_PATH: usize = 512;
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Memory {
+	allowance: Allowance,
 	execution_count: u64,
-	open_list: VecDeque<(u32, File)>,
+	open_list: VecDeque<Allowed<(u32, File)>>,
 }
 
 impl Memory {
@@ -31,9 +33,18 @@ impl Memory {
 	fn known(&self, thread: u32, address: u64, length: usize) -> Option<Vec<u8>> {
 		self.open_list
 			.iter()
+			.map(|open| &open.held)
 			.find(|(owner, _)| *owner == thread)
 			.map(|(_, file)| bytes_at(file, address, length))
 			.filter(|found| !found.is_empty())
+	}
+
+	pub(crate) const fn new(allowance: Allowance) -> Self {
+		Self {
+			allowance,
+			execution_count: 0,
+			open_list: VecDeque::new(),
+		}
 	}
 
 	fn opened(&mut self, thread: u32) -> io::Result<File> {
@@ -51,11 +62,13 @@ impl Memory {
 		if let Some(found) = self.known(thread, address, length) {
 			return Ok(found);
 		}
-		self.open_list.retain(|(owner, _)| *owner != thread);
+		self.open_list.retain(|open| open.held.0 != thread);
 		self.open_list.truncate(MOST_OPEN.saturating_sub(1));
 		let file = self.opened(thread)?;
 		let found = bytes_at(&file, address, length);
-		self.open_list.push_front((thread, file));
+		if let Some(open) = self.allowance.hold(1, (thread, file)) {
+			self.open_list.push_front(open);
+		}
 		Ok(found)
 	}
 

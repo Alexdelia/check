@@ -1,12 +1,19 @@
+use std::collections::BTreeSet;
+
 use proc::Leftover;
 
 const SHOWN: usize = 4;
 
 pub(crate) fn leftover_text(leftover_list: &[Leftover]) -> Option<String> {
-	if leftover_list.is_empty() {
+	let mut known_set = BTreeSet::new();
+	let different_list: Vec<&Leftover> = leftover_list
+		.iter()
+		.filter(|leftover| known_set.insert(leftover.pid))
+		.collect();
+	if different_list.is_empty() {
 		return None;
 	}
-	let mut part_list: Vec<String> = leftover_list
+	let mut part_list: Vec<String> = different_list
 		.iter()
 		.take(SHOWN)
 		.map(|leftover| {
@@ -17,7 +24,7 @@ pub(crate) fn leftover_text(leftover_list: &[Leftover]) -> Option<String> {
 			)
 		})
 		.collect();
-	let hidden = leftover_list.len().saturating_sub(SHOWN);
+	let hidden = different_list.len().saturating_sub(SHOWN);
 	if hidden > 0 {
 		part_list.push(format!("+{hidden} more"));
 	}

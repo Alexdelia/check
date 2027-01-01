@@ -1,7 +1,7 @@
 use std::fs;
 
 use tempfile::TempDir;
-use trace::{Access, Journal, Supervisor};
+use trace::{Access, Journal, KEPT_FILE_COUNT, Supervisor};
 
 use crate::project::Project;
 
@@ -10,7 +10,7 @@ fn command_is_watched_through_its_own_launcher() {
 	let folder = TempDir::new().unwrap();
 	let project = Project::sample();
 	project.write("input", "good\n");
-	let supervisor = Supervisor::open(folder.path()).unwrap();
+	let supervisor = Supervisor::open(folder.path(), KEPT_FILE_COUNT).unwrap();
 	let journal = Journal::default();
 	let supervised = supervisor.expect(&journal);
 	let mut line = vec!["launcher"];

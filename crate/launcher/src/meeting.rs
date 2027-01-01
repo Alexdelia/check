@@ -8,6 +8,7 @@ use rustix::net::sockopt::socket_peercred;
 use rustix::net::{SocketFlags, accept_with, bind, listen};
 use rustix::process::Pid;
 
+use crate::known_session::KnownSession;
 use crate::letter_box::{Letter, LetterBox};
 use crate::message::{Hello, Message};
 use crate::reason::Reason;
@@ -35,34 +36,33 @@ pub enum News {
 	Watched(Listener),
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Visitor {
+	Command(Hello),
+	Guard,
+}
+
 impl Guest {
 	pub fn ask_again(&self) -> io::Result<()> {
 		self.letter_box.send(Message::Again)
 	}
 
-	pub fn hello(&self) -> io::Result<Hello> {
-		match self.letter_box.read()?.map(|letter| letter.message) {
-			Some(Message::Hello(hello)) => Ok(hello),
-			_ => Err(ErrorKind::InvalidData.into()),
-		}
+	pub fn entrust(&self, listener: &Listener) -> io::Result<()> {
+		self.letter_box
+			.hand_over(listener.as_fd(), listener.holds_calls())
 	}
 
-	pub fn let_in(&self) -> io::Result<()> {
-		self.letter_box.send(Message::Go)
+	pub fn let_in(&self, needs_guard: bool) -> io::Result<()> {
+		self.letter_box.send(Message::Go(needs_guard))
 	}
 
 	pub fn news(&mut self) -> News {
 		drop(self.seat.take());
-		let news = self
-			.letter_box
+		self.letter_box
 			.read()
 			.ok()
 			.flatten()
-			.map_or(News::Started, News::of);
-		if matches!(news, News::Watched(_)) {
-			let _: Option<()> = self.letter_box.send(Message::Thanks).ok();
-		}
-		news
+			.map_or(News::Started, News::of)
 	}
 
 	pub fn process(&self) -> io::Result<Pid> {
@@ -80,6 +80,22 @@ impl Guest {
 
 	pub fn send_away(&self) -> io::Result<()> {
 		self.letter_box.send(Message::Stay)
+	}
+
+	pub fn tell_session(&self, session: KnownSession) -> io::Result<()> {
+		self.letter_box.send(Message::Session(session))
+	}
+
+	pub fn thank(&self) -> io::Result<()> {
+		self.letter_box.send(Message::Thanks)
+	}
+
+	pub fn visitor(&self) -> io::Result<Visitor> {
+		match self.letter_box.read()?.map(|letter| letter.message) {
+			Some(Message::Guard) => Ok(Visitor::Guard),
+			Some(Message::Hello(hello)) => Ok(Visitor::Command(hello)),
+			_ => Err(ErrorKind::InvalidData.into()),
+		}
 	}
 }
 
@@ -142,8 +158,10 @@ impl News {
 			(
 				Message::Again
 				| Message::Ended
-				| Message::Go
+				| Message::Go(_)
+				| Message::Guard
 				| Message::Hello(_)
+				| Message::Session(_)
 				| Message::Stay
 				| Message::Thanks,
 				_,

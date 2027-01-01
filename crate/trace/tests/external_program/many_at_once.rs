@@ -17,6 +17,12 @@ fn count(folder: &str) -> usize {
 	fs::read_dir(folder).unwrap().count()
 }
 
+fn await_watchers() {
+	while count(THREAD_FOLDER) > 3 {
+		thread::yield_now();
+	}
+}
+
 fn assert_watched(project: &Project, name: &str) {
 	let journal = Journal::default();
 	let supervised = project.supervisor().expect(&journal);
@@ -47,6 +53,8 @@ fn many_commands_at_once_are_told_apart_and_leave_nothing_behind() {
 	for name in &name_list {
 		project.write(name, "a\n");
 	}
+	assert_watched(&project, &name_list[0]);
+	await_watchers();
 	let descriptor_count = count(DESCRIPTOR_FOLDER);
 	for _ in 0..ROUND_COUNT {
 		thread::scope(|scope| {
@@ -55,9 +63,7 @@ fn many_commands_at_once_are_told_apart_and_leave_nothing_behind() {
 			}
 		});
 	}
-	while count(THREAD_FOLDER) > 3 {
-		thread::yield_now();
-	}
+	await_watchers();
 	assert_eq!(count(DESCRIPTOR_FOLDER), descriptor_count);
 }
 
@@ -70,7 +76,11 @@ fn many_commands_at_once_go_on_without_descriptors() {
 		let script = format!("prlimit --nofile={limit}:{limit} \"$1\" cat input");
 		for _ in 0..ROUND_COUNT {
 			let captured = project.run_shell(&["-c", &script, "shell", &crowd]);
-			assert!(captured.passed(), "{limit}: {captured:?}");
+			assert!(
+				captured.passed(),
+				"{limit}: {text}",
+				text = captured.error_text()
+			);
 		}
 	}
 }

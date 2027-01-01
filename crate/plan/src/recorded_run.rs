@@ -12,11 +12,13 @@ use workspace::View;
 
 use crate::recorded_memory::{RecordedMemory, RecordedOutcome, with_place};
 use crate::unrecorded_path::UnrecordedPath;
+use crate::whole_tree::with_whole_tree;
 
 const CLOCK_STEP: Duration = Duration::from_millis(20);
 
 #[derive(Clone, Copy, Debug)]
 pub struct RecordedRun<'run> {
+	pub counts_whole_tree: bool,
 	pub now: Timestamp,
 	pub outcome: RecordedOutcome,
 	pub run_folder_list: &'run [PathBuf],
@@ -54,6 +56,13 @@ impl RecordedRun<'_> {
 		!is_folder_of_a_written_file && changed.is_ok_and(|time| time >= limit)
 	}
 
+	fn is_made_by_itself(&self, path: &Path) -> bool {
+		let absolute = self.view.place.join(path);
+		absolute.ancestors().any(|made| {
+			self.trace.written_set.contains(made) || self.trace.created_set.contains(made)
+		})
+	}
+
 	pub(crate) fn keep(
 		&self,
 		identity: &Key,
@@ -73,6 +82,9 @@ impl RecordedRun<'_> {
 		if let Some(unseen) = self.trace.unseen_list.first() {
 			return Err(unseen.to_string());
 		}
+		if let Some(refused) = self.trace.refused_set.first() {
+			return Err(refused.to_string());
+		}
 		let modified = self
 			.trace
 			.modified_set
@@ -84,13 +96,18 @@ impl RecordedRun<'_> {
 				path = path.display()
 			));
 		}
+		let whole = self
+			.counts_whole_tree
+			.then(|| with_whole_tree(self.trace, self.view))
+			.transpose()?;
+		let trace = whole.as_ref().unwrap_or(self.trace);
 		let recorded = with_place(self.view, unrecorded, |place| {
-			RecordedInput::new(self.trace, place)
+			RecordedInput::new(trace, place)
 		})
 		.map_err(|error| error.to_string())?;
 		let moved = recorded
 			.path_list()
-			.filter(|(_, access)| *access != Access::Absent)
+			.filter(|(path, access)| *access != Access::Absent || !self.is_made_by_itself(path))
 			.map(|(path, _)| path)
 			.find(|path| self.is_changed_since_start(path));
 		if let Some(path) = moved {

@@ -7,7 +7,7 @@ use std::path::Path;
 use capture::{Call, Capture as _, System};
 use launcher::{LAUNCHER, WatchStep, launcher_argument_list};
 use tempfile::TempDir;
-use trace::{Journal, Supervisor};
+use trace::{Journal, KEPT_FILE_COUNT, Supervisor};
 
 const HERE: &str = ".";
 const TOLD: &str = "told";
@@ -19,7 +19,7 @@ fn main() -> io::Result<()> {
 		return Err(io::Error::other(format!("{end:?}", end = ended.end)));
 	}
 	let folder = TempDir::new()?;
-	let supervisor = Supervisor::open(folder.path())?;
+	let supervisor = Supervisor::open(folder.path(), KEPT_FILE_COUNT)?;
 	let supervised = supervisor.expect(&Journal::default());
 	let call = Call::new(env::current_exe()?, Path::new(HERE))
 		.argument_list(launcher_argument_list(supervised.word_list()))

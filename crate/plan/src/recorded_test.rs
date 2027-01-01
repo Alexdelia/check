@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use jiff::Timestamp;
-use trace::{Access, Trace, Unseen};
+use trace::{Access, Refused, Trace, Unseen};
 use workspace::Target;
 
 use crate::test_support::bench::Bench;
@@ -276,4 +276,15 @@ fn stored_pass_counts_only_while_a_record_holds() {
 		bench.disk.write("../outside", "1");
 		assert_eq!(bench.outcome(), ["a passed 1"]);
 	}
+}
+
+#[test]
+fn run_that_found_nobody_at_an_address_is_left_out() {
+	let bench = bench();
+	let mut trace = trace_of(&bench, &[("a.txt", Access::Read)]);
+	trace.refused_set = BTreeSet::from([Refused::Port("127.0.0.1:1".to_owned())]);
+	assert_eq!(
+		keep(&bench, &trace, LATER),
+		RecordEnd::LeftOut("nobody answered it at 127.0.0.1:1".to_owned())
+	);
 }

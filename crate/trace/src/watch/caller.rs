@@ -22,7 +22,7 @@ const HERE: Place = Place {
 };
 const LONGEST_PATH: usize = 4096;
 const PARENT_STEP: &[u8] = b"/..";
-const WORKING_FOLDER: i32 = -100;
+pub(crate) const WORKING_FOLDER: i32 = -100;
 
 #[derive(Debug)]
 pub(crate) struct Caller<'memory> {
@@ -55,12 +55,11 @@ impl Caller<'_> {
 	}
 
 	pub(crate) fn descriptor(&self, at: usize) -> i32 {
-		let [first, second, third, fourth, ..] = self.argument(at).to_le_bytes();
-		i32::from_le_bytes([first, second, third, fourth])
+		descriptor_of(self.argument(at))
 	}
 
 	pub(crate) fn descriptor_target(&mut self, at: usize) -> io::Result<Option<Target>> {
-		let path = self.place_link(self.descriptor(at)).into_bytes();
+		let path = place_link(self.thread, self.descriptor(at)).into_bytes();
 		let sight = sight(&path, true, self.thread)?;
 		if sight == Sight::Refused {
 			return Err(ErrorKind::PermissionDenied.into());
@@ -72,7 +71,7 @@ impl Caller<'_> {
 		let descriptor = place
 			.folder
 			.map_or(WORKING_FOLDER, |at| self.descriptor(at));
-		let link = self.place_link(descriptor);
+		let link = place_link(self.thread, descriptor);
 		let target = match folder_behind(link.as_bytes()) {
 			Ok(Some(target)) => target,
 			Ok(None) => return Ok(Some(link.into_bytes())),
@@ -149,15 +148,6 @@ impl Caller<'_> {
 		if let Some(real) = other {
 			self.tell(Finding::Folder(parent(&real).to_vec()));
 			self.note(real, moment, follows);
-		}
-	}
-
-	fn place_link(&self, descriptor: i32) -> String {
-		let thread = self.thread;
-		if descriptor == WORKING_FOLDER {
-			format!("/proc/{thread}/cwd")
-		} else {
-			format!("/proc/{thread}/fd/{descriptor}")
 		}
 	}
 
@@ -238,9 +228,22 @@ pub(crate) fn alias(path: Vec<u8>, real: Vec<u8>) -> Action {
 	Action::new(ActionKind::OpenAs, path).with_target(real)
 }
 
+pub(crate) const fn descriptor_of(argument: u64) -> i32 {
+	let [first, second, third, fourth, ..] = argument.to_le_bytes();
+	i32::from_le_bytes([first, second, third, fourth])
+}
+
 pub(crate) fn number(byte_list: &[u8]) -> u64 {
 	byte_list
 		.iter()
 		.rev()
 		.fold(0, |value, byte| (value << 8_u32) | u64::from(*byte))
+}
+
+pub(crate) fn place_link(thread: u32, descriptor: i32) -> String {
+	if descriptor == WORKING_FOLDER {
+		format!("/proc/{thread}/cwd")
+	} else {
+		format!("/proc/{thread}/fd/{descriptor}")
+	}
 }

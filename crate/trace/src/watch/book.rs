@@ -4,24 +4,35 @@ use crate::unseen::Unseen;
 use crate::watch::changed::Changed;
 use crate::watch::doubt::DoubtList;
 use crate::watch::effect::Effect;
+use crate::watch::ended::{Ended, ended};
 use crate::watch::finding::Finding;
 use crate::watch::journal::{Journal, Page};
 use crate::watch::left::Household;
 use crate::watch::process_state::Underway;
 use crate::watch::session_set::SessionSet;
 use crate::watch::tally::Tally;
+use crate::watch::thread_status::process_of;
 use crate::watch::underway::{Order, UnderwayMap};
 
 #[derive(Debug)]
 pub(crate) struct Book {
+	call_count: u64,
 	changed_list: Vec<Changed>,
 	doubt_list: DoubtList,
+	ended_list: Vec<Ended>,
 	household: Household,
 	is_lost: bool,
 	is_restricted: bool,
 	journal: Journal,
 	tally: Tally,
 	underway_map: UnderwayMap,
+}
+
+#[derive(Debug)]
+pub(crate) struct Notes {
+	pub call_count: u64,
+	pub changed_list: Vec<Changed>,
+	pub ended_list: Vec<Ended>,
 }
 
 impl Book {
@@ -51,6 +62,7 @@ impl Book {
 	}
 
 	fn arrived(&mut self, found: &Notification) -> u64 {
+		self.call_count = self.call_count.saturating_add(1);
 		self.tally.count(found.id);
 		self.underway_map.forget(found.thread);
 		let mut page = self.journal.page();
@@ -82,16 +94,35 @@ impl Book {
 		self.doubt_list.close_all(&mut self.journal.page().run_log);
 	}
 
+	pub(crate) fn end(&mut self, process: u32) {
+		self.ended_list.extend(ended(process));
+	}
+
+	pub(crate) fn end_all_left(&mut self) {
+		for process in self.household.left_list() {
+			self.end(process);
+		}
+	}
+
+	pub(crate) fn end_caller(&mut self, found: &Notification) {
+		let _line = self.arrived(found);
+		self.end(process_of(found.thread));
+	}
+
 	pub(crate) const fn household(&mut self) -> &mut Household {
 		&mut self.household
 	}
 
-	pub(crate) fn into_changed_list(mut self) -> Vec<Changed> {
+	pub(crate) fn into_notes(mut self) -> Notes {
 		self.close_every_doubt();
 		if !self.tally.is_whole() {
 			self.changed_list.push(Changed::Signal);
 		}
-		self.changed_list
+		Notes {
+			call_count: self.call_count,
+			changed_list: self.changed_list,
+			ended_list: self.ended_list,
+		}
 	}
 
 	pub(crate) const fn is_lost(&self) -> bool {
@@ -147,8 +178,10 @@ impl Book {
 		session_set: SessionSet,
 	) -> Self {
 		Self {
+			call_count: 0,
 			changed_list: Vec::new(),
 			doubt_list: DoubtList::default(),
+			ended_list: Vec::new(),
 			household: Household::new(command, session_set),
 			is_lost: false,
 			is_restricted,

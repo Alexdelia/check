@@ -31,6 +31,8 @@ mod lookup;
 mod lookup_test;
 mod named_flag;
 mod never_input;
+#[cfg(test)]
+mod never_input_test;
 mod opening;
 mod other_root;
 #[cfg(test)]
@@ -100,4 +102,4 @@ pub use refused::Refused;
 pub use trace_text::Trace;
 pub use tracer::tracer_argument_list;
 pub use unseen::Unseen;
-pub use watch::{Changed, Journal, Report, Supervised, Supervisor};
+pub use watch::{Changed, Ended, Ending, Journal, KEPT_FILE_COUNT, Report, Supervised, Supervisor};
