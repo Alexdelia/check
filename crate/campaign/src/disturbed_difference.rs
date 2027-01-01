@@ -9,6 +9,7 @@ const SHOWN_LENGTH: usize = 200;
 pub(crate) fn disturbed_difference_list<F>(
 	step: &Step,
 	answer: &Answer,
+	is_hit: Option<bool>,
 	judged: F,
 ) -> Vec<Difference>
 where
@@ -22,7 +23,11 @@ where
 	match &step.disturbance {
 		Disturbance::Again => judged(step.question),
 		Disturbance::Beside(_) => judged(beside),
-		Disturbance::Edit(_) => judged(step.question).into_iter().map(of_edit).collect(),
+		Disturbance::Edit(_) => judged(step.question)
+			.into_iter()
+			.filter(|found| is_hit != Some(false) || !is_of_content(found))
+			.map(of_edit)
+			.collect(),
 		Disturbance::Nothing => Vec::new(),
 		Disturbance::Stop(stopped) if stopped.signal.is_end(answer.code) => Vec::new(),
 		Disturbance::Stop(_) if answer.trouble.is_none() => judged(beside),
@@ -34,13 +39,16 @@ where
 	}
 }
 
-fn of_edit(found: Difference) -> Difference {
-	let is_of_content = found.kind.is_about_check()
+fn is_of_content(found: &Difference) -> bool {
+	found.kind.is_about_check()
 		&& !matches!(
 			found.kind,
 			DifferenceKind::Contradiction | DifferenceKind::NoAnswer | DifferenceKind::NoRoom
-		);
-	if !is_of_content {
+		)
+}
+
+fn of_edit(found: Difference) -> Difference {
+	if !is_of_content(&found) {
 		return found;
 	}
 	let detail = if found.kind == DifferenceKind::WrongPass {

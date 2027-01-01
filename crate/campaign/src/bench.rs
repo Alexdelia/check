@@ -67,7 +67,9 @@ impl Bench<'_> {
 			.disturbed
 			.iter()
 			.flat_map(|answer| {
-				disturbed_difference_list(step, answer, |question| judged(question, answer))
+				disturbed_difference_list(step, answer, asked.is_hit, |question| {
+					judged(question, answer)
+				})
 			})
 			.chain(judged(step.question, &asked.answer))
 			.chain(damage)

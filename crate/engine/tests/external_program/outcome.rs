@@ -68,7 +68,10 @@ fn log_holds_every_failure_the_answer_names() {
 	let log = fs::read_to_string(document["check"][0]["log"].as_str().unwrap()).unwrap();
 	assert_eq!(project.line_count("word.log"), 3);
 	for name in ["a.txt", "b.txt"] {
-		assert!(log.contains(&format!("{name}:1:1: error: bad word")), "{log}");
+		assert!(
+			log.contains(&format!("{name}:1:1: error: bad word")),
+			"{log}"
+		);
 	}
 }
 
