@@ -1,10 +1,11 @@
-use std::collections::BTreeMap;
-use std::ffi::OsString;
+use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::{OsStr, OsString};
 use std::io;
 use std::ops::Range;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
+use object::library_name;
 use once::{Key, KeyEncoder};
 
 use crate::key::VERSION;
@@ -23,7 +24,9 @@ pub struct Link {
 	pub content_map: BTreeMap<PathBuf, Key>,
 	pub descriptor_line: Option<Range<usize>>,
 	pub input_list: Vec<LinkInput>,
+	pub library_name_set: BTreeSet<OsString>,
 	pub output: Option<PathBuf>,
+	pub unfound_list: Vec<OsString>,
 }
 
 impl Link {
@@ -48,7 +51,12 @@ impl Link {
 			let mut encoder = KeyEncoder::new("check-reach-file", VERSION);
 			encoder.push_byte_list(&content);
 			let _: Option<Key> = self.content_map.insert(path.clone(), encoder.key());
-			if matches!(found, LinkInput::Shared(_)) && !content.starts_with(PROGRAM_MAGIC) {
+			if content.starts_with(PROGRAM_MAGIC) {
+				let name = library_name(&content).map_or(path.as_os_str(), OsStr::from_bytes);
+				self.library_name_set.extend(file_name(name));
+				continue;
+			}
+			if matches!(found, LinkInput::Shared(_)) {
 				let folder = path.parent().unwrap_or_else(|| Path::new(""));
 				let linked = linked_name_list(&content);
 				self.input_list.extend(
@@ -68,6 +76,10 @@ impl Link {
 				Err(Undecided::Rewired(argument.to_string_lossy().into_owned()))
 			})
 	}
+}
+
+pub(crate) fn file_name(path: &OsStr) -> Option<OsString> {
+	Path::new(path).file_name().map(OsStr::to_owned)
 }
 
 fn script_input(

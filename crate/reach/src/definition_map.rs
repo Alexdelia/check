@@ -2,16 +2,17 @@ use std::collections::BTreeMap;
 use std::slice;
 use std::sync::Arc;
 
-use object::{AtomTable, Binding, Digest, DigestMap, Print};
+use object::{AtomTable, Binding, Digest, DigestMap};
 
 use crate::Undecided;
+use crate::table_print::TablePrint;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct LinkedDefinition<'table> {
 	pub is_indirect: bool,
 	pub node: u32,
 	pub offset: u64,
-	pub print: Option<&'table Print>,
+	pub print: Option<TablePrint<'table>>,
 }
 
 impl LinkedDefinition<'_> {
@@ -52,7 +53,7 @@ impl<'table> DefinitionMap<'table> {
 							.checked_add(definition.atom)
 							.ok_or(Undecided::TooLarge)?,
 						offset: definition.offset,
-						print: table.print(definition.print),
+						print: TablePrint::new(table, definition.print),
 					},
 				);
 			}

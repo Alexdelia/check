@@ -1,3 +1,4 @@
+mod aim;
 mod anchor;
 mod archive;
 mod archive_member;
@@ -9,17 +10,24 @@ mod closed_order;
 mod digest;
 mod digest_map;
 mod dynamic;
+mod dynamic_name;
 mod elf;
 mod encoder;
 mod harness_name;
 #[cfg(test)]
 mod harness_name_test;
+mod held_print;
+#[cfg(test)]
+mod held_print_test;
 #[cfg(test)]
 mod hostile_test;
 mod identity;
 mod kept_atom;
 mod layout;
 mod legacy_path;
+mod library_name;
+#[cfg(test)]
+mod library_name_test;
 mod linked_program;
 #[cfg(test)]
 mod linked_program_test;
@@ -67,10 +75,11 @@ pub use digest::Digest;
 pub use digest_map::{DigestHasher, DigestMap};
 pub use encoder::Encoder;
 pub use harness_name::is_harness_call;
+pub use library_name::library_name;
 pub use linked_program::{LinkedProgram, PlacedName, PlacedSection, linked_program};
 pub use name::{is_mangled, screen_path, without_crate_hash};
 pub use object_table::object_table;
-pub use print::{Hole, Print};
+pub use print::{Aim, Hole, Print};
 pub use program_content::program_content;
 pub use start_slot::{SlotTarget, StartSlot};
 pub use table_memo::{table_from_memo, table_memo};

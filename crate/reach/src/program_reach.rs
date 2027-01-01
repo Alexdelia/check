@@ -8,10 +8,10 @@ use crate::atom_graph::{AtomGraph, Edge};
 use crate::change::{explain, mark_list};
 use crate::fold::Fold;
 use crate::harness::{Descriptor, Harness, harness_list};
-use crate::held_name::Holding;
 use crate::key::{VERSION, key};
 use crate::label::{LabelMap, label_digest};
 use crate::number::index;
+use crate::own_program::own_program;
 use crate::root::root_key;
 use crate::start_name::{MAIN, START};
 use crate::{EarlierProgram, FlagMap, Link, Undecided};
@@ -87,7 +87,7 @@ impl<'table> ReachGraph<'table> {
 	) -> Result<Self, Undecided> {
 		link.rewired()?;
 		let graph = AtomGraph::new(table_list, program)?;
-		own_program(&graph)?;
+		own_program(&graph, program)?;
 		let harness_list = harness_list(&graph, link.descriptor_line.as_ref());
 		let mut leaf_list = vec![None; graph.node_count()];
 		for harness in &harness_list {
@@ -222,17 +222,6 @@ fn told_entry_list(
 			})
 		})
 		.collect()
-}
-
-fn own_program(graph: &AtomGraph<'_>) -> Result<(), Undecided> {
-	let name = Digest::of(MAIN);
-	let print_list = graph.print_list(name);
-	match graph.held().holding(name, &print_list) {
-		Holding::Absent | Holding::Foreign if !print_list.is_empty() => {
-			Err(Undecided::OtherProgram)
-		}
-		Holding::Absent | Holding::Foreign | Holding::Held(_) | Holding::Unknown => Ok(()),
-	}
 }
 
 pub fn program_reach(

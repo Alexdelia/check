@@ -158,3 +158,142 @@ fn program_without_names_is_undecided_only_when_they_matter() {
 		assert_eq!(decided(list), Err(Undecided::NoNameTable));
 	}
 }
+
+#[test]
+fn copies_that_only_what_they_point_to_tells_apart_are_decided() {
+	let workshop = Workshop::new();
+	let main = workshop.compiled_c(
+		"main",
+		"const int *shared(void); int main(void) { return *shared(); }",
+	);
+	for option in ["-fno-pic", "-fPIC"] {
+		let part = |file: &str, value: u32| {
+			let source = format!(
+				"static const int own[3] = {{{value}, 3, 4}};
+				__attribute__((weak)) const int *shared(void) {{ return own + 1; }}"
+			);
+			workshop.compiled_c_with(file, &source, &[option])
+		};
+		let one = part("one", 1);
+		let two = part("two", 2);
+		for linker in Linker::ALL {
+			let main_reach = |list: &[&Built]| {
+				linker
+					.link(&[&[&main], list].concat(), &[])
+					.decided(None)
+					.map(|found| found.main)
+			};
+			let alone = main_reach(&[&one]);
+
+			assert!(alone.is_ok(), "{linker:?} {option}");
+			assert_eq!(main_reach(&[&one, &two]), alone, "{linker:?} {option}");
+			assert_ne!(main_reach(&[&two, &one]), alone, "{linker:?} {option}");
+		}
+	}
+}
+
+#[test]
+fn copies_of_1_archive_are_told_apart_by_their_own_data() {
+	let workshop = Workshop::new();
+	let main = workshop.compiled_c(
+		"main",
+		"int first(int); const int *shared(void); int main(void) { return first(1) + *shared(); }",
+	);
+	for (linker, option) in [(Linker::Gnu, "-fno-pic"), (Linker::Lld, "-fPIC")] {
+		let part = |file: &str, value: u32, function: &str| {
+			let source = format!("static const int own[3] = {{{value}, 3, 4}}; {function}");
+			workshop.compiled_c_with(file, &source, &[option])
+		};
+		let first = part("first", 1, "int first(int at) { return own[at]; }");
+		let shared = "__attribute__((weak)) const int *shared(void) { return own + 1; }";
+		let one = part(
+			"one",
+			1,
+			&format!("int before(void) {{ return 0; }} {shared}"),
+		);
+		let two = part("two", 2, shared);
+		let main_reach = |list: &[&Built]| {
+			linker
+				.link(&[&[&main], list].concat(), &[])
+				.decided(None)
+				.map(|found| found.main)
+		};
+		for (held, other) in [(&one, &two), (&two, &one)] {
+			let archive = workshop.archive_of("part", &[&first, held, other]);
+			let apart = main_reach(&[&first, held]);
+
+			assert!(apart.is_ok(), "{linker:?} {option}");
+			assert_eq!(main_reach(&[&archive]), apart, "{linker:?} {option}");
+		}
+	}
+}
+
+#[test]
+fn variable_without_bytes_is_told_from_one_with_a_value() {
+	let workshop = Workshop::new();
+	let main = workshop.compiled_c("main", "extern int level; int main(void) { return level; }");
+	for (weak, strong) in [
+		("int level;", "int level = 3;"),
+		("int level = 3;", "int level;"),
+		(
+			"__thread int other; __thread int level;",
+			"__thread int level = 3;",
+		),
+		(
+			"__thread int level = 3;",
+			"__thread int other; __thread int level;",
+		),
+	] {
+		let source = weak.replace("int level", "int level __attribute__((weak))");
+		let weak_part = workshop.compiled_c("weak", &source);
+		let strong_part = workshop.compiled_c("strong", strong);
+		let user = if weak.contains("__thread") {
+			workshop.compiled_c("main", "int main(void) { return 0; }")
+		} else {
+			main.clone()
+		};
+		for linker in Linker::ALL {
+			assert_eq!(
+				linker
+					.link(&[&user, &weak_part, &strong_part], &[])
+					.decided(None)
+					.map(drop),
+				Ok(()),
+				"{linker:?} {weak} {strong}"
+			);
+		}
+	}
+}
+
+#[test]
+fn program_of_another_crate_is_told() {
+	let workshop = Workshop::new();
+	let source = "#[test] fn passes() {}";
+	let ours = workshop.tests(source, &["-Cmetadata=ours"]);
+	let theirs = workshop.tests(source, &["-Cmetadata=theirs"]);
+	let mut linked = Linker::Gnu.link(&[&ours], &[]);
+
+	assert_eq!(linked.decided(None).map(drop), Ok(()));
+	linked.table_list = vec![Arc::clone(&theirs.table)];
+	assert_eq!(linked.decided(None), Err(Undecided::OtherProgram));
+}
+
+#[test]
+fn common_variable_is_told_from_one_with_a_value() {
+	let workshop = Workshop::new();
+	let main = workshop.compiled_c("main", "extern int level; int main(void) { return level; }");
+	let common = workshop.compiled_c_with("common", "int level;", &["-fcommon"]);
+	let filled = workshop.compiled_c("filled", "int level = 3;");
+	for linker in Linker::ALL {
+		for list in [[&common, &filled], [&filled, &common]] {
+			assert_eq!(
+				linker
+					.link(&[&main, list[0], list[1]], &[])
+					.decided(None)
+					.map(drop),
+				Ok(()),
+				"{linker:?}"
+			);
+		}
+	}
+}

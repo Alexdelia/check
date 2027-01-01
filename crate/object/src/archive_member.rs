@@ -1,7 +1,7 @@
 use crate::atom_table::{Anchor, AtomTable, Definition, Part, Sample, Target};
 use crate::number::{index, small};
 use crate::table_builder::TableBuilder;
-use crate::{Print, Unreadable};
+use crate::{Aim, Print, Unreadable};
 
 struct Move {
 	first_atom: u32,
@@ -38,10 +38,10 @@ impl Move {
 		self.first_part.checked_add(part).ok_or(Unreadable::Broken)
 	}
 
-	fn print(&self, print: Option<u32>) -> Result<Option<u32>, Unreadable> {
-		print
-			.map(|at| self.first_print.checked_add(at).ok_or(Unreadable::Broken))
-			.transpose()
+	fn print(&self, print: u32) -> Result<u32, Unreadable> {
+		self.first_print
+			.checked_add(print)
+			.ok_or(Unreadable::Broken)
 	}
 }
 
@@ -76,7 +76,10 @@ pub(crate) fn add_member(builder: &mut TableBuilder, table: &AtomTable) -> Resul
 		builder.table.definition_list.push(Definition {
 			atom: moved.atom(definition.atom)?,
 			name: moved.name(definition.name)?,
-			print: moved.print(definition.print)?,
+			print: definition
+				.print
+				.map(|print| moved.print(print))
+				.transpose()?,
 			..*definition
 		});
 	}
@@ -91,11 +94,25 @@ pub(crate) fn add_member(builder: &mut TableBuilder, table: &AtomTable) -> Resul
 		builder.table.anchor_list.push(Anchor {
 			name: anchor.name.map(|name| moved.name(name)).transpose()?,
 			part: moved.part(anchor.part)?,
-			print: moved.print(anchor.print)?,
+			print: anchor.print.map(|print| moved.print(print)).transpose()?,
 			..*anchor
 		});
 	}
-	let print_list = table.print_list.iter().map(Print::clone);
-	builder.table.print_list.extend(print_list);
+	for print in &table.print_list {
+		let aim_list = print
+			.aim_list
+			.iter()
+			.map(|aim| {
+				Ok(Aim {
+					print: moved.print(aim.print)?,
+					..*aim
+				})
+			})
+			.collect::<Result<Vec<_>, Unreadable>>()?;
+		builder.table.print_list.push(Print {
+			aim_list,
+			..print.clone()
+		});
+	}
 	Ok(())
 }

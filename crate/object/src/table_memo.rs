@@ -5,7 +5,7 @@ use crate::memo_reader::{
 use crate::number::index;
 use crate::{Digest, Encoder};
 
-const FORMAT: &[u8] = b"check-object-table-3";
+const FORMAT: &[u8] = b"check-object-table-4";
 
 fn push_anchor_list(body: &mut Encoder, table: &AtomTable) {
 	body.push_count(table.anchor_list.len());
@@ -18,12 +18,20 @@ fn push_anchor_list(body: &mut Encoder, table: &AtomTable) {
 	}
 	body.push_count(table.print_list.len());
 	for print in &table.print_list {
+		body.push_count(print.aim_list.len());
+		for aim in &print.aim_list {
+			body.push_small(aim.at);
+			body.push_tag(u8::from(aim.is_relative));
+			body.push_small(aim.print);
+			body.push_number(aim.shift);
+		}
 		body.push_digest(print.content);
 		body.push_count(print.hole_list.len());
 		for hole in &print.hole_list {
 			body.push_small(hole.end);
 			body.push_small(hole.start);
 		}
+		body.push_tag(u8::from(print.is_blank));
 		body.push_small(print.length);
 		body.push_number(print.size);
 	}
@@ -108,6 +116,11 @@ fn is_whole(table: &AtomTable) -> bool {
 				&& anchor.name.is_none_or(has_name)
 				&& has_print(anchor.print)
 		})
+		&& table
+			.print_list
+			.iter()
+			.flat_map(|print| &print.aim_list)
+			.all(|aim| has_print(Some(aim.print)))
 		&& table
 			.part_list
 			.iter()

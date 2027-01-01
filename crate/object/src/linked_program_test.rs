@@ -83,3 +83,12 @@ fn object_is_no_program() {
 	);
 	assert_eq!(linked_program(b"text"), Err(Unreadable::NotElf));
 }
+
+#[test]
+fn names_shared_with_the_libraries_are_told_apart() {
+	told(|program| {
+		assert_eq!(program.adopted_list, [&b"moved"[..]]);
+		assert_eq!(program.exported_list, [&b"shown"[..]]);
+		assert!(program.imported_set.iter().eq(&[&b"asked"[..]]));
+	});
+}

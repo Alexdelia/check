@@ -1,22 +1,28 @@
+use std::collections::BTreeSet;
+use std::ops::Range;
+
+use crate::Unreadable;
 use crate::dynamic::dynamic;
+use crate::dynamic_name::dynamic_name;
 use crate::elf::{PROGRAM_KIND_LIST, RawSection, named_list, raw_section_list, section_table};
 use crate::section::Section;
 use crate::start_slot::{StartSlot, slot_list};
 use crate::symbol::{Symbol, SymbolPlace};
 use crate::symbol_table::{has_symbol_table, symbol_list};
 use crate::text_table::TextTable;
-use crate::{Print, Unreadable};
-
-const VERSION_MARK: u8 = b'@';
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct LinkedProgram<'content> {
+	pub adopted_list: Vec<&'content [u8]>,
+	pub exported_list: Vec<&'content [u8]>,
 	pub folder_list: Vec<&'content [u8]>,
 	pub has_name_table: bool,
+	pub imported_set: BTreeSet<&'content [u8]>,
 	pub name_list: Vec<PlacedName<'content>>,
 	pub needed_list: Vec<&'content [u8]>,
 	pub section_list: Vec<PlacedSection<'content>>,
 	pub slot_list: Vec<StartSlot<'content>>,
+	pub thread_gap: Range<u64>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -36,33 +42,6 @@ pub struct PlacedSection<'content> {
 	pub size: u64,
 }
 
-impl LinkedProgram<'_> {
-	#[must_use]
-	pub fn holds(&self, print: &Print, address: u64) -> bool {
-		if print.length == 0 {
-			return true;
-		}
-		let after = self
-			.section_list
-			.partition_point(|section| section.address <= address);
-		after
-			.checked_sub(1)
-			.and_then(|at| self.section_list.get(at))
-			.and_then(|section| {
-				let start = usize::try_from(address.checked_sub(section.address)?).ok()?;
-				section.content.get(start..)
-			})
-			.is_some_and(|content| print.is_at(content))
-	}
-
-	#[must_use]
-	pub fn section(&self, name: &[u8]) -> Option<&PlacedSection<'_>> {
-		self.section_list
-			.iter()
-			.find(|section| section.name == name)
-	}
-}
-
 pub fn linked_program(content: &[u8]) -> Result<LinkedProgram<'_>, Unreadable> {
 	let table = section_table(content, &PROGRAM_KIND_LIST)?;
 	let raw_list = raw_section_list(content, table.entry_list)?;
@@ -70,13 +49,18 @@ pub fn linked_program(content: &[u8]) -> Result<LinkedProgram<'_>, Unreadable> {
 	let section_list = named_list(&raw_list, table.name_table, &mut text)?;
 	let symbol_list = symbol_list(&raw_list, &mut text)?;
 	let found = dynamic(&raw_list, &mut text)?;
+	let dynamic_name = dynamic_name(&raw_list, &mut text)?;
 	Ok(LinkedProgram {
+		adopted_list: dynamic_name.adopted_list,
+		exported_list: dynamic_name.exported_list,
 		folder_list: found.folder_list,
 		has_name_table: has_symbol_table(&raw_list),
+		imported_set: dynamic_name.imported_set,
 		name_list: name_list(&symbol_list, thread_start(&raw_list)),
 		needed_list: found.needed_list,
 		section_list: placed_list(&raw_list, &section_list),
 		slot_list: slot_list(&raw_list, &section_list, &mut text)?,
+		thread_gap: thread_gap(&raw_list),
 	})
 }
 
@@ -103,7 +87,7 @@ fn name_list<'content>(
 			address: symbol.value.wrapping_add(base),
 			file: file.filter(|_| symbol.is_local()),
 			is_local: symbol.is_local(),
-			name: without_version(symbol.name),
+			name: symbol.name,
 			size: symbol.size,
 		});
 	}
@@ -131,6 +115,15 @@ fn placed_list<'content>(
 	found
 }
 
+fn thread_gap(raw_list: &[RawSection<'_>]) -> Range<u64> {
+	raw_list
+		.iter()
+		.filter(|raw| raw.section.is_of_thread() && raw.section.content.is_empty())
+		.map(|raw| raw.address..raw.address.saturating_add(raw.section.size))
+		.reduce(|known, next| known.start.min(next.start)..known.end.max(next.end))
+		.unwrap_or_default()
+}
+
 fn thread_start(raw_list: &[RawSection<'_>]) -> u64 {
 	raw_list
 		.iter()
@@ -138,12 +131,4 @@ fn thread_start(raw_list: &[RawSection<'_>]) -> u64 {
 		.map(|raw| raw.address)
 		.min()
 		.unwrap_or(0)
-}
-
-fn without_version(name: &[u8]) -> &[u8] {
-	name.iter()
-		.position(|byte| *byte == VERSION_MARK)
-		.filter(|at| *at > 0)
-		.and_then(|at| name.get(..at))
-		.unwrap_or(name)
 }

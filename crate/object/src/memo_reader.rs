@@ -3,7 +3,7 @@ use std::iter;
 use crate::atom_table::{
 	Anchor, Atom, AtomKind, Binding, Definition, Part, PartRole, Sample, Target,
 };
-use crate::{Digest, Hole, Print};
+use crate::{Aim, Digest, Hole, Print};
 
 pub(crate) const CODE_BIT: u8 = 1;
 pub(crate) const FLAGGED_BIT: u8 = 2;
@@ -17,6 +17,15 @@ pub(crate) struct MemoReader<'memo> {
 }
 
 impl<'memo> MemoReader<'memo> {
+	pub(crate) fn aim(&mut self) -> Option<Aim> {
+		Some(Aim {
+			at: self.small()?,
+			is_relative: self.tag()? != 0,
+			print: self.small()?,
+			shift: self.number()?,
+		})
+	}
+
 	pub(crate) fn anchor(&mut self) -> Option<Anchor> {
 		Some(Anchor {
 			file: Some(self.digest()?).filter(|file| *file != Digest::default()),
@@ -113,8 +122,10 @@ impl<'memo> MemoReader<'memo> {
 
 	pub(crate) fn print(&mut self) -> Option<Print> {
 		Some(Print {
+			aim_list: self.list(Self::aim)?,
 			content: self.digest()?,
 			hole_list: self.list(Self::hole)?,
+			is_blank: self.tag()? != 0,
 			length: self.small()?,
 			size: self.number()?,
 		})

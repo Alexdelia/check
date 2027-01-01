@@ -15,14 +15,14 @@ int main(void) { return other(); }
 #[test]
 fn shared_library_that_is_newly_called_changes_the_root() {
 	let workshop = Workshop::new();
-	workshop.write("extra.c", LIBRARY);
-	let library_option_list = ["-shared", "-fPIC", "-nostdlib", "extra.c", "-o"];
-	workshop.run("cc", &[&library_option_list[..], &["libextra.so"]].concat());
-	let library = workshop.path("libextra.so");
+	let library = workshop.shared_library("extra", LIBRARY, &[]);
 	let root = |linker: Linker, source: &str| {
 		let main = workshop.compiled_c("main", source);
-		let option_list = ["-pie", "--as-needed", library.to_str().unwrap()];
-		linker.link(&[&main], &option_list).root()
+		let option_list = ["-pie", "--as-needed", &library];
+		linker
+			.link(&[&main], &option_list)
+			.known_by(&[&library])
+			.root()
 	};
 	let calling = MAIN.replace("return other()", "return extra()");
 

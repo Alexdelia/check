@@ -4,6 +4,9 @@ mod c_library;
 #[cfg(test)]
 mod c_library_test;
 mod change;
+mod compiler_name;
+#[cfg(test)]
+mod compiler_name_test;
 mod definition_map;
 mod flag_map;
 mod fold;
@@ -28,10 +31,14 @@ mod linker_option;
 mod linker_script;
 mod listed_order;
 mod number;
+mod own_program;
 mod plain_argument;
 mod program_reach;
 #[cfg(test)]
 mod program_reach_test;
+mod pulled_input;
+#[cfg(test)]
+mod pulled_input_test;
 mod response_file;
 mod ring;
 mod root;
@@ -39,9 +46,16 @@ mod root;
 mod root_test;
 mod start_name;
 mod start_order;
+mod table_print;
 #[cfg(test)]
 mod test_support;
 mod undecided;
+mod unknown_name;
+#[cfg(test)]
+mod unknown_name_test;
+mod unread_library;
+#[cfg(test)]
+mod unread_library_test;
 mod weak_name;
 #[cfg(test)]
 mod weak_name_test;

@@ -19,6 +19,8 @@ struct Element {
 	start: u64,
 }
 
+type SectionMap<'program> = BTreeMap<&'program [u8], Vec<&'program PlacedSection<'program>>>;
+
 pub(crate) fn push_listed(
 	encoder: &mut KeyEncoder,
 	program: &LinkedProgram<'_>,
@@ -35,44 +37,54 @@ pub(crate) fn push_listed(
 	let anchor_map = AnchorMap::new(graph, program, |part, section| {
 		part.role == PartRole::Listed && read_map.contains_key(&section)
 	})?;
-	let section_map: BTreeMap<&[u8], &PlacedSection<'_>> = program
-		.section_list
-		.iter()
-		.map(|section| (section.name, section))
-		.collect();
+	let mut section_map: SectionMap<'_> = BTreeMap::new();
+	for section in &program.section_list {
+		section_map.entry(section.name).or_default().push(section);
+	}
 	let name_map = name_map(program, &read_map, &section_map);
 	for (digest, name) in &read_map {
 		push_digest(encoder, *digest);
-		let Some(section) = section_map.get(name) else {
-			encoder.push_text("absent");
-			continue;
-		};
-		let end = section.address.saturating_add(section.size);
-		let mut element_list = Vec::new();
-		for (address, name_list) in name_map.range(section.address..end) {
-			let first = name_list.first().map_or(&[][..], |place| place.name);
-			let mut candidate_list = anchor_map.candidate_list(*address, name_list)?;
-			candidate_list.retain(|candidate| candidate.section == *digest);
-			let reach = same(&candidate_list, fold, first)?;
-			if let Some((found, held)) = candidate_list.first().zip(reach) {
-				element_list.push(Element {
-					align: found.part.align.max(1),
-					reach: held,
-					size: found.part.size,
-					start: address.saturating_sub(found.anchor.offset),
-				});
+		let section_list = section_map.get(name).map_or(&[][..], Vec::as_slice);
+		encoder.push_count(section_list.len());
+		for section in section_list {
+			let element_list = element_list(section, *digest, &anchor_map, &name_map, fold)?;
+			if !is_whole(section, &element_list) {
+				return Err(ambiguous(name));
 			}
-		}
-		element_list.sort_by_key(|element| (element.start, element.size));
-		if !is_whole(section, &element_list) {
-			return Err(ambiguous(name));
-		}
-		encoder.push_count(element_list.len());
-		for element in &element_list {
-			push_digest(encoder, element.reach);
+			encoder.push_count(element_list.len());
+			for element in &element_list {
+				push_digest(encoder, element.reach);
+			}
 		}
 	}
 	Ok(())
+}
+
+fn element_list(
+	section: &PlacedSection<'_>,
+	digest: Digest,
+	anchor_map: &AnchorMap<'_>,
+	name_map: &NameMap<'_>,
+	fold: &mut Fold<'_, '_>,
+) -> Result<Vec<Element>, Undecided> {
+	let end = section.address.saturating_add(section.size);
+	let mut found = Vec::new();
+	for (address, name_list) in name_map.range(section.address..end) {
+		let first = name_list.first().map_or(&[][..], |place| place.name);
+		let mut candidate_list = anchor_map.candidate_list(*address, name_list)?;
+		candidate_list.retain(|candidate| candidate.section == digest);
+		let reach = same(&candidate_list, fold, first)?;
+		if let Some((known, held)) = candidate_list.first().zip(reach) {
+			found.push(Element {
+				align: known.part.align.max(1),
+				reach: held,
+				size: known.part.size,
+				start: address.saturating_sub(known.anchor.offset),
+			});
+		}
+	}
+	found.sort_by_key(|element| (element.start, element.size));
+	Ok(found)
 }
 
 fn is_whole(section: &PlacedSection<'_>, element_list: &[Element]) -> bool {
@@ -96,11 +108,12 @@ fn is_whole(section: &PlacedSection<'_>, element_list: &[Element]) -> bool {
 fn name_map<'program>(
 	program: &'program LinkedProgram<'program>,
 	read_map: &BTreeMap<Digest, &[u8]>,
-	section_map: &BTreeMap<&[u8], &PlacedSection<'_>>,
+	section_map: &SectionMap<'_>,
 ) -> NameMap<'program> {
 	let end_map: BTreeMap<u64, u64> = read_map
 		.values()
 		.filter_map(|name| section_map.get(name))
+		.flatten()
 		.map(|section| {
 			(
 				section.address,

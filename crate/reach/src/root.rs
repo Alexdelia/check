@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
 
-use object::{Binding, Digest, LinkedProgram, Print, is_mangled, screen_path};
+use object::{Binding, Digest, LinkedProgram, is_mangled, screen_path};
 use once::{Key, KeyEncoder};
 
 use crate::atom_graph::AtomGraph;
-use crate::c_library::{has_other_library, needed_digest};
+use crate::c_library::{counts_as_a_whole, needed_digest};
 use crate::fold::Fold;
 use crate::group::shaped;
 use crate::held_name::Holding;
@@ -13,6 +13,8 @@ use crate::link_option::push_link;
 use crate::listed_order::push_listed;
 use crate::start_name::MAIN;
 use crate::start_order::push_start;
+use crate::table_print::TablePrint;
+use crate::unread_library::no_unread_library;
 use crate::{Link, Undecided};
 
 const MOVED_MARK: &[u8] = b".llvm.";
@@ -22,7 +24,7 @@ const SHIM_PATH: &str = "__rustc::";
 
 struct RootName<'table> {
 	is_shim: bool,
-	print_list: Vec<Option<&'table Print>>,
+	print_list: Vec<Option<TablePrint<'table>>>,
 	reach_list: Vec<Digest>,
 	text: &'table [u8],
 }
@@ -33,14 +35,19 @@ pub(crate) fn root_key(
 	graph: &AtomGraph<'_>,
 	fold: &mut Fold<'_, '_>,
 ) -> Result<Key, Undecided> {
+	no_unread_library(link, program, graph)?;
 	let mut encoder = KeyEncoder::new("check-reach-root", VERSION);
 	push_link(&mut encoder, link)?;
-	if has_other_library(program) {
+	if counts_as_a_whole(program, graph) {
 		push_digest(&mut encoder, needed_digest(program));
 	}
 	encoder.push_count(program.folder_list.len());
 	for folder in &program.folder_list {
 		encoder.push_byte_list(folder);
+	}
+	encoder.push_count(program.adopted_list.len());
+	for name in &program.adopted_list {
+		encoder.push_byte_list(name);
 	}
 	push_start(&mut encoder, program, graph, fold)?;
 	push_listed(&mut encoder, program, graph, fold)?;
@@ -136,7 +143,9 @@ fn root_name_map<'table>(
 					reach_list: Vec::new(),
 					text,
 				});
-			known.print_list.push(table.print(definition.print));
+			known
+				.print_list
+				.push(TablePrint::new(table, definition.print));
 			known.reach_list.push(reach);
 		}
 	}

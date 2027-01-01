@@ -1,7 +1,7 @@
 use crate::Unreadable;
 use crate::number::{index, size, u16_at, u32_at, u64_at};
 use crate::relocation::{ENTRY_SIZE as RELOCATION_SIZE, Relocation};
-use crate::section::Section;
+use crate::section::{NO_BYTE_KIND, Section};
 use crate::symbol::Symbol;
 use crate::symbol_table::symbol_list;
 use crate::text_table::TextTable;
@@ -14,7 +14,6 @@ const LITTLE_64_MAGIC: &[u8] = b"\x7fELF\x02\x01";
 const MACHINE: u16 = 0x3e;
 const MACHINE_AT: usize = 0x12;
 const NAME_TABLE_AT: usize = 0x3e;
-const NO_BYTE_KIND: u32 = 8;
 const OBJECT_KIND: u16 = 1;
 const RELOCATION_KIND: u32 = 4;
 const SECTION_COUNT_AT: usize = 0x3c;

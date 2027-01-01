@@ -1,5 +1,19 @@
-use crate::test_support::{archive_file, sample_object};
+use crate::test_support::{ObjectFile, SectionDraft, archive_file, sample_object};
 use crate::{Unreadable, archive_table, object_table, table_from_memo, table_memo};
+
+const fn section(name: &'static str, content: Vec<u8>, flag: u64) -> SectionDraft {
+	SectionDraft {
+		address: 0,
+		align: 8,
+		content,
+		entry_size: 0,
+		flag,
+		kind: 1,
+		link: 0,
+		name,
+		relocation_list: Vec::new(),
+	}
+}
 
 #[test]
 fn members_are_joined_in_order() {
@@ -20,6 +34,33 @@ fn members_are_joined_in_order() {
 	assert_eq!(found.name_list, one.name_list);
 	assert_eq!(found.definition_list.len(), 2 * one.definition_list.len());
 	assert_eq!(table_from_memo(&table_memo(&found)), Some(found));
+}
+
+#[test]
+fn print_of_a_member_aims_at_data_of_this_member() {
+	let object = ObjectFile {
+		is_program: false,
+		section_list: vec![
+			SectionDraft {
+				relocation_list: vec![(4, 2, 1, -4)],
+				..section(".text.get", vec![1; 8], 6)
+			},
+			section(".rodata", vec![7; 8], 2),
+		],
+		symbol_list: vec![("own", 1, 2, 0), ("get", 0x12, 1, 0)],
+	}
+	.bytes();
+	let count = u32::try_from(object_table(&object).unwrap().print_list.len()).unwrap();
+	let found = archive_table(&archive_file(&[("a.o/", &object), ("b.o/", &object)])).unwrap();
+	let aimed_list: Vec<u32> = found
+		.print_list
+		.iter()
+		.flat_map(|print| &print.aim_list)
+		.map(|aim| aim.print)
+		.collect();
+
+	assert_eq!(aimed_list.len(), 2);
+	assert_eq!(aimed_list[1], aimed_list[0].strict_add(count));
 }
 
 #[test]

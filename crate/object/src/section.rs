@@ -4,6 +4,7 @@ const FIXED_PREFIX: &[u8] = b".data.rel.ro";
 const GROUP_FLAG: u64 = 0x200;
 const MEANING_FLAG_SET: u64 = 0x407;
 const MERGE_FLAG: u64 = 0x10;
+pub(crate) const NO_BYTE_KIND: u32 = 8;
 const START_KIND_LIST: [u32; 3] = [14, 15, 16];
 const START_NAME_LIST: [&[u8]; 2] = [b".fini", b".init"];
 const START_PREFIX_LIST: [&[u8]; 5] = [
@@ -53,6 +54,10 @@ impl Section<'_> {
 		self.flag_set & ALLOCATED_FLAG != 0
 	}
 
+	pub(crate) const fn is_blank(&self) -> bool {
+		self.kind == NO_BYTE_KIND
+	}
+
 	pub(crate) const fn is_code(&self) -> bool {
 		self.flag_set & EXECUTABLE_FLAG != 0
 	}
@@ -96,6 +101,13 @@ impl Section<'_> {
 		} else {
 			SectionRole::Normal
 		}
+	}
+
+	pub(crate) fn stays_whole(&self) -> bool {
+		self.role() == SectionRole::Normal
+			&& !self.content.is_empty()
+			&& !self.is_merged()
+			&& !self.is_of_thread()
 	}
 }
 

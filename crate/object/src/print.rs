@@ -1,11 +1,20 @@
 use crate::elf::Elf;
 use crate::number::{index, small, wide};
 use crate::relocation::Relocation;
+use crate::section::Section;
 use crate::{Digest, Encoder};
 
-const LONGEST: u64 = 4096;
+pub(crate) const LONGEST: u64 = 4096;
 const NO_HOLE_KIND: u32 = 0;
 const WIDEST_HOLE: u64 = 16;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Aim {
+	pub at: u32,
+	pub is_relative: bool,
+	pub print: u32,
+	pub shift: u64,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Hole {
@@ -15,13 +24,24 @@ pub struct Hole {
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Print {
+	pub aim_list: Vec<Aim>,
 	pub content: Digest,
 	pub hole_list: Vec<Hole>,
+	pub is_blank: bool,
 	pub length: u32,
 	pub size: u64,
 }
 
 impl Print {
+	#[must_use]
+	pub fn blank(size: u64) -> Self {
+		Self {
+			is_blank: true,
+			size,
+			..Self::default()
+		}
+	}
+
 	#[must_use]
 	pub fn is_at(&self, content: &[u8]) -> bool {
 		content
@@ -32,8 +52,10 @@ impl Print {
 	#[must_use]
 	pub fn new(content: &[u8], hole_list: Vec<Hole>, size: u64) -> Self {
 		Self {
+			aim_list: Vec::new(),
 			content: without_hole(content, &hole_list),
 			hole_list,
+			is_blank: false,
 			length: small(content.len()).unwrap_or(u32::MAX),
 			size,
 		}
@@ -41,10 +63,11 @@ impl Print {
 }
 
 pub(crate) fn symbol_print(elf: &Elf<'_>, section: usize, start: u64, size: u64) -> Print {
-	let content = elf
-		.section_list
-		.get(section)
-		.map_or(&[][..], |found| found.content);
+	let holder = elf.section_list.get(section);
+	if holder.is_some_and(Section::is_blank) {
+		return Print::blank(size);
+	}
+	let content = holder.map_or(&[][..], |found| found.content);
 	let length = if size == 0 {
 		LONGEST
 	} else {

@@ -1,5 +1,8 @@
 use crate::test_support::{archive_file, sample_object, sample_program};
-use crate::{Unreadable, archive_table, linked_program, object_table, table_from_memo, table_memo};
+use crate::{
+	Unreadable, archive_table, library_name, linked_program, object_table, table_from_memo,
+	table_memo,
+};
 
 const LARGE_LIST: [u64; 6] = [
 	u64::MAX,
@@ -56,6 +59,7 @@ fn damaged_program_is_read_without_a_panic() {
 			let mut changed = file.clone();
 			changed[at] = value;
 			drop(linked_program(&changed));
+			assert!(library_name(&changed).is_none_or(|name| name.len() < file.len()));
 		}
 	}
 	for at in (0..file.len() - 8).step_by(4) {
@@ -63,6 +67,7 @@ fn damaged_program_is_read_without_a_panic() {
 			let mut changed = file.clone();
 			changed[at..at + 8].copy_from_slice(&number.to_le_bytes());
 			drop(linked_program(&changed));
+			assert!(library_name(&changed).is_none_or(|name| name.len() < file.len()));
 		}
 	}
 }

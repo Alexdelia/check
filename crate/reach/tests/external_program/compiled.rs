@@ -12,6 +12,7 @@ use tempfile::TempDir;
 use crate::linked_file::Linker;
 use crate::program::program_on_path;
 
+#[derive(Clone)]
 pub(crate) struct Built {
 	pub content: Vec<u8>,
 	pub file: String,
@@ -24,17 +25,21 @@ pub(crate) struct Workshop {
 
 impl Workshop {
 	pub(crate) fn archive(&self, name: &str, member_list: &[(&str, &str)]) -> Built {
+		let built_list: Vec<Built> = member_list
+			.iter()
+			.map(|(member, source)| self.compiled_c(member, source))
+			.collect();
+		self.archive_of(name, &built_list.iter().collect::<Vec<_>>())
+	}
+
+	pub(crate) fn archive_of(&self, name: &str, built_list: &[&Built]) -> Built {
 		let file = format!("lib{name}.a");
-		let mut argument_list = vec!["rcs".to_owned(), file.clone()];
-		for (member, source) in member_list {
-			drop(self.compiled_c(member, source));
-			argument_list.push(format!("{member}.o"));
-		}
 		if self.path(&file).exists() {
 			fs::remove_file(self.path(&file)).unwrap();
 		}
-		let known_list: Vec<&str> = argument_list.iter().map(String::as_str).collect();
-		self.run("ar", &known_list);
+		let member_list = built_list.iter().map(|built| built.file.as_str());
+		let argument_list: Vec<&str> = ["rcs", &file].into_iter().chain(member_list).collect();
+		self.run("ar", &argument_list);
 		self.built(&file)
 	}
 
@@ -111,6 +116,14 @@ impl Workshop {
 			program = program.display(),
 			text = captured.error_text()
 		);
+	}
+
+	pub(crate) fn shared_library(&self, name: &str, source: &str, option_list: &[&str]) -> String {
+		let (file, output) = (format!("{name}.c"), format!("lib{name}.so"));
+		self.write(&file, source);
+		let fixed = ["-shared", "-fPIC", "-nostdlib", &file, "-o", &output];
+		self.run("cc", &[&fixed, option_list].concat());
+		self.path(&output).to_str().unwrap().to_owned()
 	}
 
 	pub(crate) fn tests(&self, source: &str, option_list: &[&str]) -> Built {

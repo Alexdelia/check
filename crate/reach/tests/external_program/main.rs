@@ -25,6 +25,8 @@ mod needed;
 #[cfg(test)]
 mod order;
 #[cfg(test)]
+mod placed;
+#[cfg(test)]
 mod program;
 #[cfg(test)]
 mod root;
@@ -34,3 +36,5 @@ mod rule;
 mod steady;
 #[cfg(test)]
 mod told_apart;
+#[cfg(test)]
+mod unread;

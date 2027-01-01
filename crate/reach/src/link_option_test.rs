@@ -43,6 +43,21 @@ fn reached(text: &str, change: Option<(&str, &str)>) -> Result<Key, Undecided> {
 	.map(|found| found.root)
 }
 
+#[test]
+fn library_is_known_by_the_name_of_its_file_when_it_tells_none() {
+	let mut link = Link::new(&[OsString::from("/n/libscript.so")], &|_| true);
+	link.read_content(&|path: &Path| {
+		FILE_LIST
+			.iter()
+			.find(|(file, _)| path == Path::new(file))
+			.map(|(_, content)| content.as_bytes().to_vec())
+			.ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
+	});
+	let name_list: Vec<&OsString> = link.library_name_set.iter().collect();
+
+	assert_eq!(name_list, ["libother.so", "libplain.so.1"]);
+}
+
 fn root(text: &str) -> Key {
 	reached(text, None).unwrap()
 }

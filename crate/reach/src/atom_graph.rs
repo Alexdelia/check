@@ -1,13 +1,14 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use object::{Atom, AtomTable, Digest, DigestMap, LinkedProgram, Print, Target};
+use object::{Atom, AtomTable, Digest, DigestMap, LinkedProgram, Target};
 
 use crate::Undecided;
 use crate::definition_map::DefinitionMap;
 use crate::group::{Group, choice, shaped};
 use crate::held_name::{HeldName, Holding};
 use crate::number::{index, small};
+use crate::table_print::TablePrint;
 use crate::weak_name::{WeakPlace, weak_group_list};
 
 const UNDEFINED: u32 = u32::MAX;
@@ -194,7 +195,7 @@ impl<'table> AtomGraph<'table> {
 		)
 	}
 
-	pub(crate) fn print_list(&self, name: Digest) -> Vec<Option<&'table Print>> {
+	pub(crate) fn print_list(&self, name: Digest) -> Vec<Option<TablePrint<'table>>> {
 		self.definition_map
 			.of(name)
 			.iter()
@@ -218,7 +219,7 @@ impl<'table> AtomGraph<'table> {
 		if let Some(known) = group_map.get(&name) {
 			return Ok(*known);
 		}
-		let print_list: Vec<Option<&Print>> = definition_list
+		let print_list: Vec<Option<TablePrint<'_>>> = definition_list
 			.iter()
 			.map(|definition| definition.print)
 			.collect();

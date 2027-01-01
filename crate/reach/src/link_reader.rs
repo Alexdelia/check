@@ -28,7 +28,14 @@ impl Reader<'_> {
 			.iter()
 			.flat_map(|folder| name_list.iter().map(|file| folder.join(file)))
 			.find(|path| (self.is_file)(path));
-		self.link.input_list.extend(path.map(input));
+		match path {
+			Some(found) => self.link.input_list.push(input(found)),
+			None if self.is_static && !name.starts_with(b":") => {
+				let file = joined(&[b":lib", name, b".a"]);
+				self.link.unfound_list.push(file);
+			}
+			None => self.link.unfound_list.push(joined(&[name])),
+		}
 	}
 
 	fn read(&mut self, argument: OsString, rest: &mut impl Iterator<Item = OsString>) {

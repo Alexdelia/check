@@ -47,6 +47,7 @@ fn inputs_are_told_apart_in_order() {
 		]
 	);
 	assert_eq!(found.output, Some(PathBuf::from("/t/out")));
+	assert_eq!(found.unfound_list, ["c"]);
 	assert_eq!(
 		found.argument_list,
 		argument_list("-m64 -Bstatic -lnative -Bdynamic -lnative -l:exact.a -lc")

@@ -13,6 +13,7 @@ pub(crate) fn sample_object() -> ObjectFile {
 		entry_size: u64::from(flag == STRING_FLAG),
 		flag,
 		kind: PROGRAM_KIND,
+		link: 0,
 		name,
 		relocation_list: relocation_list.to_vec(),
 	};

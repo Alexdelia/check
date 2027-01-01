@@ -1,4 +1,5 @@
 use std::env;
+use std::ffi::OsString;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -8,7 +9,7 @@ use object::{AtomTable, LinkedProgram, linked_program};
 use once::Key;
 use reach::{FlagMap, Link, ProgramReach, Undecided, program_reach};
 
-use crate::compiled::{Built, Workshop};
+use crate::compiled::{Built, Workshop, exists};
 use crate::program::program_on_path;
 
 const FIXED_OPTION_LIST: [&str; 4] = [
@@ -24,6 +25,7 @@ pub(crate) enum Linker {
 	Lld,
 }
 
+#[derive(Clone)]
 pub(crate) struct LinkedFile {
 	pub content: Vec<u8>,
 	pub link: Link,
@@ -33,6 +35,13 @@ pub(crate) struct LinkedFile {
 impl LinkedFile {
 	pub(crate) fn decided(&self, flag: Option<&FlagMap>) -> Result<ProgramReach, Undecided> {
 		program_reach(&self.link, &self.program(), &self.table_list, flag)
+	}
+
+	pub(crate) fn known_by(mut self, argument_list: &[&str]) -> Self {
+		let known_list: Vec<OsString> = argument_list.iter().map(OsString::from).collect();
+		self.link = Link::new(&known_list, &exists);
+		self.link.read_content(&|path| fs::read(path));
+		self
 	}
 
 	pub(crate) fn program(&self) -> LinkedProgram<'_> {

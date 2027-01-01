@@ -8,12 +8,14 @@ const END_TAG: u64 = 0;
 const ENTRY_SIZE: usize = 16;
 const FOLDER_TAG_LIST: [u64; 2] = [15, 29];
 const NEEDED_TAG: u64 = 1;
+const OWN_NAME_TAG: u64 = 14;
 const VALUE_AT: usize = 8;
 
 #[derive(Default)]
 pub(crate) struct Dynamic<'content> {
 	pub folder_list: Vec<&'content [u8]>,
 	pub needed_list: Vec<&'content [u8]>,
+	pub own_name: Option<&'content [u8]>,
 }
 
 pub(crate) fn dynamic<'content>(
@@ -35,15 +37,16 @@ pub(crate) fn dynamic<'content>(
 			if tag == END_TAG {
 				break;
 			}
-			let list = if tag == NEEDED_TAG {
-				&mut found.needed_list
-			} else if FOLDER_TAG_LIST.contains(&tag) {
-				&mut found.folder_list
-			} else {
+			if tag != NEEDED_TAG && tag != OWN_NAME_TAG && !FOLDER_TAG_LIST.contains(&tag) {
 				continue;
-			};
+			}
 			let at = small(size(u64_at(entry, VALUE_AT)?)?)?;
-			list.push(text.name(name_table, at)?);
+			let name = text.name(name_table, at)?;
+			match tag {
+				NEEDED_TAG => found.needed_list.push(name),
+				OWN_NAME_TAG => found.own_name = Some(name),
+				_ => found.folder_list.push(name),
+			}
 		}
 	}
 	Ok(found)

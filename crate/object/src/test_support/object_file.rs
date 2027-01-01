@@ -11,6 +11,7 @@ pub(crate) struct SectionDraft {
 	pub entry_size: u64,
 	pub flag: u64,
 	pub kind: u32,
+	pub link: u32,
 	pub name: &'static str,
 	pub relocation_list: Vec<(u64, u32, u32, i64)>,
 }
@@ -36,7 +37,7 @@ impl ObjectFile {
 			table: vec![0; HEADER_SIZE],
 		};
 		for section in &self.section_list {
-			writer.add(section, [0, 0]);
+			writer.add(section, [section.link, 0]);
 		}
 		let symbol_at = u32::try_from(self.section_list.len())
 			.unwrap()

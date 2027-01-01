@@ -14,6 +14,7 @@ const KIND_MASK: u8 = 0xf;
 const LINK_TIME_CODE_NAME: &[u8] = b"__gnu_lto_slim";
 const RESERVED_INDEX: u16 = 0xff00;
 pub(crate) const SYMBOL_TABLE_KIND: u32 = 2;
+const VERSION_MARK: u8 = b'@';
 
 pub(crate) fn has_symbol_table(raw_list: &[RawSection<'_>]) -> bool {
 	raw_list
@@ -56,11 +57,16 @@ pub(crate) fn symbol_list<'content>(
 				return Err(Unreadable::LinkTimeCode);
 			}
 			let [.., mark, _, _, _] = *entry.first_chunk::<8>().ok_or(Unreadable::Broken)?;
+			let place = place(u16_at(entry, 6)?, extended, position, raw_list.len())?;
 			Ok(Symbol {
 				binding: mark >> BINDING_SHIFT,
 				kind: mark & KIND_MASK,
-				name,
-				place: place(u16_at(entry, 6)?, extended, position, raw_list.len())?,
+				name: if place == SymbolPlace::Undefined {
+					name
+				} else {
+					without_version(name)
+				},
+				place,
 				size: u64_at(entry, 16)?,
 				value: u64_at(entry, 8)?,
 			})
@@ -86,4 +92,12 @@ fn place(
 		return Err(Unreadable::Broken);
 	}
 	Ok(SymbolPlace::Section(section))
+}
+
+fn without_version(name: &[u8]) -> &[u8] {
+	name.iter()
+		.position(|byte| *byte == VERSION_MARK)
+		.filter(|at| *at > 0)
+		.and_then(|at| name.get(..at))
+		.unwrap_or(name)
 }

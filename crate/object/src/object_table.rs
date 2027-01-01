@@ -1,3 +1,4 @@
+use crate::aim::AimReader;
 use crate::anchor::{ObjectAnchor, anchor_list};
 use crate::atom_content::AtomContent;
 use crate::atom_table::{
@@ -21,6 +22,7 @@ use crate::unwind::unwind_list;
 use crate::{Digest, Encoder, Print, Unreadable, is_mangled};
 
 struct Writer<'elf> {
+	aim_reader: AimReader,
 	builder: TableBuilder,
 	content: AtomContent<'elf>,
 	encoder: Encoder,
@@ -136,7 +138,7 @@ impl Writer<'_> {
 			.add_name(Digest::of(symbol.name), symbol.name)?;
 		let atom = self.place(index(found.atom))?;
 		let print = definition_print(self.content.elf, &symbol)
-			.map(|print| self.builder.add_print(print))
+			.map(|print| self.write_print(print, &symbol))
 			.transpose()?;
 		self.builder.table.definition_list.push(Definition {
 			atom,
@@ -180,6 +182,19 @@ impl Writer<'_> {
 		});
 		Ok(())
 	}
+
+	fn write_print(&mut self, print: Print, symbol: &Symbol<'_>) -> Result<u32, Unreadable> {
+		let SymbolPlace::Section(section) = symbol.place else {
+			return self.builder.add_print(print);
+		};
+		let aim_list = self.aim_reader.aim_list(
+			self.content.elf,
+			&mut self.builder,
+			section,
+			(symbol.value, u64::from(print.length)),
+		)?;
+		self.builder.add_print(Print { aim_list, ..print })
+	}
 }
 
 const fn binding(symbol: &Symbol<'_>) -> Binding {
@@ -198,7 +213,7 @@ fn definition_print(elf: &Elf<'_>, symbol: &Symbol<'_>) -> Option<Print> {
 	}
 	match symbol.place {
 		SymbolPlace::Absolute | SymbolPlace::Undefined => None,
-		SymbolPlace::Common => Some(Print::default()),
+		SymbolPlace::Common => Some(Print::blank(symbol.size)),
 		SymbolPlace::Section(section) => {
 			Some(symbol_print(elf, section, symbol.value, symbol.size))
 		}
@@ -249,6 +264,7 @@ pub fn object_table(content: &[u8]) -> Result<AtomTable, Unreadable> {
 		.chain(open_target_list(&open, &table));
 	let is_kept_list = is_kept_list(&atom_content.known_list, &unwind_list, wanted_list);
 	let mut writer = Writer {
+		aim_reader: AimReader::default(),
 		builder: TableBuilder::default(),
 		content: atom_content,
 		encoder,
