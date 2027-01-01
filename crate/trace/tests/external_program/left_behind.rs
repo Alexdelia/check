@@ -8,9 +8,8 @@ use trace::{Access, Report};
 use crate::program::launcher;
 use crate::project::Project;
 
-const LEAVES_LOOPS: &str =
-	"(for one in {1..40}; do while [ -e input ]; do :; done & done) >/dev/null 2>&1 </dev/null";
-const LEAVES_2: &str = "sleep 60 & setsid bash -c 'read -r line <late; echo >ready; exec sleep 60' & until [ -s ready ]; do sleep 0.01; done";
+const LEAVES_LOOPS: &str = "(for one in {1..40}; do while [ -e input ] && ((SECONDS < 30)); do :; done & done) >/dev/null 2>&1 </dev/null";
+const LEAVES_2: &str = "sleep 60 & setsid bash -c 'read -r line <late; echo >ready; exec sleep 60' & until [ -s ready ] || ((SECONDS >= 30)); do sleep 0.01; done";
 const LOOP_COUNT: usize = 40;
 
 #[test]
@@ -45,7 +44,10 @@ fn command_goes_on_when_nobody_watches_any_more() {
 		.call(&launcher())
 		.argument_list(supervised.word_list().to_vec())
 		.argument(project.shell().as_os_str())
-		.argument_list(["-c", "echo >started; while [ -e a ]; do :; done; echo end"]);
+		.argument_list([
+			"-c",
+			"echo >started; while [ -e a ] && ((SECONDS < 30)); do :; done; [ -e a ] || echo end",
+		]);
 	let running = thread::spawn(move || System.run(&call).unwrap());
 	while !project.path("started").exists() {
 		thread::yield_now();
@@ -89,7 +91,7 @@ fn end_of_the_command_is_told_while_others_keep_calling() {
 fn session_made_after_a_mount_is_known() {
 	let project = Project::with_supervisor();
 	if project.passes("unshare -Urm true") {
-		let script = "unshare -Urm bash -c 'mount -t tmpfs none home; setsid bash -c \"echo >ready; exec sleep 60\" & until [ -s ready ]; do sleep 0.01; done' </dev/null >/dev/null 2>&1";
+		let script = "unshare -Urm bash -c 'mount -t tmpfs none home; setsid bash -c \"echo >ready; exec sleep 60\" & until [ -s ready ] || ((SECONDS >= 30)); do sleep 0.01; done' </dev/null >/dev/null 2>&1";
 		let (left_list, _report) = left_by(&project, script);
 		assert_eq!(left_list.len(), 1, "{left_list:?}");
 	}
