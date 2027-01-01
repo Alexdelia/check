@@ -48,8 +48,8 @@ impl Capture for FakeNix<'_> {
 			.unwrap_or_else(PoisonError::into_inner)
 			.push(call.clone());
 		let argv: Vec<PathBuf> = call.argv().into_iter().map(PathBuf::from).collect();
-		fs::write(&argv[4], "hook noise\n")?;
-		fs::write(&argv[5], self.error)?;
+		fs::write(&argv[2], "hook noise\n")?;
+		fs::write(&argv[3], self.error)?;
 		if self.starts_shell {
 			for profile in argv
 				.iter()
@@ -60,7 +60,12 @@ impl Capture for FakeNix<'_> {
 			}
 		}
 		if let Some(text) = &self.environment {
-			fs::write(argv.last().unwrap(), text)?;
+			let file = argv.last().unwrap();
+			let work = file.parent().unwrap().to_str().unwrap();
+			let temporary = temporary_folder(call);
+			let filled = text.replace("WORK", work).replace("TEMPORARY", &temporary);
+			fs::write(file, filled)?;
+			fs::remove_file(file)?;
 		}
 		(self.during)();
 		Ok(Captured {
@@ -68,4 +73,13 @@ impl Capture for FakeNix<'_> {
 			..Captured::default()
 		})
 	}
+}
+
+fn temporary_folder(call: &Call) -> String {
+	call.env_list()
+		.iter()
+		.find(|entry| entry.name == "TMPDIR")
+		.and_then(|entry| entry.value.as_ref()?.to_str())
+		.unwrap_or_default()
+		.to_owned()
 }

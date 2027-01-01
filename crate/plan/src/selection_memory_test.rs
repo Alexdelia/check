@@ -3,7 +3,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use setting::FileRule;
+use setting::{FileRule, PatternSet};
 use tempfile::TempDir;
 use workspace::Workspace;
 
@@ -38,6 +38,23 @@ exclude = ["web/**"]
 [check.python]
 command = ["x", "{file}"]
 file = ["*.py"]
+input = []
+
+[check.regex_exclude]
+command = ["x", "{file}"]
+file = ["*.py"]
+input = []
+exclude = [{ regex = "^web/" }]
+
+[check.regex_exclude_other]
+command = ["x", "{file}"]
+file = ["*.py"]
+input = []
+exclude = [{ regex = "^a" }]
+
+[check.regex_file]
+command = ["x", "{file}"]
+file = ["*.py", { regex = "^web/" }]
 input = []
 
 [check.web]
@@ -78,6 +95,16 @@ fn rule_list(workspace: &Workspace) -> Vec<FileRule> {
 		..python.clone()
 	});
 	rule_list.push(python);
+	let script_list: Vec<FileRule> = rule_list
+		.iter()
+		.filter(|rule| !rule.shebang_list.is_empty())
+		.map(|rule| FileRule {
+			script_folder: Some(PatternSet::default()),
+			..rule.clone()
+		})
+		.collect();
+	assert!(!script_list.is_empty());
+	rule_list.extend(script_list);
 	rule_list
 }
 
@@ -150,4 +177,51 @@ fn broken_memory_is_computed_again() {
 		fs::write(path, byte_list).unwrap();
 	}
 	agree(&bench, &folder);
+}
+
+#[test]
+fn regex_of_the_whole_project_is_asked_again_when_it_changed() {
+	let folder = tempfile::tempdir().unwrap();
+	for (regex, count) in [("^web/", 1), ("^a", 1), ("^none", 2)] {
+		let setting = format!(
+			"exclude = [{{ regex = \"{regex}\" }}]\n[check.a]\ncommand = [\"x\", \"{{file}}\"]\nfile = [\"*.py\"]\ninput = []\n"
+		);
+		let bench = Bench::new(&setting, &[("a.py", ""), ("web/b.py", "")]);
+		let workspace = bench.workspace();
+		let survey =
+			Survey::new(workspace.view(), &workspace.project.exclude).with_memory(folder.path());
+		let python = FileRule::new(&["*.py".to_owned()], &[]).unwrap();
+		assert_eq!(survey.unit_file_list(&python).len(), count, "{regex}");
+		survey.keep_selection();
+	}
+}
+
+#[test]
+fn file_a_regex_gives_up_on_stays_unsure_in_the_next_run() {
+	const HARD: &str = "{ regex = '^(?!b)(a|aa|a.)+$(?<!a)' }";
+	let long = format!("{letter}!!", letter = "a".repeat(80));
+	for (top, line) in [
+		(String::new(), format!("file = [{HARD}]")),
+		(
+			String::new(),
+			format!("file = [\"**\"]\nexclude = [{HARD}]"),
+		),
+		(
+			format!("exclude = [{HARD}]\n"),
+			"file = [\"**\"]".to_owned(),
+		),
+	] {
+		let folder = tempfile::tempdir().unwrap();
+		let setting = format!("{top}[check.a]\nformat = [\"a\"]\ninput = []\n{line}\n");
+		let bench = Bench::new(&setting, &[(&long, "")]);
+		for round in ["first", "second"] {
+			let workspace = bench.workspace();
+			let survey = Survey::new(workspace.view(), &workspace.project.exclude)
+				.with_memory(folder.path());
+			let rule = &workspace.project.check_list.first().unwrap().file;
+			assert!(!survey.unit_file_list(rule).is_empty(), "{round} {setting}");
+			assert!(rule.is_unsure(long.as_ref()), "{round} {setting}");
+			survey.keep_selection();
+		}
+	}
 }

@@ -45,6 +45,7 @@ fn linked_worktree_gives_the_same_parts() {
 		sandbox.shell = Some(ShellEnv {
 			path_list: vec![root.join("dx")],
 			variable_map: [("DX_DIR".into(), root.join("dx").into())].into(),
+			..ShellEnv::default()
 		});
 		part_map_list.push(sandbox.environment(&check).part_map);
 		assert_eq!(

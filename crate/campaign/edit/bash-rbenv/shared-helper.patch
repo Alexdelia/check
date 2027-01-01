@@ -1,0 +1,12 @@
+# a helper that every test file loads
+diff --git a/test/test_helper.bash b/test/test_helper.bash
+--- a/test/test_helper.bash
++++ b/test/test_helper.bash
+@@ -42,6 +42,7 @@ assert_success() {
+ }
+ 
+ assert_failure() {
++  flunk "by hand"
+   if [ "$status" -eq 0 ]; then
+     flunk "expected failed exit status"
+   elif [ "$#" -gt 0 ]; then

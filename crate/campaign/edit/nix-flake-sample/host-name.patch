@@ -1,0 +1,10 @@
+# a host that only the check of the hosts looks at
+diff --git a/host/desk.nix b/host/desk.nix
+--- a/host/desk.nix
++++ b/host/desk.nix
+@@ -1,4 +1,4 @@
+ {
+-  networking.hostName = "desk";
++  networking.hostName = "zebra";
+   services.printing.enable = true;
+ }

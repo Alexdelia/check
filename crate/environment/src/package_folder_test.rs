@@ -20,7 +20,10 @@ fn tool_env() -> Vec<String> {
 fn found(change: impl FnOnce(&mut Sandbox)) -> Option<String> {
 	let mut sandbox = Sandbox::new();
 	change(&mut sandbox);
-	sandbox.environment(&check()).package_variable
+	sandbox
+		.environment(&check())
+		.uncompared
+		.map(|text| text.split(' ').next().unwrap().to_owned())
 }
 
 #[test]

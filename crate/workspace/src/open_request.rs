@@ -6,6 +6,7 @@ use crate::SettingRequest;
 pub struct OpenRequest {
 	pub base: BaseRule,
 	pub is_forced: bool,
+	pub is_full: bool,
 	pub setting: SettingRequest,
 	pub target: Target,
 }

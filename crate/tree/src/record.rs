@@ -11,6 +11,14 @@ pub(crate) fn entry_of(mode: &[u8], id: &[u8]) -> Option<Entry> {
 	})
 }
 
+pub(crate) fn entry_record(path: &Path, entry: &Entry) -> Vec<u8> {
+	format!("{mode} {id} 0\t", id = entry.id, mode = entry.kind.mode())
+		.into_bytes()
+		.into_iter()
+		.chain(path_record(path))
+		.collect()
+}
+
 pub(crate) fn path_of(byte_list: &[u8]) -> PathBuf {
 	PathBuf::from(OsStr::from_bytes(byte_list))
 }

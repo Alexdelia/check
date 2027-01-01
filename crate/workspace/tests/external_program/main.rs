@@ -19,6 +19,8 @@ mod moved_file;
 #[cfg(test)]
 mod nested_setting;
 #[cfg(test)]
+mod nix_setting;
+#[cfg(test)]
 mod pinned;
 #[cfg(test)]
 mod remembered_setting;
@@ -35,8 +37,12 @@ mod setting_link;
 #[cfg(test)]
 mod shell_change;
 #[cfg(test)]
+mod shell_command;
+#[cfg(test)]
 mod snapshot;
 #[cfg(test)]
 mod submodule_setting;
 #[cfg(test)]
 mod target;
+#[cfg(test)]
+mod terminal;

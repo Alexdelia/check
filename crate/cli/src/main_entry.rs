@@ -1,10 +1,11 @@
-use std::env::args_os;
+use std::env::{args_os, vars_os};
 use std::ffi::OsString;
 use std::process::ExitCode;
 
 use app::AppId;
 use cli_core::proc::UninheritedEnv;
 use clock::SystemClock;
+use shell::environment_word;
 use ui::Theme;
 use ui::run_dir::RunScopeName;
 
@@ -30,6 +31,9 @@ pub(crate) const THEME: &Theme = &engine::THEME;
 
 pub fn main_entry() -> ExitCode {
 	let argument_list: Vec<OsString> = args_os().collect();
+	if let Some(exit) = environment_word(&argument_list, vars_os()) {
+		return ExitCode::from(exit);
+	}
 	if let Some(exit) = launched(APP, THEME, &argument_list) {
 		return ExitCode::from(exit);
 	}

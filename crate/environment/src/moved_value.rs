@@ -74,6 +74,7 @@ fn moved_map(
 	ShellEnv {
 		path_list: Vec::new(),
 		variable_map: concerned,
+		..ShellEnv::default()
 	}
 	.rebased(from, to)
 	.variable_map

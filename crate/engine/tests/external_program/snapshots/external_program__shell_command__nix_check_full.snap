@@ -1,0 +1,9 @@
+---
+source: crate/engine/tests/external_program/shell_command.rs
+expression: "project.shown(&[\"run\", \"full\"])"
+---
+KO nix-flake TIME
+error: nix not found
+help: install nix: https://nixos.org/download
+KO 1|1/2 TIME nix-flake
+exit Some(69)

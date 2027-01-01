@@ -1,8 +1,8 @@
 use crate::check_table::CheckTable;
 use crate::check_value::CheckValue;
 use crate::entry::Entry;
+use crate::input_line::InputLine;
 use crate::origin::Origin;
-use crate::pattern::is_negated;
 use crate::preset_scope::reads_every_file;
 use crate::{Preset, SettingError, UnitRule};
 
@@ -26,19 +26,6 @@ pub(crate) fn unit_rule(
 	Ok(UnitRule::Directory {
 		marker: marker.clone(),
 	})
-}
-
-fn without(exclude: &[String]) -> Vec<String> {
-	exclude
-		.iter()
-		.map(|text| {
-			if is_negated(text) {
-				text.chars().skip(1).collect()
-			} else {
-				format!("!{text}")
-			}
-		})
-		.collect()
 }
 
 fn verify_marker(
@@ -83,18 +70,17 @@ fn verify_project(
 	if let Some(entry) = table.entry_map.get("exclude")
 		&& preset.is_some()
 	{
-		let every_file = (!reads_part).then(|| "**".to_owned());
-		let pattern_list: Vec<String> = every_file
-			.into_iter()
-			.chain(without(value.exclude.as_deref().unwrap_or_default()))
-			.collect();
+		let default_list: &[&str] = if reads_part { &[] } else { &["**"] };
+		let exclude = value.exclude.clone().unwrap_or_default();
+		let line = InputLine::instead_of(&exclude, table, default_list);
 		return Err(entry
 			.key_error(format!(
 				"'exclude' has no meaning on '{name}', it judges the whole project"
 			))
 			.with_help(format!(
-				"leave files out of its input: input = {list}",
-				list = toml::Value::from(pattern_list)
+				"leave files out of its input: {text}{cause}",
+				cause = line.cause,
+				text = line.text
 			)));
 	}
 	Ok(())

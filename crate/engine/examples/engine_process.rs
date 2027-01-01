@@ -1,4 +1,4 @@
-use std::env::{var_os, vars_os};
+use std::env::{args_os, var_os, vars_os};
 use std::ffi::OsString;
 use std::fs;
 use std::path::PathBuf;
@@ -14,9 +14,10 @@ use engine::{
 };
 use environment::Caller;
 use hook::HookEvent;
-use plan::PlanOption;
+use plan::{CheckChoice, PlanOption};
 use proc::UninheritedEnv;
 use setting::Stage;
+use shell::environment_word;
 use ui::{OutputOption, Theme};
 use workspace::{BaseRule, CacheFolder, OpenRequest, SettingRequest, Target};
 
@@ -30,7 +31,7 @@ const APP: AppId = AppId {
 const CONFIG_VARIABLE: &str = "CHECK_CONFIG";
 const SHOWN_THEME: &Theme = &THEME;
 const STANDARD_INPUT: &str = "/dev/stdin";
-const TEST_LIMIT: Duration = Duration::from_secs(4);
+const TEST_LIMIT: Duration = Duration::from_secs(100);
 
 #[derive(Debug, Parser)]
 struct Cli {
@@ -52,6 +53,7 @@ enum Flag {
 	FailFast,
 	Fix,
 	Force,
+	Formats,
 	Full,
 	Json,
 	Offline,
@@ -108,6 +110,7 @@ impl RunArgument {
 					None => BaseRule::Configured,
 				},
 				is_forced: false,
+				is_full: self.has(Flag::Full),
 				setting: SettingRequest {
 					is_hook: false,
 					typed: self.config.clone(),
@@ -116,6 +119,11 @@ impl RunArgument {
 				target: self.target(),
 			},
 			option: PlanOption {
+				choice: if self.has(Flag::Formats) {
+					CheckChoice::Format
+				} else {
+					CheckChoice::Every
+				},
 				force: self.has(Flag::Force),
 				full: self.has(Flag::Full),
 				name_list: self.name.clone(),
@@ -152,6 +160,10 @@ impl RunArgument {
 }
 
 fn main() -> ExitCode {
+	let word_list: Vec<OsString> = args_os().collect();
+	if let Some(exit) = environment_word(&word_list, vars_os()) {
+		return ExitCode::from(exit);
+	}
 	app::main::<Cli, _>(
 		APP,
 		UninheritedEnv::NONE,
@@ -176,6 +188,7 @@ fn performed(
 	let caller = Caller {
 		directory: directory.clone(),
 		variable_map: vars_os().collect(),
+		..Caller::default()
 	};
 	let Ok(Some(cache)) = CacheFolder::find(&caller) else {
 		return Exit::Usage;
@@ -185,6 +198,7 @@ fn performed(
 		cache: &cache,
 		caller: &caller,
 		capture: &System,
+		has_terminal: false,
 		open_file_limit: open_file_limit(),
 		running: running.as_ref(),
 		started: Duration::ZERO,

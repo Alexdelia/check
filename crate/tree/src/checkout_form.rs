@@ -17,7 +17,7 @@ pub(crate) fn checkout_form(
 	let scratch = TempDir::new().map_err(|error| GitError::file(git.directory(), error))?;
 	let index = private_index(git, index_file, scratch.path())?;
 	let private = PrivateTree::new(git, file_list)?;
-	private.stage(Some(&index))?;
+	private.stage(&index)?;
 	private.remove()?;
 	drop(private.answer(
 		&["checkout-index", "--force", "-z", "--stdin"],

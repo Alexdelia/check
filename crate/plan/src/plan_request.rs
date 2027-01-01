@@ -18,8 +18,16 @@ pub struct PlanRequest<'request> {
 	pub workspace: &'request Workspace,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum CheckChoice {
+	#[default]
+	Every,
+	Format,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PlanOption {
+	pub choice: CheckChoice,
 	pub force: bool,
 	pub full: bool,
 	pub name_list: Vec<String>,

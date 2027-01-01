@@ -1,0 +1,3 @@
+t.xml:3: parser error : Opening and ending tag mismatch: b line 2 and a
+</a>
+    ^

@@ -9,6 +9,7 @@ fn judgment(end: JudgeEnd, failed_list: Vec<FailedUnit>) -> Judgment {
 		failed_list,
 		note: None,
 		passed_list: Vec::new(),
+		remark_list: Vec::new(),
 		text: String::new(),
 	}
 }

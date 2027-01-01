@@ -1,0 +1,7 @@
+# a file that a test reads and no Python file names as a module
+diff --git a/tests/static/index.html b/tests/static/index.html
+--- a/tests/static/index.html
++++ b/tests/static/index.html
+@@ -1 +1 @@
+-<h1>Hello World!</h1>
++<h2>Hello World!</h2>

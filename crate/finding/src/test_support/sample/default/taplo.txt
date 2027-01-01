@@ -1,0 +1,11 @@
+ INFO taplo:lint_files:collect_files: found files total=1 excluded=0 files=["/repo/t.toml"] cwd="/repo"
+error: conflicting keys
+  ┌─ /repo/t.toml:2:1
+  │
+1 │ a = 1
+  │ - duplicate found here
+2 │ a = 2
+  │ ^ duplicate key
+
+ERROR taplo:lint_files: invalid file error=semantic errors found path="/repo/t.toml"
+ERROR operation failed error=some files were not valid

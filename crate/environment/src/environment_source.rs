@@ -17,6 +17,7 @@ const STORE_FOLDER: &str = "/nix/store";
 pub struct EnvironmentSource<'source> {
 	pub caller: &'source Caller,
 	pub capture: &'source dyn Capture,
+	pub is_tracked: &'source (dyn Fn(&Path) -> bool + Sync),
 	pub now: Timestamp,
 	pub root: &'source Path,
 	pub shell: Option<&'source ShellEnv>,

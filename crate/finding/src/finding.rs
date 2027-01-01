@@ -14,6 +14,8 @@ pub struct Finding {
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub detail: Option<String>,
 	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
+	pub is_guess: bool,
+	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
 	pub is_machine: bool,
 	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
 	pub is_repairable: bool,

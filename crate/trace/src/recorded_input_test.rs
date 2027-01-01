@@ -42,7 +42,7 @@ fn file_only_looked_at_inside_the_root_is_its_content_too() {
 }
 
 #[test]
-fn file_only_looked_at_outside_the_root_is_everything_a_look_tells() {
+fn file_only_looked_at_outside_the_root_is_its_content_and_its_execute_bit() {
 	let sandbox = Sandbox::new();
 	sandbox.write("../out", "1");
 	let recorded = sandbox.record(&[("../out", Access::Stat)]);
@@ -59,7 +59,7 @@ fn file_only_looked_at_outside_the_root_is_everything_a_look_tells() {
 	assert!(changed_after(&sandbox, name, Access::Stat, || {
 		sandbox.write("../out", "longer");
 	}));
-	assert!(changed_after(&sandbox, name, Access::Stat, || {
+	assert!(!changed_after(&sandbox, name, Access::Stat, || {
 		sandbox.age("../out", 7);
 	}));
 	assert!(changed_after(&sandbox, name, Access::Stat, || {

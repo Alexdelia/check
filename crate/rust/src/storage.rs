@@ -31,7 +31,7 @@ pub(crate) struct Storage<'run> {
 }
 
 impl Storage<'_> {
-	fn refusal(&self) -> Option<String> {
+	fn input_refusal(&self) -> Option<String> {
 		let root = self.toolbox.request.root;
 		if let Some(path) = self.disk.moved(root, self.input_list) {
 			return Some(format!(
@@ -44,6 +44,15 @@ impl Storage<'_> {
 			"nothing is stored: the build reads {path}, which is no input of the check",
 			path = ignored.display()
 		))
+	}
+
+	fn refusal(&self) -> LocalFuture<'_, Option<String>> {
+		Box::pin(async move {
+			if let Some(text) = self.input_refusal() {
+				return Some(text);
+			}
+			self.memory.obstacle().await
+		})
 	}
 
 	pub(crate) fn store<'run>(
@@ -78,7 +87,7 @@ impl Storage<'_> {
 				let profile_map = merged_profile_map(self.toolbox, tool, &open_list).await?;
 				stored.profile_map.extend(profile_map);
 			}
-			let refusal = self.refusal();
+			let refusal = self.refusal().await;
 			stored.is_kept = refusal.is_none();
 			if let Some(text) = refusal {
 				stored.note_list = vec![text];

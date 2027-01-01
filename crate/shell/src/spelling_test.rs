@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
 
-use crate::spelling::{other_spelling, path_spelling_list, tidy_path};
+use crate::spelling::{other_spelling, path_spelling_list, plain_spelling, tidy_path};
 
 #[test]
 fn other_spelling_means_the_same_but_never_reads_the_same() {
@@ -20,6 +20,14 @@ fn other_spelling_means_the_same_but_never_reads_the_same() {
 		("no_proxy", "localhost", "localhost,"),
 	] {
 		assert_eq!(other_spelling(name, OsStr::new(value)), spelled, "{name}");
+		assert_eq!(
+			plain_spelling(OsStr::new(name), OsStr::new(spelled)),
+			value,
+			"{name}"
+		);
+	}
+	for (name, value) in [("HOME", "/home/me"), ("TERM", "dumb"), ("EMPTY", "")] {
+		assert_eq!(plain_spelling(OsStr::new(name), OsStr::new(value)), value);
 	}
 }
 

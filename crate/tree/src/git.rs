@@ -102,7 +102,7 @@ impl<'capture> Git<'capture> {
 		&self.common_dir
 	}
 
-	fn configured_call(&self, config_list: &[Config], argument_list: &[&str]) -> Call {
+	pub(crate) fn configured_call(&self, config_list: &[Config], argument_list: &[&str]) -> Call {
 		configured_call(&self.directory, self.root(), config_list, argument_list)
 	}
 

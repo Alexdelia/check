@@ -2,6 +2,7 @@ mod age_limit;
 mod answer;
 mod basis;
 mod binary_file;
+mod blocked_state;
 mod check_scope;
 mod check_survey;
 mod choice;
@@ -19,6 +20,8 @@ mod git_history_test;
 mod held_file;
 mod identity;
 mod idle_glob;
+#[cfg(test)]
+mod idle_glob_test;
 #[cfg(test)]
 mod key_list_test;
 #[cfg(test)]
@@ -69,6 +72,10 @@ mod reason;
 #[cfg(test)]
 mod recall_test;
 mod recipe_file;
+#[cfg(test)]
+mod recorded_content_test;
+#[cfg(test)]
+mod recorded_folder_test;
 mod recorded_memory;
 #[cfg(test)]
 mod recorded_outside_test;
@@ -99,17 +106,20 @@ mod unit;
 mod unit_key;
 mod unread_store;
 mod unrecorded_path;
+#[cfg(test)]
+mod unrecorded_path_test;
 mod watched_folder;
 #[cfg(test)]
 mod watched_folder_test;
 mod why;
 mod work;
+mod worktree_stamp;
 
 pub use basis::Basis;
 pub use outside_memory::OutsideMemory;
 pub use outward_input::{OutwardDifference, OutwardInput};
 pub use plan::{Plan, plan};
-pub use plan_request::{PlanOption, PlanRequest};
+pub use plan_request::{CheckChoice, PlanOption, PlanRequest};
 pub use plan_state::{Block, PlanState, SkipReason};
 pub use planned_check::PlannedCheck;
 pub use ready_check::{PlannedUnit, ReadyCheck, StoredFailure};

@@ -1,3 +1,4 @@
+mod absent_inside;
 mod access;
 mod action;
 mod answer;
@@ -10,13 +11,31 @@ mod call_test;
 mod change;
 #[cfg(test)]
 mod change_test;
+mod changed_input;
+#[cfg(test)]
+mod changed_input_test;
+mod counted_path;
 mod cursor;
+mod environment_part;
+#[cfg(test)]
+mod environment_part_test;
+mod execute_bit;
+mod file_system;
+#[cfg(test)]
+mod file_system_test;
 #[cfg(test)]
 mod fixture_test;
 #[cfg(test)]
 mod fold_test;
 mod inode;
 mod interpreter;
+mod known_content;
+mod known_trace;
+#[cfg(test)]
+mod known_trace_test;
+mod learned_content;
+#[cfg(test)]
+mod link_moved_test;
 mod listing;
 #[cfg(test)]
 mod listing_test;
@@ -29,6 +48,8 @@ mod loader_test;
 mod lookup;
 #[cfg(test)]
 mod lookup_test;
+#[cfg(test)]
+mod moved_change_test;
 mod named_flag;
 mod never_input;
 mod opening;
@@ -45,9 +66,12 @@ mod place;
 mod process_table;
 #[cfg(test)]
 mod process_test;
+mod project_root;
 #[cfg(test)]
 mod property_test;
 mod real_folder;
+#[cfg(test)]
+mod recorded_change_test;
 mod recorded_input;
 #[cfg(test)]
 mod recorded_input_test;
@@ -55,6 +79,7 @@ mod recorded_input_test;
 mod recorded_link_test;
 #[cfg(test)]
 mod recorded_name_test;
+mod recorded_part;
 #[cfg(test)]
 mod recorded_way_test;
 mod recorder;
@@ -62,17 +87,23 @@ mod recording;
 mod repository;
 #[cfg(test)]
 mod repository_test;
+mod role;
 mod run_log;
 #[cfg(test)]
 mod side_call_test;
 mod socket;
 #[cfg(test)]
 mod socket_test;
-mod stamp;
-mod state;
-mod stored_input;
+mod stamp_form;
 #[cfg(test)]
-mod stored_input_test;
+mod stamp_moved_test;
+mod stamp_table;
+#[cfg(test)]
+mod stamp_table_test;
+mod state;
+mod stored_part;
+#[cfg(test)]
+mod stored_part_test;
 mod stored_path;
 mod survey;
 mod syscall;
@@ -85,17 +116,38 @@ mod tracer;
 #[cfg(test)]
 mod tracer_test;
 mod unseen;
+mod unusable_input;
 #[cfg(test)]
 mod unusable_test;
 mod use_map;
+mod used_name;
+mod used_path;
+#[cfg(test)]
+mod used_path_test;
+#[cfg(test)]
+mod used_role_test;
+#[cfg(test)]
+mod used_state_test;
 mod watch;
 mod way;
+mod witness;
+mod write_back;
+#[cfg(test)]
+mod write_back_test;
 
 pub use access::Access;
+pub use changed_input::changed_input;
+pub use environment_part::EnvironmentPart;
 pub use launcher::{Reason, probe};
+pub use listing::listing_hash;
 pub use place::Place;
+pub use project_root::ProjectRoot;
 pub use recorded_input::RecordedInput;
+pub use repository::is_repository_place;
+pub use role::Role;
+pub use stamp_table::StampTable;
 pub use trace_text::Trace;
 pub use tracer::tracer_argument_list;
 pub use unseen::Unseen;
+pub use used_path::{UsedPath, used_list};
 pub use watch::{Changed, Report, Supervised, Supervisor};

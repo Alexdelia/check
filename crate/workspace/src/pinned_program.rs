@@ -1,8 +1,8 @@
 use std::fs;
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
-const EXECUTE_BIT_SET: u32 = 0o111;
+use crate::absent_shell::is_program;
+
 const PROGRAM: &str = "check";
 const WRAPPED_PROGRAM: &str = ".check-wrapped";
 
@@ -14,12 +14,6 @@ pub(crate) fn pinned_program(running: &Path, path_list: &[PathBuf]) -> Option<Pa
 		.find(|path| is_program(path))?;
 	let real = fs::canonicalize(&found).ok()?;
 	(!is_running(&real, running)).then_some(found)
-}
-
-fn is_program(path: &Path) -> bool {
-	fs::metadata(path).is_ok_and(|metadata| {
-		metadata.is_file() && metadata.permissions().mode() & EXECUTE_BIT_SET != 0
-	})
 }
 
 fn is_running(real: &Path, running: &Path) -> bool {

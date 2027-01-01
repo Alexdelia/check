@@ -4,7 +4,7 @@ use std::path::Path;
 use std::time::SystemTime;
 
 use crate::ShellRequest;
-use crate::key_file::{ENVIRONMENT, KeyFile, LOCK, name_list};
+use crate::key_file::{ENVIRONMENT, KEPT, KeyFile, LOCK, name_list};
 
 const KEPT_COUNT: usize = 15;
 
@@ -15,7 +15,7 @@ pub(crate) fn remove_older_key(request: &ShellRequest<'_>) {
 }
 
 fn key_of(name: &str) -> Option<&str> {
-	[ENVIRONMENT, LOCK]
+	[ENVIRONMENT, KEPT, LOCK]
 		.iter()
 		.find_map(|extension| name.strip_suffix(extension)?.strip_suffix('.'))
 }
@@ -42,7 +42,9 @@ fn stale_key_list(request: &ShellRequest<'_>) -> Vec<String> {
 }
 
 fn written_at(directory: &Path, key: &str) -> Option<SystemTime> {
-	fs::metadata(KeyFile::new(directory, key).environment())
-		.and_then(|file| file.modified())
-		.ok()
+	let file = KeyFile::new(directory, key);
+	[file.environment(), file.kept()]
+		.iter()
+		.filter_map(|path| fs::metadata(path).and_then(|known| known.modified()).ok())
+		.max()
 }

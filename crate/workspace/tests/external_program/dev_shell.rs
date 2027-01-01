@@ -10,7 +10,9 @@ const NOTICE: &str = "building the dev shell";
 fn failure(workspace: &Workspace) -> &shell::ShellError {
 	match &workspace.shell {
 		ShellState::Failed(error) => error,
-		state @ (ShellState::None | ShellState::Ready(_)) => panic!("{state:?}"),
+		state @ (ShellState::Absent(_) | ShellState::None | ShellState::Ready(_)) => {
+			panic!("{state:?}")
+		}
 	}
 }
 

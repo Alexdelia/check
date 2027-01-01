@@ -5,7 +5,7 @@ use std::sync::Arc;
 use app::{Context, Exit};
 use clock::Clock;
 use hook::{GUARD_VARIABLE, HookEvent};
-use plan::PlanOption;
+use plan::{CheckChoice, PlanOption};
 use setting::Stage;
 use ui::OutputOption;
 use workspace::{BaseRule, OpenRequest, SettingRequest, Target};
@@ -95,6 +95,7 @@ impl HookRun<'_> {
 		OpenRequest {
 			base,
 			is_forced: false,
+			is_full: false,
 			setting: SettingRequest {
 				is_hook: true,
 				..self.request.setting.clone()
@@ -137,6 +138,7 @@ impl HookRun<'_> {
 			fix: false,
 			open,
 			option: PlanOption {
+				choice: CheckChoice::Every,
 				force: false,
 				full: false,
 				name_list: Vec::new(),

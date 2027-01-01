@@ -1,0 +1,10 @@
+# the discount is lost 2 imports away from the test that sees it
+diff --git a/lib/price.dart b/lib/price.dart
+--- a/lib/price.dart
++++ b/lib/price.dart
+@@ -4,4 +4,4 @@ String priceText(int cent) {
+   return '$whole.$rest EUR';
+ }
+ 
+-int discounted(int cent, int percent) => cent - cent * percent ~/ 100;
++int discounted(int cent, int percent) => cent - cent * (percent ~/ 100);

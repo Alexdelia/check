@@ -1,0 +1,6 @@
+markdownlint-cli2 v0.24.2 (markdownlint v0.42.2)
+Finding: t.md
+Linting: 1 file
+Summary: 2 issues in 1 file
+t.md:3 error MD012/no-multiple-blanks Multiple consecutive blank lines [Expected: 1; Actual: 2]
+t.md:4 error MD012/no-multiple-blanks Multiple consecutive blank lines [Expected: 1; Actual: 3]

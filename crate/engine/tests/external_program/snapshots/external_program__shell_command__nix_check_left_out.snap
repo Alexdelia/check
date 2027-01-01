@@ -1,0 +1,7 @@
+---
+source: crate/engine/tests/external_program/shell_command.rs
+expression: "project.shown(&[\"run\"])"
+---
+warning: nix not found; left out: nix-flake
+OK 1|0/1 SKIP 1 TIME
+exit Some(0)

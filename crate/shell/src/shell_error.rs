@@ -7,10 +7,10 @@ use capture::Captured;
 use crate::nix_trace::{self, error_message};
 use crate::shell_place::{ShellPlace, innermost_place};
 
-const WITHOUT_NIX: &str = "`nix` is not on the PATH";
-
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ShellError {
+	pub help: Option<Box<str>>,
+	pub is_absent: bool,
 	pub message: String,
 	pub output: String,
 	pub place: Option<ShellPlace>,
@@ -49,22 +49,25 @@ impl ShellError {
 			)
 		};
 		Self {
-			output: joined(&[&String::from_utf8_lossy(&captured.stdout), &error_text]),
+			output: captured.output_text(),
 			place,
 			..Self::new(&message)
 		}
 	}
 
 	#[must_use]
-	pub fn is_without_nix(&self) -> bool {
-		self.message == WITHOUT_NIX
-	}
-
-	pub(crate) fn new(message: &str) -> Self {
+	pub fn new(message: &str) -> Self {
 		Self {
 			message: lowercase_start(&message.lines().collect::<Vec<_>>().join(" ")),
-			output: String::new(),
-			place: None,
+			..Self::default()
+		}
+	}
+
+	#[must_use]
+	pub fn with_help(self, help: &str) -> Self {
+		Self {
+			help: Some(help.into()),
+			..self
 		}
 	}
 }
@@ -87,14 +90,6 @@ fn hook_ending(code: Option<i32>, error_text: &str) -> String {
 		Some(failed) => format!("the shell hook failed with code {failed}: {reason}"),
 		None => String::from("the shell hook was stopped by a signal"),
 	}
-}
-
-fn joined(text_list: &[&str]) -> String {
-	text_list
-		.iter()
-		.flat_map(|text| text.trim_end().lines())
-		.collect::<Vec<_>>()
-		.join("\n")
 }
 
 fn lowercase_start(message: &str) -> String {

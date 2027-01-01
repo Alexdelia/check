@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use capture::LocalFuture;
+use finding::ProjectFile;
 use once::FlightLead;
 use pipeline::StopSignal;
 use plan::{PlannedCheck, ReadyCheck};
@@ -142,6 +143,10 @@ impl CheckJob<'_> {
 
 	pub(crate) fn listing(&self) -> JudgedListing {
 		JudgedListing::of(&self.run.opened.workspace, self.attempt)
+	}
+
+	pub(crate) fn project_file(&self) -> ProjectFile {
+		self.run.project_file.of(self.listing())
 	}
 
 	pub(crate) fn stopped_end(&self) -> CheckEnd {

@@ -215,6 +215,7 @@ pub(crate) fn parse(output: Output<'_>) -> Parsed {
 			}
 			Piece::Document(Message::Summary(_)) => {}
 			Piece::Line(line) => report.report_line(line),
+			Piece::Unread => report.refuse_unread(),
 		}
 	}
 	report.finish()

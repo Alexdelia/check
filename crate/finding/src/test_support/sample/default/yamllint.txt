@@ -1,0 +1,5 @@
+t.yaml
+  1:1       warning  missing document start "---"  (document-start)
+  2:1       error    duplication of key "a" in mapping  (key-duplicates)
+  4:1       error    syntax error: expected the node content, but found '<stream end>' (syntax)
+

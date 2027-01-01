@@ -43,6 +43,8 @@ mod legacy_warning_test;
 mod lossy_path;
 #[cfg(test)]
 mod lossy_path_test;
+mod lost_hook;
+mod own_hooks_path;
 mod push_update;
 #[cfg(test)]
 mod push_update_test;

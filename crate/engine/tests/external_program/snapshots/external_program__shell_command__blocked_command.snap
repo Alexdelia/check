@@ -1,0 +1,10 @@
+---
+source: crate/engine/tests/external_program/shell_command.rs
+expression: "project.shown(&[\"run\", \"full\"])"
+---
+KO shell TIME
+error: tool: error .envrc is blocked. Run tool allow
+log: TOP/tmp/check-1000/log/RUN/shell.log
+warning: not run: a (after shell)
+KO 0|1/1 SKIP 1 TIME shell
+exit Some(1)

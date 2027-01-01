@@ -11,7 +11,6 @@ pub(crate) fn parse(output: Output<'_>) -> Parsed {
 			..Finding::error("reported")
 		});
 	}
-	report.text(output.stdout);
-	report.text(output.stderr);
+
 	report.finish()
 }

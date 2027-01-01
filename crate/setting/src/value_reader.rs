@@ -88,16 +88,6 @@ pub(crate) fn extra_glob_list(entry: &Entry<'_>) -> Result<Vec<String>, SettingE
 	Ok(pattern_list)
 }
 
-pub(crate) fn glob_list(entry: &Entry<'_>) -> Result<Vec<String>, SettingError> {
-	let pattern_list = extra_glob_list(entry)?;
-	if pattern_list.is_empty() {
-		return Err(entry
-			.error(format!("key '{key}' must not be empty", key = entry.key))
-			.with_help("write '**' for every file"));
-	}
-	Ok(pattern_list)
-}
-
 pub(crate) fn marker(entry: &Entry<'_>) -> Result<String, SettingError> {
 	let name = entry.text()?;
 	let path = repo_path(&name)

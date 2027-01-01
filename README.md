@@ -53,12 +53,13 @@ After that, `check` is enough.
 `check init` writes every hook that `.pre-commit-config.yaml` chose:
 
 - its program is missing: the check is written all the same, and fails with the way to get the program
-- it cannot be translated (docker, `fail`, a pattern over several lines, a script that reads `PRE_COMMIT_*`, a hook of another repository whose command is not known here): 1 warning, and its name in a comment of `check.toml`
+- it cannot be translated (docker, `fail`, `pygrep` over several lines, a script that reads `PRE_COMMIT_*`, a hook of another repository whose command is not known here): 1 warning, and its name in a comment of `check.toml`
 - a hook of a wrong shape (`args` is a map): the same, the other hooks are written, exit `1`
 - a file that is no YAML: nothing is written, its line and column are told, exit `78`
 - its command writes files (`dart format`, `uv run black`, `sed -i`, `bash -c 'black .'`, codespell with `write-changes` in its configuration, ..): a `format` when it is given files, otherwise the same command that only judges; without one, 1 warning. A script that writes is not recognized
 - its `additional_dependencies` (plugins of flake8, types for mypy, ..): not installed, named in 1 warning and in a comment of `check.toml`; without them the tool judges less
-- its file type, `types: [shell]`: the names pre-commit knows for it; scripts without extension are named in 1 warning
+- its `files` and `exclude`: `{ regex = ".." }`, word for word, those for every hook too; one Python cannot read: as a hook of a wrong shape. Dropped with `pass_filenames: false`, where they only say when the hook runs: the `exclude` of the whole file then stands in each other check, no more at the top, when such a hook becomes a check file by file. `files: ^$`: the hook is off, 1 warning and its name in a comment
+- its file type, `types: [shell]`: the names pre-commit knows for it, those of the preset when they hold every file here; scripts without extension, files a preset cannot judge, those it leaves out by itself (`*.csv`, `*.snap`, ..) and those it judges only when `file` names them (`*.md` for `ruff-format` and `biome`) are named in 1 warning each
 - its own command: `input = ["**"]`, every file counts; name the files it reads to run it less often
 - other presets that fit the repository are told, not written
 - without nix on the machine: no `[shell]`, the programs of the terminal, and 1 warning
@@ -86,7 +87,7 @@ Exit: `0` passed, `1` a check failed or `check init` did not understand a hook, 
 
 ```toml
 preset = ["nixfmt", "rustfmt", "typos"]  # presets used as they are
-exclude = ["vendor/"]                    # files no check sees
+exclude = ["vendor/"]                    # files no check is given
 
 [shell]
 nix = true                               # run in the dev shell of flake.nix
@@ -117,7 +118,7 @@ format = ["treefmt", "--no-cache"]
 input = ["treefmt.toml"]
 ```
 
-Top level: `base`, `check`, `exclude`, `extend`, `hook.fix`, `minimum_version`, `preset`, `shell.{nix,attribute,input}`, `timeout`.
+Top level: `base`, `check`, `exclude`, `extend`, `hook.fix`, `minimum_version`, `preset`, `shell`, `timeout`.
 
 | key of a check | meaning |
 |---|---|
@@ -125,27 +126,43 @@ Top level: `base`, `check`, `exclude`, `extend`, `hook.fix`, `minimum_version`, 
 | `command` | program and arguments; `{file}`, `{root}`, `{variant}` are replaced |
 | `format` | formatter that rewrites the files it is given |
 | `fix` | command that repairs what `command` reports |
-| `file` | files given to the command, 1 result each |
-| `input` | files the command reads; `"recorded"`: traced instead of listed; needed with `file` or `format`, `[]` for none |
+| `file` | files given to the command, 1 result each. On a preset: these names instead of its own; scripts it finds by their first line stay, below the folders named. `{ regex = ".." }` keeps of them only what matches |
+| `input` | files the command reads; `"recorded"`: traced instead of listed; needed with `file` or `format`, `[]` for none. `"!log/"` never counts, even when read, except the configuration of a preset and a file the command names; alone: every other file counts, a preset keeps its own |
 | `marker` | 1 run per folder holding a file of this name |
 | `variant` | 1 run per list of arguments |
 | `batch` | several files per process |
-| `exclude` | files taken away from `file` and `input` |
+| `exclude` | files the command is not given, by pattern or `{ regex = ".." }`. One it reads all the same still counts, `input = ["!.."]` ends that |
 | `argument`, `config` | arguments and configuration file of a preset |
 | `limit`, `pattern`, `lint`, `profile`, .. | options of 1 preset, named in `check list --preset` |
 | `directory` | where the command runs |
 | `stage` | `commit`, `push`, `manual`, `message` |
-| `env`, `pass_env` | variables set, variables let through from the caller |
+| `env`, `pass_env` | variables set (`{root}`, `{tmp}` are replaced), variables let through from the caller by name or pattern |
 | `cache` | `false`, or how long a pass is good: `"24h"`; it ends up to a 16th of that time earlier |
 | `network` | the result depends on the outside world |
 | `timeout`, `lane`, `after` | time limit, never at the same time, order |
 | `slot` | most processor slots it takes; without it a cargo preset starts with 4 and takes free ones, 1/4 of them stay free |
-| `parser` | how findings are read: a tool, `sarif`, or `{ pattern = ".." }` |
+| `parser` | how findings are read: a tool, `gcc` for `path:line: text`, `github`, `json`, `sarif`, or `{ pattern = ".." }`; `raw` reads none |
 | `pass_exit`, `finding_exit`, `warning_fails` | what counts as passed and as found |
 | `program` | other programs whose version matters |
 | `description`, `hint`, `enable` | text, text under a failure, on or off |
 
+```toml
+[check.spelling]
+preset = "typos"
+file = ["*.md", { regex = '^doc/' }]          # *.md, and below doc/
+
+[check.ruff]
+file = [{ regex = '^src/' }]                  # the files of the preset (of a command: all), only below src/
+exclude = ["old/", { regex = '_pb2\.pyi?$' }]  # each entry takes away alone
+```
+
+`regex` is Python's syntax, searched in the path from the root, as pre-commit does. Every regex of `file` must match. One that takes too long on a path: the file is judged, never repaired, 1 warning.
+
 Without `file` and `input` the whole repository is the input: slower, never wrong. An unknown key is an error with the closest name.
+
+Without `parser` the exit code alone decides. When it is bad, `check` looks in the output for places in files of the repository and shows them like findings. A path that may be two files names both. An error line without a place, or a place without a message, is shown with the end of the output below them. `+3 more in the log` are places it could not match, lines of a log that hold a place, and files only named. A check that passes while its output holds SARIF or GitHub annotations warns and names the `parser` that makes them count.
+
+With `parser = "json"` an object counts when it has a message and a line or a path, or when it says that it failed; one that says it passed does not. A report with findings `check` cannot read is no verdict.
 
 `minimum_version = "0.2.0"`: an older `check` stops there and says so, before it reads anything else. `extend` and `config` take a path relative to the root, or one outside of the repository.
 
@@ -178,29 +195,62 @@ Only the place changes: every path and pattern in the file still starts at the r
 | only named by `CHECK_CONFIG` | read | `78`: `check hook install --config <path>`, once a run by hand read it; a file of the nix store cannot be named there |
 | without any check | warning | `78` |
 
+## Where the programs come from
+
+Without `[shell]` a check finds its programs as your terminal does: the environment of the project (`.venv`, ..), then the `PATH`. uv, poetry and pip need no line. `[shell]` takes them from 1 place for everybody:
+
+| tool | `[shell]` |
+|---|---|
+| mise | `command = ["mise", "exec", "--"]` |
+| direnv | `command = ["direnv", "exec", "."]` |
+| devenv | `command = ["devenv", "shell", "--"]` |
+| devenv in a flake | `command = ["nix", "develop", "--no-pure-eval", "--command"]` |
+| flox | `command = ["flox", "activate", "--"]` |
+| pixi | `command = ["pixi", "run", "--"]` |
+| conda | `command = ["conda", "run", "--prefix", "./env"]` |
+| micromamba | `command = ["micromamba", "run", "--prefix", "./env"]`, `pass_env = ["MAMBA_ROOT_PREFIX"]` |
+| nix, flake | `nix = true` |
+| nix, no flake | `nix = "shell.nix"` |
+
+Any command that starts the program behind its words will do; it is asked as it stands, in the root, without a shell in between.
+
+| key of `[shell]` | meaning |
+|---|---|
+| `command` | starts a program in the environment; not together with `nix` |
+| `nix` | `true`: the dev shell of `flake.nix`; or a file such as `"shell.nix"` |
+| `attribute` | another dev shell than the default one |
+| `config` | `true`: the setting is written in nix, see [Nix](#nix) |
+| `input` | more files that count for the dev shell of a flake |
+| `pass_env` | variables of the caller the tool needs, beside `HOME`, `PATH`, `XDG_*`, proxies and its own (`MISE_*` for `mise`); a check sees them too when the command hands them on. What an active tool keeps for itself (`DIRENV_DIFF`, ..) goes only when it is named in full |
+
+- a `command` or `shell.nix` is asked in every run (mise about 0.1 s, direnv 0.2 s, `shell.nix` 1 to 2 s), its answer is never stored: it goes through a file without a name, so nothing of it is left when `check` is killed. The `TMPDIR` of a `command` is its own and goes with the answer: a variable that names a file in it names nothing. The dev shell of a flake is kept until a file it names changes, or a preset or a program of `check.toml` does
+- it approves nothing: `direnv allow`, `mise trust` stay yours. A tool that refuses or fails is `KO shell`, exit `1`, never the `PATH` instead
+- the tool is not installed: a run by hand and a hook judge with the programs of the machine and say so above the last line; `--full`, and every run with `CI` set, end with `69`. The same for a check that is nix itself (`nix-flake`, `nix-build`) without nix: left out and named
+- a hook asks a `command` in the worktree, as direnv approves by path; when `.envrc`, `mise.toml`, a lock file or a file of the repository they name differs there from the commit, 1 warning
+- `CHECK_SHELL=off` leaves `[shell]` out, `CHECK_SHELL=inherit` takes the environment `check` was started in
+
 ## How it decides
 
 A result is reused only when all of this is the same: content of the inputs, configuration files the tool finds, arguments, programs, variables, dev shell. Times and paths do not count.
 
-- the environment of a check is built, never the caller's: a variable it needs goes in `pass_env`
-- a file that moves during the run: judged again, 3 times at most, then `KO` with the names of the files that keep changing
+- the environment of a check is built from named parts, see [Environment of a check](doc/environment.md)
+- a file that moves during the run: judged again, 3 times at most, then `KO` with the names of the files that keep changing. What counts as moved, and who is blamed: [doc/verdict.md](doc/verdict.md)
 - a check that changes, removes or renames a file git tracks is `KO` and names it; only a formatter, a `fix`, or a file taken away from its input may change
-- a tracked file that changed beside a run is never blamed on a guess: once the check passed it runs 1 more time, watched by `strace`, 30 s at most, or alone in its own copy of the files. The watched run only tells who wrote the file, never whether the check passes. Somebody else wrote it: the result counts and is stored. Is the writer not known (the check read the file, the file changed in both runs, a run over 30 s, a cargo check, no `strace`), the result counts with a warning and is not stored
-- a commit that is judged in a copy of the files, because the disk holds something else: what lies beside or above the repository (`../typos.toml`, a file named `../rule`) is not beside the copy. The result counts with a warning that names the file, and is not stored: the next run in the repository judges with it
-- a file that came and went in a folder that can hold inputs costs 1 more run, so an input that was there only for a moment gives no pass; a check that does this itself in each run costs it once. Cargo checks are left out of this
-- a check that writes its own inputs again with the same content is asked once more, then left alone; one that only opens them for writing is not stored
-- when any file moves during the run, the files answered from the store are compared again too
 - each result is stored when it ends: a run that is stopped or out of time loses only what was not judged, its last lines name the failures known so far
 - a failure is stored only when a compiler, a linter or a test judged a source: a failed build script, a missing target, a linker or a download is told and tried again next time
 - a tool that fails the same way for each of 4 files tried alone is broken: its error is told once, no file is blamed
 - a file that failed together with others is judged again once any of them changes
-- a Rust file that nothing compiles is `KO`: `compiled by nothing: src/a.rs`
+- a Rust file that nothing compiles is `KO`: `compiled by nothing: src/a.rs`, see [doc/verdict.md](doc/verdict.md#a-rust-file-that-nothing-compiles)
 - Rust tests: 1 result per test binary, only binaries whose inputs changed run again
 - the same work asked twice at the same time runs once, the second waits for it, as long as the first one may take; a run that waits for another one says so after 10 s. A time out of the first is no answer for a run that may wait longer
 - which files there are is remembered per worktree and `git` program: `git status` is asked only about names not seen before, and as a whole after an update of `check`, after a change of `.gitignore` or of the git configuration, in a repository with another one inside that is no submodule, and on a file system that is not local (NFS, FUSE). `check --force` asks for everything again, `check doctor` compares both, row `listing`
 - results lie in `~/.cache/check` (`XDG_CACHE_HOME`, `CHECK_CACHE_DIR`); without a home that can be written, in the `.git` folder, and the copies of a commit that is judged in the temporary folder (`TMPDIR`, or `/tmp` and `/var/tmp` when that lies in a repository); without both, nothing is stored and 1 warning says so
 
-Which Rust file counts as compiled by nothing: git tracks it, it lies in `src/` or `tests/` of a package that a cargo check builds, and no cargo check of the project (clippy, tests, coverage, docs) read it. Examples, benches, build scripts, test fixtures (`tests/ui/x.rs`), packages no check builds, files a source takes with `include!`, and modules behind a `cfg` (`#[cfg(..)]` before it or `#![cfg(..)]` at the top of its file) of the platform or the compiler (`windows`, `target_os`, `loom`, ..: every name but `feature`, `test` and the like) or inside a macro (`cfg_windows! { mod a; }`) are left alone. Nothing is said while a cargo check did not run or did not pass. A touched file ends `check` with `1`; `check --full` lists all of them, `check doctor` those of the last whole run. To accept 1: `input = ["**", "!src/a.rs"]` in a cargo check, or the top level `exclude`.
+## Environment of a check
+
+A check finds what the same command finds in your terminal: `HOME`, your git config, the folders of your tools, and the environment of a Python or Flutter project, active or not. `check doctor` tells which one is used. A variable it needs beside them goes in `pass_env`. In a commit that differs from the worktree, a check that would judge the code of the worktree, or change an environment of yours, is not judged.
+
+All rules: [doc/environment.md](doc/environment.md)
 
 ## Repair
 
@@ -242,43 +292,107 @@ A Rust workspace of 22 test binaries, 27 checks with clippy and 100% coverage, 8
 - `pre-commit` judges the index, repairs formatting and stages it again (`[hook] fix = false` to refuse)
 - `commit-msg` judges the message with the settings of the index
 - `pre-push` judges the last commit of each pushed branch; normally everything is stored already
-- a hook that was there before is kept and runs first
-- a dev shell can install them: `shellHook = "check hook install";`
+- a hook that was there before is kept and runs first; files of prek, pre-commit and lefthook are replaced
+- they start `check` from the `PATH`, else from the place it was installed from (`~/.cargo/bin/check`, `~/.nix-profile/bin/check`), so an update or a garbage collection of nix does not stop them
+- a dev shell can install them: [Nix](#nix)
 - settings outside of the root: `check hook install --config <path>`; `check hook status` shows the path, a later `check hook install` keeps it on every branch, `check hook install --config check.toml` goes back to the root
 - coming from prek: `prek uninstall` first
 
+Another hook manager sets `core.hooksPath`, and git then runs the hooks of that folder only:
+
+| `core.hooksPath` | `check hook install` |
+|---|---|
+| the hook folder of git itself (`.git/hooks`, written by `git-hooks.nix`) | takes the line out and says so |
+| any other folder (`.husky/_`, a global one) | refuses, exit `78`, prints the command that takes it out |
+
+To keep the other manager, let it start `check` itself: `check hook run pre-commit`. husky writes the key again at each `npm install`: hooks of `check` that git does not run any more are named in every run by hand.
+
 ## Nix
+
+`lib.build` makes a dev shell, a formatter and a check for `nix flake check` from the `check.toml` of the project:
 
 ```nix
 {
-  devShells.x86_64-linux.default = pkgs.mkShell {
-    packages = [ inputs.check.packages.x86_64-linux.default ]
-      ++ inputs.check.lib.package { inherit pkgs; file = ./check.toml; };
-    shellHook = "check hook install";
-  };
+  inputs.check.url = "github:Alexdelia/check";
 
-  checks.x86_64-linux.default = inputs.check.lib.check {
-    shell = self.devShells.x86_64-linux.default;
-    src = ./.;
-    vendor = craneLib.vendorCargoDeps { src = ./.; };
-    argumentList = [ "--skip" "nix-flake" ];
-  };
+  outputs = { self, nixpkgs, check }:
+    let
+      pkgs = nixpkgs.legacyPackages.x86_64-linux;
+      gate = check.lib.build {
+        inherit pkgs;
+        src = ./.;
+      };
+    in
+    {
+      devShells.x86_64-linux.default = pkgs.mkShell { inputsFrom = [ gate.shell ]; };
+      checks.x86_64-linux.check = gate.sandbox;
+      formatter.x86_64-linux = gate.formatter;
+    };
 }
 ```
 
-- `lib.package`: the programs behind the presets of a `check.toml`; the Rust toolchain stays yours
-- `lib.check`: `check --full --offline` in the sandbox; presets that call nix must be skipped there
+| argument | meaning |
+|---|---|
+| `pkgs`, `src` | needed: packages, root of the repository |
+| `setting` | content of `check.toml`, written in nix |
+| `shell` | dev shell `nix flake check` runs in, default `gate.shell` |
+| `package` | other programs for a preset: `{ ruff = pkgs.ruff; }`, `null` for none |
+| `hook` | `false`: the dev shell writes no git hook |
+| `vendor` | vendored crates: `craneLib.vendorCargoDeps { src = ./.; }` |
+| `argumentList` | arguments of `check` in `nix flake check`: `[ "--skip" "nix-flake" ]` |
+
+- `gate.shell`: `check`, the programs behind the presets, the git hooks. The Rust toolchain stays yours. Entered from another repository it writes no hook there
+- `gate.formatter`: `nix fmt` repairs with the checks that format, and only with them
+- `gate.sandbox`: `check --full --offline` in the sandbox of nix; presets that call nix must be skipped there
 - CI: `nix develop -c check --full`
 - the version of `check` found in the dev shell wins over the one that was started
+
+### The setting in nix
+
+`check.toml` keeps 3 lines, the rest stands in the flake with the same keys:
+
+```toml
+[shell]
+nix = true
+config = true
+```
+
+```nix
+gate = check.lib.build {
+  inherit pkgs;
+  src = ./.;
+  setting = {
+    preset = [ "nixfmt" "typos" ];
+    check = {
+      typos.config = ./typos.toml;
+      data.command = [ pkgs.jq "--exit-status" "." "data.json" ];
+    };
+  };
+};
+```
+
+- without the 3 lines nothing would be judged: `nix flake check` refuses, and so does `check`
+- a dev shell that does not build: exit `78` with its cause and the file that holds the whole output
+- a path below `src` is relative to the root, a package is its main program, `null` is a key that is not there
+- a mistake is named by its key: `check.typos.arguments: unknown key 'arguments'`
+- flake-parts: `imports = [ inputs.check.flakeModules.default ];`, then `perSystem.check.setting = { .. };`. A module of its own file: `check.lib.evalModule pkgs { src = ./.; imports = [ ./check.nix ]; }`
+- without nix on the machine there is no setting to judge with: exit `69`, in a hook too
+
+`lib.check` and `lib.package` of 0.1.0 still work, with a warning that names the new line; they go with the next release.
 
 ## Known limits
 
 Not seen, so a stored result can be too old. `check audit <name>` finds most of them, `input` closes them:
 
 - a file read by a custom command outside of its `input`
+- in the home, a configuration file of a tool `check` does not know, and what a git `include.path` leads to; the content of a folder of a tool (`PUB_CACHE`). The global version of pyenv, rbenv, asdf, mise, nvm, fvm and rustup is seen, the one of another version manager is not
+- a file edited by hand in an installed Python package; the source of an editable install outside of the repository
+- Hatch, tox or nox behind a `Makefile` or script beside a `.venv`: the packages they use are not compared
+- a Rust test that starts Python in a commit hook: an editable install shows it the code of the worktree
 - a file named only by a variable, or inside a shell string
 - a script or program behind the script a command names: what it starts, and the git history it reads; the word `git` in a `Makefile`, `justfile`, `Rakefile`, `package.json` that the command runs is seen
 - a dev shell that reads its flake as a whole: a bare `./.`, `self.rev`, `readDir ./.`; `[shell] input` closes it, and `--force` builds the shell again. A path joined to `self` or `./.` is seen; one joined to a value that is not understood takes every file, so the shell is built again after each edit: `[shell] input` closes that too
+- a file that changes what `[shell] command` gives and that `check` does not count: it counts `.envrc`, `mise.toml`, `pyproject.toml`, .., every lock file (`poetry.lock`, `Pipfile.lock`, `*-lock.json`, ..) but `Cargo.lock` and `pubspec.lock`, `requirements*.txt`, and the files they name by path. Not seen: one found by a loop, one in the home, one git ignores, the own file of a tool `check` does not know. `check --full` after such a change
 - a Rust test that reads files or starts programs of a package it does not depend on; every document of the repository (`*.md`, `LICENSE`, `check.toml`, ..) is an input of every test, and of the doctests once a package holds one
 - a Rust test that reads the text of a compiled source of another package: an edit that leaves its own binary the same, a comment, does not run it again
 - a proc macro that reads files outside of the package it is used in, without telling cargo
@@ -288,6 +402,10 @@ Not seen, so a stored result can be too old. `check audit <name>` finds most of 
 Also:
 
 - `input = "recorded"` costs 80 to 300 ms per traced command, and does not see permission bits other than execute, nor extended attributes
+- `input = "recorded"`: a file counts by its content and its execute bit, also one the command only looked at, never by its time. A folder that was only looked at counts for being there, one that was listed for the names in it. `.git` counts for being there when a command looks at it; one that reads the state in it or lists it is not stored, also when the git folder has another name (`.bare`, `--separate-git-dir`) or is reached through a link
+- `input = "recorded"`: a pass is not stored when a folder the command looked at was made or moved in by another program during the run. A file that cannot be read but was looked at counts by its size, mode and times
+- `input = "recorded"` reads each file it does not know yet whole, whatever its size: a 10 GB disk image that a command only looks at costs about 4 s in every run that finds it with a new time. A file younger than 3 minutes (longer where `dirty_expire_centisecs` or `dirty_writeback_centisecs` of the kernel are set high), on a RAM disk (`tmpfs`) or on a network file system is read in every run
+- `input = "recorded"`: a file that another program changes through a shared memory mapping keeps its time for a while. Such a change is missed while the command runs, and in a container whose layers lie on a RAM disk
 - `input = "recorded"` is a record, no protection: a program that rewrites the text of a path, or changes the working folder, in one thread while another thread opens a file can hide that file
 - `--fix`: an edit made by an editor in the same microseconds can be lost; extended attributes of a repaired file are lost
 - a commit hook lists the index a last time right before it ends, and refuses the commit when it is no longer the judged one; a `git add` in the 2 to 20 ms between that and git reading the index is committed unjudged

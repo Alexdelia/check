@@ -1,9 +1,10 @@
-use setting::{Preset, Stage, preset};
+use setting::{Preset, Stage, UnitRule, preset};
 use toml::Table;
 
 use super::command_line::{CommandLine, program_name};
 use super::draft::Draft;
 use super::hook_file::HookFile;
+use super::hook_pattern::{exclusion, narrowing, off_switch};
 use super::known_hook::KnownHook;
 use super::repository_view::RepositoryView;
 use super::source_file::{SOURCE_NAME, SourceFile};
@@ -29,12 +30,7 @@ const UNKNOWN_CAUSE: &str =
 	"no preset does its work and its command is not in this file: write a check with `command`";
 
 pub(crate) fn translate_file(source: &SourceFile, view: &RepositoryView, draft: &mut Draft) {
-	if let Some(pattern) = &source.file {
-		draft.note(
-			"files",
-			format!("the pattern {pattern} for every hook is not kept"),
-		);
-	}
+	draft.exclude = shared_exclude(source, view);
 	if source.is_bare_list {
 		draft.note(SOURCE_NAME, BARE_LIST_CAUSE);
 	}
@@ -59,7 +55,7 @@ pub(crate) fn translate_file(source: &SourceFile, view: &RepositoryView, draft: 
 
 fn argument_list(hook: &SourceHook) -> Vec<String> {
 	hook.argument_list.clone().unwrap_or_else(|| {
-		KnownHook::find(&hook.id)
+		hook.manifest()
 			.map_or(&[][..], |known| known.argument_list)
 			.iter()
 			.map(|&word| word.to_owned())
@@ -100,10 +96,46 @@ fn entry(hook: &SourceHook) -> Result<&str, &'static str> {
 		.ok_or(UNKNOWN_CAUSE)
 }
 
+fn given_file(
+	hook: &SourceHook,
+	source: &SourceFile,
+	view: &RepositoryView,
+	draft: &Draft,
+) -> Result<HookFile, String> {
+	let mut file = HookFile::of(hook, source, view)?;
+	file.exclude_regex_list
+		.retain(|text| draft.exclude.as_ref() != Some(text));
+	file.exclude_regex_list.dedup();
+	Ok(file)
+}
+
+fn is_given_file(hook: &SourceHook, source: &SourceFile) -> bool {
+	off_switch(hook, source).is_none()
+		&& hook
+			.pass_filenames
+			.unwrap_or_else(|| hook.manifest().is_none_or(|known| known.takes_file))
+}
+
 fn is_treefmt_first(tool: &ToolUse) -> bool {
 	tool.word_list
 		.first()
 		.is_some_and(|word| program_name(word) == TREEFMT)
+}
+
+fn names_its_own_file(hook: &SourceHook, source: &SourceFile, view: &RepositoryView) -> bool {
+	if is_given_file(hook, source) {
+		return false;
+	}
+	let mut trial = Draft::default();
+	translate_hook(hook, source, view, &mut trial).is_ok()
+		&& trial.check_list.iter().any(|check| {
+			view.loaded(&check.text()).is_ok_and(|project| {
+				project
+					.check_list
+					.iter()
+					.any(|found| found.unit == UnitRule::File)
+			})
+		})
 }
 
 fn preset_hook(
@@ -135,6 +167,15 @@ fn preset_hook(
 	put_preset(tool, found, table, view, draft)
 }
 
+fn shared_exclude(source: &SourceFile, view: &RepositoryView) -> Option<String> {
+	let regex = narrowing(exclusion(source.exclude.as_ref()))?;
+	let is_ignored = source
+		.hook_list
+		.iter()
+		.any(|hook| names_its_own_file(hook, source, view));
+	(!is_ignored).then(|| regex.text().to_owned())
+}
+
 fn stage(hook: &SourceHook) -> Result<Option<Stage>, String> {
 	let list = &hook.stage_list;
 	let holds = |name_list: &[&str]| list.iter().any(|given| name_list.contains(&given.as_str()));
@@ -162,15 +203,29 @@ fn translate_hook(
 	view: &RepositoryView,
 	draft: &mut Draft,
 ) -> Result<(), String> {
-	let file = HookFile::of(hook, source, view)?;
+	if let Some(key) = off_switch(hook, source).filter(|_| !hook.always_run) {
+		return Err(format!(
+			"pre-commit never runs it, `{key}` gives it no file"
+		));
+	}
+	let takes_file = is_given_file(hook, source);
+	let file = if takes_file {
+		given_file(hook, source, view, draft)?
+	} else {
+		HookFile::default()
+	};
 	let mut tool = ToolUse {
+		condition_list: file.condition_list,
 		exclude_list: file.exclude_list,
+		exclude_regex_list: file.exclude_regex_list,
 		file_list: file.file_list,
-		is_by_type: file.is_by_type,
+		given_list: file.given_list,
+		later_list: file.later_list,
+		origin: file.origin,
 		script_list: file.script_list,
 		stage: stage(hook)?,
 		subject: hook.id.clone(),
-		takes_file: hook.pass_filenames.unwrap_or(true),
+		takes_file,
 		..ToolUse::default()
 	};
 	let language = hook.language.as_deref();

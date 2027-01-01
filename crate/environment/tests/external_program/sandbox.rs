@@ -28,6 +28,7 @@ impl Sandbox {
 		EnvironmentSource {
 			caller: &self.caller,
 			capture: &System,
+			is_tracked: &|_| false,
 			now: self.now,
 			root: &self.root,
 			shell: self.shell.as_ref(),
@@ -53,6 +54,7 @@ impl Sandbox {
 					OsString::from("HOME"),
 					folder.path().join("home").into_os_string(),
 				)]),
+				..Caller::default()
 			},
 			folder,
 			now: Timestamp::from_second(LONG_AFTER).unwrap(),

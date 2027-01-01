@@ -33,11 +33,13 @@ const PATH_MEANING_ENV_LIST: [&str; 5] = [
 pub(crate) const STEADY_CONFIG_LIST: [Config; 6] = [
 	("core.checkStat", "default"),
 	("core.fsmonitor", ""),
-	("core.hooksPath", "/dev/null"),
+	WITHOUT_HOOK,
 	("core.ignoreCase", "false"),
 	("core.splitIndex", "false"),
 	("core.trustctime", "true"),
 ];
+
+pub(crate) const WITHOUT_HOOK: Config = ("core.hooksPath", "/dev/null");
 
 pub(crate) type Config = (&'static str, &'static str);
 

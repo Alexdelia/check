@@ -1,0 +1,7 @@
+# a text that the crate includes, no Rust file is touched
+diff --git a/completions/just.bash b/completions/just.bash
+--- a/completions/just.bash
++++ b/completions/just.bash
+@@ -1 +1,2 @@
++# changed by hand
+ eval "$(JUST_COMPLETE=bash just)"

@@ -7,6 +7,10 @@ impl Matcher {
 		self.0.as_ref()?.captures(text)
 	}
 
+	pub(crate) fn fits(&self, text: &str) -> bool {
+		self.0.as_ref().is_some_and(|regex| regex.is_match(text))
+	}
+
 	pub(crate) fn new(pattern: &str) -> Self {
 		Self(Regex::new(pattern).ok())
 	}

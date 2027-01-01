@@ -1,0 +1,10 @@
+error[invalid-explicit-return]: Return type does not match returned value
+ --> demo/a.py:7:12
+  |
+5 | def one(value: int) -> str:
+  |                        --- Expected `str` because of return type
+6 |     subprocess.call("ls", shell=True)
+7 |     return value
+  |            ^^^^^ expected `str`, found `int`
+
+Found 1 diagnostic

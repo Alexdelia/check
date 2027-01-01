@@ -17,7 +17,7 @@ use crate::store_path::{is_present, store_path_list};
 use crate::template::Template;
 use crate::{ShellEnv, ShellRequest};
 
-const FORMAT: u32 = 3;
+const FORMAT: u32 = 4;
 const PRIVATE_FILE_MODE: u32 = 0o600;
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -52,7 +52,9 @@ impl StoredEnv {
 				.iter()
 				.map(|variable| (variable.name.filled(&at), variable.value.filled(&at)))
 				.collect(),
+			..ShellEnv::default()
 		}
+		.with_config_apart()
 	}
 
 	pub(crate) fn of(
@@ -63,7 +65,7 @@ impl StoredEnv {
 		store: &Path,
 	) -> Self {
 		Self {
-			attribute: request.attribute.map(str::to_owned),
+			attribute: request.origin.attribute().map(str::to_owned),
 			format: FORMAT,
 			from_git: is_git(request.root),
 			merges_git_folders: !git.is_linked()
@@ -100,7 +102,7 @@ impl StoredEnv {
 
 	fn serves(&self, request: &ShellRequest<'_>) -> bool {
 		self.format == FORMAT
-			&& self.attribute.as_deref() == request.attribute
+			&& self.attribute.as_deref() == request.origin.attribute()
 			&& (self.from_git || !is_git(request.root))
 			&& !(self.merges_git_folders && GitFolder::of(request.root).is_linked())
 			&& self.store_list.iter().all(|path| is_present(path))

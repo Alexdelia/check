@@ -10,6 +10,7 @@ fn caller(variable_list: &[(&str, &str)]) -> Caller {
 			.iter()
 			.map(|&(name, value)| (name.into(), value.into()))
 			.collect(),
+		..Caller::default()
 	}
 }
 

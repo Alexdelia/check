@@ -70,6 +70,9 @@ impl SelectionMemory {
 		rule: &FileRule,
 		selected: impl FnOnce() -> Vec<usize>,
 	) -> Vec<usize> {
+		if searches_regex(chosen, rule) {
+			return selected();
+		}
 		let name = rule_key(chosen, rule).to_string();
 		let found = self
 			.known
@@ -88,6 +91,10 @@ impl SelectionMemory {
 		drop(known);
 		position_list
 	}
+}
+
+fn layer_iter(rule: &FileRule) -> impl Iterator<Item = &FileRule> {
+	iter::successors(Some(rule), |layer| layer.addition.as_deref())
 }
 
 fn listing_key(file_list: &[SurveyedFile<'_>]) -> Key {
@@ -156,9 +163,10 @@ fn rule_key(chosen: Chosen<'_>, rule: &FileRule) -> Key {
 			push_text_list(&mut encoder, &exclude.pattern_list);
 		}
 	}
-	for layer in iter::successors(Some(rule), |layer| layer.addition.as_deref()) {
+	for layer in layer_iter(rule) {
 		push_text_list(&mut encoder, &layer.pattern_list);
 		push_text_list(&mut encoder, &layer.shebang_list);
+		encoder.push_count(usize::from(layer.script_folder.is_some()));
 		push_text_list(&mut encoder, &layer.global_exclude.pattern_list);
 		encoder.push_count(layer.partial_exclude_list.len());
 		for partial in &layer.partial_exclude_list {
@@ -171,4 +179,12 @@ fn rule_key(chosen: Chosen<'_>, rule: &FileRule) -> Key {
 		}
 	}
 	encoder.key()
+}
+
+fn searches_regex(chosen: Chosen<'_>, rule: &FileRule) -> bool {
+	let is_excluded_by_regex = match chosen {
+		Chosen::First | Chosen::Input => false,
+		Chosen::Unit(exclude) => !exclude.regex_list.is_empty(),
+	};
+	is_excluded_by_regex || layer_iter(rule).any(|layer| layer.regex_iter().next().is_some())
 }

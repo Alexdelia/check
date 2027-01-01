@@ -1,0 +1,7 @@
+---
+source: crate/engine/tests/external_program/shell_command.rs
+expression: first
+---
+warning: no-such-tool not found: judged with the programs and variables of this machine, not of [shell] command
+OK 1|0/1 TIME
+exit Some(0)

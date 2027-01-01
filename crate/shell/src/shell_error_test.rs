@@ -90,7 +90,6 @@ fn output_is_whole() {
 		.join("\n");
 	let output = failed(Some(1_i32), &stderr, false).output;
 	assert_eq!(output, format!("hook says hi\n{stderr}"));
-	assert!(!ShellError::new("odd").is_without_nix());
 }
 
 #[test]

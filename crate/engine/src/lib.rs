@@ -1,3 +1,4 @@
+mod absent_tool;
 mod admission;
 mod attempt;
 mod attempt_series;
@@ -53,6 +54,9 @@ mod idle_memo;
 #[cfg(test)]
 mod idle_memo_test;
 mod idle_source;
+mod imported_source;
+#[cfg(test)]
+mod imported_source_test;
 mod index_guard;
 mod input_stamp;
 #[cfg(test)]
@@ -73,6 +77,7 @@ mod line_end;
 #[cfg(test)]
 mod line_end_test;
 mod long_capture;
+mod lost_hook_warning;
 mod message;
 #[cfg(test)]
 mod message_test;
@@ -87,6 +92,7 @@ mod open_file;
 mod open_file_test;
 mod opened;
 mod outside_start;
+mod package_memory;
 mod patience;
 #[cfg(test)]
 mod patience_test;
@@ -104,6 +110,9 @@ mod program_path;
 #[cfg(test)]
 mod program_path_test;
 mod progress;
+mod project_file_share;
+#[cfg(test)]
+mod project_file_share_test;
 mod proof;
 mod push_run;
 mod recorded;
@@ -130,6 +139,7 @@ mod run_test;
 mod session_part;
 mod session_run;
 mod settled;
+mod shared_package;
 mod shell_row;
 mod slot_budget;
 #[cfg(test)]
@@ -147,6 +157,8 @@ mod stored;
 mod test_support;
 mod theme;
 mod unit_flow;
+#[cfg(test)]
+mod unit_flow_test;
 mod unkeyed_input;
 mod unmatched_pattern;
 mod unowned_change;

@@ -1,13 +1,14 @@
-use crate::test_support::parse_stdout;
+use crate::test_support::{parse_both, parse_stdout};
 use crate::{Parser, ToolOutput};
 
-const JSON_NAME_LIST: [&str; 10] = [
+const JSON_NAME_LIST: [&str; 11] = [
 	"biome",
 	"cargo-deny",
 	"cargo-outdated",
 	"deadnix",
 	"gitleaks",
 	"hadolint",
+	"json",
 	"ruff",
 	"sarif",
 	"shellcheck",
@@ -22,7 +23,7 @@ fn every_name_gives_its_own_parser() {
 		assert!(!seen_list.contains(&parser), "{name}");
 		seen_list.push(parser);
 	}
-	assert_eq!(seen_list.len(), 18);
+	assert_eq!(seen_list.len(), 20);
 	assert!(Parser::name_list().is_sorted());
 }
 
@@ -68,6 +69,18 @@ fn unreadable_output_lands_in_text_and_an_unreadable_report_is_a_refusal() {
 			parsed.text,
 			format!("{shown}\n{{\"type\":\nTraceback"),
 			"{name}"
+		);
+	}
+}
+
+#[test]
+fn error_line_holds_no_private_character() {
+	let stderr = b"note\nerror: bad \xff\xfe name\n";
+	for parser in [Parser::Guess, Parser::Gcc, Parser::Sarif] {
+		assert_eq!(
+			parse_both(&parser, b"", stderr).error_line.as_deref(),
+			Some("error: bad \u{FFFD}\u{FFFD} name"),
+			"{parser:?}"
 		);
 	}
 }

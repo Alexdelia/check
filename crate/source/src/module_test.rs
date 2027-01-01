@@ -15,7 +15,7 @@ fn declared_module_knows_its_conditions_and_the_modules_around_it() {
 	for (text, expected) in [
 		("pub(crate) mod a;", module(&[], &["a"], &[])),
 		(
-			"#[cfg(windows)] #[allow(dead_code)] pub mod a;",
+			"#[cfg(windows)] #[warn(dead_code)] pub mod a;",
 			module(&["cfg", "windows"], &["a"], &[]),
 		),
 		(
@@ -31,7 +31,7 @@ fn declared_module_knows_its_conditions_and_the_modules_around_it() {
 			module(&["cfg", "unix"], &["a"], &[]),
 		),
 		(
-			"#![cfg(windows)] #![allow(dead_code)] mod a;",
+			"#![cfg(windows)] #![warn(dead_code)] mod a;",
 			module(&["cfg", "windows"], &["a"], &[]),
 		),
 		(

@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use capture::{LocalFuture, on_thread};
+use environment::PackageState;
 use jiff::Timestamp;
 use setting::Kind;
 use tree::Git;
@@ -15,7 +16,7 @@ use crate::blind_copy::blind_text;
 use crate::cargo_folder::cargo_folder;
 use crate::check_end::CheckEnd;
 use crate::check_job::CheckJob;
-use crate::check_log::{log_head, written};
+use crate::check_log::log_head;
 use crate::folder_watch::FolderWatch;
 use crate::input_stamp::InputStamp;
 use crate::judged::judged;
@@ -25,6 +26,7 @@ use crate::progress::ProgressView;
 use crate::recorded::tracer;
 use crate::renewal::{is_outdated, renewed_at_once};
 use crate::run_conclusion::concluded;
+use crate::shared_package::{package_state, refused_package};
 use crate::start_mark::start_time;
 use crate::step_lane::{StepLane, Tracer};
 use crate::stopwatch::Stopwatch;
@@ -35,6 +37,7 @@ pub(crate) struct Prepared {
 	pub env_list: Vec<(OsString, OsString)>,
 	pub folder: CheckFolder,
 	pub folder_watch: Arc<FolderWatch>,
+	pub package_state: Option<PackageState>,
 	pub stamp: Arc<InputStamp>,
 	pub started: Timestamp,
 	pub target_dir: Option<PathBuf>,
@@ -67,17 +70,30 @@ pub(crate) fn executed<'call>(
 		if let Some(row) = job.row {
 			row.started();
 		}
-		let end = match prepared(job, admission, job.attempt.trace).await {
-			Ok(prepared) if is_outdated(job, &admission.place, &prepared.stamp) => {
-				renewed_at_once(job, job.attempt.clone(), admission.place.kind).await
-			}
-			Ok(prepared) => performed(job, admission, &prepared).await,
-			Err(error) => AttemptEnd::ended(CheckEnd::refused(format!(
+		let end = allowed(job, admission).await.unwrap_or_else(|error| {
+			AttemptEnd::ended(CheckEnd::refused(format!(
 				"cannot prepare the folder of the check: {error}"
-			))),
-		};
+			)))
+		});
 		executing.set(executing.get().saturating_sub(1));
 		timed(end, clock.elapsed().saturating_sub(begun))
+	})
+}
+
+fn allowed<'call>(
+	job: &'call CheckJob<'call>,
+	admission: &'call Admission<'call>,
+) -> LocalFuture<'call, io::Result<AttemptEnd>> {
+	Box::pin(async move {
+		let place = &admission.place;
+		if let Some(refused) = refused_package(job, place).await? {
+			return Ok(AttemptEnd::ended(refused));
+		}
+		let prepared = prepared(job, admission, job.attempt.trace).await?;
+		if is_outdated(job, place, &prepared.stamp) {
+			return Ok(renewed_at_once(job, job.attempt.clone(), place.kind).await);
+		}
+		Ok(performed(job, admission, &prepared).await)
 	})
 }
 
@@ -144,11 +160,13 @@ pub(crate) fn prepared<'call>(
 			.into_iter()
 			.chain(job.cargo_variable_list(admission.held(), target_dir.as_ref()))
 			.collect();
+		let package_state = package_state(job, &admission.place).await?;
 		let mark = start_time(&folder.scratch)?;
 		Ok(Prepared {
 			blind_text: blind_text(job, &admission.place).await,
 			env_list,
 			folder_watch: folder_watch(job, root.clone(), mark).await?,
+			package_state,
 			stamp: stamped(job, root.clone()).await?,
 			started: Timestamp::try_from(mark).map_err(io::Error::other)?,
 			target_dir,
@@ -171,8 +189,9 @@ fn settled<'call>(
 				again.attempt.log_head = head;
 				AttemptEnd::Again(again)
 			}
-			AttemptEnd::Ended(ended) => {
-				AttemptEnd::ended(written(job.run, &job.planned.check.name, &head, *ended))
+			AttemptEnd::Ended(mut ended) => {
+				ended.log_head = head;
+				AttemptEnd::Ended(ended)
 			}
 		}
 	})

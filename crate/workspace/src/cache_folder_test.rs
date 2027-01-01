@@ -16,6 +16,7 @@ fn found(variable_list: &[(&str, &str)]) -> Option<PathBuf> {
 	CacheFolder::find(&Caller {
 		directory: PathBuf::new(),
 		variable_map,
+		..Caller::default()
 	})
 	.unwrap()
 	.map(|cache| cache.root().to_path_buf())
@@ -56,6 +57,7 @@ fn relative_folder_of_its_own_is_a_usage_error_that_names_it() {
 				("CHECK_CACHE_DIR".into(), value.into()),
 				("HOME".into(), "/home/me".into()),
 			]),
+			..Caller::default()
 		})
 		.unwrap_err();
 		assert_eq!(error.kind, OpenErrorKind::Usage);

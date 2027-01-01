@@ -1,114 +1,158 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::{self, ErrorKind};
+use std::io;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
+use crate::absent_inside::without_the_inside_of_nothing;
+use crate::counted_path::CountedPath;
 use crate::inode::{Inode, shared_set};
 use crate::interpreter::interpreter;
 use crate::never_input::{is_in_store, is_never_input};
-use crate::recorded_input::{RecordedInput, RecordedPart};
-use crate::repository::is_exclude_file;
+use crate::recorded_part::RecordedPart;
 use crate::state::{Fingerprint, State};
 use crate::survey::{Survey, named_error};
+use crate::unusable_input::{changed_under_another_name, unusable_input};
+use crate::used_name::{NameKind, UsedName};
 use crate::way::Way;
-use crate::{Access, Place, Trace};
+use crate::{Access, Place, Role, Trace};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct Use {
+	access: Access,
+	is_tree: bool,
+	is_way: bool,
+}
 
 #[derive(Debug)]
 pub(crate) struct Recording<'place> {
-	access_map: BTreeMap<PathBuf, Access>,
-	next_map: BTreeMap<PathBuf, Access>,
-	own_answer_set: BTreeSet<PathBuf>,
+	next_map: BTreeMap<UsedName, Use>,
+	own_answer_set: BTreeSet<UsedName>,
 	shared_set: BTreeSet<Inode>,
 	survey: Survey<'place>,
 	trace: &'place Trace,
+	use_map: BTreeMap<UsedName, Use>,
 	written_set: BTreeSet<PathBuf>,
 }
 
 impl<'place> Recording<'place> {
-	fn add(&mut self, absolute: &Path, access: Access) -> Option<PathBuf> {
-		let stored = self.survey.stored(absolute);
-		if is_never_input(absolute.as_os_str().as_bytes()) || self.is_left_out(&stored) {
-			return None;
-		}
-		let known = self.access_map.get(&stored).copied();
-		let strongest = known.map_or(access, |used| used.stronger(access));
-		if known != Some(strongest) {
-			let _: Option<Access> = self.access_map.insert(stored.clone(), strongest);
-			let _: Option<Access> = self.next_map.insert(stored.clone(), strongest);
-		}
-		Some(stored)
+	fn add(&mut self, absolute: &Path, access: Access) -> io::Result<Option<UsedName>> {
+		self.add_step(absolute, access, false)
 	}
 
-	fn add_link_list(&mut self, way: &Way) {
+	fn add_counted(&mut self, counted: &CountedPath, access: Access, is_way: bool) {
+		let known = self.use_map.get(&counted.name).copied();
+		let strongest = known.map_or(access, |used| used.access.stronger(access));
+		let used = Use {
+			access: strongest,
+			is_tree: counted.is_tree,
+			is_way: is_way && known.is_none_or(|before| before.is_way),
+		};
+		if known.is_some_and(|before| (before.access, before.is_way) == (used.access, used.is_way))
+		{
+			return;
+		}
+		let _: Option<Use> = self.use_map.insert(counted.name.clone(), used);
+		let _: Option<Use> = self.next_map.insert(counted.name.clone(), used);
+	}
+
+	fn add_link_list(&mut self, way: &Way) -> io::Result<()> {
 		let ends_in_store = is_in_store(&way.end);
 		for link in &way.link_set {
-			if !ends_in_store || self.survey.stored(link).is_relative() {
-				drop(self.add(link, Access::Stat));
+			if !ends_in_store || self.survey.root().name(link).is_relative() {
+				drop(self.add_step(link, Access::Stat, true)?);
 			}
 		}
+		Ok(())
 	}
 
-	fn add_own_answer(&mut self, path: &Path, entry: &Way) {
-		self.add_link_list(entry);
-		for name in [path, &entry.end] {
-			if let Some(stored) = self.add(name, Access::Absent) {
-				let _: bool = self.own_answer_set.insert(stored);
-			}
+	fn add_own_answer(&mut self, path: &Path, entry: &Way) -> io::Result<()> {
+		self.add_link_list(entry)?;
+		for absolute in [path, &entry.end] {
+			let name = self.add(absolute, Access::Absent)?;
+			self.own_answer_set.extend(name);
 		}
+		Ok(())
+	}
+
+	fn add_step(
+		&mut self,
+		absolute: &Path,
+		access: Access,
+		is_way: bool,
+	) -> io::Result<Option<UsedName>> {
+		if is_never_input(absolute.as_os_str().as_bytes()) || self.is_left_out(absolute, access) {
+			return Ok(None);
+		}
+		let Some(counted) = self.survey.counted(absolute, access)? else {
+			return Ok(None);
+		};
+		if counted.name.kind == NameKind::Program && absolute.is_symlink() {
+			let link = self.survey.root().name(absolute);
+			self.add_counted(
+				&CountedPath::environment(NameKind::Path, link),
+				Access::Stat,
+				true,
+			);
+		}
+		self.add_counted(&counted, access, is_way);
+		Ok(Some(counted.name))
 	}
 
 	fn add_use(&mut self, path: &Path, access: Access) -> io::Result<()> {
 		let entry = self.survey.entry(path);
 		let way = self.survey.way(path);
-		let is_written = self.is_written(&entry.end) || self.is_written(&way.end);
+		let is_written = self.is_written(&entry.end, access) || self.is_written(&way.end, access);
 		if is_written && access == Access::Absent {
-			self.add_own_answer(path, &entry);
-			return Ok(());
+			return self.add_own_answer(path, &entry);
 		}
-		if is_written || self.is_shared_with_a_written_file(&way.end) {
+		if is_written || self.is_shared_with_a_written_file(&way.end, access) {
 			self.refuse_hidden_change(path)?;
 		}
 		let is_absent = access == Access::Absent;
-		if !self.is_left_out(&self.survey.stored(&entry.end)) && (is_absent || !entry.is_guessed) {
-			drop(self.add(path, access));
+		if !self.is_left_out(&entry.end, access) && (is_absent || !entry.is_guessed) {
+			drop(self.add(path, access)?);
 		}
 		if !is_absent || !entry.is_guessed {
-			drop(self.add(&entry.end, access));
+			drop(self.add(&entry.end, access)?);
 		}
 		if way.end != entry.end {
 			let is_there = fs::symlink_metadata(&way.end).is_ok();
-			drop(self.add(&way.end, if is_there { access } else { Access::Absent }));
+			drop(self.add(&way.end, if is_there { access } else { Access::Absent })?);
 		}
-		self.add_link_list(&way);
-		Ok(())
+		self.add_link_list(&way)
 	}
 
 	fn fingerprint(
 		&mut self,
-		path: &Path,
+		name: &UsedName,
 		access: Access,
 		own_set: &BTreeSet<PathBuf>,
 	) -> io::Result<Fingerprint> {
-		let fingerprint = self.survey.fingerprint(path, access, own_set)?;
-		if fingerprint.answers() || self.own_answer_set.contains(path) {
+		let fingerprint = self.survey.fingerprint(name, access, own_set)?;
+		let is_found_elsewhere = name.kind == NameKind::Program && access == Access::Absent;
+		if fingerprint.answers() || is_found_elsewhere || self.own_answer_set.contains(name) {
 			Ok(fingerprint)
 		} else if access == Access::Absent {
 			Ok(Fingerprint::new(access, State::Absent))
 		} else {
-			Err(unusable_input(path, &fingerprint.state))
+			Err(unusable_input(&name.path, &fingerprint.state))
 		}
 	}
 
 	fn input_map(
 		&mut self,
 		own_set: &BTreeSet<PathBuf>,
-	) -> io::Result<BTreeMap<PathBuf, Fingerprint>> {
+	) -> io::Result<BTreeMap<UsedName, Fingerprint>> {
 		let mut input_map = BTreeMap::new();
-		while let Some((path, access)) = self.next_map.pop_first() {
-			let fingerprint = self.fingerprint(&path, access, own_set)?;
+		while let Some((name, used)) = self.next_map.pop_first() {
+			let fingerprint = if used.is_way {
+				self.survey.link(&name)
+			} else {
+				self.fingerprint(&name, used.access, own_set)?
+			};
 			if fingerprint.is_program_text()
-				&& let Some(program) = self.interpreter(&path)?
+				&& let Some(program) = self.interpreter(&name)?
 			{
 				let is_there = fs::symlink_metadata(&program).is_ok();
 				self.add_use(
@@ -120,34 +164,47 @@ impl<'place> Recording<'place> {
 					},
 				)?;
 			}
-			drop(input_map.insert(path, fingerprint));
+			drop(input_map.insert(name, fingerprint));
 		}
 		Ok(without_the_inside_of_nothing(input_map))
 	}
 
-	fn interpreter(&self, stored: &Path) -> io::Result<Option<PathBuf>> {
-		let absolute = self.survey.absolute(stored);
-		interpreter(&absolute).map_err(|error| named_error(&absolute, &error))
+	fn interpreter(&self, name: &UsedName) -> io::Result<Option<PathBuf>> {
+		self.survey.absolute(name).map_or(Ok(None), |absolute| {
+			interpreter(&absolute).map_err(|error| named_error(&absolute, &error))
+		})
 	}
 
-	fn is_input(&self, stored: &Path) -> bool {
-		self.access_map
-			.get(stored)
-			.is_some_and(|access| *access != Access::Absent)
+	fn is_input(&self, name: &UsedName) -> bool {
+		self.use_map
+			.get(name)
+			.is_some_and(|used| used.access != Access::Absent)
 	}
 
-	fn is_left_out(&self, stored: &Path) -> bool {
-		self.survey.is_ignored(stored) && !is_exclude_file(stored)
+	fn is_left_out(&mut self, absolute: &Path, access: Access) -> bool {
+		let role = self.survey.role(absolute, access);
+		role == Role::Never
+			|| (matches!(role, Role::OwnWriteNever(_)) && self.is_own_state(absolute, access))
 	}
 
-	fn is_shared_with_a_written_file(&self, real: &Path) -> bool {
+	fn is_own_state(&mut self, absolute: &Path, access: Access) -> bool {
+		let real = self.survey.entry(absolute).end;
+		let is_changed_listing = access == Access::List
+			&& self
+				.written_set
+				.iter()
+				.any(|written| written.parent() == Some(&real));
+		is_changed_listing || self.written_set.contains(&real)
+	}
+
+	fn is_shared_with_a_written_file(&mut self, real: &Path, access: Access) -> bool {
 		!self.shared_set.is_empty()
-			&& !self.is_left_out(&self.survey.stored(real))
 			&& Inode::of_shared_file(real).is_some_and(|inode| self.shared_set.contains(&inode))
+			&& !self.is_left_out(real, access)
 	}
 
-	fn is_written(&self, real: &Path) -> bool {
-		self.written_set.contains(real) && !self.is_left_out(&self.survey.stored(real))
+	fn is_written(&mut self, real: &Path, access: Access) -> bool {
+		self.written_set.contains(real) && !self.is_left_out(real, access)
 	}
 
 	fn listed_set(&mut self) -> BTreeSet<PathBuf> {
@@ -155,7 +212,7 @@ impl<'place> Recording<'place> {
 		let own_folder_list = self
 			.own_answer_set
 			.iter()
-			.map(|stored| self.survey.absolute(stored));
+			.filter_map(|name| self.survey.absolute(name));
 		trace
 			.access_map
 			.iter()
@@ -176,23 +233,23 @@ impl<'place> Recording<'place> {
 			.map(|written| survey.entry(written).end)
 			.collect();
 		Self {
-			access_map: BTreeMap::new(),
 			next_map: BTreeMap::new(),
 			own_answer_set: BTreeSet::new(),
 			shared_set: shared_set(&written_set),
 			survey,
 			trace,
+			use_map: BTreeMap::new(),
 			written_set,
 		}
 	}
 
 	fn own_entry(&mut self, created: &Path, listed_set: &BTreeSet<PathBuf>) -> Option<PathBuf> {
 		let real = self.survey.entry(created).end;
-		let stored = self.survey.stored(&real);
+		let stored = self.survey.root().name(&real);
 		let is_own = listed_set.contains(real.parent()?)
 			&& fs::symlink_metadata(&real).is_ok()
-			&& !self.is_input(&stored)
-			&& !self.survey.is_ignored(&stored);
+			&& !self.is_input(&UsedName::of_path(stored.clone()))
+			&& self.survey.role(&real, Access::Stat) != Role::Never;
 		is_own.then_some(stored)
 	}
 
@@ -206,18 +263,20 @@ impl<'place> Recording<'place> {
 			.collect()
 	}
 
-	pub(crate) fn recorded(mut self) -> io::Result<RecordedInput> {
+	pub(crate) fn recorded(mut self) -> io::Result<(RecordedPart, RecordedPart)> {
 		let trace = self.trace;
 		for (path, access) in &trace.access_map {
 			self.add_use(path, *access)?;
 		}
 		let own_set = self.own_set();
 		let input_map = self.input_map(&own_set)?;
-		Ok(RecordedInput::of_part(RecordedPart {
-			input_map,
-			own_set,
-			root: self.survey.real_root().to_path_buf(),
-		}))
+		let (tree_map, environment_map) = input_map
+			.into_iter()
+			.partition(|(name, _)| self.use_map.get(name).is_some_and(|used| used.is_tree));
+		Ok((
+			RecordedPart::of(tree_map, &own_set, &mut self.survey),
+			RecordedPart::of(environment_map, &own_set, &mut self.survey),
+		))
 	}
 
 	fn refuse_hidden_change(&self, path: &Path) -> io::Result<()> {
@@ -226,41 +285,4 @@ impl<'place> Recording<'place> {
 		}
 		Err(changed_under_another_name(path))
 	}
-}
-
-fn changed_under_another_name(path: &Path) -> io::Error {
-	io::Error::new(
-		ErrorKind::InvalidData,
-		format!(
-			"{path}: changed by the run under another name",
-			path = path.display()
-		),
-	)
-}
-
-fn unusable_input(path: &Path, state: &State) -> io::Error {
-	let (kind, reason) = if *state == State::Refused {
-		(ErrorKind::PermissionDenied, "cannot be read")
-	} else {
-		(ErrorKind::NotFound, "changed since the program used it")
-	};
-	io::Error::new(kind, format!("{path}: {reason}", path = path.display()))
-}
-
-fn without_the_inside_of_nothing(
-	input_map: BTreeMap<PathBuf, Fingerprint>,
-) -> BTreeMap<PathBuf, Fingerprint> {
-	let mut nothing: Option<PathBuf> = None;
-	input_map
-		.into_iter()
-		.filter(|(path, fingerprint)| {
-			let is_inside = nothing
-				.as_ref()
-				.is_some_and(|above| path.starts_with(above));
-			if !is_inside && *fingerprint == Fingerprint::new(Access::Absent, State::Absent) {
-				nothing = Some(path.clone());
-			}
-			!is_inside || fingerprint.state != State::Absent
-		})
-		.collect()
 }

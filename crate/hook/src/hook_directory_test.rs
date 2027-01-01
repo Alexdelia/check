@@ -139,6 +139,7 @@ fn setting_from_outside_the_repository_is_told_with_its_repair() {
 				"git -C '/work it' config --local --replace-all core.hooksPath '/repo/.bare/hooks'"
 					.to_owned()
 			),
+			is_of_setting: true,
 			message: format!(
 				"{path}: core.hooksPath is set outside this repository, by /home/config: a hook installed here runs in every repository with that setting; the repair stops the hooks {path}/pre-commit, unless each is copied to /repo/.bare/hooks/<event>.legacy first"
 			),
@@ -190,6 +191,7 @@ fn default_hooks_path_that_is_a_file_is_an_error() {
 		error(&capture),
 		HookError {
 			help: None,
+			is_of_setting: false,
 			message: format!(
 				"{path}: not a directory, so git runs no hook",
 				path = path.display()
@@ -209,6 +211,7 @@ fn git_refusal_keeps_its_cause_and_its_advice() {
 		error(&capture),
 		HookError {
 			help: Some("To add an exception, call: git config".to_owned()),
+			is_of_setting: false,
 			message: "/work it: git failed: detected dubious ownership".to_owned(),
 		}
 	);

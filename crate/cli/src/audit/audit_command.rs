@@ -12,11 +12,13 @@ use std::time::Duration;
 use app::Exit;
 use cli_core::once::Store;
 use clock::{Clock as _, SystemClock};
-use plan::{Block, PlanOption, PlanRequest, PlanState, PlannedCheck, ReadyCheck, plan};
+use plan::{
+	Block, CheckChoice, PlanOption, PlanRequest, PlanState, PlannedCheck, ReadyCheck, plan,
+};
 use setting::{Kind, Stage};
 use tokio::runtime::Runtime;
 use verdict::{Subject, VerdictStore};
-use workspace::{Host, OpenRequest, Opening, Workspace, open};
+use workspace::{Host, OpenRequest, Opening, STORE_FOLDER, Workspace, open};
 
 use super::audit_folder::AuditFolder;
 use super::audit_notice::{nothing_to_trace, told, verify_end};
@@ -163,6 +165,7 @@ fn opened(
 		cache: host.cache()?,
 		caller: &host.caller,
 		capture: host.capture,
+		has_terminal: host.has_terminal,
 		notice: &|text| {
 			let _: Option<()> = told.borrow_mut().notice(text).ok();
 		},
@@ -172,6 +175,7 @@ fn opened(
 		},
 		running: None,
 		shell_built_after: None,
+		store: Path::new(STORE_FOLDER),
 	};
 	match open(&source, request)? {
 		Opening::Pinned(pinned) => Err(Failure::usage(format!(
@@ -193,10 +197,11 @@ fn planned(
 		Arc::new(clock),
 	));
 	let found = plan(&PlanRequest {
-		caller: &host.caller,
+		caller: &workspace.caller,
 		capture: host.capture,
 		now: clock.now(),
 		option: &PlanOption {
+			choice: CheckChoice::Every,
 			force: true,
 			full: true,
 			name_list: vec![name.to_owned()],
