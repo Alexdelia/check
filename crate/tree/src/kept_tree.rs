@@ -7,7 +7,7 @@ use crate::resolved_tree::resolved;
 use crate::stored_tree::commit_tree;
 use crate::{Git, GitError, ObjectId, ResolvedTree, Tree};
 
-const FORMAT: &str = "check tree 1";
+const FORMAT: &str = concat!("check tree 1 ", env!("CARGO_PKG_VERSION"));
 const NEWEST_COUNT: usize = 16;
 
 fn keep(tree: &Tree, place: &Path) {

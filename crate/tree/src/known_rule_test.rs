@@ -73,6 +73,44 @@ fn rule_file_that_is_a_link() {
 }
 
 #[test]
+fn rule_file_replaced_by_a_link_to_the_same_content() {
+	let known = worktree();
+	let repository = &known.repository;
+	fs::create_dir_all(repository.path("build")).unwrap();
+	fs::rename(repository.path(".gitignore"), repository.path("build/rule")).unwrap();
+	symlink("build/rule", repository.path(".gitignore")).unwrap();
+	known.agree("a link");
+}
+
+#[test]
+fn rule_file_behind_a_clean_filter() {
+	let known = worktree();
+	let repository = &known.repository;
+	repository.run(&["config", "filter.own.clean", "git --version"]);
+	repository.write(".gitattributes", ".gitignore filter=own\n");
+	repository.write(".gitignore", "*.log\nsecret.txt\n");
+	repository.run(&["add", ".gitignore"]);
+	known.agree("filtered");
+	repository.write(".gitignore", "*.log\nnothing\n");
+	repository.run(&["add", ".gitignore"]);
+	known.agree("edited, with the same content for git");
+}
+
+#[test]
+fn rule_file_comes_with_a_commit() {
+	let known = worktree();
+	let repository = &known.repository;
+	repository.write("document/.gitignore", "note.md\n");
+	repository.run(&["add", "document/.gitignore"]);
+	known.agree("new and tracked at once");
+	repository.write("document/.gitignore", "nothing\n");
+	repository.run(&["add", "document/.gitignore"]);
+	known.agree("edited and added");
+	repository.run(&["rm", "--quiet", "--force", "document/.gitignore"]);
+	known.agree("removed with git");
+}
+
+#[test]
 fn rule_file_only_in_the_index() {
 	let known = worktree();
 	let repository = &known.repository;

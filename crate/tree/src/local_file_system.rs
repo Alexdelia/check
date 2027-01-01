@@ -23,6 +23,13 @@ pub(crate) struct DeviceMap {
 }
 
 impl DeviceMap {
+	pub(crate) fn holds(&self, place: &Path, device: u64, is_local: IsLocal<'_>) -> bool {
+		self.is_local_map
+			.get(&device)
+			.copied()
+			.unwrap_or_else(|| is_local(place))
+	}
+
 	pub(crate) fn is_all_local(&self) -> bool {
 		self.is_local_map.values().all(|is_local| *is_local)
 	}

@@ -13,18 +13,18 @@ use crate::listing_check::wrong_path_set;
 
 #[derive(Clone, Debug, Default)]
 pub struct ListingSource {
-	file: PathBuf,
+	folder: PathBuf,
 	variable_map: BTreeMap<OsString, OsString>,
 }
 
 impl ListingSource {
 	pub fn forget(&self) {
-		let _: Option<()> = fs::remove_file(&self.file).ok();
+		let _: Option<()> = fs::remove_dir_all(&self.folder).ok();
 	}
 
 	pub fn listing(&self, git: &Git<'_>) -> Result<WorktreeListing, GitError> {
 		git.worktree_tree_known(&ListingMemory {
-			file: self.file.clone(),
+			folder: self.folder.clone(),
 			now: &now,
 			variable: &|name| {
 				self.variable_map
@@ -37,7 +37,7 @@ impl ListingSource {
 	#[must_use]
 	pub fn new(repository: &RepositoryFolder, root: &Path, caller: &Caller) -> Self {
 		Self {
-			file: repository.listing(root),
+			folder: repository.listing(root),
 			variable_map: caller.variable_map.clone(),
 		}
 	}

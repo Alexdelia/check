@@ -56,6 +56,10 @@ impl ObjectId {
 		}
 	}
 
+	pub(crate) fn is_of_nothing(&self) -> bool {
+		*self == Self::of_blob(self.format(), b"")
+	}
+
 	#[must_use]
 	pub fn is_zero(&self) -> bool {
 		self.as_bytes().iter().all(|byte| *byte == 0)
@@ -96,6 +100,14 @@ impl ObjectId {
 			.map(byte_of)
 			.collect::<Option<_>>()?;
 		matches!(digest.len(), SHA1_SIZE | SHA256_SIZE).then(|| Self::from_digest(&digest))
+	}
+
+	pub(crate) fn parse_list(line_list: &[u8]) -> Option<Vec<Self>> {
+		line_list
+			.split(|byte| *byte == b'\n')
+			.filter(|line| !line.is_empty())
+			.map(Self::parse)
+			.collect()
 	}
 }
 

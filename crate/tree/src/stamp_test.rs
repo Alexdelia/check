@@ -59,6 +59,14 @@ fn stamp_is_old_100_milliseconds_after_its_change() {
 }
 
 #[test]
+fn stamp_in_whole_seconds_is_old_after_2_seconds() {
+	let known = changed_at("1000,0");
+	assert!(!known.is_old_at(moment(1_000_200)));
+	assert!(!known.is_old_at(moment(1_001_999)));
+	assert!(known.is_old_at(moment(1_002_000)));
+}
+
+#[test]
 fn stamp_from_the_future_or_without_a_real_time_is_never_old() {
 	let known = stamp(STORED);
 	assert!(!known.is_old_at(moment(0)));

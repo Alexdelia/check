@@ -5,6 +5,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 const OLD_AFTER: Duration = Duration::from_millis(100);
+const WHOLE_SECOND_OLD_AFTER: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 pub struct Stamp {
@@ -30,9 +31,14 @@ impl Stamp {
 
 	#[must_use]
 	pub fn is_old_at(&self, moment: SystemTime) -> bool {
+		let old_after = if self.changed.1 == 0 {
+			WHOLE_SECOND_OLD_AFTER
+		} else {
+			OLD_AFTER
+		};
 		self.changed_at()
 			.and_then(|changed| moment.duration_since(changed).ok())
-			.is_some_and(|age| age >= OLD_AFTER)
+			.is_some_and(|age| age >= old_after)
 	}
 
 	#[must_use]

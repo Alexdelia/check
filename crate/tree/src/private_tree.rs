@@ -116,7 +116,7 @@ fn copy_attribute(root: &Path, folder: &Path, file_list: &[StagedFile]) -> Resul
 	Ok(())
 }
 
-fn quoted(path: &Path) -> Vec<u8> {
+pub(crate) fn quoted(path: &Path) -> Vec<u8> {
 	let mut line = vec![b'"'];
 	for byte in path.as_os_str().as_bytes() {
 		match byte {

@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, Metadata};
 use std::io::{self, ErrorKind};
 use std::path::Path;
@@ -24,6 +24,7 @@ pub(crate) struct FolderSurvey<'survey> {
 #[derive(Debug, Default)]
 pub(crate) struct FolderChange {
 	pub changed_list: Vec<(usize, SeenFolder)>,
+	pub content_map: BTreeMap<Vec<u8>, BTreeSet<Vec<u8>>>,
 	pub unknown_list: Vec<InnerPlace>,
 }
 
@@ -77,7 +78,7 @@ impl FolderSurvey<'_> {
 			.zip(same_list.into_iter().flatten())
 			.filter_map(|(located, is_same)| (!is_same).then_some(located))
 		{
-			let seen = self.reread(memory, folder, &mut change.unknown_list)?;
+			let seen = self.reread(memory, folder, &mut change)?;
 			change.changed_list.push((position, seen));
 		}
 		Some(change)
@@ -101,14 +102,18 @@ impl FolderSurvey<'_> {
 		&self,
 		memory: &FolderMemory,
 		folder: &KnownFolder,
-		unknown_list: &mut Vec<InnerPlace>,
+		change: &mut FolderChange,
 	) -> Option<SeenFolder> {
 		if !folder.is_walked {
 			let metadata = standing(self.root, &folder.path).ok()??;
 			return Some(self.seen(&folder.path, false, Some(&metadata)));
 		}
 		let content = FolderContent::read(self.root, &folder.path)?;
-		unknown_list.extend(
+		let present_set = content.inner_list.iter().map(InnerPlace::listed_name);
+		change
+			.content_map
+			.extend([(folder.path.clone(), present_set.collect())]);
+		change.unknown_list.extend(
 			content
 				.inner_list
 				.into_iter()

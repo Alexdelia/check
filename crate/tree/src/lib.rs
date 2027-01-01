@@ -1,4 +1,5 @@
 mod attribute;
+mod attribute_source;
 #[cfg(test)]
 mod attribute_test;
 mod base;
@@ -66,7 +67,11 @@ mod kept_file;
 mod kept_file_test;
 mod kept_tree;
 #[cfg(test)]
+mod known_attribute_test;
+#[cfg(test)]
 mod known_config_test;
+#[cfg(test)]
+mod known_edit_test;
 #[cfg(test)]
 mod known_folder_test;
 #[cfg(test)]
@@ -86,6 +91,8 @@ mod last_change_test;
 mod listed_file;
 mod listing_draft;
 mod listing_end;
+#[cfg(test)]
+mod listing_end_test;
 mod listing_memory;
 mod local_file_system;
 #[cfg(test)]
@@ -170,6 +177,7 @@ mod tracked_folder;
 mod tree;
 #[cfg(test)]
 mod tree_test;
+mod undecided_file;
 mod unmoved_file;
 #[cfg(test)]
 mod unmoved_file_test;

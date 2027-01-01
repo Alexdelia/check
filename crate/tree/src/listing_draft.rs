@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 use std::path::PathBuf;
 use std::slice;
@@ -10,8 +10,10 @@ use crate::git_answer::GitAnswer;
 use crate::ignore_source::content_digest;
 use crate::known_listing::ListingRound;
 use crate::record::path_of;
+use crate::tracked_folder::parent;
 
 pub(crate) const RULE_NAME: &[u8] = b".gitignore";
+const GONE_LIMIT: usize = 100;
 const UNKNOWN_LIMIT: usize = 200;
 
 #[derive(Debug)]
@@ -39,16 +41,15 @@ impl ListingDraft {
 			.map(|place| (place.clone(), content_digest(place)))
 			.collect();
 		let answer = GitAnswer::whole(round.git).ok()?;
+		source_list.extend(rule_place_list(round, &answer));
 		let folder_list = place_set
 			.filter(|_| !answer.has_nested)
 			.and_then(|_| whole_walk(&round.survey(), &answer));
 		let can_be_kept = folder_list
 			.as_ref()
 			.is_some_and(|found| round.is_settled(found));
-		source_list.extend(rule_place_list(round, &answer.ignored_set));
 		let mut memory = FolderMemory {
 			ignored_set: answer.ignored_set,
-			place: round.source.place_digest(),
 			source_list,
 			..FolderMemory::default()
 		};
@@ -69,6 +70,7 @@ impl ListingDraft {
 		let mut has_news = !change.unknown_list.is_empty();
 		let added = added(round, &mut memory, change.unknown_list)?;
 		let mut can_be_kept = round.is_settled(&added.folder_list);
+		forget_gone(&mut memory.ignored_set, &change.content_map);
 		for (position, folder) in change.changed_list {
 			can_be_kept &= round.is_settled(slice::from_ref(&folder));
 			if let Some(slot) = memory.folder_list.get_mut(position) {
@@ -144,12 +146,35 @@ fn added(
 	})
 }
 
-fn rule_place_list(
-	round: &ListingRound<'_>,
-	ignored_set: &BTreeSet<Vec<u8>>,
-) -> Vec<(PathBuf, u64)> {
-	ignored_set
+fn forget_gone(
+	ignored_set: &mut BTreeSet<Vec<u8>>,
+	content_map: &BTreeMap<Vec<u8>, BTreeSet<Vec<u8>>>,
+) {
+	let is_gone = |path: &[u8]| {
+		let name = path.strip_suffix(b"/").unwrap_or(path);
+		content_map
+			.get(parent(name))
+			.is_some_and(|present_set| !present_set.contains(path))
+	};
+	if !content_map.is_empty()
+		&& ignored_set.iter().filter(|path| is_gone(path)).count() > GONE_LIMIT
+	{
+		ignored_set.retain(|path| !is_gone(path));
+	}
+}
+
+fn rule_place_list(round: &ListingRound<'_>, answer: &GitAnswer) -> Vec<(PathBuf, u64)> {
+	let tracked_iter = round
+		.index
+		.file_list()
 		.iter()
+		.map(|file| round.index.path(file));
+	answer
+		.ignored_set
+		.iter()
+		.chain(&answer.untracked_set)
+		.map(Vec::as_slice)
+		.chain(tracked_iter)
 		.filter(|path| path.ends_with(RULE_NAME))
 		.map(|path| round.root.join(path_of(path)))
 		.map(|place| {

@@ -8,6 +8,7 @@ use crate::listing_memory::Variable;
 use crate::record::path_of;
 use crate::{Git, Stamp};
 
+const ATTRIBUTE_KEY: &[u8] = b"core.attributesfile";
 const CONDITION_LIST: [&[u8]; 3] = [b"gitdir:", b"gitdir/i:", b"hasconfig:remote.*.url:"];
 const CONDITIONAL_PREFIX: &[u8] = b"includeif.";
 const CONFIG_VARIABLE_LIST: [&str; 2] = ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM"];
@@ -16,8 +17,9 @@ const FILE_ORIGIN: &[u8] = b"file:";
 const INCLUDE_KEY: &[u8] = b"include.path";
 const PROGRAM: &str = "git";
 const SEARCH_PATH: &str = "PATH";
-const SYSTEM_CONFIG: &str = "etc/gitconfig";
-const VARIABLE_LIST: [&str; 5] = [
+const SYSTEM_FILE_LIST: [&str; 2] = ["etc/gitattributes", "etc/gitconfig"];
+const VARIABLE_LIST: [&str; 6] = [
+	"GIT_ATTR_NOSYSTEM",
 	"GIT_CONFIG_GLOBAL",
 	"GIT_CONFIG_NOSYSTEM",
 	"GIT_CONFIG_SYSTEM",
@@ -52,7 +54,7 @@ impl IgnoreSource<'_> {
 		(self.variable)("HOME").map(PathBuf::from)
 	}
 
-	pub(crate) fn place_digest(&self) -> u64 {
+	pub(crate) fn place_name(&self) -> String {
 		let mut listed = Vec::new();
 		let mut push = |value: Option<&[u8]>| {
 			listed.push(u8::from(value.is_some()));
@@ -76,7 +78,7 @@ impl IgnoreSource<'_> {
 			.and_then(|path| fs::metadata(path).ok())
 			.map(|metadata| format!("{stamp:?}", stamp = Stamp::of(&metadata)));
 		push(stamp.as_deref().map(str::as_bytes));
-		digest(&listed)
+		format!("{name:016x}", name = digest(&listed))
 	}
 
 	pub(crate) fn place_set(&self) -> Option<BTreeSet<PathBuf>> {
@@ -85,7 +87,9 @@ impl IgnoreSource<'_> {
 			.steady_call(&["config", "--list", "--show-origin", "-z"]);
 		let captured = self.git.passed(&call).ok()?;
 		let mut place_set = self.usual_place_set();
-		let mut exclude = self.config_home().map(|home| home.join("git/ignore"));
+		let config_home = self.config_home();
+		let mut attribute = config_home.as_ref().map(|home| home.join("git/attributes"));
+		let mut exclude = config_home.map(|home| home.join("git/ignore"));
 		let mut field_iter = captured.stdout.split(|byte| *byte == 0);
 		while let (Some(origin), Some(pair)) = (field_iter.next(), field_iter.next()) {
 			let file = origin
@@ -94,6 +98,9 @@ impl IgnoreSource<'_> {
 			let mut part_iter = pair.splitn(2, |byte| *byte == b'\n');
 			let key = part_iter.next().unwrap_or_default().to_ascii_lowercase();
 			let value = part_iter.next().unwrap_or_default();
+			if key == ATTRIBUTE_KEY {
+				attribute = Some(self.root.join(self.expanded(value)?));
+			}
 			if key == EXCLUDE_KEY {
 				exclude = Some(self.root.join(self.expanded(value)?));
 			}
@@ -103,6 +110,7 @@ impl IgnoreSource<'_> {
 			}
 			place_set.extend(file);
 		}
+		place_set.extend(attribute);
 		place_set.extend(exclude);
 		Some(place_set)
 	}
@@ -115,20 +123,21 @@ impl IgnoreSource<'_> {
 
 	fn usual_place_set(&self) -> BTreeSet<PathBuf> {
 		let common = self.git.common_dir();
-		let prefix = self
-			.program()
-			.and_then(|program| Some(program.parent()?.parent()?.join(SYSTEM_CONFIG)));
+		let program = self.program().unwrap_or_default();
+		let prefix_iter = program.ancestors().skip(2).chain([Path::new("/")]);
+		let system_iter =
+			prefix_iter.flat_map(|prefix| SYSTEM_FILE_LIST.map(|name| prefix.join(name)));
 		[
-			Some(Path::new("/").join(SYSTEM_CONFIG)),
 			Some(common.join("config")),
+			Some(common.join("info/attributes")),
 			Some(common.join("info/exclude")),
 			Some(self.git.git_dir().join("config.worktree")),
 			self.config_home().map(|home| home.join("git/config")),
 			self.home().map(|home| home.join(".gitconfig")),
-			prefix,
 		]
 		.into_iter()
 		.flatten()
+		.chain(system_iter)
 		.chain(
 			CONFIG_VARIABLE_LIST
 				.into_iter()
@@ -139,8 +148,13 @@ impl IgnoreSource<'_> {
 }
 
 pub(crate) fn content_digest(place: &Path) -> u64 {
+	let kind: &[u8] = if place.is_symlink() {
+		b"link"
+	} else {
+		b"content"
+	};
 	match fs::read(place) {
-		Ok(content) => digest(&[b"content".as_slice(), &content].concat()),
+		Ok(content) => digest(&[kind, &content].concat()),
 		Err(error) => digest(format!("{kind:?}", kind = error.kind()).as_bytes()),
 	}
 }

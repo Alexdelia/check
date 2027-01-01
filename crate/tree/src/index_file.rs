@@ -26,7 +26,7 @@ pub(crate) struct IndexFile {
 #[derive(Debug)]
 pub(crate) struct IndexedFile {
 	pub entry: Entry,
-	pub is_as_young_as_index: bool,
+	pub is_in_second_of_index: bool,
 	pub is_trusted: bool,
 	pub name: Range<usize>,
 	pub stamp: IndexStamp,
@@ -124,14 +124,13 @@ impl IndexedFile {
 			return Touch::Touched;
 		};
 		let stamp = IndexStamp::of(metadata);
-		if stamp == self.stamp {
-			if self.is_as_young_as_index {
-				Touch::Undecided
-			} else {
-				Touch::Untouched
-			}
-		} else if self.stamp.is_smudged_form_of(&stamp) {
+		let is_same = stamp == self.stamp;
+		let is_smudged =
+			self.stamp.is_smudged_form_of(&stamp) && !(is_same && self.entry.id.is_of_nothing());
+		if is_smudged || (is_same && self.is_in_second_of_index) {
 			Touch::Undecided
+		} else if is_same {
+			Touch::Untouched
 		} else {
 			Touch::Touched
 		}
@@ -159,7 +158,7 @@ impl Parser<'_> {
 		let name = self.name(flag & LONG_NAME, begin)?;
 		self.index.file_list.push(IndexedFile {
 			entry: Entry { id, kind },
-			is_as_young_as_index: modified >= self.written,
+			is_in_second_of_index: modified.second.max(changed.second) >= self.written.second,
 			is_trusted: flag & (ASSUME_UNCHANGED_FLAG | STAGE_MASK) == 0
 				&& extended == 0
 				&& kind != EntryKind::Submodule,

@@ -3,11 +3,13 @@ use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::ignore_source::content_digest;
 use crate::kept_file::{KeptReader, KeptWriter};
 use crate::record::path_of;
 use crate::{Entry, EntryKind, ObjectId, Stamp};
 
-const FORMAT: &str = "check listing 1";
+const FORMAT: &str = concat!("check listing 2 ", env!("CARGO_PKG_VERSION"));
+const NEWEST_COUNT: usize = 4;
 const KIND_LIST: [EntryKind; 4] = [
 	EntryKind::Executable,
 	EntryKind::File,
@@ -20,7 +22,6 @@ pub(crate) struct FolderMemory {
 	pub file_list: Vec<KnownFile>,
 	pub folder_list: Vec<KnownFolder>,
 	pub ignored_set: BTreeSet<Vec<u8>>,
-	pub place: u64,
 	pub rule: u64,
 	pub source_list: Vec<(PathBuf, u64)>,
 }
@@ -60,9 +61,14 @@ impl FolderMemory {
 			.is_ok()
 	}
 
+	pub(crate) fn has_same_source(&self) -> bool {
+		self.source_list
+			.iter()
+			.all(|(place, content)| content_digest(place) == *content)
+	}
+
 	pub(crate) fn keep(&self, place: &Path) -> io::Result<()> {
 		let mut writer = KeptWriter::new(FORMAT);
-		writer.push_digest(self.place);
 		writer.push_digest(self.rule);
 		writer.push_count(self.source_list.len());
 		for (path, content) in &self.source_list {
@@ -88,13 +94,12 @@ impl FolderMemory {
 			writer.push_count(usize::from(file.is_from_index));
 			writer.push_count(usize::from(file.is_untracked));
 		}
-		writer.keep(place)
+		writer.keep_among(place, NEWEST_COUNT)
 	}
 
 	pub(crate) fn read(place: &Path) -> Option<Self> {
 		let mut reader = KeptReader::open(place, FORMAT)?;
 		Some(Self {
-			place: reader.digest()?,
 			rule: reader.digest()?,
 			source_list: reader.list(|item| Some((path_of(item.bytes()?), item.digest()?)))?,
 			folder_list: reader.list(|item| {
@@ -128,6 +133,12 @@ impl StampDigest {
 	pub(crate) fn of(stamp: &Stamp) -> Self {
 		let mut hasher = DefaultHasher::new();
 		stamp.hash(&mut hasher);
+		Self(hasher.finish().max(1))
+	}
+
+	pub(crate) fn of_converted(stamp: &Stamp, attribute: u64) -> Self {
+		let mut hasher = DefaultHasher::new();
+		(stamp, attribute).hash(&mut hasher);
 		Self(hasher.finish().max(1))
 	}
 }

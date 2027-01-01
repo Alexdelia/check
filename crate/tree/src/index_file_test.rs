@@ -116,12 +116,17 @@ fn entry_that_may_hide_an_edit_is_left_undecided() {
 	smudged[SIZE_OF_THE_FIRST_ENTRY].fill(0);
 	let modified = IndexStamp::of(&metadata).modified;
 	let later = IndexTime {
+		nanosecond: 0,
 		second: modified.second.saturating_add(1),
+	};
+	let end_of_the_second = IndexTime {
+		nanosecond: 999_999_999,
 		..modified
 	};
 	for (byte_list, written, wanted) in [
 		(&content, later, Touch::Untouched),
 		(&content, modified, Touch::Undecided),
+		(&content, end_of_the_second, Touch::Undecided),
 		(&smudged, later, Touch::Undecided),
 	] {
 		let index = IndexFile::parse(byte_list, ObjectFormat::Sha1, written).unwrap();

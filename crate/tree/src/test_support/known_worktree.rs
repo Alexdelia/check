@@ -17,7 +17,7 @@ const PROBE: &str = "probe";
 
 #[derive(Debug)]
 pub(crate) struct KnownWorktree {
-	pub memory: PathBuf,
+	pub folder: PathBuf,
 	pub repository: Repository,
 }
 
@@ -56,7 +56,7 @@ impl KnownWorktree {
 		is_local: &(dyn Fn(&Path) -> bool + Sync),
 	) -> Result<WorktreeListing, GitError> {
 		let memory = ListingMemory {
-			file: self.memory.clone(),
+			folder: self.folder.clone(),
 			now,
 			variable: &|name| self.repository.capture().variable(name),
 		};
@@ -110,8 +110,11 @@ impl KnownWorktree {
 		self.asked(git, &|| written, &|_| true).unwrap()
 	}
 
-	pub(crate) fn memory(&self) -> &Path {
-		&self.memory
+	pub(crate) fn memory(&self) -> PathBuf {
+		fs::read_dir(&self.folder)
+			.ok()
+			.and_then(|mut entry_list| entry_list.next())
+			.map_or_else(|| self.folder.join("absent"), |entry| entry.unwrap().path())
 	}
 
 	pub(crate) fn new() -> Self {
@@ -128,7 +131,7 @@ impl KnownWorktree {
 
 	pub(crate) fn of(repository: Repository) -> Self {
 		Self {
-			memory: repository.outside("cache/listing"),
+			folder: repository.outside("cache/listing"),
 			repository,
 		}
 	}

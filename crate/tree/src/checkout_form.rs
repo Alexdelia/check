@@ -38,12 +38,7 @@ pub(crate) fn clean_id_list(
 	let input = private.quoted_input();
 	let argument_list = ["hash-object", "--stdin-paths"];
 	let output = private.answer(&argument_list, None, input)?.stdout;
-	let id_list: Option<Vec<ObjectId>> = output
-		.split(|byte| *byte == b'\n')
-		.filter(|line| !line.is_empty())
-		.map(ObjectId::parse)
-		.collect();
-	id_list
+	ObjectId::parse_list(&output)
 		.filter(|found| found.len() == file_list.len())
 		.ok_or_else(|| GitError::output(&git.steady_call(&argument_list)))
 }

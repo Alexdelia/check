@@ -63,6 +63,7 @@ pub(crate) enum GitStep {
 	AddAll,
 	AddByForce,
 	AddIntent,
+	AddRule,
 	AssumeUnchanged,
 	Checkout,
 	Commit,
@@ -106,10 +107,11 @@ impl RandomPlace {
 }
 
 impl RandomStep {
-	pub(crate) const WEIGHTED_LIST: [(usize, Self); 26] = [
+	pub(crate) const WEIGHTED_LIST: [(usize, Self); 27] = [
 		(2, Self::Git(GitStep::AddAll)),
 		(1, Self::Git(GitStep::AddByForce)),
 		(1, Self::Git(GitStep::AddIntent)),
+		(2, Self::Git(GitStep::AddRule)),
 		(1, Self::Git(GitStep::AssumeUnchanged)),
 		(1, Self::Disk(DiskStep::Break)),
 		(1, Self::Git(GitStep::Checkout)),
@@ -154,6 +156,11 @@ impl GitStep {
 			Self::AddAll => git(&["add", "--all"]),
 			Self::AddByForce => git(&["add", "--force", "--", &path]),
 			Self::AddIntent => git(&["add", "--intent-to-add", "--", &path]),
+			Self::AddRule => {
+				let rule = joined(place.folder(), ".gitignore");
+				drop(put(repository.path(&rule), place.rule()));
+				git(&["add", "--force", "--", &rule]);
+			}
 			Self::AssumeUnchanged => git(&["update-index", "--assume-unchanged", "--", &path]),
 			Self::Checkout => git(&["checkout", "--quiet", "--", "."]),
 			Self::Commit => git(&["commit", "--quiet", "--allow-empty", "--message", "x"]),

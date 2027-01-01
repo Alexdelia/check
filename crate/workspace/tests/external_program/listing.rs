@@ -6,11 +6,13 @@ use workspace::{BaseRule, OpenRequest};
 
 use crate::sandbox::{PLAIN, Sandbox, based, worktree};
 
-fn listing_file(sandbox: &Sandbox) -> PathBuf {
-	sandbox
+fn listing_file(sandbox: &Sandbox) -> Option<PathBuf> {
+	let folder = sandbox
 		.host()
 		.repository(&sandbox.root.join(".git"))
-		.listing(&sandbox.root)
+		.listing(&sandbox.root);
+	let entry = fs::read_dir(folder).ok()?.next()?;
+	Some(entry.unwrap().path())
 }
 
 fn committed() -> Sandbox {
@@ -24,11 +26,11 @@ fn committed() -> Sandbox {
 #[test]
 fn listing_is_kept_until_a_forced_run_asks_git() {
 	let sandbox = committed();
-	let file = listing_file(&sandbox);
 	let mut first = sandbox.ready(&worktree());
-	while !file.exists() {
+	while listing_file(&sandbox).is_none() {
 		first = sandbox.ready(&worktree());
 	}
+	let file = listing_file(&sandbox).unwrap();
 	let inode = fs::metadata(&file).unwrap().ino();
 
 	let second = sandbox.ready(&worktree());
@@ -36,7 +38,7 @@ fn listing_is_kept_until_a_forced_run_asks_git() {
 	assert_eq!(second.disk().unwrap(), first.listing);
 	assert_eq!(fs::metadata(&file).unwrap().ino(), inode);
 
-	let spare = file.with_extension("spare");
+	let spare = sandbox.root.join(".git/spare");
 	fs::hard_link(&file, &spare).unwrap();
 	let forced = sandbox.ready(&OpenRequest {
 		is_forced: true,

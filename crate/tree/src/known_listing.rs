@@ -4,10 +4,10 @@ use std::time::SystemTime;
 
 use capture::both;
 
-use crate::folder_memory::{FolderMemory, StampDigest};
+use crate::folder_memory::{FolderMemory, KnownFile};
 use crate::folder_survey::{FolderSurvey, SeenFolder};
 use crate::git_listing::index_stamp;
-use crate::ignore_source::{IgnoreSource, content_digest};
+use crate::ignore_source::IgnoreSource;
 use crate::index_file::{IndexFile, IndexedFile, Touch};
 use crate::listing_draft::ListingDraft;
 use crate::listing_end::finished;
@@ -15,6 +15,7 @@ use crate::local_file_system::{DeviceMap, IsLocal};
 use crate::record::path_of;
 use crate::sight::Sight;
 use crate::tracked_folder::TrackedFolder;
+use crate::undecided_file::Decider;
 use crate::worktree::{Observer, listed_tree};
 use crate::{Git, GitError, ListingMemory, WorktreeListing, parallel};
 
@@ -29,6 +30,7 @@ pub(crate) struct SeenFile {
 
 pub(crate) struct ListingRound<'round> {
 	pub begun: SystemTime,
+	pub decided_list: Vec<KnownFile>,
 	pub device_map: DeviceMap,
 	pub git: &'round Git<'round>,
 	pub index: &'round IndexFile,
@@ -40,44 +42,26 @@ pub(crate) struct ListingRound<'round> {
 }
 
 impl ListingRound<'_> {
-	fn has_decided(&self, memory: &FolderMemory) -> bool {
-		self.touched_iter(Touch::Undecided).all(|(file, sight)| {
-			let stamp = sight.map(|seen| StampDigest::of(&seen.stamp));
-			memory.file(self.index.path(file)).is_some_and(|known| {
-				known.is_from_index && known.entry == file.entry && Some(known.stamp) == stamp
-			})
-		})
+	pub(crate) fn is_local(&self, path: &Path, device: u64) -> bool {
+		self.device_map
+			.holds(&self.root.join(path), device, self.is_local)
 	}
 
 	pub(crate) fn is_settled(&self, folder_list: &[SeenFolder]) -> bool {
 		folder_list.iter().all(|folder| {
 			folder.sight.is_none_or(|seen| {
 				seen.stamp.is_old_at(self.begun)
-					&& (self.device_map.is_local(seen.device)
-						|| (self.is_local)(&self.root.join(path_of(&folder.known.path))))
+					&& self.is_local(&path_of(&folder.known.path), seen.device)
 			})
 		})
-	}
-
-	fn known(&self, stored: Option<FolderMemory>) -> Option<ListingDraft> {
-		let memory = stored?;
-		let is_same_source = memory.place == self.source.place_digest()
-			&& memory
-				.source_list
-				.iter()
-				.all(|(place, content)| content_digest(place) == *content);
-		if is_same_source && self.has_decided(&memory) {
-			ListingDraft::remembered(self, memory)
-		} else {
-			None
-		}
 	}
 
 	fn listing(
 		&self,
 		stored: Option<FolderMemory>,
 	) -> Option<(WorktreeListing, Option<FolderMemory>)> {
-		self.known(stored)
+		stored
+			.and_then(|memory| ListingDraft::remembered(self, memory))
 			.and_then(|draft| finished(draft, self))
 			.or_else(|| finished(ListingDraft::asked(self)?, self))
 	}
@@ -90,16 +74,13 @@ impl ListingRound<'_> {
 		}
 	}
 
-	pub(crate) fn touched_iter(
-		&self,
-		wanted: Touch,
-	) -> impl Iterator<Item = (&IndexedFile, Option<Sight>)> {
+	pub(crate) fn touched_iter(&self) -> impl Iterator<Item = &[u8]> {
 		self.index
 			.file_list()
 			.iter()
 			.zip(&self.seen_list)
-			.filter(move |(_, seen)| seen.touch == wanted)
-			.map(|(file, seen)| (file, seen.sight))
+			.filter(|(_, seen)| seen.touch == Touch::Touched)
+			.map(|(file, _)| self.index.path(file))
 	}
 }
 
@@ -122,36 +103,48 @@ fn own_listing(
 ) -> Option<WorktreeListing> {
 	let root = git.root()?;
 	let place = git.git_dir().join("index");
+	let source = IgnoreSource {
+		git,
+		root,
+		variable: memory.variable,
+	};
+	let kept = memory.folder.join(source.place_name());
 	for _ in 0..ATTEMPT_LIMIT {
 		let stamp = index_stamp(&place)?;
 		let index = IndexFile::read(&place, git.format()).ok()??;
 		let begun = (memory.now)();
-		let (seen_list, (tracked, stored)) = both(
+		let (mut seen_list, (tracked, read)) = both(
 			|| seen_list(root, &index),
-			|| (TrackedFolder::of(&index), FolderMemory::read(&memory.file)),
+			|| (TrackedFolder::of(&index), FolderMemory::read(&kept)),
 		);
 		let device_map = device_map(root, &index, &seen_list, is_local);
 		if !device_map.is_all_local() {
 			return None;
 		}
+		let stored = read.filter(FolderMemory::has_same_source);
+		let decided_list = Decider {
+			begun,
+			git,
+			index: &index,
+			memory: stored.as_ref(),
+			root,
+		}
+		.decided_list(&mut seen_list)?;
 		let round = ListingRound {
 			begun,
+			decided_list,
 			device_map,
 			git,
 			index: &index,
 			is_local,
 			root,
 			seen_list,
-			source: IgnoreSource {
-				git,
-				root,
-				variable: memory.variable,
-			},
+			source,
 			tracked,
 		};
 		let (listing, learned) = round.listing(stored)?;
 		if index_stamp(&place) == Some(stamp) {
-			let _: Option<()> = learned.and_then(|kept| kept.keep(&memory.file).ok());
+			let _: Option<()> = learned.and_then(|found| found.keep(&kept).ok());
 			return Some(listing);
 		}
 	}

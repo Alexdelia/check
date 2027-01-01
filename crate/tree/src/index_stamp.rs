@@ -12,7 +12,7 @@ pub(crate) struct IndexStamp {
 	pub size: u32,
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct IndexTime {
 	pub nanosecond: u32,
 	pub second: u32,

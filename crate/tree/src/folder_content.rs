@@ -44,6 +44,13 @@ impl FolderContent {
 	}
 }
 
+impl InnerPlace {
+	pub(crate) fn listed_name(&self) -> Vec<u8> {
+		let end: &[u8] = if self.is_folder { b"/" } else { b"" };
+		[self.path.as_slice(), end].concat()
+	}
+}
+
 fn inner_place(folder: &[u8], entry: &DirEntry) -> io::Result<Option<InnerPlace>> {
 	let kind = entry.file_type()?;
 	let name = entry.file_name();

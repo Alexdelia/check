@@ -5,8 +5,7 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::path::PathBuf;
 
 use crate::folder_memory::{FolderMemory, KnownFile, StampDigest};
-use crate::ignore_source::content_digest;
-use crate::index_file::{IndexedFile, Touch};
+use crate::index_file::IndexedFile;
 use crate::known_listing::ListingRound;
 use crate::listed_file::ListedFile;
 use crate::listing_draft::{ListingDraft, RULE_NAME};
@@ -20,12 +19,6 @@ struct Collected {
 	file_list: Vec<ListedFile>,
 	known_list: Vec<KnownFile>,
 	untracked_set: BTreeSet<PathBuf>,
-}
-
-#[derive(Clone, Copy)]
-enum Origin {
-	Disk { is_untracked: bool },
-	Index,
 }
 
 fn changed_file(
@@ -56,11 +49,7 @@ fn changed_file(
 
 fn collected(draft: &ListingDraft, round: &ListingRound<'_>) -> Option<Collected> {
 	let mut doubtful_set: BTreeSet<&[u8]> = draft.doubtful_set.iter().map(Vec::as_slice).collect();
-	doubtful_set.extend(
-		round
-			.touched_iter(Touch::Touched)
-			.map(|(file, _)| round.index.path(file)),
-	);
+	doubtful_set.extend(round.touched_iter());
 	let mut collected = from_index(round, &doubtful_set);
 	doubtful_set.extend(draft.untracked_set.iter().map(Vec::as_slice));
 	let path_list: Vec<&[u8]> = doubtful_set.into_iter().collect();
@@ -72,8 +61,8 @@ fn collected(draft: &ListingDraft, round: &ListingRound<'_>) -> Option<Collected
 				let _: bool = collected.untracked_set.insert(file.path.clone());
 			}
 			if file.entry.kind != EntryKind::Submodule {
-				let origin = Origin::Disk { is_untracked };
-				collected.known_list.push(known_file(round, &file, origin));
+				let known = known_file(round, &file, is_untracked);
+				collected.known_list.push(known);
 			}
 			collected.file_list.push(file);
 		}
@@ -93,7 +82,7 @@ pub(crate) fn finished(
 		known_list,
 		untracked_set,
 	} = collected(&draft, round)?;
-	let rule = rule_digest(round, &file_list);
+	let rule = rule_digest(round);
 	if draft.is_remembered && rule != draft.memory.rule {
 		return None;
 	}
@@ -114,9 +103,10 @@ fn from_index(round: &ListingRound<'_>, doubtful_set: &BTreeSet<&[u8]>) -> Colle
 			.map(|(file, seen)| listed(round, file, seen.sight))
 			.collect(),
 		known_list: round
-			.touched_iter(Touch::Undecided)
-			.filter(|(file, _)| is_sure(file))
-			.map(|(file, sight)| known_file(round, &listed(round, file, sight), Origin::Index))
+			.decided_list
+			.iter()
+			.filter(|file| !doubtful_set.contains(file.path.as_slice()))
+			.cloned()
 			.collect(),
 		untracked_set: BTreeSet::new(),
 	}
@@ -149,15 +139,15 @@ fn is_rule_settled(
 		})
 }
 
-fn known_file(round: &ListingRound<'_>, file: &ListedFile, origin: Origin) -> KnownFile {
+fn known_file(round: &ListingRound<'_>, file: &ListedFile, is_untracked: bool) -> KnownFile {
 	let stamp = file
 		.sight
-		.map(|seen| seen.stamp)
-		.filter(|stamp| stamp.is_old_at(round.begun));
+		.filter(|seen| seen.stamp.is_old_at(round.begun) && round.is_local(&file.path, seen.device))
+		.map(|seen| seen.stamp);
 	KnownFile {
 		entry: file.entry,
-		is_from_index: matches!(origin, Origin::Index),
-		is_untracked: matches!(origin, Origin::Disk { is_untracked: true }),
+		is_from_index: false,
+		is_untracked,
 		path: file.path.as_os_str().as_bytes().to_vec(),
 		stamp: stamp.as_ref().map_or(StampDigest::NONE, StampDigest::of),
 	}
@@ -174,11 +164,7 @@ fn learned(
 	if !(has_news && draft.can_be_kept) {
 		return None;
 	}
-	let is_same_source = draft
-		.memory
-		.source_list
-		.iter()
-		.all(|(place, content)| content_digest(place) == *content);
+	let is_same_source = draft.memory.has_same_source();
 	(is_same_source && is_rule_settled(&draft, round, file_list)).then_some(FolderMemory {
 		file_list: known_list,
 		rule,
@@ -194,29 +180,16 @@ fn listed(round: &ListingRound<'_>, file: &IndexedFile, sight: Option<Sight>) ->
 	}
 }
 
-fn rule_digest(round: &ListingRound<'_>, file_list: &[ListedFile]) -> u64 {
-	let rule_set: BTreeSet<(&[u8], bool, &[u8])> = file_list
-		.iter()
-		.filter(|file| is_rule(file))
-		.map(|file| {
-			(
-				file.path.as_os_str().as_bytes(),
-				file.entry.kind == EntryKind::Symlink,
-				file.entry.id.as_bytes(),
-			)
-		})
-		.collect();
+fn rule_digest(round: &ListingRound<'_>) -> u64 {
 	let mut hasher = DefaultHasher::new();
-	for rule in rule_set {
-		rule.hash(&mut hasher);
-	}
 	for file in round.index.file_list() {
 		let path = round.index.path(file);
 		if file.is_submodule() {
 			(path, "submodule").hash(&mut hasher);
 		}
-		if !file.is_trusted && !file.is_submodule() && path.ends_with(RULE_NAME) {
-			(path, file.entry.id).hash(&mut hasher);
+		if !file.is_submodule() && path.ends_with(RULE_NAME) {
+			let only_known_by_index = (!file.is_trusted).then_some(file.entry.id);
+			(path, only_known_by_index).hash(&mut hasher);
 		}
 	}
 	hasher.finish()
