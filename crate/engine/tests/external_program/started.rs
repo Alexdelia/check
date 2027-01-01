@@ -32,7 +32,7 @@ impl Started {
 	}
 
 	pub(crate) fn is_waiting(&self, project: &Project) -> bool {
-		let folder = project.path("tmp/check-1000/log");
+		let folder = project.log_folder();
 		let name = format!("_{pid}", pid = self.pid);
 		fs::read_dir(folder)
 			.into_iter()

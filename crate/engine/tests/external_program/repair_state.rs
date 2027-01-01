@@ -119,7 +119,7 @@ fn file_with_other_hard_links_is_named_and_left() {
 #[test]
 fn private_folder_that_others_can_open_is_refused_by_its_path() {
 	let project = Project::new("[check.a]\ncommand = [\"true\"]\ninput = [\"**\"]\n");
-	let uid = fs::metadata(project.root()).unwrap().uid();
+	let uid = project.uid();
 	let folder = project.path(&format!("tmp/check-{uid}.tmp"));
 	fs::create_dir_all(&folder).unwrap();
 	fs::set_permissions(&folder, Permissions::from_mode(0o777)).unwrap();
