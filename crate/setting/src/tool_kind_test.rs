@@ -1,3 +1,4 @@
+use crate::folder_choice::marked_by;
 use crate::test_support::sample_load::{load_repository, only_check};
 use crate::{FILE_NAME, Kind};
 
@@ -46,9 +47,10 @@ fn marker_may_be_a_path() {
 		));
 		assert_eq!(
 			check.unit,
-			crate::UnitRule::Directory {
-				marker: kept.to_owned()
-			}
+			crate::UnitRule::Directory(crate::UnitFolder {
+				marker_list: marked_by(kept),
+				rule: crate::DirectoryRule::Nearest,
+			})
 		);
 	}
 }

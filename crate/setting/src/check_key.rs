@@ -1,8 +1,9 @@
 use crate::closest::{quoted_list, suggestion};
 use crate::entry::Entry;
+use crate::key::{check_key_list, is_check_key, is_option, takes};
 use crate::running_version::not_known;
 use crate::subject::Subject;
-use crate::{Preset, SettingError, preset_list};
+use crate::{Preset, SettingError};
 
 const ALIAS_LIST: [(&str, &str); 22] = [
 	("allow_env", "pass_env"),
@@ -27,39 +28,6 @@ const ALIAS_LIST: [(&str, &str); 22] = [
 	("types", "file"),
 	("when", "stage"),
 	("workdir", "directory"),
-];
-
-pub(crate) const CHECK_KEY_LIST: [&str; 30] = [
-	"after",
-	"argument",
-	"batch",
-	"cache",
-	"command",
-	"config",
-	"description",
-	"directory",
-	"enable",
-	"env",
-	"exclude",
-	"file",
-	"finding_exit",
-	"fix",
-	"format",
-	"hint",
-	"input",
-	"lane",
-	"marker",
-	"network",
-	"parser",
-	"pass_env",
-	"pass_exit",
-	"preset",
-	"program",
-	"slot",
-	"stage",
-	"timeout",
-	"variant",
-	"warning_fails",
 ];
 
 pub(crate) fn misplaced_key(entry: &Entry<'_>, help: impl Into<String>) -> SettingError {
@@ -117,15 +85,15 @@ pub(crate) fn unusable_key(
 	if option_list.contains(&entry.key) {
 		return None;
 	}
-	let usable_list: Vec<&str> = CHECK_KEY_LIST
+	let usable_list: Vec<&str> = check_key_list()
 		.into_iter()
-		.filter(|&key| subject.takes(key))
+		.filter(|&key| takes(subject, key))
 		.chain(option_list.iter().copied())
 		.collect();
 	if usable_list.contains(&entry.key) {
 		return None;
 	}
-	if !CHECK_KEY_LIST.contains(&entry.key) && !is_option(entry.key) {
+	if !is_check_key(entry.key) && !is_option(entry.key) {
 		return Some(unknown_check_key(entry, name, Some(subject), &usable_list));
 	}
 	Some(
@@ -142,17 +110,12 @@ pub(crate) fn unusable_key(
 	)
 }
 
-pub(crate) fn unknown_preset(
-	entry: &Entry<'_>,
-	name: &str,
-	preset_list: &[Preset],
-) -> SettingError {
-	let name_list: Vec<&str> = preset_list.iter().map(|preset| preset.name).collect();
-	suggestion(name, &name_list).map_or_else(
+pub(crate) fn unknown_preset(entry: &Entry<'_>, name: &str, name_list: &[&str]) -> SettingError {
+	suggestion(name, name_list).map_or_else(
 		|| {
 			entry
 				.error(not_known("preset", name))
-				.with_help(format!("presets: {list}", list = quoted_list(&name_list)))
+				.with_help(format!("presets: {list}", list = quoted_list(name_list)))
 		},
 		|guess| {
 			entry
@@ -174,11 +137,5 @@ fn holds_check(entry: &Entry<'_>) -> bool {
 		.value
 		.get_ref()
 		.as_table()
-		.is_some_and(|table| CHECK_KEY_LIST.iter().any(|&key| table.contains_key(key)))
-}
-
-fn is_option(key: &str) -> bool {
-	preset_list()
-		.iter()
-		.any(|preset| preset.option.contains(&key))
+		.is_some_and(|table| check_key_list().iter().any(|&key| table.contains_key(key)))
 }

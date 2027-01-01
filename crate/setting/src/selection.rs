@@ -116,11 +116,14 @@ impl SelectionSource<'_> {
 	pub(crate) fn find(self, table: &CheckTable<'_>) -> Result<Selection, SettingError> {
 		let unit = unit_rule(table, self.value, &self.origin)?;
 		verify_input(table, self.value, &self.origin, (self.project, &unit))?;
-		let (file, input) = if unit == UnitRule::File {
-			self.file().and_then(|file| Ok((file, self.file_input()?)))
-		} else {
-			self.project_input()
-				.map(|input| (FileRule::default(), Some(input)))
+		let (file, input) = match unit {
+			UnitRule::Directory(_) => self
+				.file()
+				.and_then(|file| Ok((file, Some(self.project_input()?)))),
+			UnitRule::File => self.file().and_then(|file| Ok((file, self.file_input()?))),
+			UnitRule::Project => self
+				.project_input()
+				.map(|input| (FileRule::default(), Some(input))),
 		}
 		.map_err(|cause| table.place.error(cause))?;
 		Ok(Selection {
@@ -128,7 +131,7 @@ impl SelectionSource<'_> {
 				.exclude_list()
 				.map_err(|cause| table.place.error(cause))?,
 			file,
-			glob_list: own_glob_list(self.cache, table, self.value)?,
+			glob_list: own_glob_list(self.cache, table, self.value, &unit)?,
 			input,
 			recorded: self.value.input == Some(InputValue::Recorded),
 			unit,

@@ -1,0 +1,34 @@
+description = "no secret"
+command = [
+	"gitleaks",
+	"dir",
+	"--no-banner",
+	"--no-color",
+	"--log-level",
+	"warn",
+	"--redact=100",
+	"--report-format",
+	"json",
+	"--report-path",
+	"-",
+	"--exit-code",
+	"7",
+	"--",
+]
+file = ["**"]
+batch = true
+finding_exit = [7]
+hint = "revoke a real secret; accept a false one with `gitleaks:allow` on its line or its fingerprint in `.gitleaksignore`"
+parser = "gitleaks"
+pass_env = ["GITLEAKS_CONFIG_TOML"]
+stage = "commit"
+
+[preset]
+config = [".gitleaks.toml"]
+also_read = [".gitleaksignore"]
+config_flag = "--config"
+config_given = true
+copied = true
+
+[package]
+nix = ["gitleaks"]

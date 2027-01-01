@@ -85,7 +85,7 @@ impl Policy {
 			Self::FinalNewline => TraitSet::text("final-newline", 2).repairing(),
 			Self::LargeFile { limit: _limit } => TraitSet::text("large-file", 1).with_binary(),
 			Self::MergeConflict => TraitSet::text("merge-conflict", 1),
-			Self::NoComment => TraitSet::text("no-comment", 1).with_binary(),
+			Self::NoComment => TraitSet::text("no-comment", 2).with_binary(),
 			Self::NoLintSuppression => TraitSet::text("no-lint-suppression", 1).with_binary(),
 			Self::NoNode => TraitSet::text("no-node", 1).with_binary(),
 			Self::NoUnsafe => TraitSet::text("no-unsafe", 1).with_binary(),

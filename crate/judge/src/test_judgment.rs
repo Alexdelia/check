@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -52,6 +53,7 @@ impl TestJudgment {
 			judgment: Judgment {
 				end: JudgeEnd::Judged,
 				failed_list,
+				left_out_map: BTreeMap::new(),
 				note,
 				passed_list,
 				remark_list: Vec::new(),
@@ -81,14 +83,7 @@ impl TestJudgment {
 	const fn without_verdict(end: JudgeEnd, text: String) -> Self {
 		Self {
 			unkeyed_input_list: Vec::new(),
-			judgment: Judgment {
-				end,
-				failed_list: Vec::new(),
-				note: None,
-				passed_list: Vec::new(),
-				remark_list: Vec::new(),
-				text,
-			},
+			judgment: Judgment::without_unit(end, text),
 		}
 	}
 }

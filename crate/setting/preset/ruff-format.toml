@@ -1,0 +1,24 @@
+description = "Python format"
+format = [
+	"ruff",
+	"format",
+	"--no-cache",
+	"--force-exclude",
+	"--stdin-filename={root}/{file}",
+	"-",
+]
+file = ["*.ipynb", "*.py", "*.pyi", "*.pyw"]
+stage = "commit"
+
+[preset]
+config = [".ruff.toml", "pyproject.toml#tool.ruff", "ruff.toml"]
+config_flag = "--config"
+home = [
+	"$XDG_CONFIG_HOME/ruff/.ruff.toml",
+	"$XDG_CONFIG_HOME/ruff/pyproject.toml",
+	"$XDG_CONFIG_HOME/ruff/ruff.toml",
+]
+shebang = ["python", "python3"]
+
+[package]
+nix = ["ruff"]

@@ -19,6 +19,7 @@ Commands:
   hook    git hooks that run check
   init    write a check.toml for this repository, never over an existing one
   list    checks of check.toml: name, stage, unit, preset or command
+  schema  print the JSON schema of check.toml, for the editor
   help    Print this message or the help of the given subcommand(s)
 
 Arguments:

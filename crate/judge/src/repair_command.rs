@@ -1,11 +1,11 @@
 use capture::LocalFuture;
 use finding::Parser;
-use setting::{FileArgument, ToolCommand};
+use setting::{CommandGroup, FileArgument, ToolCommand};
 use verdict::{JudgeEnd, JudgeProgress, Judgment};
 
 use crate::CommandRequest;
 use crate::answer::CallEnd;
-use crate::argv::variant_argv_list;
+use crate::call_line::CallLine;
 use crate::tally::wide;
 use crate::target::{Target, target_list};
 use crate::tool_run::ToolRun;
@@ -13,7 +13,7 @@ use crate::tool_run::ToolRun;
 pub fn repair_command<'run>(request: &'run CommandRequest<'run>) -> LocalFuture<'run, Judgment> {
 	Box::pin(async move {
 		let Some(command) = repairing(request.command) else {
-			return repaired(JudgeEnd::Judged, String::new());
+			return Judgment::without_unit(JudgeEnd::Judged, String::new());
 		};
 		repair(&CommandRequest {
 			command: &command,
@@ -25,22 +25,22 @@ pub fn repair_command<'run>(request: &'run CommandRequest<'run>) -> LocalFuture<
 
 fn repair<'run>(request: &'run CommandRequest<'run>) -> LocalFuture<'run, Judgment> {
 	Box::pin(async move {
-		let argv_list = variant_argv_list(&request.command.argv, &request.command.variant_list);
-		let work_list: Vec<(&[String], Target)> = argv_list
+		let line_list = CallLine::list_of(request.command);
+		let work_list: Vec<(&CallLine, Target)> = line_list
 			.iter()
-			.flat_map(|argv| {
-				target_list(request, argv)
+			.flat_map(|line| {
+				target_list(request, line)
 					.into_iter()
-					.map(|target| (argv.as_slice(), target))
+					.map(move |target| (line, target))
 			})
 			.collect();
 		let total = work_list.iter().map(|work| unit_count(&work.1)).sum();
 		let tool = ToolRun::new(request);
 		let mut done = 0_u64;
 		let mut end = JudgeEnd::Judged;
-		for (argv, target) in work_list {
+		for (line, target) in work_list {
 			let size = unit_count(&target);
-			if let Some(Ok(halt)) = tool.run(argv, target).await.1.map(CallEnd::halt) {
+			if let Some(Ok(halt)) = tool.run(line, target).await.1.map(CallEnd::halt) {
 				end = halt;
 				break;
 			}
@@ -51,24 +51,23 @@ fn repair<'run>(request: &'run CommandRequest<'run>) -> LocalFuture<'run, Judgme
 				total,
 			});
 		}
-		repaired(end, tool.text())
+		Judgment::without_unit(end, tool.text())
 	})
-}
-
-const fn repaired(end: JudgeEnd, text: String) -> Judgment {
-	Judgment {
-		end,
-		failed_list: Vec::new(),
-		note: None,
-		passed_list: Vec::new(),
-		remark_list: Vec::new(),
-		text,
-	}
 }
 
 fn repairing(command: &ToolCommand) -> Option<ToolCommand> {
 	Some(ToolCommand {
 		argv: command.fix.clone()?,
+		argv_group_list: command
+			.argv_group_list
+			.iter()
+			.filter_map(|group| {
+				Some(CommandGroup {
+					argv: group.fix.clone()?,
+					..group.clone()
+				})
+			})
+			.collect(),
 		file_argument: match command.file_argument {
 			FileArgument::Append | FileArgument::Folder => FileArgument::Append,
 			FileArgument::Placeholder => FileArgument::Placeholder,

@@ -9,6 +9,8 @@ mod dev_shell;
 #[cfg(test)]
 mod document;
 #[cfg(test)]
+mod excluded_finding;
+#[cfg(test)]
 mod file_name;
 #[cfg(test)]
 mod finished_unit;

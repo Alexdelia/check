@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 
 use crate::{PresetInput, ROOT_PLACEHOLDER};
 
-const OPTION_END: &str = "--";
-const STDIN: &str = "-";
+pub(super) const OPTION_END: &str = "--";
+pub(super) const STDIN: &str = "-";
 
 pub(super) struct ToolArgv<'input> {
 	input: &'input PresetInput<'input>,
@@ -11,54 +11,32 @@ pub(super) struct ToolArgv<'input> {
 }
 
 impl<'input> ToolArgv<'input> {
-	pub(super) fn argument(self, default: &[&str]) -> Self {
-		match self.input.argument {
-			Some(given) => self.chained(given.iter().cloned()),
-			None => self.with(default),
-		}
-	}
-
-	fn chained<I>(mut self, argument_list: I) -> Self
-	where
-		I: IntoIterator<Item = String>,
-	{
-		self.list.extend(argument_list);
-		self
-	}
-
-	pub(super) fn config(self, flag: &str) -> Self {
-		let value = self.input.config_argument();
-		self.option(flag, value)
+	pub(super) fn argument(self, default: &[String]) -> Self {
+		let chosen = self.input.argument.unwrap_or(default);
+		self.with(chosen)
 	}
 
 	pub(super) fn done(self) -> Vec<String> {
 		self.list
 	}
 
-	pub(super) fn file_last(self) -> Vec<String> {
-		self.with(&[OPTION_END]).list
-	}
-
-	pub(super) fn new(input: &'input PresetInput<'input>, fixed: &[&str]) -> Self {
+	pub(super) fn new(input: &'input PresetInput<'input>, fixed: &[String]) -> Self {
 		Self {
 			input,
-			list: owned(fixed),
+			list: fixed.to_vec(),
 		}
 	}
 
-	pub(super) fn option(self, flag: &str, value: Option<String>) -> Self {
-		match value {
-			Some(given) => self.with(&[flag]).chained([given]),
+	pub(super) fn option(self, flag: Option<&str>, value: Option<String>) -> Self {
+		match flag.zip(value) {
+			Some((name, given)) => self.with(&[name.to_owned(), given]),
 			None => self,
 		}
 	}
 
-	pub(super) fn stdin_last(self) -> Vec<String> {
-		self.with(&[STDIN]).list
-	}
-
-	pub(super) fn with(self, fixed: &[&str]) -> Self {
-		self.chained(owned(fixed))
+	pub(super) fn with(mut self, word_list: &[String]) -> Self {
+		self.list.extend_from_slice(word_list);
+		self
 	}
 }
 

@@ -5,7 +5,7 @@ use std::iter::once;
 use std::path::{Path, PathBuf};
 
 use app::Exit;
-use setting::{initial_file, preset};
+use setting::{SCHEMA_URL, initial_file, preset};
 use shell::{ShellError, ShellOrigin, ShellRequest, build_env, has_nix};
 use tree::plain_tree;
 use ui::prose;
@@ -58,7 +58,7 @@ pub(crate) fn init_command(
 		draft.uses_nix = false;
 		draft.note(FLAKE_NAME, WITHOUT_NIX);
 	}
-	let text = draft.text();
+	let text = format!("#:schema {SCHEMA_URL}\n{draft}", draft = draft.text());
 	drop(view.loaded(&text)?);
 	if argument.print {
 		screen.text(&text)?;

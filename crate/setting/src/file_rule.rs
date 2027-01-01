@@ -43,12 +43,12 @@ impl FileRule {
 	}
 
 	fn excludes(&self, view: &PathView<'_>) -> bool {
-		view.covered_by(&self.exclude, &self.exclude_directory, &self.exclude_letter)
-			|| self
-				.partial_exclude_list
-				.iter()
-				.any(|partial| partial.takes(view))
-			|| self.setting_file_set.contains(view.path())
+		self.takes_away(view) || self.setting_file_set.contains(view.path())
+	}
+
+	#[must_use]
+	pub fn excludes_by_itself(&self, path: &Path) -> bool {
+		self.takes_away(&PathView::new(path))
 	}
 
 	#[must_use]
@@ -127,6 +127,12 @@ impl FileRule {
 		})
 	}
 
+	#[must_use]
+	pub fn leaves_out(&self, path: &Path) -> bool {
+		let view = PathView::new(path);
+		self.excludes(&view) || self.global_exclude.takes(&view)
+	}
+
 	fn meets_condition(&self, view: &PathView<'_>) -> bool {
 		self.condition_list
 			.iter()
@@ -191,5 +197,13 @@ impl FileRule {
 				.iter()
 				.any(|program| names(found, program))
 		})
+	}
+
+	fn takes_away(&self, view: &PathView<'_>) -> bool {
+		view.covered_by(&self.exclude, &self.exclude_directory, &self.exclude_letter)
+			|| self
+				.partial_exclude_list
+				.iter()
+				.any(|partial| partial.takes(view))
 	}
 }

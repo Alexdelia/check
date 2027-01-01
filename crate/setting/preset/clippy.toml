@@ -1,0 +1,14 @@
+description = "Rust lint"
+command = ["cargo", "clippy", "--locked"]
+argument = ["--workspace"]
+finding_exit = [101]
+lane = "cargo"
+parser = "cargo"
+program = ["cargo-clippy", "clippy-driver", "rustc"]
+slot = 4
+stage = "push"
+warning_fails = true
+
+[preset]
+config = [".clippy.toml", "clippy.toml"]
+kind = "cargo"

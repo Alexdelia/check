@@ -18,6 +18,11 @@ impl ProjectFile {
 	}
 
 	#[must_use]
+	pub fn list(&self) -> Vec<PathBuf> {
+		(self.list)()
+	}
+
+	#[must_use]
 	pub fn new<L>(list: L) -> Self
 	where
 		L: Fn() -> Vec<PathBuf> + Send + Sync + 'static,

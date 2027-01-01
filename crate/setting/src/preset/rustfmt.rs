@@ -5,9 +5,10 @@ use std::sync::Arc;
 use crate::preset::edition::{RUSTFMT_CONFIG, default_edition, given_edition};
 use crate::preset::edition_group::{EditionMap, edition_map, group_map, own_group_map};
 use crate::preset::nearest_config::NearestConfig;
-use crate::preset::outline::{files, per_file};
-use crate::preset::tool_argv::{ToolArgv, config_path_list, owned};
-use crate::{ArgvGroup, Kind, Preset, PresetFile, PresetInput, PresetReach, ToolFormat};
+use crate::preset::preset_tool::PresetTool;
+use crate::preset::tool_argv::{ToolArgv, owned};
+use crate::preset::tool_template::ToolTemplate;
+use crate::{ArgvGroup, Kind, PresetInput, PresetReach, ToolFormat};
 
 const ASK: &[&str] = &[
 	"rustfmt",
@@ -20,18 +21,6 @@ const ASK: &[&str] = &[
 ];
 const LEAVING_KEY_LIST: &[&str] = &["format_generated_files", "ignore"];
 const LIST: &[&str] = &["rustfmt", "--check", "-l", "--color", "never"];
-const RUST: PresetFile = files(&["*.rs"]);
-const STDIN: &[&str] = &["rustfmt", "--emit", "stdout", "--color", "never"];
-
-pub(super) const PRESET_LIST: &[Preset] = &[Preset {
-	detect: RUST.include,
-	env: &["RUSTUP_TOOLCHAIN"],
-	file: RUST,
-	option: &["edition"],
-	program: Some("rustfmt"),
-	reach,
-	..per_file("rustfmt", "Rust format", rustfmt)
-}];
 
 fn edition_choice(input: &PresetInput<'_>) -> Result<(Option<String>, EditionMap), String> {
 	if let Some(given) = given_edition(input)? {
@@ -62,7 +51,7 @@ fn leaves_a_file_out(input: &PresetInput<'_>) -> bool {
 				.any(|(_, text)| names_it(text)))
 }
 
-fn reach(input: &PresetInput<'_>) -> PresetReach {
+pub(super) fn reach(input: &PresetInput<'_>) -> PresetReach {
 	PresetReach {
 		path_set: input
 			.project
@@ -72,39 +61,30 @@ fn reach(input: &PresetInput<'_>) -> PresetReach {
 	}
 }
 
-fn rustfmt(input: &PresetInput<'_>) -> Result<Kind, String> {
-	let argv = |mode: &[&str], edition: Option<String>| {
-		ToolArgv::new(input, mode)
-			.option("--edition", edition)
-			.config("--config-path")
-			.argument(&[])
-			.done()
+pub(super) fn rustfmt(tool: &PresetTool, input: &PresetInput<'_>) -> Result<Kind, String> {
+	let argv = |mode: &[String], edition: Option<String>| {
+		let before = ToolArgv::new(input, mode)
+			.option(Some("--edition"), edition)
+			.done();
+		ToolTemplate::new(tool).argv(input, &before, &[])
 	};
 	let is_asked = leaves_a_file_out(input);
-	let asked = |edition: Option<String>| is_asked.then(|| argv(ASK, edition));
+	let asked = |edition: Option<String>| is_asked.then(|| argv(&owned(ASK), edition));
 	let (default, own) = edition_choice(input)?;
 	Ok(Kind::Format(ToolFormat {
-		argv: argv(STDIN, default.clone()),
+		argv: argv(&tool.command, default.clone()),
 		argv_group_list: own
 			.into_iter()
 			.map(|(directory, edition)| ArgvGroup {
-				argv: argv(STDIN, Some(edition.clone())),
+				argv: argv(&tool.command, Some(edition.clone())),
 				ask_argv: asked(Some(edition)),
 				directory,
 			})
 			.collect(),
 		ask_argv: asked(default.clone()),
 		beside: true,
-		config_name_list: owned(RUSTFMT_CONFIG),
-		config_path_list: config_path_list(input),
-		home_config_list: owned(&[
-			"$XDG_CONFIG_HOME/rustfmt/.rustfmt.toml",
-			"$XDG_CONFIG_HOME/rustfmt/rustfmt.toml",
-			".rustfmt.toml",
-			"rustfmt.toml",
-		]),
-		list_argv: Some(argv(LIST, default)),
+		list_argv: Some(argv(&owned(LIST), default)),
 		stdin: true,
-		..ToolFormat::default()
+		..ToolTemplate::new(tool).format(input)
 	}))
 }

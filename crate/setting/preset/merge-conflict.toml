@@ -1,0 +1,6 @@
+description = "no conflict marker left behind"
+stage = "commit"
+
+[preset]
+kind = "policy"
+text = true

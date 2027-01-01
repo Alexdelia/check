@@ -1,0 +1,11 @@
+description = "dead code in Nix"
+command = ["deadnix", "--output-format", "json", "--fail", "--"]
+file = ["*.nix"]
+batch = true
+finding_exit = [1]
+parser = "deadnix"
+stage = "commit"
+warning_fails = true
+
+[package]
+nix = ["deadnix"]

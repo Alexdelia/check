@@ -1,0 +1,26 @@
+description = "Lua format"
+format = [
+	"stylua",
+	"--color",
+	"never",
+	"--search-parent-directories",
+	"--respect-ignores",
+	"--stdin-filepath={file}",
+	"-",
+]
+file = ["*.lua", "*.luau"]
+stage = "commit"
+
+[preset]
+config = [".stylua.toml", "stylua.toml"]
+also_read = [".editorconfig", ".styluaignore"]
+config_flag = "--config-path"
+home = [
+	"$XDG_CONFIG_HOME/.stylua.toml",
+	"$XDG_CONFIG_HOME/stylua.toml",
+	"$XDG_CONFIG_HOME/stylua/.stylua.toml",
+	"$XDG_CONFIG_HOME/stylua/stylua.toml",
+]
+
+[package]
+nix = ["stylua"]

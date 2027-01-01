@@ -10,14 +10,6 @@ pub(crate) const COMMAND_KEY: &str = "command";
 const CONFIG_KEY: &str = "config";
 pub(crate) const NIX_KEY: &str = "nix";
 pub(crate) const NIX_KEY_LIST: [&str; 4] = ["attribute", CONFIG_KEY, "input", NIX_KEY];
-pub(crate) const SHELL_KEY_LIST: [&str; 6] = [
-	"attribute",
-	COMMAND_KEY,
-	CONFIG_KEY,
-	"input",
-	NIX_KEY,
-	"pass_env",
-];
 
 const FLAKE_FILE: &str = "flake.nix";
 const NIX_HELP: &str = "add nix = true";

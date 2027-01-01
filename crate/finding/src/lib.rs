@@ -15,6 +15,9 @@ mod diagnostic_block;
 mod diagnostic_block_test;
 mod diagnostic_text;
 mod document;
+mod document_gap;
+#[cfg(test)]
+mod document_gap_test;
 #[cfg(test)]
 mod document_test;
 mod error_line;
@@ -23,6 +26,9 @@ mod finding;
 mod finding_test;
 mod guess;
 mod left_out;
+mod leftover;
+#[cfg(test)]
+mod leftover_test;
 mod machine_failure;
 #[cfg(test)]
 mod machine_failure_test;
@@ -69,6 +75,7 @@ pub use bare_message::bare_message;
 pub use finding::Finding;
 pub use guess::{Guess, GuessRequest, Unread, guess, unread};
 pub use left_out::LeftOut;
+pub use leftover::leftover;
 pub use parsed::Parsed;
 pub use parser::Parser;
 pub use plain_text::plain_text;

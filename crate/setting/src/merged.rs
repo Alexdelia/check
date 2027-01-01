@@ -3,25 +3,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use toml::de::DeTable;
 
 use crate::SettingError;
-use crate::check_key::{CHECK_KEY_LIST, misplaced_key, unknown_key};
+use crate::check_key::{misplaced_key, unknown_key};
 use crate::check_name::name_error;
 use crate::check_table::CheckTable;
 use crate::entry::Entry;
-use crate::shell_table::{COMMAND_KEY, NIX_KEY, NIX_KEY_LIST, SHELL_KEY_LIST};
+use crate::key::{KeyPlace, is_check_key, place_key_list};
+use crate::shell_table::{COMMAND_KEY, NIX_KEY, NIX_KEY_LIST};
 use crate::source::Source;
-
-const HOOK_KEY_LIST: [&str; 1] = ["fix"];
-const TOP_KEY_LIST: [&str; 9] = [
-	"base",
-	"check",
-	"exclude",
-	"extend",
-	"hook",
-	"minimum_version",
-	"preset",
-	"shell",
-	"timeout",
-];
 
 #[derive(Debug, Default)]
 pub(crate) struct Merged<'text> {
@@ -45,9 +33,9 @@ impl<'text> Merged<'text> {
 				"check" => self.add_table(&entry)?,
 				"exclude" => self.exclude_list.push(entry),
 				"extend" | "minimum_version" => {}
-				"hook" => self.hook_map.extend(section(&entry, &HOOK_KEY_LIST)?),
+				"hook" => self.hook_map.extend(section(&entry, KeyPlace::Hook)?),
 				"preset" => self.add_preset_list(&entry)?,
-				"shell" => self.add_shell(section(&entry, &SHELL_KEY_LIST)?),
+				"shell" => self.add_shell(section(&entry, KeyPlace::Shell)?),
 				"timeout" => self.timeout = Some(entry),
 				_ => return Err(unknown_top_key(&entry)),
 			}
@@ -106,10 +94,11 @@ impl<'text> Merged<'text> {
 	}
 }
 
-fn section<'text>(
+pub(crate) fn section<'text>(
 	entry: &Entry<'text>,
-	known_list: &[&str],
+	place: KeyPlace,
 ) -> Result<Vec<(&'text str, Entry<'text>)>, SettingError> {
+	let known_list = place_key_list(place);
 	entry
 		.table("a table")?
 		.into_iter()
@@ -117,7 +106,7 @@ fn section<'text>(
 			if known_list.contains(&inner.key) {
 				return Ok((inner.key, inner));
 			}
-			Err(if TOP_KEY_LIST.contains(&inner.key) {
+			Err(if place_key_list(KeyPlace::Root).contains(&inner.key) {
 				misplaced_key(
 					&inner,
 					format!(
@@ -126,14 +115,14 @@ fn section<'text>(
 					),
 				)
 			} else {
-				unknown_key(&inner, known_list)
+				unknown_key(&inner, &known_list)
 			})
 		})
 		.collect()
 }
 
 fn unknown_top_key(entry: &Entry<'_>) -> SettingError {
-	if CHECK_KEY_LIST.contains(&entry.key) {
+	if is_check_key(entry.key) {
 		misplaced_key(
 			entry,
 			format!(
@@ -142,6 +131,6 @@ fn unknown_top_key(entry: &Entry<'_>) -> SettingError {
 			),
 		)
 	} else {
-		unknown_key(entry, &TOP_KEY_LIST)
+		unknown_key(entry, &place_key_list(KeyPlace::Root))
 	}
 }

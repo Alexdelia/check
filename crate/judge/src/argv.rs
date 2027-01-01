@@ -1,7 +1,7 @@
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
-use setting::{FILE_PLACEHOLDER, ROOT_PLACEHOLDER, VARIANT_PLACEHOLDER};
+use setting::{FILE_PLACEHOLDER, ROOT_PLACEHOLDER};
 
 use crate::file_argument::file_argument;
 
@@ -110,27 +110,4 @@ pub(crate) fn takes_one_file(argv: &[String]) -> bool {
 	argv.iter().enumerate().any(|(position, argument)| {
 		argument.contains(FILE_PLACEHOLDER) && (position == 0 || argument != FILE_PLACEHOLDER)
 	})
-}
-
-pub(crate) fn variant_argv_list(argv: &[String], variant_list: &[Vec<String>]) -> Vec<Vec<String>> {
-	let has_place = argv.iter().any(|argument| argument == VARIANT_PLACEHOLDER);
-	if variant_list.is_empty() || !has_place {
-		return vec![with_variant(argv, &[])];
-	}
-	variant_list
-		.iter()
-		.map(|variant| with_variant(argv, variant))
-		.collect()
-}
-
-fn with_variant(argv: &[String], variant: &[String]) -> Vec<String> {
-	argv.iter()
-		.flat_map(|argument| {
-			if argument == VARIANT_PLACEHOLDER {
-				variant.to_vec()
-			} else {
-				vec![argument.clone()]
-			}
-		})
-		.collect()
 }

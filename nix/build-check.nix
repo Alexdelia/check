@@ -22,6 +22,7 @@ let
     };
   };
   src = ./build-check/asked;
+  programOfPreset = import ./program-of-preset.nix { inherit pkgs; };
   formerLine = import ./former-line.nix { inherit lib; };
   byFunction = build { inherit pkgs setting src; };
   byModule = import ./eval-module.nix { inherit build; } pkgs { inherit setting src; };
@@ -91,10 +92,38 @@ let
     "programs follow extend, enable and command" =
       nameList byFunction == [
         "check"
-        "nixfmt"
-        "typos"
+        "nixfmt-program"
+        "typos-program"
       ];
     "the same programs from a file" = nameList fromFile == nameList byFunction;
+    "every package a preset file names" =
+      lib.sort lib.lessThan (
+        map lib.getName (lib.unique (lib.concatLists (lib.attrValues programOfPreset)))
+      ) == map (name: "${name}-program") [
+        "ShellCheck"
+        "actionlint"
+        "biome"
+        "cargo-deny"
+        "cargo-llvm-cov"
+        "cargo-machete"
+        "cargo-nextest"
+        "cargo-outdated"
+        "deadnix"
+        "git-minimal"
+        "gitleaks"
+        "hadolint"
+        "nixfmt"
+        "ruff"
+        "shfmt"
+        "statix"
+        "stylua"
+        "taplo"
+        "tombi"
+        "ty"
+        "typos"
+        "yamlfmt"
+        "yamllint"
+      ];
     "check tells what is wrong in a setting, not nix" =
       nameList (build {
         inherit pkgs src;

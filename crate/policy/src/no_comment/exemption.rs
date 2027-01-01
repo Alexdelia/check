@@ -5,6 +5,7 @@ use super::slash::{BLOCK_CLOSING, BLOCK_OPENING, LINE_OPENING};
 
 const HASH: &[u8] = b"#";
 const MARKER_LIST: [&[u8]; 2] = [b"TODO:", b"FIXME:"];
+const SCHEMA_LINE: &[u8] = b"#:schema ";
 const SCHEME_LIST: [&str; 2] = ["http://", "https://"];
 const SHEBANG: &[u8] = b"#!/";
 
@@ -21,6 +22,9 @@ pub(super) fn verdict(content: &[u8], comment: Comment, language: Language) -> V
 		return Verdict::Exempt;
 	}
 	let before = content.get(..comment.start).unwrap_or_default();
+	if language == Language::Toml && is_alone(before) && text.starts_with(SCHEMA_LINE) {
+		return Verdict::Exempt;
+	}
 	if comment.kind == CommentKind::Line && is_alone(before) && is_bare_link(text) {
 		return Verdict::Exempt;
 	}

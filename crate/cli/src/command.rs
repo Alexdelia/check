@@ -50,6 +50,8 @@ pub(crate) enum Command {
 	Init(InitArgument),
 	#[command(about = "checks of check.toml: name, stage, unit, preset or command")]
 	List(ListArgument),
+	#[command(about = "print the JSON schema of check.toml, for the editor")]
+	Schema,
 }
 
 #[derive(Args, Clone, Debug)]
@@ -144,6 +146,7 @@ impl Cli {
 		match &self.command {
 			None => self.run.output.json,
 			Some(Command::List(argument)) => argument.json,
+			Some(Command::Schema) => true,
 			Some(_) => false,
 		}
 	}

@@ -3,8 +3,11 @@ use std::time::Duration;
 
 use finding::Parser;
 
+use crate::folder_choice::marked_by;
 use crate::test_support::sample_load::{command_of, only_check, project};
-use crate::{CacheRule, Check, FileArgument, Kind, Stage, ToolFormat, UnitRule};
+use crate::{
+	CacheRule, Check, DirectoryRule, FileArgument, Kind, Stage, ToolFormat, UnitFolder, UnitRule,
+};
 
 fn argv(text: &str) -> Vec<String> {
 	command_of(only_check(text)).argv
@@ -108,9 +111,10 @@ fn marker_runs_once_per_directory() {
 	);
 	assert_eq!(
 		check.unit,
-		UnitRule::Directory {
-			marker: "package.json".to_owned()
-		}
+		UnitRule::Directory(UnitFolder {
+			marker_list: marked_by("package.json"),
+			rule: DirectoryRule::Nearest,
+		})
 	);
 	assert_eq!(check.stage, Stage::Push);
 	assert!(reads(&check, "a/b.js"));

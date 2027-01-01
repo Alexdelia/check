@@ -1,0 +1,32 @@
+description = "Rust dependencies are at their latest version"
+command = [
+	"cargo-outdated",
+	"outdated",
+	"--color",
+	"never",
+	"--format",
+	"json",
+	"--exit-code",
+	"7",
+]
+argument = ["--workspace", "--root-deps-only"]
+input = [
+	"**/.cargo/**",
+	"Cargo.lock",
+	"Cargo.toml",
+	"rust-toolchain",
+	"rust-toolchain.toml",
+]
+finding_exit = [7]
+network = true
+parser = "cargo-outdated"
+pass_env = ["RUSTUP_TOOLCHAIN"]
+program = ["cargo", "rustc"]
+cache = "24h"
+stage = "push"
+
+[preset]
+kind = "cargo"
+
+[package]
+nix = ["cargo-outdated"]

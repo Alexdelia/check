@@ -1,37 +1,51 @@
-use std::sync::LazyLock;
+use std::sync::{LazyLock, OnceLock};
 
 use crate::Preset;
-use crate::preset::{
-	cargo, container, dependency, lua, nix, policy, python, rustfmt, shell, text, toml_file, web,
-	workflow, yaml,
-};
+use crate::preset::preset_file::parsed;
 
 static PRESET_LIST: LazyLock<Vec<Preset>> = LazyLock::new(|| {
-	[
-		policy::PRESET_LIST,
-		text::PRESET_LIST,
-		shell::PRESET_LIST,
-		nix::PRESET_LIST,
-		rustfmt::PRESET_LIST,
-		cargo::PRESET_LIST,
-		dependency::PRESET_LIST,
-		python::PRESET_LIST,
-		web::PRESET_LIST,
-		toml_file::PRESET_LIST,
-		yaml::PRESET_LIST,
-		lua::PRESET_LIST,
-		container::PRESET_LIST,
-		workflow::PRESET_LIST,
-	]
-	.concat()
+	TEXT_LIST
+		.iter()
+		.filter_map(|&(name, _)| preset(name))
+		.copied()
+		.collect()
 });
+static PARSED_LIST: LazyLock<Vec<OnceLock<Option<Preset>>>> =
+	LazyLock::new(|| TEXT_LIST.iter().map(|_| OnceLock::new()).collect());
+pub(super) static TEXT_LIST: &[(&str, &str)] =
+	include!(concat!(env!("OUT_DIR"), "/preset_text.rs"));
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Catalog {
+	pub find: fn(&str) -> Option<&'static Preset>,
+	pub name_list: fn() -> Vec<&'static str>,
+}
+
+impl Catalog {
+	pub(crate) const OWN: Self = Self {
+		find: preset,
+		name_list: preset_name_list,
+	};
+}
 
 #[must_use]
 pub fn preset(name: &str) -> Option<&'static Preset> {
-	preset_list().iter().find(|preset| preset.name == name)
+	let place = TEXT_LIST
+		.binary_search_by_key(&name, |&(known, _)| known)
+		.ok()?;
+	let &(known, text) = TEXT_LIST.get(place)?;
+	PARSED_LIST
+		.get(place)?
+		.get_or_init(|| parsed(known, text).ok())
+		.as_ref()
 }
 
 #[must_use]
 pub fn preset_list() -> &'static [Preset] {
 	&PRESET_LIST
+}
+
+#[must_use]
+pub fn preset_name_list() -> Vec<&'static str> {
+	TEXT_LIST.iter().map(|&(name, _)| name).collect()
 }

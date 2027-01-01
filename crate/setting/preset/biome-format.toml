@@ -1,0 +1,56 @@
+description = "TypeScript, JavaScript, JSON and CSS format"
+format = [
+	"biome",
+	"format",
+	"--write",
+	"--colors=off",
+	"--no-errors-on-unmatched",
+	"--",
+]
+file = [
+	"*.astro",
+	"*.cjs",
+	"*.code-workspace",
+	"*.css",
+	"*.cts",
+	"*.gql",
+	"*.graphql",
+	"*.grit",
+	"*.html",
+	"*.js",
+	"*.json",
+	"*.jsonc",
+	"*.jsx",
+	"*.mjs",
+	"*.mts",
+	"*.scss",
+	"*.svelte",
+	"*.ts",
+	"*.tsx",
+	"*.vue",
+	"*.webmanifest",
+]
+hint = "the preset `biome` judges the format too, list 1 of them"
+stage = "commit"
+
+[preset]
+config = [".biome.json", ".biome.jsonc", "biome.json", "biome.jsonc"]
+also_read = [
+	".editorconfig",
+	".gitignore",
+	".ignore",
+	"package.json",
+	"tsconfig.json",
+	"turbo.json",
+	"turbo.jsonc",
+]
+config_flag = "--config-path"
+home = [
+	"$XDG_CONFIG_HOME/biome/.biome.json",
+	"$XDG_CONFIG_HOME/biome/.biome.jsonc",
+	"$XDG_CONFIG_HOME/biome/biome.json",
+	"$XDG_CONFIG_HOME/biome/biome.jsonc",
+]
+
+[package]
+nix = ["biome"]

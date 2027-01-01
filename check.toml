@@ -47,9 +47,12 @@ exclude = ["sample/"]
 [check.trailing-space]
 exclude = ["*.snap"]
 
+[check.tombi]
+exclude = ["crate/setting/preset/tombi.toml"]
+
 [check.typos]
 config = "dx/spelling/typos.toml"
-exclude = ["*.snap", "*_test.rs", "sample/", "tests/"]
+exclude = ["*.snap", "*_test.rs", "crate/setting/preset/", "sample/", "tests/"]
 
 [check.yamlfmt]
 config = "dx/format/yamlfmt.yaml"

@@ -81,14 +81,14 @@ fn each_process_of_clippy_takes_the_slots_that_are_free() {
 }
 
 #[test]
-fn written_slot_stays_as_it_is() {
+fn slot_written_on_clippy_counts_for_nothing() {
 	let project = clippy_project(&format!("{ONCE}slot = 2\n"));
 	let run = Started::new(&project, "run", &FULL);
 	wait_for_process(&project);
 	end_process(&project, "0");
 
 	assert_eq!(run.end().code, Some(0_i32));
-	assert_eq!(job_list(&project), ["2"]);
+	assert_eq!(job_list(&project), ["6"]);
 }
 
 #[test]

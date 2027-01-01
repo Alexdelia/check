@@ -17,7 +17,9 @@ use crate::init::init_command;
 use crate::list_command::list_command;
 use crate::machine::{verify_git, verify_run};
 use crate::process_host::ProcessHost;
+use crate::run_argument::ConfigArgument;
 use crate::run_command::run_command;
+use crate::schema_command::schema_command;
 use crate::screen::Screen;
 use crate::snapshot_place::known_root_list;
 use crate::standard_input::piped_input;
@@ -60,12 +62,7 @@ pub(crate) fn dispatch(
 			argument_list: given,
 			config,
 		}) => {
-			let request = HookRequest {
-				argument_list: given.clone(),
-				event: *event,
-				setting: host.setting_request(config.path.as_deref()),
-				stdin: Vec::new(),
-			};
+			let request = hook_request(*event, given, config, &host);
 			hook_run(request, &host, clock, argument_list, option, context)
 		}
 		Command::Hook(HookCommand::Status) => printed(&|screen| {
@@ -78,6 +75,7 @@ pub(crate) fn dispatch(
 		}),
 		Command::Init(argument) => printed(&|screen| init_command(argument, &host, screen)),
 		Command::List(argument) => printed(&|screen| list_command(argument, &host, screen)),
+		Command::Schema => printed(&schema_command),
 	}
 }
 
@@ -119,6 +117,20 @@ fn cache(
 			cache_clean(&place, clock.now(), *older_than, screen)
 		}
 		Some(CacheCommand::Status) | None => cache_status(&place, clock.now(), screen),
+	}
+}
+
+fn hook_request(
+	event: HookEvent,
+	given: &[OsString],
+	config: &ConfigArgument,
+	host: &ProcessHost,
+) -> HookRequest {
+	HookRequest {
+		argument_list: given.to_vec(),
+		event,
+		setting: host.setting_request(config.path.as_deref()),
+		stdin: Vec::new(),
 	}
 }
 

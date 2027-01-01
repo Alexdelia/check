@@ -1,3 +1,5 @@
+use std::iter;
+
 use finding::Parser;
 
 use crate::batch_key::takes_batch;
@@ -67,6 +69,15 @@ fn add_program(program_list: &mut Vec<String>, value: &CheckValue) {
 			program_list.push(program.clone());
 		}
 	}
+}
+
+fn argv_iter(command: &mut ToolCommand) -> impl Iterator<Item = &mut Vec<String>> {
+	iter::once(&mut command.argv).chain(
+		command
+			.argv_group_list
+			.iter_mut()
+			.map(|group| &mut group.argv),
+	)
 }
 
 fn file_argument(command: &ToolCommand, unit: &UnitRule) -> FileArgument {
@@ -144,19 +155,22 @@ fn tuned_command(
 	let mut command = judged(built, value);
 	verify_exit(table, &command)?;
 	verify_warning(table, value, &command)?;
-	if let Some(fix) = value.fix.as_ref() {
-		command.fix = Some(fix.clone());
+	if value.fix.is_some() {
+		command.fix.clone_from(&value.fix);
+		for group in &mut command.argv_group_list {
+			group.fix.clone_from(&value.fix);
+		}
 	}
 	add_program(&mut command.program_list, value);
 	if let Some(variant_list) = value.variant.as_ref() {
 		command.variant_list.clone_from(variant_list);
 	}
 	if command.variant_list.is_empty() {
-		command
-			.argv
-			.retain(|argument| argument != VARIANT_PLACEHOLDER);
+		for argv in argv_iter(&mut command) {
+			argv.retain(|argument| argument != VARIANT_PLACEHOLDER);
+		}
 	} else {
-		place_variant(&mut command.argv);
+		argv_iter(&mut command).for_each(place_variant);
 	}
 	command.file_argument = file_argument(&command, unit);
 	let batch = takes_batch(table, value, unit)?;

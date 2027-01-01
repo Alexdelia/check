@@ -2,7 +2,7 @@ use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt as _;
 use std::path::{Path, PathBuf};
 
-use crate::argv::{ArgvPlace, takes_one_file, variant_argv_list};
+use crate::argv::{ArgvPlace, takes_one_file};
 
 fn argv(text: &str) -> Vec<String> {
 	text.split(' ').map(str::to_owned).collect()
@@ -100,21 +100,4 @@ fn placeholder_inside_of_an_argument_takes_one_file() {
 	assert!(takes_one_file(&argv("{file}")));
 	assert!(!takes_one_file(&argv("tool {file}")));
 	assert!(!takes_one_file(&argv("tool")));
-}
-
-#[test]
-fn variant_fills_its_place() {
-	let variant_list = [Vec::new(), argv("--features a")];
-	assert_eq!(
-		variant_argv_list(&argv("tool {variant} --"), &variant_list),
-		[argv("tool --"), argv("tool --features a --")]
-	);
-	assert_eq!(
-		variant_argv_list(&argv("tool {variant}"), &[]),
-		[argv("tool")]
-	);
-	assert_eq!(
-		variant_argv_list(&argv("tool"), &variant_list),
-		[argv("tool")]
-	);
 }

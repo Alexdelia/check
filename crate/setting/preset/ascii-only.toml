@@ -1,0 +1,6 @@
+description = "only ASCII, Latin letters accepted in Markdown"
+stage = "commit"
+
+[preset]
+kind = "policy"
+text = true

@@ -3,10 +3,11 @@ use std::sync::Arc;
 
 use capture::{Captured, LocalFuture, StepEnd};
 use finding::{Finding, ProjectFile};
-use setting::ToolCommand;
+use setting::{Check, ToolCommand};
 
 use crate::answer::{Answer, CallEnd};
 use crate::call_place::CallPlace;
+use crate::excluded_finding::{Excluded, Obstacle};
 use crate::finding_rule::FindingRule;
 use crate::reading::{Reading, ReadingRequest};
 use crate::{breakage, exit_rule};
@@ -19,8 +20,10 @@ pub(crate) struct CallOutcome {
 }
 
 pub(crate) struct EndedCall<'call> {
+	pub check: &'call Check,
 	pub command: &'call ToolCommand,
 	pub directory: &'call Path,
+	pub is_unit: bool,
 	pub place: &'call CallPlace,
 	pub program: &'call str,
 	pub project_file: &'call ProjectFile,
@@ -41,21 +44,52 @@ impl EndedCall<'_> {
 		let rule = FindingRule {
 			warning_fails: self.command.warning_fails,
 		};
-		let (companion_list, finding_list): (Vec<Finding>, Vec<Finding>) = reading
+		let (apart_list, finding_list): (Vec<Finding>, Vec<Finding>) = reading
 			.parsed
 			.finding_list
 			.iter()
 			.cloned()
-			.partition(|finding| self.place.is_companion(finding));
+			.partition(|finding| self.place.is_companion(finding) || self.is_left_out(finding));
 		let fails = |list: &[Finding]| list.iter().any(|finding| rule.fails(finding));
+		let is_all_apart = finding_list.is_empty() && fails(&apart_list);
+		let obstacle = self.obstacle(code, reading);
+		let passed = has_pass_code || (is_all_apart && obstacle.is_none());
 		Answer {
 			code,
-			passed: has_pass_code || (finding_list.is_empty() && fails(&companion_list)),
+			left_out: Excluded {
+				count: apart_list
+					.iter()
+					.filter(|finding| self.is_left_out(finding))
+					.count(),
+				obstacle: obstacle.filter(|_| is_all_apart && !passed).map(Box::new),
+			},
+			passed,
 			finding_list,
 			guess: Arc::clone(&reading.guess),
 			text: reading.parsed.text.clone(),
 			unread: reading.unread,
 		}
+	}
+
+	fn is_left_out(&self, finding: &Finding) -> bool {
+		self.is_unit
+			&& finding.path.as_ref().is_some_and(|path| {
+				path.is_relative()
+					&& self.check.file.excludes_by_itself(path)
+					&& self.place.root.join(path).exists()
+			})
+	}
+
+	fn obstacle(&self, code: i32, reading: &Reading) -> Option<Obstacle> {
+		if !self.is_unit {
+			return None;
+		}
+		reading.leftover.clone().map(Obstacle::Line).or_else(|| {
+			self.command
+				.finding_exit_list
+				.is_empty()
+				.then_some(Obstacle::Exit(code))
+		})
 	}
 
 	pub(crate) fn outcome(&self, step_end: StepEnd) -> LocalFuture<'_, CallOutcome> {
@@ -87,6 +121,7 @@ impl EndedCall<'_> {
 			let passed = exit_rule::passed(self.command, code);
 			let request = ReadingRequest {
 				captured,
+				is_unit: self.is_unit,
 				parser: &self.command.parser,
 				passed,
 				place: self.place,

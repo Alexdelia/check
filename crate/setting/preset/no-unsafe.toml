@@ -1,0 +1,6 @@
+description = "no unsafe Rust"
+file = ["*.rs"]
+stage = "commit"
+
+[preset]
+kind = "policy"

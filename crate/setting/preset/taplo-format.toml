@@ -1,0 +1,21 @@
+description = "TOML format by taplo"
+format = [
+	"taplo",
+	"format",
+	"--colors",
+	"never",
+	"--stdin-filepath={file}",
+	"-",
+]
+file = ["*.toml"]
+hint = "a file excluded in `taplo.toml` must be excluded in `check.toml` too"
+stage = "commit"
+
+[preset]
+config = [".taplo.toml", "taplo.toml"]
+config_flag = "--config"
+config_word = ["-c"]
+start = "outermost"
+
+[package]
+nix = ["taplo"]

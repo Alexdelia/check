@@ -7,7 +7,7 @@ use finding::Finding;
 use jiff::Timestamp;
 use once::Key;
 use plan::{PlanState, PlannedCheck, ReadyCheck, RecordedOutcome};
-use setting::CacheRule;
+use setting::{CacheRule, UnitRule};
 use verdict::{
 	CheckMemory, FailedGroup, FailedUnit, Failure, Judgment, Recall, Subject, VerdictStore,
 };
@@ -18,7 +18,7 @@ use crate::opened::Opened;
 #[derive(Debug)]
 pub(crate) enum Recalled {
 	Failed(Vec<Failure>),
-	Passed,
+	Passed(usize),
 	Unknown,
 }
 
@@ -58,6 +58,20 @@ impl GroupMemo {
 }
 
 impl Keeping {
+	fn keep_left_out(&self, key_map: &HashMap<&Subject, Key>) -> io::Result<()> {
+		if !matches!(self.planned.check.unit, UnitRule::Directory(_)) {
+			return Ok(());
+		}
+		let count_map = &self.judgment.left_out_map;
+		for subject in &self.judgment.passed_list {
+			if let Some(key) = key_map.get(subject) {
+				let count = count_map.get(subject).copied().unwrap_or_default();
+				self.store.keep_left_out(key, count, self.now)?;
+			}
+		}
+		Ok(())
+	}
+
 	pub(crate) fn keep_part(&self) -> io::Result<()> {
 		let check = &self.planned.check;
 		let PlanState::Ready(ready) = &self.planned.state else {
@@ -76,6 +90,7 @@ impl Keeping {
 			.chain(ready.binary_list.iter().copied())
 			.collect();
 		memory.keep_pass(&passed_list, self.now)?;
+		self.keep_left_out(&key_map)?;
 		let mut group_memo = GroupMemo::default();
 		for failed in &self.judgment.failed_list {
 			let Some(key) = key_map.get(&failed.subject) else {
@@ -169,8 +184,8 @@ fn recall_all(
 		return Ok(Recalled::Unknown);
 	}
 	let memory = store.memory(&ready.identity, ready.age_limit)?;
-	let unit_set: BTreeSet<Key> = ready.run_list.iter().map(|unit| unit.key).collect();
-	let mut group = FailedGroup::new(&memory, unit_set, now);
+	let key_list: Vec<Key> = ready.run_list.iter().map(|unit| unit.key).collect();
+	let mut group = FailedGroup::new(&memory, key_list.iter().copied().collect(), now);
 	let mut failure_list = Vec::new();
 	for unit in &ready.run_list {
 		match memory.recall(&unit.key, now)? {
@@ -182,7 +197,10 @@ fn recall_all(
 		}
 	}
 	let (outcome, answer) = if failure_list.is_empty() {
-		(RecordedOutcome::Passed, Recalled::Passed)
+		{
+			let count = store.left_out_count(&key_list, now)?;
+			(RecordedOutcome::Passed, Recalled::Passed(count))
+		}
 	} else {
 		(RecordedOutcome::Failed, Recalled::Failed(failure_list))
 	};

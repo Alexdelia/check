@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use crate::{Failure, Remark, Subject, UnitEnd};
@@ -7,6 +7,7 @@ use crate::{Failure, Remark, Subject, UnitEnd};
 pub struct Judgment {
 	pub end: JudgeEnd,
 	pub failed_list: Vec<FailedUnit>,
+	pub left_out_map: BTreeMap<Subject, usize>,
 	pub note: Option<String>,
 	pub passed_list: Vec<Subject>,
 	pub remark_list: Vec<Remark>,
@@ -68,8 +69,23 @@ impl Judgment {
 	pub fn without(mut self, subject_set: &BTreeSet<Subject>) -> Self {
 		self.failed_list
 			.retain(|failed| !subject_set.contains(&failed.subject));
+		self.left_out_map
+			.retain(|subject, _| !subject_set.contains(subject));
 		self.passed_list
 			.retain(|subject| !subject_set.contains(subject));
 		self
+	}
+
+	#[must_use]
+	pub const fn without_unit(end: JudgeEnd, text: String) -> Self {
+		Self {
+			end,
+			failed_list: Vec::new(),
+			left_out_map: BTreeMap::new(),
+			note: None,
+			passed_list: Vec::new(),
+			remark_list: Vec::new(),
+			text,
+		}
 	}
 }

@@ -4,9 +4,11 @@ use std::time::Duration;
 use finding::Parser;
 use policy::{CommitMessage, Policy, ProhibitedPattern};
 
+use crate::preset::{Catalog, Plain, PresetBuild, PresetJudge};
+use crate::preset_sign::{PresetSign, sign};
 use crate::{
 	CacheRule, FileArgument, Kind, Preset, PresetFile, PresetInput, PresetReach, PresetUnit, Stage,
-	TestRule, ToolCommand, ToolFormat,
+	Subject, TestRule, ToolCommand, ToolFormat,
 };
 
 const ANY_FILE: PresetFile = PresetFile {
@@ -16,56 +18,65 @@ const ANY_FILE: PresetFile = PresetFile {
 	text: true,
 };
 
+pub(crate) const SAMPLE_CATALOG: Catalog = Catalog {
+	find: |name| PRESET_LIST.iter().find(|preset| preset.name == name),
+	name_list: || PRESET_LIST.iter().map(|preset| preset.name).collect(),
+};
+
+pub(crate) const SAMPLE_SIGN_LIST: &[PresetSign] = &[
+	sign("limit", &["*.sh"]),
+	sign("pattern", &["**"]),
+	sign("shell-lint", &["*.sh"]),
+	sign("tidy", &["*.nix"]),
+	sign("suite", &["Cargo.toml"]),
+];
+
 const BASE: Preset = Preset {
-	build: |_| Ok(newline()),
+	judge: plain(|_| Ok(newline())),
 	cache: CacheRule::Content,
-	config_detect: &[],
-	config_place: &[],
 	description: "sample",
-	detect: &[],
 	env: &[],
 	file: ANY_FILE,
+	fix: false,
 	hint: None,
 	lane: None,
 	name: "",
 	network: false,
 	option: &[],
 	program: None,
-	reach: |_| PresetReach::default(),
 	slot: None,
 	stage: Stage::Commit,
+	subject: Subject::Policy,
 	unit: PresetUnit::File,
 };
 
-pub(crate) const SAMPLE_PRESET_LIST: &[Preset] = &[
+const PRESET_LIST: &[Preset] = &[
 	Preset {
 		name: "newline",
 		..BASE
 	},
 	Preset {
-		build: limit,
-		detect: &["*.sh"],
+		judge: plain(limit),
 		name: "limit",
 		option: &["limit"],
 		..BASE
 	},
 	Preset {
-		build: |_| Ok(message()),
+		judge: plain(|_| Ok(message())),
 		name: "message",
 		stage: Stage::Message,
+		subject: Subject::Message,
 		..BASE
 	},
 	Preset {
-		build: pattern,
-		detect: &["**"],
+		judge: plain(pattern),
 		name: "pattern",
 		option: &["pattern"],
 		..BASE
 	},
 	Preset {
-		build: |input| Ok(shell_lint(input)),
+		judge: plain(|input| Ok(shell_lint(input))),
 		description: "find mistakes in shell scripts",
-		detect: &["*.sh"],
 		env: &["LINT_OPTION"],
 		file: PresetFile {
 			exclude: &["*.generated.sh"],
@@ -76,22 +87,22 @@ pub(crate) const SAMPLE_PRESET_LIST: &[Preset] = &[
 		hint: Some("read the wiki"),
 		name: "shell-lint",
 		program: Some("shell-lint"),
+		subject: Subject::PresetCommand,
 		..BASE
 	},
 	Preset {
-		build: |_| Ok(tidy()),
-		detect: &["*.nix"],
+		judge: plain(|_| Ok(tidy())),
 		file: PresetFile {
 			include: &["*.nix"],
 			..ANY_FILE
 		},
 		name: "tidy",
 		program: Some("tidy"),
+		subject: Subject::PresetFormat,
 		..BASE
 	},
 	Preset {
-		build: |input| Ok(suite(input)),
-		detect: &["Cargo.toml"],
+		judge: plain(|input| Ok(suite(input))),
 		file: PresetFile {
 			exclude: &["*.md"],
 			..ANY_FILE
@@ -102,36 +113,41 @@ pub(crate) const SAMPLE_PRESET_LIST: &[Preset] = &[
 		program: Some("cargo"),
 		slot: Some(4),
 		stage: Stage::Push,
+		subject: Subject::PresetCommand,
 		unit: PresetUnit::Project,
 		..BASE
 	},
 	Preset {
-		build: |_| Ok(web()),
+		judge: plain(|_| Ok(web())),
 		name: "web",
 		network: true,
 		stage: Stage::Push,
+		subject: Subject::PresetCommand,
 		unit: PresetUnit::Project,
 		..BASE
 	},
 	Preset {
-		build: |_| Ok(web()),
+		judge: plain(|_| Ok(web())),
 		cache: CacheRule::For(Duration::from_mins(5)),
 		name: "web-short",
 		network: true,
 		stage: Stage::Push,
+		subject: Subject::PresetCommand,
 		unit: PresetUnit::Project,
 		..BASE
 	},
 	Preset {
-		build: |input| Ok(unit_test(input)),
+		judge: plain(|input| Ok(unit_test(input))),
 		name: "unit-test",
 		stage: Stage::Push,
+		subject: Subject::Test,
 		unit: PresetUnit::Project,
 		..BASE
 	},
 	Preset {
-		build: |input| Ok(reader(input)),
+		judge: plain(|input| Ok(reader(input))),
 		name: "reader",
+		subject: Subject::PresetCommand,
 		..BASE
 	},
 ];
@@ -183,6 +199,10 @@ fn pattern(input: &PresetInput<'_>) -> Result<Kind, String> {
 		message: None,
 		pattern: given.to_owned(),
 	})))
+}
+
+const fn plain(build: Plain) -> PresetJudge {
+	PresetJudge::new(PresetBuild::Plain(build), |_, _| PresetReach::default())
 }
 
 fn reader(input: &PresetInput<'_>) -> Kind {

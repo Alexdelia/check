@@ -19,18 +19,13 @@ pub(crate) struct JudgedFile {
 #[derive(Debug)]
 struct FolderRule {
 	beside: bool,
-	directory: PathBuf,
 	in_project: bool,
 	root: PathBuf,
 }
 
 impl FolderRule {
-	fn folder(&self, path: &Path) -> PathBuf {
-		let wanted = if self.beside {
-			path.parent().unwrap_or(&self.directory)
-		} else {
-			&self.directory
-		};
+	fn folder(&self, path: &Path, own: &Path) -> PathBuf {
+		let wanted = path.parent().filter(|_| self.beside).unwrap_or(own);
 		if self.in_project {
 			existing_folder(&self.root, wanted)
 		} else {
@@ -41,7 +36,6 @@ impl FolderRule {
 	fn new(request: &FormatRequest<'_>) -> Self {
 		Self {
 			beside: request.format.beside,
-			directory: request.check.directory.clone(),
 			in_project: request.format.stdin,
 			root: request.root.to_path_buf(),
 		}
@@ -72,17 +66,23 @@ pub(crate) fn judged_file_list<'run>(
 	request: &'run FormatRequest<'run>,
 ) -> LocalFuture<'run, Result<Vec<Arc<JudgedFile>>, String>> {
 	Box::pin(async move {
-		let path_set = path_set(request)?;
+		let place_list: Vec<(PathBuf, PathBuf)> = path_set(request)?
+			.into_iter()
+			.map(|path| {
+				let folder = request.check.folder_of(&path).to_path_buf();
+				(path, folder)
+			})
+			.collect();
 		let reader = Arc::clone(request.reader);
 		let rule = FolderRule::new(request);
 		flat(
 			on_thread(move || {
-				path_set
+				place_list
 					.into_iter()
-					.map(|path| {
+					.map(|(path, folder)| {
 						Ok(Arc::new(JudgedFile {
 							content: content(&reader, &path)?,
-							folder: rule.folder(&path),
+							folder: rule.folder(&path, &folder),
 							path,
 						}))
 					})

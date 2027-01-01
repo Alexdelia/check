@@ -1,0 +1,6 @@
+description = "no Rust lint turned off in place"
+file = ["*.rs"]
+stage = "commit"
+
+[preset]
+kind = "policy"

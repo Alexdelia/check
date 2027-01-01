@@ -1,5 +1,5 @@
-const LENGTH_LIMIT: usize = 64;
-const RESERVED_LIST: [&str; 20] = [
+pub(crate) const LENGTH_LIMIT: usize = 64;
+pub(crate) const RESERVED_LIST: [&str; 21] = [
 	"audit",
 	"cache",
 	"completion",
@@ -17,6 +17,7 @@ const RESERVED_LIST: [&str; 20] = [
 	"replay",
 	"report",
 	"run",
+	"schema",
 	"shell",
 	"status",
 	"target-runner",

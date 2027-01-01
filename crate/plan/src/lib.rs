@@ -19,6 +19,7 @@ mod git_history;
 mod git_history_test;
 mod held_file;
 mod identity;
+mod idle_choice;
 mod idle_glob;
 #[cfg(test)]
 mod idle_glob_test;
@@ -93,6 +94,8 @@ mod scope_test;
 mod selection_memory;
 #[cfg(test)]
 mod selection_memory_test;
+mod stored_answer;
+mod stored_left_out;
 mod submodule_text;
 #[cfg(test)]
 mod submodule_text_test;
@@ -103,6 +106,9 @@ mod survey_test;
 mod test_support;
 mod tool;
 mod unit;
+mod unit_folder;
+#[cfg(test)]
+mod unit_folder_test;
 mod unit_key;
 mod unread_store;
 mod unrecorded_path;

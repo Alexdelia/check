@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -7,8 +8,11 @@ use policy::Policy;
 use crate::check_key::unusable_key;
 use crate::check_table::CheckTable;
 use crate::check_value::CheckValue;
+use crate::folder_choice::FolderSource;
 use crate::glob_cache::GlobCache;
+use crate::gone_key::shares_free_slot;
 use crate::origin::Origin;
+use crate::preset::Catalog;
 use crate::preset_kind::PresetKind;
 use crate::project_view::ProjectView;
 use crate::selection::{Selection, SelectionSource};
@@ -22,8 +26,8 @@ const NETWORK_PASS_AGE: Duration = Duration::from_hours(24);
 
 pub(crate) struct CheckBuilder<'text> {
 	pub cache: GlobCache,
+	pub catalog: Catalog,
 	pub exclude: Arc<PartialExclude>,
-	pub preset_list: &'text [Preset],
 	pub project: ProjectView<'text>,
 	pub timeout: Duration,
 }
@@ -35,10 +39,12 @@ impl CheckBuilder<'_> {
 		value: &CheckValue,
 		preset: Option<&Preset>,
 		(kind, selection, stage): (Kind, Selection, Stage),
+		folder_set: BTreeSet<PathBuf>,
 	) -> Check {
 		let network = value
 			.network
 			.unwrap_or_else(|| preset.is_some_and(|found| found.network));
+		let given_slot = value.slot.filter(|_| !shares_free_slot(&kind));
 		Check {
 			after_list: value.after.clone().unwrap_or_default(),
 			cache: cache(value.cache, preset, network),
@@ -50,13 +56,14 @@ impl CheckBuilder<'_> {
 			env_map: value.env.clone(),
 			exclude_list: selection.exclude_list,
 			file: selection.file,
+			folder_set,
 			glob_list: selection.glob_list,
 			hint: value
 				.hint
 				.clone()
 				.or_else(|| preset.and_then(|found| found.hint).map(str::to_owned)),
 			input: selection.input,
-			is_slot_fixed: value.slot.is_some(),
+			is_slot_fixed: given_slot.is_some(),
 			kind,
 			lane: value
 				.lane
@@ -67,8 +74,11 @@ impl CheckBuilder<'_> {
 			pass_env_list: pass_env_list(value.pass_env.as_deref(), preset),
 			preset: preset.map(|found| found.name.to_owned()),
 			recorded: selection.recorded,
-			slot: value.slot.or_else(|| preset?.slot),
+			slot: given_slot.or_else(|| preset?.slot),
 			stage,
+			start: preset
+				.and_then(|found| found.judge.tool())
+				.map_or_default(|tool| tool.start),
 			timeout: Some(value.timeout.unwrap_or(self.timeout)),
 			unit: selection.unit,
 		}
@@ -76,9 +86,12 @@ impl CheckBuilder<'_> {
 
 	pub(crate) fn check(&self, table: &CheckTable<'_>) -> Result<Option<Check>, SettingError> {
 		let value = CheckValue::read(table, &self.project)?;
-		let origin = Origin::find(table, &value, self.preset_list)?;
-		let built = self.kind(table, &value, &origin);
-		verify_key(table, &origin, built.as_ref().ok().map(|(kind, _)| kind))?;
+		let origin = Origin::find(table, &value, self.catalog)?;
+		let folder_set = self
+			.folder_set(&value, &origin)
+			.map_err(|cause| table.place.error(cause))?;
+		let built = self.kind(table, &value, &origin, &folder_set);
+		verify_key(table, &origin, built.is_ok())?;
 		if value.enable == Some(false) {
 			return Ok(None);
 		}
@@ -99,7 +112,23 @@ impl CheckBuilder<'_> {
 			&value,
 			origin.preset(),
 			(kind, selection, stage),
+			folder_set,
 		)))
+	}
+
+	fn folder_set(
+		&self,
+		value: &CheckValue,
+		origin: &Origin<'_>,
+	) -> Result<BTreeSet<PathBuf>, String> {
+		FolderSource {
+			cache: &self.cache,
+			global_exclude: &self.exclude,
+			preset: origin.preset(),
+			project: &self.project,
+			value,
+		}
+		.folder_set()
 	}
 
 	fn kind(
@@ -107,12 +136,14 @@ impl CheckBuilder<'_> {
 		table: &CheckTable<'_>,
 		value: &CheckValue,
 		origin: &Origin<'_>,
+		folder_set: &BTreeSet<PathBuf>,
 	) -> Result<(Kind, PresetReach), SettingError> {
 		match *origin {
 			Origin::Command(argv) => Ok((own_command(argv), PresetReach::default())),
 			Origin::Format(argv) => Ok((own_format(argv), PresetReach::default())),
 			Origin::Preset(preset) => {
-				PresetKind::new(preset, table, value, &self.project)?.build(table, value)
+				PresetKind::new(preset, table, value, (&self.project, folder_set))?
+					.build(table, value)
 			}
 		}
 	}
@@ -176,9 +207,12 @@ fn stage(
 fn verify_key(
 	table: &CheckTable<'_>,
 	origin: &Origin<'_>,
-	kind: Option<&Kind>,
+	is_built: bool,
 ) -> Result<(), SettingError> {
-	let subject = Subject::of(origin, kind);
+	let subject = match *origin {
+		Origin::Preset(_) if !is_built => Subject::PresetCommand,
+		Origin::Command(_) | Origin::Format(_) | Origin::Preset(_) => Subject::of(origin),
+	};
 	let mut entry_list: Vec<_> = table.entry_map.values().collect();
 	entry_list.sort_by_key(|entry| entry.key_place.offset);
 	entry_list

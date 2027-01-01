@@ -1,0 +1,18 @@
+description = "flake outputs build"
+command = [
+	"nix",
+	"--extra-experimental-features",
+	"nix-command flakes",
+	"build",
+	"--no-link",
+	"--no-update-lock-file",
+	"--print-build-logs",
+]
+finding_exit = [1]
+parser = { pattern = '^\s*error: (?P<message>\S.*)$' }
+pass_env = ["NIX_CONFIG"]
+program = ["git"]
+stage = "push"
+
+[preset]
+kind = "output"

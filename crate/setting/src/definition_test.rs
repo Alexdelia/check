@@ -4,13 +4,14 @@ use std::time::Duration;
 
 use finding::Parser;
 
+use crate::folder_choice::marked_by;
 use crate::test_support::sample_load::{command_of, only_check};
 use crate::{
-	ArgvGroup, CacheRule, Check, FileArgument, FileRule, Kind, PartialExclude, Stage, ToolCommand,
-	ToolFormat, UnitRule,
+	ArgvGroup, CacheRule, Check, CommandGroup, DirectoryRule, FileArgument, FileRule, Kind,
+	PartialExclude, Stage, ToolCommand, ToolFormat, UnitFolder, UnitRule,
 };
 
-const CHECK_CHANGE_LIST: [fn(&mut Check); 17] = [
+const CHECK_CHANGE_LIST: [fn(&mut Check); 20] = [
 	|check| check.cache = CacheRule::Never,
 	|check| check.cache = CacheRule::For(Duration::from_secs(1)),
 	|check| check.directory = PathBuf::from("a"),
@@ -36,16 +37,24 @@ const CHECK_CHANGE_LIST: [fn(&mut Check); 17] = [
 	|check| check.network = true,
 	|check| check.pass_env_list.push("A".to_owned()),
 	|check| check.recorded = true,
+	|check| check.start = DirectoryRule::Nearest,
+	|check| check.start = DirectoryRule::Outermost,
+	|check| {
+		check.start = DirectoryRule::Nearest;
+		check.folder_set = [PathBuf::from("a")].into();
+	},
 	|check| check.unit = UnitRule::Project,
 	|check| {
-		check.unit = UnitRule::Directory {
-			marker: "a".to_owned(),
-		};
+		check.unit = UnitRule::Directory(UnitFolder {
+			marker_list: marked_by("a"),
+			rule: DirectoryRule::Nearest,
+		});
 	},
 ];
 
-const COMMAND_CHANGE_LIST: [fn(&mut ToolCommand); 15] = [
+const COMMAND_CHANGE_LIST: [fn(&mut ToolCommand); 16] = [
 	|command| command.argv.push("a".to_owned()),
+	|command| command.argv_group_list.push(CommandGroup::default()),
 	|command| command.config_name_list.push("a".to_owned()),
 	|command| command.config_path_list.push(PathBuf::from("a")),
 	|command| command.file_argument = FileArgument::Unused,

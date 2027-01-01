@@ -1,8 +1,10 @@
-use crate::check_key::{CHECK_KEY_LIST, unknown_check_key, unknown_preset};
+use crate::check_key::{unknown_check_key, unknown_preset};
 use crate::check_table::CheckTable;
 use crate::check_value::CheckValue;
 use crate::closest::suggestion;
+use crate::key::{check_key_list, is_check_key};
 use crate::origin_conflict::reject_conflict;
+use crate::preset::Catalog;
 use crate::{Preset, SettingError};
 
 #[derive(Clone, Copy, Debug)]
@@ -16,7 +18,7 @@ impl<'text> Origin<'text> {
 	pub(crate) fn find(
 		table: &CheckTable<'_>,
 		value: &'text CheckValue,
-		preset_list: &'text [Preset],
+		catalog: Catalog,
 	) -> Result<Self, SettingError> {
 		reject_conflict(table)?;
 		if let Some(argv) = value.command.as_deref() {
@@ -26,11 +28,9 @@ impl<'text> Origin<'text> {
 			return Ok(Self::Format(argv));
 		}
 		let name = value.preset.as_deref().unwrap_or(table.name);
-		preset_list
-			.iter()
-			.find(|preset| preset.name == name)
+		(catalog.find)(name)
 			.map(Self::Preset)
-			.ok_or_else(|| missing(table, value, name, preset_list))
+			.ok_or_else(|| missing(table, value, name, catalog))
 	}
 
 	pub(crate) const fn preset(self) -> Option<&'text Preset> {
@@ -45,24 +45,24 @@ fn missing(
 	table: &CheckTable<'_>,
 	value: &CheckValue,
 	name: &str,
-	preset_list: &[Preset],
+	catalog: Catalog,
 ) -> SettingError {
 	if let Some(entry) = table.entry_map.get("preset").or(table.listed.as_ref()) {
-		return unknown_preset(entry, name, preset_list);
+		return unknown_preset(entry, name, &(catalog.name_list)());
 	}
 	if let Some(entry) = table
 		.entry_map
 		.values()
-		.find(|entry| !CHECK_KEY_LIST.contains(&entry.key))
+		.find(|entry| !is_check_key(entry.key))
 	{
-		return unknown_check_key(entry, name, None, &CHECK_KEY_LIST);
+		return unknown_check_key(entry, name, None, &check_key_list());
 	}
 	if value.enable == Some(false) && table.entry_map.len() == 1 {
 		return table
 			.place
 			.error(format!("there is no check '{name}' to disable"));
 	}
-	let name_list: Vec<&str> = preset_list.iter().map(|preset| preset.name).collect();
+	let name_list = (catalog.name_list)();
 	let advice = "add 'command', 'format' or 'preset'";
 	table
 		.place

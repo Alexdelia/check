@@ -1,7 +1,7 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use setting::{CacheRule, Check, FileRule, Kind, Stage, ToolCommand, UnitRule};
+use setting::{CacheRule, Check, DirectoryRule, FileRule, Kind, Stage, ToolCommand, UnitRule};
 
 pub(crate) fn command(argv: &[&str]) -> Check {
 	of_kind(Kind::Command(ToolCommand {
@@ -19,6 +19,7 @@ pub(crate) fn of_kind(kind: Kind) -> Check {
 		env_map: BTreeMap::new(),
 		exclude_list: Vec::new(),
 		file: FileRule::default(),
+		folder_set: BTreeSet::new(),
 		glob_list: Vec::new(),
 		hint: None,
 		input: None,
@@ -32,6 +33,7 @@ pub(crate) fn of_kind(kind: Kind) -> Check {
 		recorded: false,
 		slot: None,
 		stage: Stage::Push,
+		start: DirectoryRule::Root,
 		timeout: None,
 		unit: UnitRule::Project,
 	}

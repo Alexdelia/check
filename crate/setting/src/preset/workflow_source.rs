@@ -1,11 +1,12 @@
 use regex::Regex;
 
-use crate::{FileRule, PresetInput, PresetReach};
+use crate::preset::tool_argv::owned;
+use crate::{FileRule, PresetFile, PresetInput, PresetReach};
 
 const SOURCE: &str = r#"(?m)(?:^|[\s;&|({'"])(?:\.|source)[ \t]+[^\s;&|]"#;
 
-pub(super) fn source_reach(input: &PresetInput<'_>, include_list: &[&str]) -> PresetReach {
-	let include: Vec<String> = include_list.iter().map(|&text| text.to_owned()).collect();
+pub(super) fn source_reach(file: &PresetFile, input: &PresetInput<'_>) -> PresetReach {
+	let include = owned(file.include);
 	let (Ok(rule), Ok(pattern)) = (FileRule::new(&include, &[]), Regex::new(SOURCE)) else {
 		return PresetReach::every_file();
 	};

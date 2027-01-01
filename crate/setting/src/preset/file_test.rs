@@ -1,7 +1,15 @@
 use std::path::Path;
 
 use crate::preset::test_support::{Request, found};
-use crate::{FileRule, Kind, Preset, PresetUnit, cargo_code, preset_list};
+use crate::preset_sign::SIGN_LIST;
+use crate::{FileRule, Kind, Preset, PresetUnit, cargo_code, preset, preset_list};
+
+fn detected(name: &str) -> &'static [&'static str] {
+	SIGN_LIST
+		.iter()
+		.find(|sign| sign.preset == name)
+		.map_or(&[], |sign| sign.file)
+}
 
 fn owned(text_list: &[&str]) -> Vec<String> {
 	text_list.iter().map(|&text| text.to_owned()).collect()
@@ -19,7 +27,10 @@ fn selects(name: &str, path: &str) -> bool {
 fn every_glob_compiles() {
 	for preset in preset_list() {
 		drop(rule(preset));
-		drop(FileRule::new(&owned(preset.detect), &[]).unwrap());
+	}
+	for sign in SIGN_LIST {
+		assert!(preset(sign.preset).is_some(), "{sign:?}");
+		drop(FileRule::new(&owned(sign.file), &[]).unwrap());
 	}
 }
 
@@ -85,7 +96,7 @@ fn every_configuration_file_of_cargo_deny_is_an_input() {
 		] {
 			assert!(selects(name, path), "{path}");
 		}
-		assert_eq!(found(name).detect, [".deny.toml", "deny.toml"]);
+		assert_eq!(detected(name), [".deny.toml", "deny.toml"]);
 	}
 }
 
@@ -186,21 +197,22 @@ fn script_without_extension_is_found_by_its_shebang() {
 #[test]
 fn one_formatter_is_proposed_per_kind_of_file() {
 	for name in ["coverage", "doctest", "machete", "nix-build", "pattern"] {
-		assert!(found(name).detect.is_empty(), "{name}");
+		assert!(detected(name).is_empty(), "{name}");
 	}
-	assert!(!found("taplo-format").detect.contains(&"*.toml"));
-	assert!(!found("tombi-format").detect.contains(&"*.toml"));
-	assert_eq!(found("test").detect, ["/Cargo.toml"]);
+	assert!(!detected("taplo-format").contains(&"*.toml"));
+	assert!(!detected("tombi-format").contains(&"*.toml"));
+	assert_eq!(detected("test"), ["/Cargo.toml"]);
 }
 
 #[test]
 fn only_policies_that_say_nothing_on_most_files_are_proposed() {
-	let proposed: Vec<&str> = preset_list()
+	let proposed: Vec<&str> = SIGN_LIST
 		.iter()
-		.filter(|preset| {
-			preset.program.is_none() && preset.detect.iter().any(|glob| !glob.contains(preset.name))
+		.filter(|sign| {
+			found(sign.preset).program.is_none()
+				&& sign.file.iter().any(|glob| !glob.contains(sign.preset))
 		})
-		.map(|preset| preset.name)
+		.map(|sign| sign.preset)
 		.collect();
 
 	assert_eq!(proposed, ["merge-conflict", "private-key", "syntax"]);
@@ -212,7 +224,7 @@ fn only_policies_that_say_nothing_on_most_files_are_proposed() {
 		"no-node",
 		"no-unsafe",
 	] {
-		let script = FileRule::new(&owned(found(name).detect), &[]).unwrap();
+		let script = FileRule::new(&owned(detected(name)), &[]).unwrap();
 
 		assert!(
 			script.selects(Path::new(&format!("dx/hook/{name}.bash"))),

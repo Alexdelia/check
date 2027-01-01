@@ -7,6 +7,7 @@ use verdict::Subject;
 
 use crate::CommandRequest;
 use crate::batch::batch_list;
+use crate::call_line::CallLine;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Target {
@@ -20,7 +21,13 @@ impl Target {
 	pub(crate) fn directory<'path>(&'path self, request: &CommandRequest<'path>) -> &'path Path {
 		match self {
 			Self::Directory(directory) => directory,
-			Self::FileList(_) | Self::Probe(_) | Self::Project => &request.check.directory,
+			Self::FileList(file_list) => {
+				file_list.first().map_or(&request.check.directory, |file| {
+					request.check.folder_of(file)
+				})
+			}
+			Self::Probe(file) => request.check.folder_of(file),
+			Self::Project => &request.check.directory,
 		}
 	}
 
@@ -45,7 +52,7 @@ pub(crate) fn takes_file(request: &CommandRequest<'_>) -> bool {
 	request.command.file_argument != FileArgument::Unused
 }
 
-pub(crate) fn target_list(request: &CommandRequest<'_>, argv: &[String]) -> Vec<Target> {
+pub(crate) fn target_list(request: &CommandRequest<'_>, line: &CallLine) -> Vec<Target> {
 	let mut target_list = Vec::new();
 	let mut file_list = Vec::new();
 	for subject in subject_set(request) {
@@ -55,11 +62,10 @@ pub(crate) fn target_list(request: &CommandRequest<'_>, argv: &[String]) -> Vec<
 			Subject::Project => target_list.push(Target::Project),
 		}
 	}
-	let given_list = if takes_file(request) || file_list.is_empty() {
-		batch_list(request, argv, file_list)
-	} else {
-		vec![file_list]
-	};
-	target_list.extend(given_list.into_iter().map(Target::FileList));
+	target_list.extend(
+		batch_list(request, line, file_list)
+			.into_iter()
+			.map(Target::FileList),
+	);
 	target_list
 }

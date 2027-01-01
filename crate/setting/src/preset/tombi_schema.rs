@@ -14,7 +14,7 @@ const FILE_SCHEME: &str = "file://";
 const MANIFEST_LIST: &[&str] = &["Cargo.toml", "pyproject.toml"];
 const REFERENCE_KEY_LIST: &[&str] = &["$ref", "url"];
 const SCHEME_END: &str = "://";
-pub(super) const TOMBI_CONFIG: &[&str] = &[
+const TOMBI_CONFIG: &[&str] = &[
 	".config/.tombi.toml",
 	".config/tombi.toml",
 	".tombi.toml",

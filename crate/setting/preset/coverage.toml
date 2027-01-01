@@ -1,0 +1,13 @@
+description = "Rust tests and their coverage"
+command = ["cargo-llvm-cov"]
+argument = ["--workspace"]
+lane = "cargo"
+slot = 4
+stage = "push"
+
+[preset]
+config_flag = "--config-file"
+kind = "test"
+
+[package]
+nix = ["cargo-llvm-cov", "cargo-nextest"]

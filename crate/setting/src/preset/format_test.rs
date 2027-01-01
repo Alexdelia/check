@@ -14,7 +14,7 @@ fn formatter_that_misjudges_an_excluded_file_on_stdin_gets_copies() {
 		})
 		.collect();
 
-	assert_eq!(copied, ["shfmt", "biome-format"]);
+	assert_eq!(copied, ["biome-format", "shfmt"]);
 	for name in copied {
 		let format = Request::default().format(name);
 

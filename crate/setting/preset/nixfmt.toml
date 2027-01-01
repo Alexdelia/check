@@ -1,0 +1,7 @@
+description = "Nix format"
+format = ["nixfmt", "--filename={file}", "-"]
+file = ["*.nix"]
+stage = "commit"
+
+[package]
+nix = ["nixfmt"]

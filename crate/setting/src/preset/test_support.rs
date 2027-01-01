@@ -40,9 +40,11 @@ impl Request {
 			argument: self.argument.as_deref(),
 			config: self.config.as_deref(),
 			directory: &self.directory,
+			folder_set: &BTreeSet::new(),
 			option_map: &self.option_map,
 			project: &ProjectView::new(&read, self.listed.then_some(listing)),
 			read: &|path| self.file_map.get(path).cloned(),
+			target: None,
 		})
 	}
 
@@ -52,7 +54,7 @@ impl Request {
 	}
 
 	pub(super) fn build(&self, name: &str) -> Result<Kind, String> {
-		self.apply(|input| (found(name).build)(input))
+		self.apply(|input| found(name).kind(input))
 	}
 
 	pub(super) fn command(&self, name: &str) -> ToolCommand {
@@ -98,7 +100,7 @@ impl Request {
 	}
 
 	pub(super) fn reach(&self, name: &str) -> PresetReach {
-		self.apply(|input| (found(name).reach)(input))
+		self.apply(|input| found(name).reach(input))
 	}
 
 	pub(super) fn show(&self) -> String {

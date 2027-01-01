@@ -1,0 +1,6 @@
+description = "nothing of the Node ecosystem"
+file = ["**"]
+stage = "commit"
+
+[preset]
+kind = "policy"

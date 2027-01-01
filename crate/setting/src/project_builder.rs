@@ -6,15 +6,17 @@ use crate::check_builder::CheckBuilder;
 use crate::check_table::CheckTable;
 use crate::entry::Entry;
 use crate::glob_cache::GlobCache;
+use crate::gone_key::gone_key_list;
 use crate::graph::{Graph, Node};
-use crate::idle_exclude::idle_exclude;
+use crate::lost_folder::lost_folder;
 use crate::merged::Merged;
 use crate::path_choice::PathChoice;
+use crate::preset::Catalog;
 use crate::project_view::ProjectView;
 use crate::repeated_judge::repeated_judge_list;
 use crate::shell_table::ShellTable;
 use crate::value_reader::only_negated_error;
-use crate::{Check, HookSetting, PartialExclude, Preset, Project, SettingError, ShellSetting};
+use crate::{Check, HookSetting, PartialExclude, Project, SettingError, ShellSetting};
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_mins(9);
 const DISABLED_WARNING: &str = "no check to run: 'enable = false' turns every check off";
@@ -22,7 +24,7 @@ const EMPTY_WARNING: &str = "no check to run: list presets in 'preset' or write 
 
 pub(crate) fn project(
 	merged: &Merged<'_>,
-	preset_list: &[Preset],
+	catalog: Catalog,
 	view: ProjectView<'_>,
 	source_list: Vec<PathBuf>,
 ) -> Result<Project, SettingError> {
@@ -32,7 +34,7 @@ pub(crate) fn project(
 	let builder = CheckBuilder {
 		cache,
 		exclude: Arc::clone(&exclude),
-		preset_list,
+		catalog,
 		project: view,
 		timeout: timeout(merged)?,
 	};
@@ -44,7 +46,13 @@ pub(crate) fn project(
 	for table in &merged.check_list {
 		match builder.check(table) {
 			Ok(Some(check)) => {
-				idle_list.extend(idle_exclude(table, &check));
+				idle_list.extend(gone_key_list(table, &check));
+				idle_list.extend(lost_folder(
+					table,
+					&check,
+					&merged.exclude_list,
+					&builder.project,
+				));
 				check_list.push(check);
 				enabled_list.push(table);
 			}

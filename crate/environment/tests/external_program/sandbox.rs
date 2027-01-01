@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, Permissions};
@@ -9,7 +9,7 @@ use capture::{Call, Capture as _, Captured, System};
 use environment::{Caller, CheckEnvironment, EnvironmentSource, Place};
 use jiff::Timestamp;
 use once::Store;
-use setting::{CacheRule, Check, FileRule, Kind, Stage, ToolCommand, UnitRule};
+use setting::{CacheRule, Check, DirectoryRule, FileRule, Kind, Stage, ToolCommand, UnitRule};
 use shell::ShellEnv;
 use tempfile::TempDir;
 
@@ -141,6 +141,7 @@ pub(crate) fn command(argv: &[&str]) -> Check {
 		env_map: BTreeMap::new(),
 		exclude_list: Vec::new(),
 		file: FileRule::default(),
+		folder_set: BTreeSet::new(),
 		glob_list: Vec::new(),
 		hint: None,
 		input: None,
@@ -157,6 +158,7 @@ pub(crate) fn command(argv: &[&str]) -> Check {
 		recorded: false,
 		slot: None,
 		stage: Stage::Push,
+		start: DirectoryRule::Root,
 		timeout: None,
 		unit: UnitRule::Project,
 	}

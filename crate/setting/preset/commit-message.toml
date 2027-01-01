@@ -1,0 +1,5 @@
+description = "commit message of 1 short ASCII line, shape by `pattern`"
+stage = "message"
+
+[preset]
+kind = "policy"

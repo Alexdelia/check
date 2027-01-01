@@ -1,0 +1,6 @@
+description = "TOML and JSON files parse"
+file = ["*.json", "*.toml"]
+stage = "commit"
+
+[preset]
+kind = "policy"

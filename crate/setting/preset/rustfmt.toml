@@ -1,0 +1,16 @@
+description = "Rust format"
+format = ["rustfmt", "--emit", "stdout", "--color", "never"]
+file = ["*.rs"]
+pass_env = ["RUSTUP_TOOLCHAIN"]
+stage = "commit"
+
+[preset]
+config = [".rustfmt.toml", "rustfmt.toml"]
+config_flag = "--config-path"
+home = [
+	"$XDG_CONFIG_HOME/rustfmt/.rustfmt.toml",
+	"$XDG_CONFIG_HOME/rustfmt/rustfmt.toml",
+	".rustfmt.toml",
+	"rustfmt.toml",
+]
+kind = "rustfmt"

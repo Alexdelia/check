@@ -1,0 +1,44 @@
+description = "Python types"
+command = [
+	"ty",
+	"check",
+	"--no-progress",
+	"--color",
+	"never",
+	"--output-format",
+	"sarif",
+]
+input = [
+	"*.ipynb",
+	"*.py",
+	"*.pyi",
+	"*.pyw",
+	".gitignore",
+	".ignore",
+	".python-version",
+	"poetry.lock",
+	"py.typed",
+	"pyproject.toml",
+	"requirements*.txt",
+	"ty.toml",
+	"uv.lock",
+]
+finding_exit = [1]
+hint = "packages are read from the first `python3` of the dev shell: a missing import is one it does not have"
+parser = "sarif"
+pass_env = ["CONDA_PREFIX", "PYTHONPATH", "VIRTUAL_ENV"]
+program = ["python3"]
+stage = "push"
+
+[preset]
+config_flag = "--config-file"
+home = [
+	"$XDG_CONFIG_HOME/git/config",
+	"$XDG_CONFIG_HOME/git/ignore",
+	".gitconfig",
+	"$XDG_CONFIG_HOME/ty/ty.toml",
+]
+package_env = ["CONDA_PREFIX", "PYTHONPATH", "VIRTUAL_ENV"]
+
+[package]
+nix = ["ty"]

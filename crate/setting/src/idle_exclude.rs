@@ -1,20 +1,23 @@
 use crate::check_table::CheckTable;
 use crate::input_line::InputLine;
+use crate::key::gone;
 use crate::path_choice::PathChoice;
 use crate::{Check, UnitRule};
 
 const EVERY_FILE: &str = "**";
+const EXCLUDE: &str = "exclude";
 
 pub(crate) fn idle_exclude(table: &CheckTable<'_>, check: &Check) -> Option<String> {
 	let entry = table
 		.entry_map
-		.get("exclude")
-		.filter(|_| check.unit != UnitRule::File)?;
+		.get(EXCLUDE)
+		.filter(|_| check.unit == UnitRule::Project)?;
 	let exclude = PathChoice::read(entry).ok()?;
 	let line = InputLine::instead_of(&exclude, table, &[EVERY_FILE]);
 	Some(format!(
-		"{place}: check.{name}: 'exclude' does nothing here, the command is given no files: {text} says which do not count{cause}",
+		"{place}: check.{name}: '{EXCLUDE}' does nothing here, {goes}: {text} says which do not count{cause}",
 		cause = line.cause,
+		goes = gone(EXCLUDE),
 		name = table.name,
 		place = entry.key_place.line_text(),
 		text = line.text

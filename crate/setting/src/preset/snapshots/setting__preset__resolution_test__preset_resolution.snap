@@ -1,0 +1,2364 @@
+---
+source: crate/setting/src/preset/resolution_test.rs
+expression: text
+---
+actionlint
+  alone
+    cache: Content
+    file: [] [] [] false
+    stage: Commit
+    unit: Project
+    description: Some("GitHub workflows lint")
+    input: Some("[\"/.github/actionlint.yaml\", \"/.github/actionlint.yml\", \"/.github/workflows/*.yaml\", \"/.github/workflows/*.yml\", \"action.yaml\", \"action.yml\"] [] [] false")
+    timeout: Some(540s)
+    argv: actionlint -no-color -oneline
+    file argument: Unused
+    finding exit: [1]
+    listing: ["**"]
+    optional program: ["pyflakes"]
+    parser: Gcc
+    pass exit: [0]
+    program: ["shellcheck"]
+  in a project
+    input: Some("[\"/.github/actionlint.yaml\", \"/.github/actionlint.yml\", \"/.github/workflows/*.yaml\", \"/.github/workflows/*.yml\", \"action.yaml\", \"action.yml\"] [] [] false + [\"**\"] [] [] false")
+  argument
+    argv: actionlint -no-color -oneline --given
+  config
+    argv: actionlint -no-color -oneline -config-file {root}/dx/given.toml
+    config path: ["dx/given.toml"]
+  directory
+    directory: "app"
+  exclude
+    check.toml:2:1: 'exclude' has no meaning on 'actionlint', it judges the whole project   help: leave files out of its input: input = ["!old/"]
+  file
+    check.toml:2:1: key 'file' has no meaning on 'actionlint', which gives 1 verdict for the project   help: add files it reads with 'input', '!pattern' there takes files away
+  input
+    input: Some("[\"/.github/actionlint.yaml\", \"/.github/actionlint.yml\", \"/.github/workflows/*.yaml\", \"/.github/workflows/*.yml\", \"action.yaml\", \"action.yml\", \"!*.md\"] [] [] false + [\"dx/**\", \"**\", \"!*.md\"] [] [] false")
+  marker
+    file: ["/.github/actionlint.yaml", "/.github/actionlint.yml", "/.github/workflows/*.yaml", "/.github/workflows/*.yml", "action.yaml", "action.yml"] [] [] false
+    unit: Directory(UnitFolder { marker_list: [ConfigName { path: "Cargo.toml", table: None }], rule: Nearest })
+    folder: {"", "app", "old"}
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["TWO"]
+    slot: Some(2)
+    slot is fixed: true
+    timeout: Some(180s)
+  parser
+    finding exit: [9]
+  program
+    program: ["shellcheck", "extra"]
+  fix
+    fix: Some(["own", "--fix"])
+  variant
+    argv: actionlint -no-color -oneline {variant}
+    variant: [["--one"], ["--two"]]
+advisory
+  alone
+    cache: For(86400s)
+    file: [] [] [] false
+    stage: Push
+    unit: Project
+    description: Some("known vulnerabilities of Rust dependencies")
+    input: Some("[\"**/.cargo/**\", \".deny.exceptions.toml\", \".deny.toml\", \"COPYING*\", \"Cargo.lock\", \"Cargo.toml\", \"LICENSE*\", \"deny.exceptions.toml\", \"deny.toml\", \"rust-toolchain\", \"rust-toolchain.toml\"] [] [] false")
+    network: true
+    pass env: ["RUSTUP_TOOLCHAIN"]
+    timeout: Some(540s)
+    argv: cargo-deny --locked --format json --color never check advisories
+    config: [".cargo/config", ".cargo/config.toml", "rust-toolchain", "rust-toolchain.toml"]
+    file argument: Unused
+    finding exit: [1]
+    home: [".cargo/config", ".cargo/config.toml"]
+    parser: CargoDeny
+    pass exit: [0]
+    program: ["cargo", "git", "rustc"]
+  in a project
+    input: Some("[\"**/.cargo/**\", \".deny.exceptions.toml\", \".deny.toml\", \"COPYING*\", \"Cargo.lock\", \"Cargo.toml\", \"LICENSE*\", \"deny.exceptions.toml\", \"deny.toml\", \"rust-toolchain\", \"rust-toolchain.toml\"] [] [] false + [\"**\"] [] [] false")
+    config path: ["app/TERM"]
+  argument
+    argv: cargo-deny --locked --format json --color never --given check advisories
+  config
+    input: Some("[\"**/.cargo/**\", \".deny.exceptions.toml\", \".deny.toml\", \"COPYING*\", \"Cargo.lock\", \"Cargo.toml\", \"LICENSE*\", \"deny.exceptions.toml\", \"deny.toml\", \"rust-toolchain\", \"rust-toolchain.toml\"] [] [] false")
+    argv: cargo-deny --locked --format json --color never --config {root}/dx/given.toml check advisories
+    config path: ["dx/given.toml", "app/TERM"]
+  directory
+    directory: "app"
+  exclude
+    check.toml:2:1: 'exclude' has no meaning on 'advisory', it judges the whole project   help: leave files out of its input: input = ["!old/"]
+  file
+    check.toml:2:1: key 'file' has no meaning on 'advisory', which gives 1 verdict for the project   help: add files it reads with 'input', '!pattern' there takes files away
+  input
+    input: Some("[\"**/.cargo/**\", \".deny.exceptions.toml\", \".deny.toml\", \"COPYING*\", \"Cargo.lock\", \"Cargo.toml\", \"LICENSE*\", \"deny.exceptions.toml\", \"deny.toml\", \"rust-toolchain\", \"rust-toolchain.toml\", \"!*.md\"] [] [] false + [\"dx/**\", \"**\", \"!*.md\"] [] [] false")
+  marker
+    file: ["**/.cargo/**", ".deny.exceptions.toml", ".deny.toml", "COPYING*", "Cargo.lock", "Cargo.toml", "LICENSE*", "deny.exceptions.toml", "deny.toml", "rust-toolchain", "rust-toolchain.toml"] [] [] false
+    unit: Directory(UnitFolder { marker_list: [ConfigName { path: "Cargo.toml", table: None }], rule: Nearest })
+    folder: {"", "app", "old"}
+  network
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["RUSTUP_TOOLCHAIN", "TWO"]
+    slot: Some(2)
+    slot is fixed: true
+    timeout: Some(180s)
+  parser
+    finding exit: [9]
+    parser: Gcc
+  program
+    program: ["cargo", "git", "rustc", "extra"]
+  fix
+    fix: Some(["own", "--fix"])
+  variant
+    argv: cargo-deny --locked --format json --color never check advisories {variant}
+    variant: [["--one"], ["--two"]]
+ascii-only
+  alone
+    cache: Content
+    file: ["**"] [] [] true
+    stage: Commit
+    unit: File
+    description: Some("only ASCII, Latin letters accepted in Markdown")
+    timeout: Some(540s)
+    policy: AsciiOnly
+  in a project
+  argument
+    check.toml:2:1: preset 'ascii-only' takes no 'argument'   help: remove 'argument'
+  config
+    check.toml:2:1: preset 'ascii-only' takes no 'config'   help: remove 'config'
+  directory
+    check.toml:2:1: key 'directory' has no meaning on the policy 'ascii-only'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  exclude
+    file: ["**", "!old/"] [] [] true
+  file
+    file: ["*.own"] [] [] true
+  input
+    check.toml:2:1: key 'input' has no meaning on the policy 'ascii-only'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  marker
+    check.toml:2:1: key 'marker' has no meaning on the policy 'ascii-only'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  network
+    check.toml:2:1: key 'network' has no meaning on the policy 'ascii-only'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  own
+    check.toml:5:1: key 'env' has no meaning on the policy 'ascii-only'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the policy 'ascii-only'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  program
+    check.toml:2:1: key 'program' has no meaning on the policy 'ascii-only'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the policy 'ascii-only'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the policy 'ascii-only'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+biome
+  alone
+    cache: Content
+    file: ["*.astro", "*.cjs", "*.code-workspace", "*.css", "*.cts", "*.gql", "*.graphql", "*.grit", "*.html", "*.js", "*.json", "*.jsonc", "*.jsx", "*.mjs", "*.mts", "*.scss", "*.svelte", "*.ts", "*.tsx", "*.vue", "*.webmanifest"] [] [] false
+    stage: Commit
+    unit: File
+    description: Some("TypeScript, JavaScript, JSON and CSS lint, format and import order")
+    timeout: Some(540s)
+    argv: biome check --colors=off --no-errors-on-unmatched --reporter=sarif --max-diagnostics=none --
+    config: [".biome.json", ".biome.jsonc", ".editorconfig", ".gitignore", ".ignore", "biome.json", "biome.jsonc", "package.json", "tsconfig.json", "turbo.json", "turbo.jsonc"]
+    finding exit: [1]
+    fix: Some(["biome", "check", "--colors=off", "--no-errors-on-unmatched", "--write", "--"])
+    home: ["$XDG_CONFIG_HOME/biome/.biome.json", "$XDG_CONFIG_HOME/biome/.biome.jsonc", "$XDG_CONFIG_HOME/biome/biome.json", "$XDG_CONFIG_HOME/biome/biome.jsonc"]
+    parser: Biome
+    pass exit: [0]
+  in a project
+    config path: ["dx/web.json"]
+  argument
+    argv: biome check --colors=off --no-errors-on-unmatched --reporter=sarif --max-diagnostics=none --given --
+    fix: Some(["biome", "check", "--colors=off", "--no-errors-on-unmatched", "--write", "--given", "--"])
+  config
+    argv: biome check --colors=off --no-errors-on-unmatched --reporter=sarif --max-diagnostics=none --config-path {root}/dx/given.toml --
+    config path: ["dx/given.toml"]
+    fix: Some(["biome", "check", "--colors=off", "--no-errors-on-unmatched", "--write", "--config-path", "{root}/dx/given.toml", "--"])
+  directory
+    directory: "app"
+  exclude
+    file: ["*.astro", "*.cjs", "*.code-workspace", "*.css", "*.cts", "*.gql", "*.graphql", "*.grit", "*.html", "*.js", "*.json", "*.jsonc", "*.jsx", "*.mjs", "*.mts", "*.scss", "*.svelte", "*.ts", "*.tsx", "*.vue", "*.webmanifest", "!old/"] [] [] false
+  file
+    file: ["*.own"] [] [] false
+  input
+    input: Some("[\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    check.toml:2:1: key 'marker' has no meaning on 'biome', which gives 1 verdict per file   help: a command with 'marker' takes 'input', not 'file'
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["TWO"]
+    slot: Some(2)
+    slot is fixed: true
+    timeout: Some(180s)
+  parser
+    finding exit: [9]
+    parser: Gcc
+  program
+    program: ["extra"]
+  fix
+    fix: Some(["own", "--fix"])
+  variant
+    argv: biome check --colors=off --no-errors-on-unmatched --reporter=sarif --max-diagnostics=none {variant} --
+    variant: [["--one"], ["--two"]]
+biome-format
+  alone
+    cache: Content
+    file: ["*.astro", "*.cjs", "*.code-workspace", "*.css", "*.cts", "*.gql", "*.graphql", "*.grit", "*.html", "*.js", "*.json", "*.jsonc", "*.jsx", "*.mjs", "*.mts", "*.scss", "*.svelte", "*.ts", "*.tsx", "*.vue", "*.webmanifest"] [] [] false
+    stage: Commit
+    unit: File
+    description: Some("TypeScript, JavaScript, JSON and CSS format")
+    hint: Some("the preset `biome` judges the format too, list 1 of them")
+    timeout: Some(540s)
+    argv: biome format --write --colors=off --no-errors-on-unmatched --
+    config: [".biome.json", ".biome.jsonc", ".editorconfig", ".gitignore", ".ignore", "biome.json", "biome.jsonc", "package.json", "tsconfig.json", "turbo.json", "turbo.jsonc"]
+    home: ["$XDG_CONFIG_HOME/biome/.biome.json", "$XDG_CONFIG_HOME/biome/.biome.jsonc", "$XDG_CONFIG_HOME/biome/biome.json", "$XDG_CONFIG_HOME/biome/biome.jsonc"]
+  in a project
+    config path: ["dx/web.json"]
+  argument
+    argv: biome format --write --colors=off --no-errors-on-unmatched --given --
+  config
+    argv: biome format --write --colors=off --no-errors-on-unmatched --config-path {root}/dx/given.toml --
+    config path: ["dx/given.toml"]
+  directory
+    directory: "app"
+  exclude
+    file: ["*.astro", "*.cjs", "*.code-workspace", "*.css", "*.cts", "*.gql", "*.graphql", "*.grit", "*.html", "*.js", "*.json", "*.jsonc", "*.jsx", "*.mjs", "*.mts", "*.scss", "*.svelte", "*.ts", "*.tsx", "*.vue", "*.webmanifest", "!old/"] [] [] false
+  file
+    file: ["*.own"] [] [] false
+  input
+    input: Some("[\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    check.toml:2:1: key 'marker' has no meaning on the preset 'biome-format'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["TWO"]
+    slot: Some(2)
+    slot is fixed: true
+    timeout: Some(180s)
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the preset 'biome-format'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout
+  program
+    program: ["extra"]
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the preset 'biome-format'   help: remove it, a formatter repairs what it reports
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the preset 'biome-format'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout
+clippy
+  alone
+    cache: Content
+    file: [] [] [] false
+    stage: Push
+    unit: Project
+    description: Some("Rust lint")
+    input: Some("[\"**\"] [([\"*.md\", \".envrc\", \".gitattributes\", \".gitignore\", \"/.github/**\", \"/check.toml\", \"LICENSE*\", \"!**/benches/**\", \"!**/examples/**\", \"!**/src/**\", \"!**/tests/**\"], \"\")] [] false")
+    lane: Some("cargo")
+    pass env: ["AR", "BINDGEN_EXTRA_CLANG_ARGS", "CARGO_BUILD_RUSTDOCFLAGS", "CARGO_BUILD_RUSTFLAGS", "CARGO_BUILD_TARGET", "CARGO_ENCODED_RUSTDOCFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_PROFILE_*", "CARGO_TARGET_*_LINKER", "CARGO_TARGET_*_RUNNER", "CARGO_TARGET_*_RUSTDOCFLAGS", "CARGO_TARGET_*_RUSTFLAGS", "CC", "CFLAGS", "CXX", "CXXFLAGS", "LDFLAGS", "LIBCLANG_PATH", "PKG_CONFIG*", "RUSTC", "RUSTC_BOOTSTRAP", "RUSTC_WORKSPACE_WRAPPER", "RUSTC_WRAPPER", "RUSTDOC", "RUSTDOCFLAGS", "RUSTFLAGS", "RUSTUP_TOOLCHAIN", "RUST_MIN_STACK"]
+    slot: Some(4)
+    timeout: Some(540s)
+    argv: cargo clippy --locked --message-format=json --workspace {variant} -- --cap-lints warn
+    compiles: true
+    config: [".cargo/config", ".cargo/config.toml", "rust-toolchain", "rust-toolchain.toml", ".clippy.toml", "clippy.toml"]
+    file argument: Unused
+    finding exit: [101]
+    fix: Some(["cargo", "clippy", "--locked", "--fix", "--allow-dirty", "--allow-staged", "--allow-no-vcs", "--workspace", "--all-targets", "--", "--deny", "warnings"])
+    home: [".cargo/config", ".cargo/config.toml"]
+    parser: Cargo
+    pass exit: [0]
+    program: ["cargo-clippy", "clippy-driver", "rustc"]
+    variant: [[], ["--all-targets"]]
+    warning fails: true
+  in a project
+  argument
+    argv: cargo clippy --locked --message-format=json --given {variant} -- --cap-lints warn
+    fix: Some(["cargo", "clippy", "--locked", "--fix", "--allow-dirty", "--allow-staged", "--allow-no-vcs", "--given", "--all-targets", "--", "--deny", "warnings"])
+  config
+    check.toml:2:1: preset 'clippy' takes no 'config'   help: remove 'config', its own keys: lint
+  directory
+    directory: "app"
+  exclude
+    check.toml:2:1: 'exclude' has no meaning on 'clippy', it judges the whole project   help: leave files out of its input: input = ["!old/"]
+  file
+    check.toml:2:1: key 'file' has no meaning on 'clippy', which gives 1 verdict for the project   help: add files it reads with 'input', '!pattern' there takes files away
+  input
+    input: Some("[\"**\", \"!*.md\"] [([\"*.md\", \".envrc\", \".gitattributes\", \".gitignore\", \"/.github/**\", \"/check.toml\", \"LICENSE*\", \"!**/benches/**\", \"!**/examples/**\", \"!**/src/**\", \"!**/tests/**\"], \"\")] [] false + [\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    file: ["**"] [(["*.md", ".envrc", ".gitattributes", ".gitignore", "/.github/**", "/check.toml", "LICENSE*", "!**/benches/**", "!**/examples/**", "!**/src/**", "!**/tests/**"], "")] [] false
+    unit: Directory(UnitFolder { marker_list: [ConfigName { path: "Cargo.toml", table: None }], rule: Nearest })
+    folder: {"", "app", "old"}
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["AR", "BINDGEN_EXTRA_CLANG_ARGS", "CARGO_BUILD_RUSTDOCFLAGS", "CARGO_BUILD_RUSTFLAGS", "CARGO_BUILD_TARGET", "CARGO_ENCODED_RUSTDOCFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_PROFILE_*", "CARGO_TARGET_*_LINKER", "CARGO_TARGET_*_RUNNER", "CARGO_TARGET_*_RUSTDOCFLAGS", "CARGO_TARGET_*_RUSTFLAGS", "CC", "CFLAGS", "CXX", "CXXFLAGS", "LDFLAGS", "LIBCLANG_PATH", "PKG_CONFIG*", "RUSTC", "RUSTC_BOOTSTRAP", "RUSTC_WORKSPACE_WRAPPER", "RUSTC_WRAPPER", "RUSTDOC", "RUSTDOCFLAGS", "RUSTFLAGS", "RUSTUP_TOOLCHAIN", "RUST_MIN_STACK", "TWO"]
+    timeout: Some(180s)
+    warning: ["check.toml:9: check.clippy: 'slot' does nothing here, it takes the processors that are free: take it out"]
+  parser
+    finding exit: [9]
+    parser: Gcc
+    warning fails: gone
+  program
+    program: ["cargo-clippy", "clippy-driver", "rustc", "extra"]
+  fix
+    fix: Some(["own", "--fix"])
+  variant
+    variant: [["--one"], ["--two"]]
+  lint
+    argv: cargo clippy --locked --message-format=json --workspace {variant} -- --cap-lints warn --deny clippy::todo
+    fix: Some(["cargo", "clippy", "--locked", "--fix", "--allow-dirty", "--allow-staged", "--allow-no-vcs", "--workspace", "--all-targets", "--", "--deny", "warnings", "--deny", "clippy::todo"])
+commit-message
+  alone
+    cache: Content
+    file: [] [] [] false
+    stage: Message
+    unit: File
+    description: Some("commit message of 1 short ASCII line, shape by `pattern`")
+    timeout: Some(540s)
+    policy: CommitMessage(CommitMessage { ascii: true, body: false, limit: 80, pattern: None })
+  in a project
+  argument
+    check.toml:2:1: preset 'commit-message' takes no 'argument'   help: remove 'argument', its own keys: ascii, body, limit, pattern
+  config
+    check.toml:2:1: preset 'commit-message' takes no 'config'   help: remove 'config', its own keys: ascii, body, limit, pattern
+  directory
+    check.toml:2:1: key 'directory' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, limit, pattern
+  exclude
+    check.toml:2:1: key 'exclude' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, limit, pattern
+  file
+    check.toml:2:1: key 'file' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, limit, pattern
+  input
+    check.toml:2:1: key 'input' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, limit, pattern
+  marker
+    check.toml:2:1: key 'marker' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, limit, pattern
+  network
+    check.toml:2:1: key 'network' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, limit, pattern
+  own
+    check.toml:5:1: key 'env' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, limit, pattern
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, limit, pattern
+  program
+    check.toml:2:1: key 'program' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, limit, pattern
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, limit, pattern
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, limit, pattern
+  ascii
+    policy: CommitMessage(CommitMessage { ascii: false, body: false, limit: 80, pattern: None })
+  body
+    policy: CommitMessage(CommitMessage { ascii: true, body: true, limit: 80, pattern: None })
+  limit
+    policy: CommitMessage(CommitMessage { ascii: true, body: false, limit: 7, pattern: None })
+  pattern
+    policy: CommitMessage(CommitMessage { ascii: true, body: false, limit: 80, pattern: Some("other") })
+coverage
+  alone
+    cache: Content
+    file: [] [] [] false
+    stage: Push
+    unit: Project
+    description: Some("Rust tests and their coverage")
+    input: Some("[\"**\"] [] [] false")
+    lane: Some("cargo")
+    pass env: ["AR", "BINDGEN_EXTRA_CLANG_ARGS", "CARGO_BUILD_RUSTDOCFLAGS", "CARGO_BUILD_RUSTFLAGS", "CARGO_BUILD_TARGET", "CARGO_ENCODED_RUSTDOCFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_PROFILE_*", "CARGO_TARGET_*_LINKER", "CARGO_TARGET_*_RUNNER", "CARGO_TARGET_*_RUSTDOCFLAGS", "CARGO_TARGET_*_RUSTFLAGS", "CC", "CFLAGS", "CXX", "CXXFLAGS", "LDFLAGS", "LIBCLANG_PATH", "PKG_CONFIG*", "RUSTC", "RUSTC_BOOTSTRAP", "RUSTC_WORKSPACE_WRAPPER", "RUSTC_WRAPPER", "RUSTDOC", "RUSTDOCFLAGS", "RUSTFLAGS", "RUSTUP_TOOLCHAIN", "RUST_MIN_STACK"]
+    slot: Some(4)
+    timeout: Some(540s)
+    test: TestRule { argument_list: ["--workspace"], config: None, coverage: Some(CoverageRule { function: 100.0, line: 100.0, region: 100.0 }), outside_list: [], profile: None, program_list: [] }
+  in a project
+  argument
+    test: TestRule { argument_list: ["--given"], config: None, coverage: Some(CoverageRule { function: 100.0, line: 100.0, region: 100.0 }), outside_list: [], profile: None, program_list: [] }
+  config
+    test: TestRule { argument_list: ["--workspace"], config: Some("dx/given.toml"), coverage: Some(CoverageRule { function: 100.0, line: 100.0, region: 100.0 }), outside_list: [], profile: None, program_list: [] }
+  directory
+    directory: "app"
+  exclude
+    check.toml:2:1: 'exclude' has no meaning on 'coverage', it judges the whole project   help: leave files out of its input: input = ["!old/"]
+  file
+    check.toml:2:1: key 'file' has no meaning on 'coverage', which gives 1 verdict for the project   help: add files it reads with 'input', '!pattern' there takes files away
+  input
+    input: Some("[\"**\", \"!*.md\"] [] [] false + [\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    file: ["**"] [(["*.md", ".envrc", ".gitattributes", ".gitignore", "/.github/**", "/check.toml", "LICENSE*", "!**/benches/**", "!**/examples/**", "!**/src/**", "!**/tests/**"], "")] [] false
+    unit: Directory(UnitFolder { marker_list: [ConfigName { path: "Cargo.toml", table: None }], rule: Nearest })
+    folder: {"", "app", "old"}
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["AR", "BINDGEN_EXTRA_CLANG_ARGS", "CARGO_BUILD_RUSTDOCFLAGS", "CARGO_BUILD_RUSTFLAGS", "CARGO_BUILD_TARGET", "CARGO_ENCODED_RUSTDOCFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_PROFILE_*", "CARGO_TARGET_*_LINKER", "CARGO_TARGET_*_RUNNER", "CARGO_TARGET_*_RUSTDOCFLAGS", "CARGO_TARGET_*_RUSTFLAGS", "CC", "CFLAGS", "CXX", "CXXFLAGS", "LDFLAGS", "LIBCLANG_PATH", "PKG_CONFIG*", "RUSTC", "RUSTC_BOOTSTRAP", "RUSTC_WORKSPACE_WRAPPER", "RUSTC_WRAPPER", "RUSTDOC", "RUSTDOCFLAGS", "RUSTFLAGS", "RUSTUP_TOOLCHAIN", "RUST_MIN_STACK", "TWO"]
+    timeout: Some(180s)
+    warning: ["check.toml:9: check.coverage: 'slot' does nothing here, it takes the processors that are free: take it out"]
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the preset 'coverage'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, marker, network, pass_env, preset, program, slot, stage, timeout, function, line, profile, region
+  program
+    test: TestRule { argument_list: ["--workspace"], config: None, coverage: Some(CoverageRule { function: 100.0, line: 100.0, region: 100.0 }), outside_list: [], profile: None, program_list: ["extra"] }
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the preset 'coverage'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, marker, network, pass_env, preset, program, slot, stage, timeout, function, line, profile, region
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the preset 'coverage'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, marker, network, pass_env, preset, program, slot, stage, timeout, function, line, profile, region
+  function
+    test: TestRule { argument_list: ["--workspace"], config: None, coverage: Some(CoverageRule { function: 90.5, line: 100.0, region: 100.0 }), outside_list: [], profile: None, program_list: [] }
+  line
+    test: TestRule { argument_list: ["--workspace"], config: None, coverage: Some(CoverageRule { function: 100.0, line: 80.0, region: 100.0 }), outside_list: [], profile: None, program_list: [] }
+  profile
+    test: TestRule { argument_list: ["--workspace"], config: None, coverage: Some(CoverageRule { function: 100.0, line: 100.0, region: 100.0 }), outside_list: [], profile: Some("ci"), program_list: [] }
+  region
+    test: TestRule { argument_list: ["--workspace"], config: None, coverage: Some(CoverageRule { function: 100.0, line: 100.0, region: 0.0 }), outside_list: [], profile: None, program_list: [] }
+deadnix
+  alone
+    cache: Content
+    file: ["*.nix"] [] [] false
+    stage: Commit
+    unit: File
+    description: Some("dead code in Nix")
+    timeout: Some(540s)
+    argv: deadnix --output-format json --fail --
+    finding exit: [1]
+    parser: Deadnix
+    pass exit: [0]
+    warning fails: true
+  in a project
+  argument
+    argv: deadnix --output-format json --fail --given --
+  config
+    check.toml:2:1: preset 'deadnix' takes no 'config'   help: remove 'config'
+  directory
+    directory: "app"
+  exclude
+    file: ["*.nix", "!old/"] [] [] false
+  file
+    file: ["*.own"] [] [] false
+  input
+    input: Some("[\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    check.toml:2:1: key 'marker' has no meaning on 'deadnix', which gives 1 verdict per file   help: a command with 'marker' takes 'input', not 'file'
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["TWO"]
+    slot: Some(2)
+    slot is fixed: true
+    timeout: Some(180s)
+  parser
+    finding exit: [9]
+    parser: Gcc
+    warning fails: gone
+  program
+    program: ["extra"]
+  fix
+    fix: Some(["own", "--fix"])
+  variant
+    argv: deadnix --output-format json --fail {variant} --
+    variant: [["--one"], ["--two"]]
+deny
+  alone
+    cache: Content
+    file: [] [] [] false
+    stage: Push
+    unit: Project
+    description: Some("licenses, bans and sources of Rust dependencies")
+    input: Some("[\"**/.cargo/**\", \".deny.exceptions.toml\", \".deny.toml\", \"COPYING*\", \"Cargo.lock\", \"Cargo.toml\", \"LICENSE*\", \"deny.exceptions.toml\", \"deny.toml\", \"rust-toolchain\", \"rust-toolchain.toml\"] [] [] false")
+    pass env: ["RUSTUP_TOOLCHAIN"]
+    timeout: Some(540s)
+    argv: cargo-deny --locked --offline --format json --color never check bans licenses sources
+    config: [".cargo/config", ".cargo/config.toml", "rust-toolchain", "rust-toolchain.toml"]
+    file argument: Unused
+    finding exit: [2, 4, 6, 8, 10, 12, 14]
+    home: [".cargo/config", ".cargo/config.toml"]
+    parser: CargoDeny
+    pass exit: [0]
+    program: ["cargo", "rustc"]
+  in a project
+    input: Some("[\"**/.cargo/**\", \".deny.exceptions.toml\", \".deny.toml\", \"COPYING*\", \"Cargo.lock\", \"Cargo.toml\", \"LICENSE*\", \"deny.exceptions.toml\", \"deny.toml\", \"rust-toolchain\", \"rust-toolchain.toml\"] [] [] false + [\"**\"] [] [] false")
+    config path: ["app/TERM"]
+  argument
+    argv: cargo-deny --locked --offline --format json --color never --given check bans licenses sources
+  config
+    input: Some("[\"**/.cargo/**\", \".deny.exceptions.toml\", \".deny.toml\", \"COPYING*\", \"Cargo.lock\", \"Cargo.toml\", \"LICENSE*\", \"deny.exceptions.toml\", \"deny.toml\", \"rust-toolchain\", \"rust-toolchain.toml\"] [] [] false")
+    argv: cargo-deny --locked --offline --format json --color never --config {root}/dx/given.toml check bans licenses sources
+    config path: ["dx/given.toml", "app/TERM"]
+  directory
+    directory: "app"
+  exclude
+    check.toml:2:1: 'exclude' has no meaning on 'deny', it judges the whole project   help: leave files out of its input: input = ["!old/"]
+  file
+    check.toml:2:1: key 'file' has no meaning on 'deny', which gives 1 verdict for the project   help: add files it reads with 'input', '!pattern' there takes files away
+  input
+    input: Some("[\"**/.cargo/**\", \".deny.exceptions.toml\", \".deny.toml\", \"COPYING*\", \"Cargo.lock\", \"Cargo.toml\", \"LICENSE*\", \"deny.exceptions.toml\", \"deny.toml\", \"rust-toolchain\", \"rust-toolchain.toml\", \"!*.md\"] [] [] false + [\"dx/**\", \"**\", \"!*.md\"] [] [] false")
+  marker
+    file: ["**/.cargo/**", ".deny.exceptions.toml", ".deny.toml", "COPYING*", "Cargo.lock", "Cargo.toml", "LICENSE*", "deny.exceptions.toml", "deny.toml", "rust-toolchain", "rust-toolchain.toml"] [] [] false
+    unit: Directory(UnitFolder { marker_list: [ConfigName { path: "Cargo.toml", table: None }], rule: Nearest })
+    folder: {"", "app", "old"}
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["RUSTUP_TOOLCHAIN", "TWO"]
+    slot: Some(2)
+    slot is fixed: true
+    timeout: Some(180s)
+  parser
+    finding exit: [9]
+    parser: Gcc
+  program
+    program: ["cargo", "rustc", "extra"]
+  fix
+    fix: Some(["own", "--fix"])
+  variant
+    argv: cargo-deny --locked --offline --format json --color never check bans licenses sources {variant}
+    variant: [["--one"], ["--two"]]
+doctest
+  alone
+    cache: Content
+    file: [] [] [] false
+    stage: Push
+    unit: Project
+    description: Some("examples of the Rust documentation")
+    input: Some("[\"**\"] [([\"*.md\", \".envrc\", \".gitattributes\", \".gitignore\", \"/.github/**\", \"/check.toml\", \"LICENSE*\", \"!**/benches/**\", \"!**/examples/**\", \"!**/src/**\", \"!**/tests/**\"], \"\")] [] false")
+    lane: Some("cargo")
+    pass env: ["AR", "BINDGEN_EXTRA_CLANG_ARGS", "CARGO_BUILD_RUSTDOCFLAGS", "CARGO_BUILD_RUSTFLAGS", "CARGO_BUILD_TARGET", "CARGO_ENCODED_RUSTDOCFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_PROFILE_*", "CARGO_TARGET_*_LINKER", "CARGO_TARGET_*_RUNNER", "CARGO_TARGET_*_RUSTDOCFLAGS", "CARGO_TARGET_*_RUSTFLAGS", "CC", "CFLAGS", "CXX", "CXXFLAGS", "LDFLAGS", "LIBCLANG_PATH", "PKG_CONFIG*", "RUSTC", "RUSTC_BOOTSTRAP", "RUSTC_WORKSPACE_WRAPPER", "RUSTC_WRAPPER", "RUSTDOC", "RUSTDOCFLAGS", "RUSTFLAGS", "RUSTUP_TOOLCHAIN", "RUST_MIN_STACK"]
+    slot: Some(4)
+    timeout: Some(540s)
+    argv: cargo test --doc --locked --workspace
+    compiles: true
+    config: [".cargo/config", ".cargo/config.toml", "rust-toolchain", "rust-toolchain.toml"]
+    file argument: Unused
+    finding exit: [101]
+    home: [".cargo/config", ".cargo/config.toml"]
+    parser: Doctest
+    pass exit: [0]
+    program: ["rustc", "rustdoc"]
+  in a project
+  argument
+    argv: cargo test --doc --locked --given
+  config
+    check.toml:2:1: preset 'doctest' takes no 'config'   help: remove 'config'
+  directory
+    directory: "app"
+  exclude
+    check.toml:2:1: 'exclude' has no meaning on 'doctest', it judges the whole project   help: leave files out of its input: input = ["!old/"]
+  file
+    check.toml:2:1: key 'file' has no meaning on 'doctest', which gives 1 verdict for the project   help: add files it reads with 'input', '!pattern' there takes files away
+  input
+    input: Some("[\"**\", \"!*.md\"] [([\"*.md\", \".envrc\", \".gitattributes\", \".gitignore\", \"/.github/**\", \"/check.toml\", \"LICENSE*\", \"!**/benches/**\", \"!**/examples/**\", \"!**/src/**\", \"!**/tests/**\"], \"\")] [] false + [\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    file: ["**"] [(["*.md", ".envrc", ".gitattributes", ".gitignore", "/.github/**", "/check.toml", "LICENSE*", "!**/benches/**", "!**/examples/**", "!**/src/**", "!**/tests/**"], "")] [] false
+    unit: Directory(UnitFolder { marker_list: [ConfigName { path: "Cargo.toml", table: None }], rule: Nearest })
+    folder: {"", "app", "old"}
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["AR", "BINDGEN_EXTRA_CLANG_ARGS", "CARGO_BUILD_RUSTDOCFLAGS", "CARGO_BUILD_RUSTFLAGS", "CARGO_BUILD_TARGET", "CARGO_ENCODED_RUSTDOCFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_PROFILE_*", "CARGO_TARGET_*_LINKER", "CARGO_TARGET_*_RUNNER", "CARGO_TARGET_*_RUSTDOCFLAGS", "CARGO_TARGET_*_RUSTFLAGS", "CC", "CFLAGS", "CXX", "CXXFLAGS", "LDFLAGS", "LIBCLANG_PATH", "PKG_CONFIG*", "RUSTC", "RUSTC_BOOTSTRAP", "RUSTC_WORKSPACE_WRAPPER", "RUSTC_WRAPPER", "RUSTDOC", "RUSTDOCFLAGS", "RUSTFLAGS", "RUSTUP_TOOLCHAIN", "RUST_MIN_STACK", "TWO"]
+    timeout: Some(180s)
+    warning: ["check.toml:9: check.doctest: 'slot' does nothing here, it takes the processors that are free: take it out"]
+  parser
+    finding exit: [9]
+    parser: Gcc
+  program
+    program: ["rustc", "rustdoc", "extra"]
+  fix
+    fix: Some(["own", "--fix"])
+  variant
+    argv: cargo test --doc --locked --workspace {variant}
+    variant: [["--one"], ["--two"]]
+file-size
+  alone
+    cache: Content
+    file: ["**"] [] [] true
+    stage: Commit
+    unit: File
+    description: Some("number of lines of a file")
+    timeout: Some(540s)
+    policy: FileSize { limit: 300 }
+  in a project
+  argument
+    check.toml:2:1: preset 'file-size' takes no 'argument'   help: remove 'argument', its own keys: limit
+  config
+    check.toml:2:1: preset 'file-size' takes no 'config'   help: remove 'config', its own keys: limit
+  directory
+    check.toml:2:1: key 'directory' has no meaning on the policy 'file-size'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, limit
+  exclude
+    file: ["**", "!old/"] [] [] true
+  file
+    file: ["*.own"] [] [] true
+  input
+    check.toml:2:1: key 'input' has no meaning on the policy 'file-size'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, limit
+  marker
+    check.toml:2:1: key 'marker' has no meaning on the policy 'file-size'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, limit
+  network
+    check.toml:2:1: key 'network' has no meaning on the policy 'file-size'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, limit
+  own
+    check.toml:5:1: key 'env' has no meaning on the policy 'file-size'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, limit
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the policy 'file-size'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, limit
+  program
+    check.toml:2:1: key 'program' has no meaning on the policy 'file-size'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, limit
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the policy 'file-size'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, limit
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the policy 'file-size'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, limit
+  limit
+    policy: FileSize { limit: 7 }
+final-newline
+  alone
+    cache: Content
+    file: ["**", "!*.ambr", "!*.diff", "!*.golden", "!*.patch", "!*.snap", "!*.snapshot"] [] [] true
+    stage: Commit
+    unit: File
+    description: Some("a text file ends with 1 newline")
+    timeout: Some(540s)
+    policy: FinalNewline
+  in a project
+  argument
+    check.toml:2:1: preset 'final-newline' takes no 'argument'   help: remove 'argument'
+  config
+    check.toml:2:1: preset 'final-newline' takes no 'config'   help: remove 'config'
+  directory
+    check.toml:2:1: key 'directory' has no meaning on the policy 'final-newline'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  exclude
+    file: ["**", "!*.ambr", "!*.diff", "!*.golden", "!*.patch", "!*.snap", "!*.snapshot", "!old/"] [] [] true
+  file
+    file: ["*.own", "!*.ambr", "!*.diff", "!*.golden", "!*.patch", "!*.snap", "!*.snapshot"] [] [] true
+  input
+    check.toml:2:1: key 'input' has no meaning on the policy 'final-newline'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  marker
+    check.toml:2:1: key 'marker' has no meaning on the policy 'final-newline'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  network
+    check.toml:2:1: key 'network' has no meaning on the policy 'final-newline'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  own
+    check.toml:5:1: key 'env' has no meaning on the policy 'final-newline'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the policy 'final-newline'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  program
+    check.toml:2:1: key 'program' has no meaning on the policy 'final-newline'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the policy 'final-newline'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the policy 'final-newline'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+gitleaks
+  alone
+    cache: Content
+    file: ["**"] [] [] false
+    stage: Commit
+    unit: File
+    description: Some("no secret")
+    hint: Some("revoke a real secret; accept a false one with `gitleaks:allow` on its line or its fingerprint in `.gitleaksignore`")
+    pass env: ["GITLEAKS_CONFIG_TOML"]
+    timeout: Some(540s)
+    argv: gitleaks dir --no-banner --no-color --log-level warn --redact=100 --report-format json --report-path - --exit-code 7 --
+    config: [".gitleaks.toml", ".gitleaksignore"]
+    file argument: Folder
+    finding exit: [7]
+    parser: Gitleaks
+    pass exit: [0]
+  in a project
+    argv: gitleaks dir --no-banner --no-color --log-level warn --redact=100 --report-format json --report-path - --exit-code 7 --config {root}/.gitleaks.toml --
+    config path: [".gitleaks.toml", "dx/leak.toml"]
+  argument
+    argv: gitleaks dir --no-banner --no-color --log-level warn --redact=100 --report-format json --report-path - --exit-code 7 --config {root}/.gitleaks.toml --given --
+  config
+    argv: gitleaks dir --no-banner --no-color --log-level warn --redact=100 --report-format json --report-path - --exit-code 7 --config {root}/dx/given.toml --
+    config path: ["dx/given.toml"]
+  directory
+    directory: "app"
+  exclude
+    file: ["**", "!old/"] [] [] false
+  file
+    file: ["*.own"] [] [] false
+  input
+    input: Some("[\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    check.toml:2:1: key 'marker' has no meaning on 'gitleaks', which gives 1 verdict per file   help: a command with 'marker' takes 'input', not 'file'
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["GITLEAKS_CONFIG_TOML", "TWO"]
+    slot: Some(2)
+    slot is fixed: true
+    timeout: Some(180s)
+  parser
+    finding exit: [9]
+    parser: Gcc
+  program
+    program: ["extra"]
+  fix
+    fix: Some(["own", "--fix"])
+  variant
+    argv: gitleaks dir --no-banner --no-color --log-level warn --redact=100 --report-format json --report-path - --exit-code 7 --config {root}/.gitleaks.toml {variant} --
+    variant: [["--one"], ["--two"]]
+hadolint
+  alone
+    cache: Content
+    file: ["*.Containerfile", "*.Dockerfile", "*.containerfile", "*.dockerfile", "Containerfile", "Containerfile.*", "Dockerfile", "Dockerfile.*", "!*.dockerignore"] [] [] false
+    stage: Commit
+    unit: File
+    description: Some("container image recipe lint")
+    hint: Some("a warning under the `failure-threshold` of hadolint fails too, unless `warning_fails = false`")
+    pass env: ["HADOLINT_DISABLE_IGNORE_PRAGMA", "HADOLINT_FAILURE_THRESHOLD", "HADOLINT_IGNORE", "HADOLINT_OVERRIDE_*", "HADOLINT_REQUIRE_LABELS", "HADOLINT_STRICT_LABELS", "HADOLINT_TRUSTED_REGISTRIES"]
+    start: Outermost
+    timeout: Some(540s)
+    argv: hadolint --no-color --format sarif --
+    config: [".hadolint.yaml", ".hadolint.yml"]
+    finding exit: [1]
+    home: ["$XDG_CONFIG_HOME/hadolint.yaml", "$XDG_CONFIG_HOME/hadolint.yml", ".hadolint.yaml", ".hadolint.yml", ".hadolint/config.yaml", ".hadolint/config.yml", ".hadolint/hadolint.yaml", ".hadolint/hadolint.yml"]
+    parser: Hadolint
+    pass exit: [0]
+    warning fails: true
+  in a project
+    folder: {"app"}
+  argument
+    argv: hadolint --no-color --format sarif --given --
+  config
+    argv: hadolint --no-color --format sarif --config {root}/dx/given.toml --
+    config path: ["dx/given.toml"]
+    folder: gone
+  directory
+    directory: "app"
+    folder: gone
+  exclude
+    file: ["*.Containerfile", "*.Dockerfile", "*.containerfile", "*.dockerfile", "Containerfile", "Containerfile.*", "Dockerfile", "Dockerfile.*", "!*.dockerignore", "!old/"] [] [] false
+  file
+    file: ["*.own", "!*.dockerignore"] [] [] false
+  input
+    input: Some("[\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    check.toml:2:1: key 'marker' has no meaning on 'hadolint', which gives 1 verdict per file   help: a command with 'marker' takes 'input', not 'file'
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["HADOLINT_DISABLE_IGNORE_PRAGMA", "HADOLINT_FAILURE_THRESHOLD", "HADOLINT_IGNORE", "HADOLINT_OVERRIDE_*", "HADOLINT_REQUIRE_LABELS", "HADOLINT_STRICT_LABELS", "HADOLINT_TRUSTED_REGISTRIES", "TWO"]
+    slot: Some(2)
+    slot is fixed: true
+    timeout: Some(180s)
+  parser
+    finding exit: [9]
+    parser: Gcc
+    warning fails: gone
+  program
+    program: ["extra"]
+  fix
+    fix: Some(["own", "--fix"])
+  variant
+    argv: hadolint --no-color --format sarif {variant} --
+    variant: [["--one"], ["--two"]]
+large-file
+  alone
+    cache: Content
+    file: ["**"] [] [] false
+    stage: Commit
+    unit: File
+    description: Some("size of a file in bytes")
+    timeout: Some(540s)
+    policy: LargeFile { limit: 1048576 }
+  in a project
+  argument
+    check.toml:2:1: preset 'large-file' takes no 'argument'   help: remove 'argument', its own keys: limit
+  config
+    check.toml:2:1: preset 'large-file' takes no 'config'   help: remove 'config', its own keys: limit
+  directory
+    check.toml:2:1: key 'directory' has no meaning on the policy 'large-file'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, limit
+  exclude
+    file: ["**", "!old/"] [] [] false
+  file
+    file: ["*.own"] [] [] false
+  input
+    check.toml:2:1: key 'input' has no meaning on the policy 'large-file'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, limit
+  marker
+    check.toml:2:1: key 'marker' has no meaning on the policy 'large-file'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, limit
+  network
+    check.toml:2:1: key 'network' has no meaning on the policy 'large-file'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, limit
+  own
+    check.toml:5:1: key 'env' has no meaning on the policy 'large-file'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, limit
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the policy 'large-file'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, limit
+  program
+    check.toml:2:1: key 'program' has no meaning on the policy 'large-file'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, limit
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the policy 'large-file'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, limit
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the policy 'large-file'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, limit
+  limit
+    policy: LargeFile { limit: 7 }
+machete
+  alone
+    cache: Content
+    file: [] [] [] false
+    stage: Push
+    unit: Project
+    description: Some("no unused Rust dependency")
+    input: Some("[\"*.rs\", \".gitignore\", \".ignore\", \"Cargo.lock\", \"Cargo.toml\"] [] [] false")
+    timeout: Some(540s)
+    argv: cargo-machete --quiet --skip-target-dir
+    file argument: Unused
+    finding exit: [1]
+    home: ["$XDG_CONFIG_HOME/git/config", "$XDG_CONFIG_HOME/git/ignore", ".gitconfig"]
+    parser: CargoMachete
+    pass exit: [0]
+    warning fails: true
+  in a project
+  argument
+    argv: cargo-machete --quiet --given
+  config
+    check.toml:2:1: preset 'machete' takes no 'config'   help: remove 'config'
+  directory
+    directory: "app"
+  exclude
+    check.toml:2:1: 'exclude' has no meaning on 'machete', it judges the whole project   help: leave files out of its input: input = ["!old/"]
+  file
+    check.toml:2:1: key 'file' has no meaning on 'machete', which gives 1 verdict for the project   help: add files it reads with 'input', '!pattern' there takes files away
+  input
+    input: Some("[\"*.rs\", \".gitignore\", \".ignore\", \"Cargo.lock\", \"Cargo.toml\", \"!*.md\"] [] [] false + [\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    file: ["*.rs", ".gitignore", ".ignore", "Cargo.lock", "Cargo.toml"] [] [] false
+    unit: Directory(UnitFolder { marker_list: [ConfigName { path: "Cargo.toml", table: None }], rule: Nearest })
+    folder: {"", "app", "old"}
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["TWO"]
+    slot: Some(2)
+    slot is fixed: true
+    timeout: Some(180s)
+  parser
+    finding exit: [9]
+    parser: Gcc
+    warning fails: gone
+  program
+    program: ["extra"]
+  fix
+    fix: Some(["own", "--fix"])
+  variant
+    argv: cargo-machete --quiet --skip-target-dir {variant}
+    variant: [["--one"], ["--two"]]
+merge-conflict
+  alone
+    cache: Content
+    file: ["**"] [] [] true
+    stage: Commit
+    unit: File
+    description: Some("no conflict marker left behind")
+    timeout: Some(540s)
+    policy: MergeConflict
+  in a project
+  argument
+    check.toml:2:1: preset 'merge-conflict' takes no 'argument'   help: remove 'argument'
+  config
+    check.toml:2:1: preset 'merge-conflict' takes no 'config'   help: remove 'config'
+  directory
+    check.toml:2:1: key 'directory' has no meaning on the policy 'merge-conflict'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  exclude
+    file: ["**", "!old/"] [] [] true
+  file
+    file: ["*.own"] [] [] true
+  input
+    check.toml:2:1: key 'input' has no meaning on the policy 'merge-conflict'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  marker
+    check.toml:2:1: key 'marker' has no meaning on the policy 'merge-conflict'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  network
+    check.toml:2:1: key 'network' has no meaning on the policy 'merge-conflict'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  own
+    check.toml:5:1: key 'env' has no meaning on the policy 'merge-conflict'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the policy 'merge-conflict'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  program
+    check.toml:2:1: key 'program' has no meaning on the policy 'merge-conflict'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the policy 'merge-conflict'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the policy 'merge-conflict'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+nix-build
+  alone
+    cache: Content
+    file: [] [] [] false
+    stage: Push
+    unit: Project
+    description: Some("flake outputs build")
+    input: Some("[\"**\"] [] [] false")
+    pass env: ["NIX_CONFIG"]
+    timeout: Some(540s)
+    argv: nix --extra-experimental-features nix-command flakes build --no-link --no-update-lock-file --print-build-logs .#default
+    file argument: Unused
+    finding exit: [1]
+    parser: Pattern("^\\s*error: (?P<message>\\S.*)$")
+    pass exit: [0]
+    program: ["git"]
+  in a project
+  argument
+    argv: nix --extra-experimental-features nix-command flakes build --no-link --no-update-lock-file --print-build-logs --given .#default
+  config
+    check.toml:3:1: preset 'nix-build' takes no 'config'   help: remove 'config', its own keys: attribute
+  directory
+    directory: "app"
+  exclude
+    check.toml:3:1: 'exclude' has no meaning on 'nix-build', it judges the whole project   help: leave files out of its input: input = ["**", "!old/"]
+  file
+    check.toml:3:1: key 'file' has no meaning on 'nix-build', which gives 1 verdict for the project   help: say which files it reads with 'input'
+  input
+    input: Some("[\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    file: ["**"] [] [] false
+    unit: Directory(UnitFolder { marker_list: [ConfigName { path: "Cargo.toml", table: None }], rule: Nearest })
+    folder: {"", "app", "old"}
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["NIX_CONFIG", "TWO"]
+    slot: Some(2)
+    slot is fixed: true
+    timeout: Some(180s)
+  parser
+    finding exit: [9]
+    parser: Gcc
+  program
+    program: ["git", "extra"]
+  fix
+    fix: Some(["own", "--fix"])
+  variant
+    argv: nix --extra-experimental-features nix-command flakes build --no-link --no-update-lock-file --print-build-logs .#default {variant}
+    variant: [["--one"], ["--two"]]
+  attribute
+    argv: nix --extra-experimental-features nix-command flakes build --no-link --no-update-lock-file --print-build-logs .#a .#b.c
+nix-flake
+  alone
+    cache: Content
+    file: [] [] [] false
+    stage: Push
+    unit: Project
+    description: Some("every flake output evaluates")
+    input: Some("[\"**\"] [] [] false")
+    pass env: ["NIX_CONFIG"]
+    timeout: Some(540s)
+    argv: nix --extra-experimental-features nix-command flakes flake check --no-build --no-update-lock-file
+    file argument: Unused
+    finding exit: [1]
+    parser: Pattern("^\\s*error: (?P<message>\\S.*)$")
+    pass exit: [0]
+    program: ["git"]
+  in a project
+  argument
+    argv: nix --extra-experimental-features nix-command flakes flake check --no-build --no-update-lock-file --given
+  config
+    check.toml:2:1: preset 'nix-flake' takes no 'config'   help: remove 'config'
+  directory
+    directory: "app"
+  exclude
+    check.toml:2:1: 'exclude' has no meaning on 'nix-flake', it judges the whole project   help: leave files out of its input: input = ["**", "!old/"]
+  file
+    check.toml:2:1: key 'file' has no meaning on 'nix-flake', which gives 1 verdict for the project   help: say which files it reads with 'input'
+  input
+    input: Some("[\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    file: ["**"] [] [] false
+    unit: Directory(UnitFolder { marker_list: [ConfigName { path: "Cargo.toml", table: None }], rule: Nearest })
+    folder: {"", "app", "old"}
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["NIX_CONFIG", "TWO"]
+    slot: Some(2)
+    slot is fixed: true
+    timeout: Some(180s)
+  parser
+    finding exit: [9]
+    parser: Gcc
+  program
+    program: ["git", "extra"]
+  fix
+    fix: Some(["own", "--fix"])
+  variant
+    argv: nix --extra-experimental-features nix-command flakes flake check --no-build --no-update-lock-file {variant}
+    variant: [["--one"], ["--two"]]
+nixfmt
+  alone
+    cache: Content
+    file: ["*.nix"] [] [] false
+    stage: Commit
+    unit: File
+    description: Some("Nix format")
+    timeout: Some(540s)
+    argv: nixfmt --filename={file} -
+    stdin: true
+  in a project
+  argument
+    argv: nixfmt --filename={file} --given -
+  config
+    check.toml:2:1: preset 'nixfmt' takes no 'config'   help: remove 'config'
+  directory
+    directory: "app"
+  exclude
+    file: ["*.nix", "!old/"] [] [] false
+  file
+    file: ["*.own"] [] [] false
+  input
+    input: Some("[\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    check.toml:2:1: key 'marker' has no meaning on the preset 'nixfmt'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["TWO"]
+    slot: Some(2)
+    slot is fixed: true
+    timeout: Some(180s)
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the preset 'nixfmt'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout
+  program
+    program: ["extra"]
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the preset 'nixfmt'   help: remove it, a formatter repairs what it reports
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the preset 'nixfmt'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout
+no-comment
+  alone
+    cache: Content
+    file: ["*.bash", "*.nix", "*.py", "*.rs", "*.sh", "*.toml", "*.ts", "*.tsx", "*.yaml", "*.yml"] [] [] false
+    stage: Commit
+    unit: File
+    description: Some("no comment in code")
+    timeout: Some(540s)
+    policy: NoComment
+  in a project
+  argument
+    check.toml:2:1: preset 'no-comment' takes no 'argument'   help: remove 'argument'
+  config
+    check.toml:2:1: preset 'no-comment' takes no 'config'   help: remove 'config'
+  directory
+    check.toml:2:1: key 'directory' has no meaning on the policy 'no-comment'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  exclude
+    file: ["*.bash", "*.nix", "*.py", "*.rs", "*.sh", "*.toml", "*.ts", "*.tsx", "*.yaml", "*.yml", "!old/"] [] [] false
+  file
+    file: ["*.own"] [] [] false
+  input
+    check.toml:2:1: key 'input' has no meaning on the policy 'no-comment'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  marker
+    check.toml:2:1: key 'marker' has no meaning on the policy 'no-comment'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  network
+    check.toml:2:1: key 'network' has no meaning on the policy 'no-comment'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  own
+    check.toml:5:1: key 'env' has no meaning on the policy 'no-comment'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the policy 'no-comment'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  program
+    check.toml:2:1: key 'program' has no meaning on the policy 'no-comment'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the policy 'no-comment'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the policy 'no-comment'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+no-lint-suppression
+  alone
+    cache: Content
+    file: ["*.rs"] [] [] false
+    stage: Commit
+    unit: File
+    description: Some("no Rust lint turned off in place")
+    timeout: Some(540s)
+    policy: NoLintSuppression
+  in a project
+  argument
+    check.toml:2:1: preset 'no-lint-suppression' takes no 'argument'   help: remove 'argument'
+  config
+    check.toml:2:1: preset 'no-lint-suppression' takes no 'config'   help: remove 'config'
+  directory
+    check.toml:2:1: key 'directory' has no meaning on the policy 'no-lint-suppression'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  exclude
+    file: ["*.rs", "!old/"] [] [] false
+  file
+    file: ["*.own"] [] [] false
+  input
+    check.toml:2:1: key 'input' has no meaning on the policy 'no-lint-suppression'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  marker
+    check.toml:2:1: key 'marker' has no meaning on the policy 'no-lint-suppression'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  network
+    check.toml:2:1: key 'network' has no meaning on the policy 'no-lint-suppression'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  own
+    check.toml:5:1: key 'env' has no meaning on the policy 'no-lint-suppression'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the policy 'no-lint-suppression'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  program
+    check.toml:2:1: key 'program' has no meaning on the policy 'no-lint-suppression'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the policy 'no-lint-suppression'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the policy 'no-lint-suppression'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+no-node
+  alone
+    cache: Content
+    file: ["**"] [] [] false
+    stage: Commit
+    unit: File
+    description: Some("nothing of the Node ecosystem")
+    timeout: Some(540s)
+    policy: NoNode
+  in a project
+  argument
+    check.toml:2:1: preset 'no-node' takes no 'argument'   help: remove 'argument'
+  config
+    check.toml:2:1: preset 'no-node' takes no 'config'   help: remove 'config'
+  directory
+    check.toml:2:1: key 'directory' has no meaning on the policy 'no-node'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  exclude
+    file: ["**", "!old/"] [] [] false
+  file
+    file: ["*.own"] [] [] false
+  input
+    check.toml:2:1: key 'input' has no meaning on the policy 'no-node'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  marker
+    check.toml:2:1: key 'marker' has no meaning on the policy 'no-node'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  network
+    check.toml:2:1: key 'network' has no meaning on the policy 'no-node'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  own
+    check.toml:5:1: key 'env' has no meaning on the policy 'no-node'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the policy 'no-node'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  program
+    check.toml:2:1: key 'program' has no meaning on the policy 'no-node'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the policy 'no-node'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the policy 'no-node'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+no-unsafe
+  alone
+    cache: Content
+    file: ["*.rs"] [] [] false
+    stage: Commit
+    unit: File
+    description: Some("no unsafe Rust")
+    timeout: Some(540s)
+    policy: NoUnsafe
+  in a project
+  argument
+    check.toml:2:1: preset 'no-unsafe' takes no 'argument'   help: remove 'argument'
+  config
+    check.toml:2:1: preset 'no-unsafe' takes no 'config'   help: remove 'config'
+  directory
+    check.toml:2:1: key 'directory' has no meaning on the policy 'no-unsafe'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  exclude
+    file: ["*.rs", "!old/"] [] [] false
+  file
+    file: ["*.own"] [] [] false
+  input
+    check.toml:2:1: key 'input' has no meaning on the policy 'no-unsafe'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  marker
+    check.toml:2:1: key 'marker' has no meaning on the policy 'no-unsafe'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  network
+    check.toml:2:1: key 'network' has no meaning on the policy 'no-unsafe'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  own
+    check.toml:5:1: key 'env' has no meaning on the policy 'no-unsafe'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the policy 'no-unsafe'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  program
+    check.toml:2:1: key 'program' has no meaning on the policy 'no-unsafe'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the policy 'no-unsafe'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the policy 'no-unsafe'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+outdated
+  alone
+    cache: For(86400s)
+    file: [] [] [] false
+    stage: Push
+    unit: Project
+    description: Some("Rust dependencies are at their latest version")
+    input: Some("[\"**/.cargo/**\", \"Cargo.lock\", \"Cargo.toml\", \"rust-toolchain\", \"rust-toolchain.toml\"] [] [] false")
+    network: true
+    pass env: ["RUSTUP_TOOLCHAIN"]
+    timeout: Some(540s)
+    argv: cargo-outdated outdated --color never --format json --exit-code 7 --workspace --root-deps-only
+    config: [".cargo/config", ".cargo/config.toml", "rust-toolchain", "rust-toolchain.toml"]
+    file argument: Unused
+    finding exit: [7]
+    home: [".cargo/config", ".cargo/config.toml"]
+    parser: CargoOutdated
+    pass exit: [0]
+    program: ["cargo", "rustc"]
+    rewritten: ["Cargo.lock"]
+  in a project
+  argument
+    argv: cargo-outdated outdated --color never --format json --exit-code 7 --given
+  config
+    check.toml:2:1: preset 'outdated' takes no 'config'   help: remove 'config'
+  directory
+    directory: "app"
+  exclude
+    check.toml:2:1: 'exclude' has no meaning on 'outdated', it judges the whole project   help: leave files out of its input: input = ["!old/"]
+  file
+    check.toml:2:1: key 'file' has no meaning on 'outdated', which gives 1 verdict for the project   help: add files it reads with 'input', '!pattern' there takes files away
+  input
+    input: Some("[\"**/.cargo/**\", \"Cargo.lock\", \"Cargo.toml\", \"rust-toolchain\", \"rust-toolchain.toml\", \"!*.md\"] [] [] false + [\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    file: ["**/.cargo/**", "Cargo.lock", "Cargo.toml", "rust-toolchain", "rust-toolchain.toml"] [] [] false
+    unit: Directory(UnitFolder { marker_list: [ConfigName { path: "Cargo.toml", table: None }], rule: Nearest })
+    folder: {"", "app", "old"}
+  network
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["RUSTUP_TOOLCHAIN", "TWO"]
+    slot: Some(2)
+    slot is fixed: true
+    timeout: Some(180s)
+  parser
+    finding exit: [9]
+    parser: Gcc
+  program
+    program: ["cargo", "rustc", "extra"]
+  fix
+    fix: Some(["own", "--fix"])
+  variant
+    argv: cargo-outdated outdated --color never --format json --exit-code 7 --workspace --root-deps-only {variant}
+    variant: [["--one"], ["--two"]]
+pattern
+  alone
+    cache: Content
+    file: ["**"] [] [] true
+    stage: Commit
+    unit: File
+    description: Some("no text matching a pattern")
+    timeout: Some(540s)
+    policy: Pattern(ProhibitedPattern { message: None, pattern: "todo" })
+  in a project
+  argument
+    check.toml:3:1: preset 'pattern' takes no 'argument'   help: remove 'argument', its own keys: message, pattern
+  config
+    check.toml:3:1: preset 'pattern' takes no 'config'   help: remove 'config', its own keys: message, pattern
+  directory
+    check.toml:3:1: key 'directory' has no meaning on the policy 'pattern'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, message, pattern
+  exclude
+    file: ["**", "!old/"] [] [] true
+  file
+    file: ["*.own"] [] [] true
+  input
+    check.toml:3:1: key 'input' has no meaning on the policy 'pattern'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, message, pattern
+  marker
+    check.toml:3:1: key 'marker' has no meaning on the policy 'pattern'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, message, pattern
+  network
+    check.toml:3:1: key 'network' has no meaning on the policy 'pattern'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, message, pattern
+  own
+    check.toml:6:1: key 'env' has no meaning on the policy 'pattern'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, message, pattern
+  parser
+    check.toml:3:1: key 'parser' has no meaning on the policy 'pattern'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, message, pattern
+  program
+    check.toml:3:1: key 'program' has no meaning on the policy 'pattern'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, message, pattern
+  fix
+    check.toml:3:1: key 'fix' has no meaning on the policy 'pattern'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, message, pattern
+  variant
+    check.toml:3:1: key 'variant' has no meaning on the policy 'pattern'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, message, pattern
+  message
+    policy: Pattern(ProhibitedPattern { message: Some("no"), pattern: "todo" })
+  pattern
+    policy: Pattern(ProhibitedPattern { message: None, pattern: "other" })
+private-key
+  alone
+    cache: Content
+    file: ["**"] [] [] true
+    stage: Commit
+    unit: File
+    description: Some("no private key")
+    timeout: Some(540s)
+    policy: PrivateKey
+  in a project
+  argument
+    check.toml:2:1: preset 'private-key' takes no 'argument'   help: remove 'argument'
+  config
+    check.toml:2:1: preset 'private-key' takes no 'config'   help: remove 'config'
+  directory
+    check.toml:2:1: key 'directory' has no meaning on the policy 'private-key'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  exclude
+    file: ["**", "!old/"] [] [] true
+  file
+    file: ["*.own"] [] [] true
+  input
+    check.toml:2:1: key 'input' has no meaning on the policy 'private-key'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  marker
+    check.toml:2:1: key 'marker' has no meaning on the policy 'private-key'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  network
+    check.toml:2:1: key 'network' has no meaning on the policy 'private-key'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  own
+    check.toml:5:1: key 'env' has no meaning on the policy 'private-key'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the policy 'private-key'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  program
+    check.toml:2:1: key 'program' has no meaning on the policy 'private-key'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the policy 'private-key'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the policy 'private-key'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+ruff
+  alone
+    cache: Content
+    file: ["*.ipynb", "*.py", "*.pyi", "*.pyw", "pyproject.toml"] [] ["python", "python3"] false
+    stage: Commit
+    unit: File
+    description: Some("Python lint")
+    timeout: Some(540s)
+    argv: ruff check --no-cache --force-exclude --no-fix --no-fix-only --output-format json --
+    config: [".ruff.toml", "pyproject.toml", "ruff.toml"]
+    finding exit: [1]
+    fix: Some(["ruff", "check", "--no-cache", "--force-exclude", "--fix", "--"])
+    home: ["$XDG_CONFIG_HOME/ruff/.ruff.toml", "$XDG_CONFIG_HOME/ruff/pyproject.toml", "$XDG_CONFIG_HOME/ruff/ruff.toml"]
+    listing: ["**"]
+    parser: Ruff
+    pass exit: [0]
+  in a project
+    config path: ["dx/python.toml"]
+  argument
+    argv: ruff check --no-cache --force-exclude --no-fix --no-fix-only --output-format json --given --
+    fix: Some(["ruff", "check", "--no-cache", "--force-exclude", "--fix", "--given", "--"])
+  config
+    argv: ruff check --no-cache --force-exclude --no-fix --no-fix-only --output-format json --config {root}/dx/given.toml --
+    config path: ["dx/given.toml"]
+    fix: Some(["ruff", "check", "--no-cache", "--force-exclude", "--fix", "--config", "{root}/dx/given.toml", "--"])
+  directory
+    directory: "app"
+  exclude
+    file: ["*.ipynb", "*.py", "*.pyi", "*.pyw", "pyproject.toml", "!old/"] [] ["python", "python3"] false
+  file
+    file: ["*.own"] [] ["python", "python3"] false
+  input
+    input: Some("[\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    check.toml:2:1: key 'marker' has no meaning on 'ruff', which gives 1 verdict per file   help: a command with 'marker' takes 'input', not 'file'
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["TWO"]
+    slot: Some(2)
+    slot is fixed: true
+    timeout: Some(180s)
+  parser
+    finding exit: [9]
+    parser: Gcc
+  program
+    program: ["extra"]
+  fix
+    fix: Some(["own", "--fix"])
+  variant
+    argv: ruff check --no-cache --force-exclude --no-fix --no-fix-only --output-format json {variant} --
+    variant: [["--one"], ["--two"]]
+ruff-format
+  alone
+    cache: Content
+    file: ["*.ipynb", "*.py", "*.pyi", "*.pyw"] [] ["python", "python3"] false
+    stage: Commit
+    unit: File
+    description: Some("Python format")
+    timeout: Some(540s)
+    argv: ruff format --no-cache --force-exclude --stdin-filename={root}/{file} -
+    config: [".ruff.toml", "pyproject.toml", "ruff.toml"]
+    home: ["$XDG_CONFIG_HOME/ruff/.ruff.toml", "$XDG_CONFIG_HOME/ruff/pyproject.toml", "$XDG_CONFIG_HOME/ruff/ruff.toml"]
+    stdin: true
+  in a project
+    config path: ["dx/python.toml"]
+  argument
+    argv: ruff format --no-cache --force-exclude --stdin-filename={root}/{file} --given -
+  config
+    argv: ruff format --no-cache --force-exclude --stdin-filename={root}/{file} --config {root}/dx/given.toml -
+    config path: ["dx/given.toml"]
+  directory
+    directory: "app"
+  exclude
+    file: ["*.ipynb", "*.py", "*.pyi", "*.pyw", "!old/"] [] ["python", "python3"] false
+  file
+    file: ["*.own"] [] ["python", "python3"] false
+  input
+    input: Some("[\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    check.toml:2:1: key 'marker' has no meaning on the preset 'ruff-format'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["TWO"]
+    slot: Some(2)
+    slot is fixed: true
+    timeout: Some(180s)
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the preset 'ruff-format'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout
+  program
+    program: ["extra"]
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the preset 'ruff-format'   help: remove it, a formatter repairs what it reports
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the preset 'ruff-format'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout
+rustdoc
+  alone
+    cache: Content
+    file: [] [] [] false
+    stage: Push
+    unit: Project
+    description: Some("Rust documentation builds without warning")
+    input: Some("[\"**\"] [([\"*.md\", \".envrc\", \".gitattributes\", \".gitignore\", \"/.github/**\", \"/check.toml\", \"LICENSE*\", \"!**/benches/**\", \"!**/examples/**\", \"!**/src/**\", \"!**/tests/**\"], \"\")] [] false")
+    lane: Some("cargo")
+    pass env: ["AR", "BINDGEN_EXTRA_CLANG_ARGS", "CARGO_BUILD_RUSTDOCFLAGS", "CARGO_BUILD_RUSTFLAGS", "CARGO_BUILD_TARGET", "CARGO_ENCODED_RUSTDOCFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_PROFILE_*", "CARGO_TARGET_*_LINKER", "CARGO_TARGET_*_RUNNER", "CARGO_TARGET_*_RUSTDOCFLAGS", "CARGO_TARGET_*_RUSTFLAGS", "CC", "CFLAGS", "CXX", "CXXFLAGS", "LDFLAGS", "LIBCLANG_PATH", "PKG_CONFIG*", "RUSTC", "RUSTC_BOOTSTRAP", "RUSTC_WORKSPACE_WRAPPER", "RUSTC_WRAPPER", "RUSTDOC", "RUSTDOCFLAGS", "RUSTFLAGS", "RUSTUP_TOOLCHAIN", "RUST_MIN_STACK"]
+    slot: Some(4)
+    timeout: Some(540s)
+    argv: cargo doc --no-deps --locked --message-format=json --workspace
+    compiles: true
+    config: [".cargo/config", ".cargo/config.toml", "rust-toolchain", "rust-toolchain.toml"]
+    file argument: Unused
+    finding exit: [101]
+    home: [".cargo/config", ".cargo/config.toml"]
+    parser: Cargo
+    pass exit: [0]
+    program: ["rustc", "rustdoc"]
+    warning fails: true
+  in a project
+  argument
+    argv: cargo doc --no-deps --locked --message-format=json --given
+  config
+    check.toml:2:1: preset 'rustdoc' takes no 'config'   help: remove 'config'
+  directory
+    directory: "app"
+  exclude
+    check.toml:2:1: 'exclude' has no meaning on 'rustdoc', it judges the whole project   help: leave files out of its input: input = ["!old/"]
+  file
+    check.toml:2:1: key 'file' has no meaning on 'rustdoc', which gives 1 verdict for the project   help: add files it reads with 'input', '!pattern' there takes files away
+  input
+    input: Some("[\"**\", \"!*.md\"] [([\"*.md\", \".envrc\", \".gitattributes\", \".gitignore\", \"/.github/**\", \"/check.toml\", \"LICENSE*\", \"!**/benches/**\", \"!**/examples/**\", \"!**/src/**\", \"!**/tests/**\"], \"\")] [] false + [\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    file: ["**"] [(["*.md", ".envrc", ".gitattributes", ".gitignore", "/.github/**", "/check.toml", "LICENSE*", "!**/benches/**", "!**/examples/**", "!**/src/**", "!**/tests/**"], "")] [] false
+    unit: Directory(UnitFolder { marker_list: [ConfigName { path: "Cargo.toml", table: None }], rule: Nearest })
+    folder: {"", "app", "old"}
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["AR", "BINDGEN_EXTRA_CLANG_ARGS", "CARGO_BUILD_RUSTDOCFLAGS", "CARGO_BUILD_RUSTFLAGS", "CARGO_BUILD_TARGET", "CARGO_ENCODED_RUSTDOCFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_PROFILE_*", "CARGO_TARGET_*_LINKER", "CARGO_TARGET_*_RUNNER", "CARGO_TARGET_*_RUSTDOCFLAGS", "CARGO_TARGET_*_RUSTFLAGS", "CC", "CFLAGS", "CXX", "CXXFLAGS", "LDFLAGS", "LIBCLANG_PATH", "PKG_CONFIG*", "RUSTC", "RUSTC_BOOTSTRAP", "RUSTC_WORKSPACE_WRAPPER", "RUSTC_WRAPPER", "RUSTDOC", "RUSTDOCFLAGS", "RUSTFLAGS", "RUSTUP_TOOLCHAIN", "RUST_MIN_STACK", "TWO"]
+    timeout: Some(180s)
+    warning: ["check.toml:9: check.rustdoc: 'slot' does nothing here, it takes the processors that are free: take it out"]
+  parser
+    finding exit: [9]
+    parser: Gcc
+    warning fails: gone
+  program
+    program: ["rustc", "rustdoc", "extra"]
+  fix
+    fix: Some(["own", "--fix"])
+  variant
+    argv: cargo doc --no-deps --locked --message-format=json --workspace {variant}
+    variant: [["--one"], ["--two"]]
+rustfmt
+  alone
+    cache: Content
+    file: ["*.rs"] [] [] false
+    stage: Commit
+    unit: File
+    description: Some("Rust format")
+    pass env: ["RUSTUP_TOOLCHAIN"]
+    timeout: Some(540s)
+    argv: rustfmt --emit stdout --color never
+    beside: true
+    config: [".rustfmt.toml", "rustfmt.toml"]
+    home: ["$XDG_CONFIG_HOME/rustfmt/.rustfmt.toml", "$XDG_CONFIG_HOME/rustfmt/rustfmt.toml", ".rustfmt.toml", "rustfmt.toml"]
+    list: Some(["rustfmt", "--check", "-l", "--color", "never"])
+    stdin: true
+  in a project
+    argv: rustfmt --emit stdout --color never --edition 2021
+    argv of a folder: ["old: rustfmt --emit stdout --color never --edition 2018 ask Some([\"rustfmt\", \"--check\", \"-l\", \"--color\", \"never\", \"--config\", \"skip_children=true\", \"--edition\", \"2018\"])"]
+    ask: Some(["rustfmt", "--check", "-l", "--color", "never", "--config", "skip_children=true", "--edition", "2021"])
+    list: Some(["rustfmt", "--check", "-l", "--color", "never", "--edition", "2021"])
+  argument
+    argv: rustfmt --emit stdout --color never --edition 2021 --given
+    argv of a folder: ["old: rustfmt --emit stdout --color never --edition 2018 --given ask Some([\"rustfmt\", \"--check\", \"-l\", \"--color\", \"never\", \"--config\", \"skip_children=true\", \"--edition\", \"2018\", \"--given\"])"]
+    ask: Some(["rustfmt", "--check", "-l", "--color", "never", "--config", "skip_children=true", "--edition", "2021", "--given"])
+    list: Some(["rustfmt", "--check", "-l", "--color", "never", "--edition", "2021", "--given"])
+  config
+    argv: rustfmt --emit stdout --color never --edition 2021 --config-path {root}/dx/given.toml
+    argv of a folder: ["old: rustfmt --emit stdout --color never --edition 2018 --config-path {root}/dx/given.toml ask None"]
+    config path: ["dx/given.toml"]
+    list: Some(["rustfmt", "--check", "-l", "--color", "never", "--edition", "2021", "--config-path", "{root}/dx/given.toml"])
+    ask: gone
+  directory
+    directory: "app"
+  exclude
+    file: ["*.rs", "!old/"] [] [] false
+  file
+    file: ["*.own"] [] [] false
+  input
+    input: Some("[\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    check.toml:2:1: key 'marker' has no meaning on the preset 'rustfmt'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout, edition
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["RUSTUP_TOOLCHAIN", "TWO"]
+    slot: Some(2)
+    slot is fixed: true
+    timeout: Some(180s)
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the preset 'rustfmt'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout, edition
+  program
+    program: ["extra"]
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the preset 'rustfmt'   help: remove it, a formatter repairs what it reports
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the preset 'rustfmt'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout, edition
+  edition
+    argv: rustfmt --emit stdout --color never --edition 2018
+    ask: Some(["rustfmt", "--check", "-l", "--color", "never", "--config", "skip_children=true", "--edition", "2018"])
+    list: Some(["rustfmt", "--check", "-l", "--color", "never", "--edition", "2018"])
+    argv of a folder: gone
+shellcheck
+  alone
+    cache: Content
+    file: ["*.bash", "*.sh"] [] ["bash", "dash", "ksh", "sh"] false
+    stage: Commit
+    unit: File
+    description: Some("shell script lint")
+    timeout: Some(540s)
+    argv: shellcheck --format=json1 --color=never --
+    config: [".shellcheckrc", "shellcheckrc"]
+    file limit: Some(1)
+    finding exit: [1]
+    home: ["$XDG_CONFIG_HOME/shellcheckrc", ".shellcheckrc"]
+    parser: Shellcheck
+    pass exit: [0]
+  in a project
+    input: Some("[\"*.bash\", \"*.sh\", \"**\"] [] [\"bash\", \"dash\", \"ksh\", \"sh\"] false")
+  argument
+    argv: shellcheck --format=json1 --color=never --given --
+  config
+    argv: shellcheck --format=json1 --color=never --rcfile {root}/dx/given.toml --
+    config path: ["dx/given.toml"]
+    input: gone
+  directory
+    directory: "app"
+  exclude
+    file: ["*.bash", "*.sh", "!old/"] [] ["bash", "dash", "ksh", "sh"] false
+  file
+    file: ["*.own"] [] ["bash", "dash", "ksh", "sh"] false
+    input: Some("[\"*.bash\", \"*.sh\", \"*.own\", \"**\"] [] [\"bash\", \"dash\", \"ksh\", \"sh\"] false")
+  input
+    input: Some("[\"*.bash\", \"*.sh\", \"**\", \"!*.md\"] [] [\"bash\", \"dash\", \"ksh\", \"sh\"] false + [\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    check.toml:2:1: key 'marker' has no meaning on 'shellcheck', which gives 1 verdict per file   help: a command with 'marker' takes 'input', not 'file'
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["TWO"]
+    slot: Some(2)
+    slot is fixed: true
+    timeout: Some(180s)
+  parser
+    finding exit: [9]
+    parser: Gcc
+  program
+    program: ["extra"]
+  fix
+    fix: Some(["own", "--fix"])
+  variant
+    argv: shellcheck --format=json1 --color=never {variant} --
+    variant: [["--one"], ["--two"]]
+shfmt
+  alone
+    cache: Content
+    file: ["*.bash", "*.sh", ".envrc"] [] ["bash", "dash", "sh"] false
+    stage: Commit
+    unit: File
+    description: Some("shell script format")
+    timeout: Some(540s)
+    argv: shfmt --write --apply-ignore --
+    config: [".editorconfig"]
+    home: ["$XDG_CONFIG_HOME/shfmt/editorconfig"]
+  in a project
+  argument
+    argv: shfmt --write --apply-ignore --given --
+  config
+    check.toml:2:1: preset 'shfmt' takes no 'config'   help: remove 'config'
+  directory
+    directory: "app"
+  exclude
+    file: ["*.bash", "*.sh", ".envrc", "!old/"] [] ["bash", "dash", "sh"] false
+  file
+    file: ["*.own"] [] ["bash", "dash", "sh"] false
+  input
+    input: Some("[\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    check.toml:2:1: key 'marker' has no meaning on the preset 'shfmt'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["TWO"]
+    slot: Some(2)
+    slot is fixed: true
+    timeout: Some(180s)
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the preset 'shfmt'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout
+  program
+    program: ["extra"]
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the preset 'shfmt'   help: remove it, a formatter repairs what it reports
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the preset 'shfmt'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout
+statix
+  alone
+    cache: Content
+    file: ["*.nix"] [] [] false
+    stage: Commit
+    unit: File
+    description: Some("Nix lint")
+    start: Outermost
+    timeout: Some(540s)
+    argv: statix check --format json --unrestricted --
+    config: ["statix.toml"]
+    file limit: Some(1)
+    finding exit: [1]
+    fix: Some(["statix", "fix", "--unrestricted", "--"])
+    parser: Statix
+    pass exit: [0]
+    warning fails: true
+  in a project
+    folder: {""}
+  argument
+    argv: statix check --format json --unrestricted --given --
+    fix: Some(["statix", "fix", "--unrestricted", "--given", "--"])
+  config
+    argv: statix check --format json --unrestricted --config {root}/dx/given.toml --
+    config path: ["dx/given.toml"]
+    fix: Some(["statix", "fix", "--unrestricted", "--config", "{root}/dx/given.toml", "--"])
+    folder: gone
+  directory
+    directory: "app"
+    folder: gone
+  exclude
+    file: ["*.nix", "!old/"] [] [] false
+  file
+    file: ["*.own"] [] [] false
+  input
+    input: Some("[\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    check.toml:2:1: key 'marker' has no meaning on 'statix', which gives 1 verdict per file   help: a command with 'marker' takes 'input', not 'file'
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["TWO"]
+    slot: Some(2)
+    slot is fixed: true
+    timeout: Some(180s)
+  parser
+    finding exit: [9]
+    parser: Gcc
+    warning fails: gone
+  program
+    program: ["extra"]
+  fix
+    fix: Some(["own", "--fix"])
+  variant
+    argv: statix check --format json --unrestricted {variant} --
+    variant: [["--one"], ["--two"]]
+stylua
+  alone
+    cache: Content
+    file: ["*.lua", "*.luau"] [] [] false
+    stage: Commit
+    unit: File
+    description: Some("Lua format")
+    timeout: Some(540s)
+    argv: stylua --color never --search-parent-directories --respect-ignores --stdin-filepath={file} -
+    config: [".editorconfig", ".stylua.toml", ".styluaignore", "stylua.toml"]
+    home: ["$XDG_CONFIG_HOME/.stylua.toml", "$XDG_CONFIG_HOME/stylua.toml", "$XDG_CONFIG_HOME/stylua/.stylua.toml", "$XDG_CONFIG_HOME/stylua/stylua.toml"]
+    stdin: true
+  in a project
+  argument
+    argv: stylua --color never --search-parent-directories --respect-ignores --stdin-filepath={file} --given -
+  config
+    argv: stylua --color never --search-parent-directories --respect-ignores --stdin-filepath={file} --config-path {root}/dx/given.toml -
+    config path: ["dx/given.toml"]
+  directory
+    directory: "app"
+  exclude
+    file: ["*.lua", "*.luau", "!old/"] [] [] false
+  file
+    file: ["*.own"] [] [] false
+  input
+    input: Some("[\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    check.toml:2:1: key 'marker' has no meaning on the preset 'stylua'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["TWO"]
+    slot: Some(2)
+    slot is fixed: true
+    timeout: Some(180s)
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the preset 'stylua'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout
+  program
+    program: ["extra"]
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the preset 'stylua'   help: remove it, a formatter repairs what it reports
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the preset 'stylua'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout
+syntax
+  alone
+    cache: Content
+    file: ["*.json", "*.toml"] [] [] false
+    stage: Commit
+    unit: File
+    description: Some("TOML and JSON files parse")
+    timeout: Some(540s)
+    policy: Syntax
+  in a project
+  argument
+    check.toml:2:1: preset 'syntax' takes no 'argument'   help: remove 'argument'
+  config
+    check.toml:2:1: preset 'syntax' takes no 'config'   help: remove 'config'
+  directory
+    check.toml:2:1: key 'directory' has no meaning on the policy 'syntax'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  exclude
+    file: ["*.json", "*.toml", "!old/"] [] [] false
+  file
+    file: ["*.own"] [] [] false
+  input
+    check.toml:2:1: key 'input' has no meaning on the policy 'syntax'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  marker
+    check.toml:2:1: key 'marker' has no meaning on the policy 'syntax'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  network
+    check.toml:2:1: key 'network' has no meaning on the policy 'syntax'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  own
+    check.toml:5:1: key 'env' has no meaning on the policy 'syntax'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the policy 'syntax'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  program
+    check.toml:2:1: key 'program' has no meaning on the policy 'syntax'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the policy 'syntax'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the policy 'syntax'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+taplo-format
+  alone
+    cache: Content
+    file: ["*.toml"] [] [] false
+    stage: Commit
+    unit: File
+    description: Some("TOML format by taplo")
+    hint: Some("a file excluded in `taplo.toml` must be excluded in `check.toml` too")
+    start: Outermost
+    timeout: Some(540s)
+    argv: taplo format --colors never --stdin-filepath={file} -
+    config: [".taplo.toml", "taplo.toml"]
+    stdin: true
+  in a project
+    folder: {"app"}
+  argument
+    argv: taplo format --colors never --stdin-filepath={file} --given -
+  config
+    argv: taplo format --colors never --stdin-filepath={file} --config {root}/dx/given.toml -
+    config path: ["dx/given.toml"]
+    folder: gone
+  directory
+    directory: "app"
+    folder: gone
+  exclude
+    file: ["*.toml", "!old/"] [] [] false
+  file
+    file: ["*.own"] [] [] false
+  input
+    input: Some("[\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    check.toml:2:1: key 'marker' has no meaning on the preset 'taplo-format'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["TWO"]
+    slot: Some(2)
+    slot is fixed: true
+    timeout: Some(180s)
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the preset 'taplo-format'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout
+  program
+    program: ["extra"]
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the preset 'taplo-format'   help: remove it, a formatter repairs what it reports
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the preset 'taplo-format'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout
+test
+  alone
+    cache: Content
+    file: [] [] [] false
+    stage: Push
+    unit: Project
+    description: Some("Rust tests")
+    input: Some("[\"**\"] [] [] false")
+    lane: Some("cargo")
+    pass env: ["AR", "BINDGEN_EXTRA_CLANG_ARGS", "CARGO_BUILD_RUSTDOCFLAGS", "CARGO_BUILD_RUSTFLAGS", "CARGO_BUILD_TARGET", "CARGO_ENCODED_RUSTDOCFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_PROFILE_*", "CARGO_TARGET_*_LINKER", "CARGO_TARGET_*_RUNNER", "CARGO_TARGET_*_RUSTDOCFLAGS", "CARGO_TARGET_*_RUSTFLAGS", "CC", "CFLAGS", "CXX", "CXXFLAGS", "LDFLAGS", "LIBCLANG_PATH", "PKG_CONFIG*", "RUSTC", "RUSTC_BOOTSTRAP", "RUSTC_WORKSPACE_WRAPPER", "RUSTC_WRAPPER", "RUSTDOC", "RUSTDOCFLAGS", "RUSTFLAGS", "RUSTUP_TOOLCHAIN", "RUST_MIN_STACK"]
+    slot: Some(4)
+    timeout: Some(540s)
+    test: TestRule { argument_list: ["--workspace"], config: None, coverage: None, outside_list: [], profile: None, program_list: [] }
+  in a project
+  argument
+    test: TestRule { argument_list: ["--given"], config: None, coverage: None, outside_list: [], profile: None, program_list: [] }
+  config
+    test: TestRule { argument_list: ["--workspace"], config: Some("dx/given.toml"), coverage: None, outside_list: [], profile: None, program_list: [] }
+  directory
+    directory: "app"
+  exclude
+    check.toml:2:1: 'exclude' has no meaning on 'test', it judges the whole project   help: leave files out of its input: input = ["!old/"]
+  file
+    check.toml:2:1: key 'file' has no meaning on 'test', which gives 1 verdict for the project   help: add files it reads with 'input', '!pattern' there takes files away
+  input
+    input: Some("[\"**\", \"!*.md\"] [] [] false + [\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    file: ["**"] [(["*.md", ".envrc", ".gitattributes", ".gitignore", "/.github/**", "/check.toml", "LICENSE*", "!**/benches/**", "!**/examples/**", "!**/src/**", "!**/tests/**"], "")] [] false
+    unit: Directory(UnitFolder { marker_list: [ConfigName { path: "Cargo.toml", table: None }], rule: Nearest })
+    folder: {"", "app", "old"}
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["AR", "BINDGEN_EXTRA_CLANG_ARGS", "CARGO_BUILD_RUSTDOCFLAGS", "CARGO_BUILD_RUSTFLAGS", "CARGO_BUILD_TARGET", "CARGO_ENCODED_RUSTDOCFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_PROFILE_*", "CARGO_TARGET_*_LINKER", "CARGO_TARGET_*_RUNNER", "CARGO_TARGET_*_RUSTDOCFLAGS", "CARGO_TARGET_*_RUSTFLAGS", "CC", "CFLAGS", "CXX", "CXXFLAGS", "LDFLAGS", "LIBCLANG_PATH", "PKG_CONFIG*", "RUSTC", "RUSTC_BOOTSTRAP", "RUSTC_WORKSPACE_WRAPPER", "RUSTC_WRAPPER", "RUSTDOC", "RUSTDOCFLAGS", "RUSTFLAGS", "RUSTUP_TOOLCHAIN", "RUST_MIN_STACK", "TWO"]
+    timeout: Some(180s)
+    warning: ["check.toml:9: check.test: 'slot' does nothing here, it takes the processors that are free: take it out"]
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the preset 'test'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, marker, network, pass_env, preset, program, slot, stage, timeout, profile
+  program
+    test: TestRule { argument_list: ["--workspace"], config: None, coverage: None, outside_list: [], profile: None, program_list: ["extra"] }
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the preset 'test'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, marker, network, pass_env, preset, program, slot, stage, timeout, profile
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the preset 'test'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, marker, network, pass_env, preset, program, slot, stage, timeout, profile
+  profile
+    test: TestRule { argument_list: ["--workspace"], config: None, coverage: None, outside_list: [], profile: Some("ci"), program_list: [] }
+tombi
+  alone
+    cache: Content
+    file: ["*.toml"] [] [] false
+    stage: Commit
+    unit: File
+    description: Some("TOML lint")
+    input: Some("[\"*.toml\", \"Cargo.toml\", \"pyproject.toml\"] [] [] false")
+    timeout: Some(540s)
+    argv: tombi lint --offline --no-cache --quiet --diagnostics-format sarif --diagnostics-file /dev/stdout --
+    config: [".config/.tombi.toml", ".config/tombi.toml", ".tombi.toml", "pyproject.toml", "tombi.toml"]
+    finding exit: [1]
+    home: ["$XDG_CONFIG_HOME/tombi/config.toml", "$XDG_CONFIG_HOME/tombi/tombi.toml"]
+    listing: ["**"]
+    parser: Sarif
+    pass exit: [0]
+  in a project
+    config path: ["dx/schema.json"]
+  argument
+    argv: tombi lint --offline --no-cache --quiet --diagnostics-format sarif --diagnostics-file /dev/stdout --given --
+  config
+    check.toml:2:1: preset 'tombi' takes no 'config'   help: remove 'config'
+  directory
+    directory: "app"
+  exclude
+    file: ["*.toml", "!old/"] [] [] false
+  file
+    file: ["*.own"] [] [] false
+    input: Some("[\"*.toml\", \"*.own\", \"Cargo.toml\", \"pyproject.toml\"] [] [] false")
+  input
+    input: Some("[\"*.toml\", \"Cargo.toml\", \"pyproject.toml\", \"!*.md\"] [] [] false + [\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    check.toml:2:1: key 'marker' has no meaning on 'tombi', which gives 1 verdict per file   help: a command with 'marker' takes 'input', not 'file'
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["TWO"]
+    slot: Some(2)
+    slot is fixed: true
+    timeout: Some(180s)
+  parser
+    finding exit: [9]
+    parser: Gcc
+  program
+    program: ["extra"]
+  fix
+    fix: Some(["own", "--fix"])
+  variant
+    argv: tombi lint --offline --no-cache --quiet --diagnostics-format sarif --diagnostics-file /dev/stdout {variant} --
+    variant: [["--one"], ["--two"]]
+tombi-format
+  alone
+    cache: Content
+    file: ["*.toml"] [] [] false
+    stage: Commit
+    unit: File
+    description: Some("TOML format by tombi")
+    hint: Some("a file excluded in `tombi.toml` must be excluded in `check.toml` too")
+    timeout: Some(540s)
+    argv: tombi format --offline --no-cache --quiet --stdin-filename={file} -
+    config: [".config/.tombi.toml", ".config/tombi.toml", ".tombi.toml", "pyproject.toml", "tombi.toml"]
+    home: ["$XDG_CONFIG_HOME/tombi/config.toml", "$XDG_CONFIG_HOME/tombi/tombi.toml"]
+    stdin: true
+  in a project
+    config path: ["dx/schema.json"]
+  argument
+    argv: tombi format --offline --no-cache --quiet --stdin-filename={file} --given -
+  config
+    check.toml:2:1: preset 'tombi-format' takes no 'config'   help: remove 'config'
+  directory
+    directory: "app"
+  exclude
+    file: ["*.toml", "!old/"] [] [] false
+  file
+    file: ["*.own"] [] [] false
+  input
+    input: Some("[\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    check.toml:2:1: key 'marker' has no meaning on the preset 'tombi-format'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["TWO"]
+    slot: Some(2)
+    slot is fixed: true
+    timeout: Some(180s)
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the preset 'tombi-format'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout
+  program
+    program: ["extra"]
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the preset 'tombi-format'   help: remove it, a formatter repairs what it reports
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the preset 'tombi-format'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout
+trailing-space
+  alone
+    cache: Content
+    file: ["**", "!*.ambr", "!*.csv", "!*.diff", "!*.golden", "!*.patch", "!*.snap", "!*.snapshot", "!*.tsv"] [] [] true
+    stage: Commit
+    unit: File
+    description: Some("no space at the end of a line")
+    timeout: Some(540s)
+    policy: TrailingSpace
+  in a project
+  argument
+    check.toml:2:1: preset 'trailing-space' takes no 'argument'   help: remove 'argument'
+  config
+    check.toml:2:1: preset 'trailing-space' takes no 'config'   help: remove 'config'
+  directory
+    check.toml:2:1: key 'directory' has no meaning on the policy 'trailing-space'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  exclude
+    file: ["**", "!*.ambr", "!*.csv", "!*.diff", "!*.golden", "!*.patch", "!*.snap", "!*.snapshot", "!*.tsv", "!old/"] [] [] true
+  file
+    file: ["*.own", "!*.ambr", "!*.csv", "!*.diff", "!*.golden", "!*.patch", "!*.snap", "!*.snapshot", "!*.tsv"] [] [] true
+  input
+    check.toml:2:1: key 'input' has no meaning on the policy 'trailing-space'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  marker
+    check.toml:2:1: key 'marker' has no meaning on the policy 'trailing-space'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  network
+    check.toml:2:1: key 'network' has no meaning on the policy 'trailing-space'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  own
+    check.toml:5:1: key 'env' has no meaning on the policy 'trailing-space'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the policy 'trailing-space'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  program
+    check.toml:2:1: key 'program' has no meaning on the policy 'trailing-space'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the policy 'trailing-space'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the policy 'trailing-space'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+ty
+  alone
+    cache: Content
+    file: [] [] [] false
+    stage: Push
+    unit: Project
+    description: Some("Python types")
+    hint: Some("packages are read from the first `python3` of the dev shell: a missing import is one it does not have")
+    input: Some("[\"*.ipynb\", \"*.py\", \"*.pyi\", \"*.pyw\", \".gitignore\", \".ignore\", \".python-version\", \"poetry.lock\", \"py.typed\", \"pyproject.toml\", \"requirements*.txt\", \"ty.toml\", \"uv.lock\"] [] [] false")
+    pass env: ["CONDA_PREFIX", "PYTHONPATH", "VIRTUAL_ENV"]
+    timeout: Some(540s)
+    argv: ty check --no-progress --color never --output-format sarif
+    file argument: Unused
+    finding exit: [1]
+    home: ["$XDG_CONFIG_HOME/git/config", "$XDG_CONFIG_HOME/git/ignore", ".gitconfig", "$XDG_CONFIG_HOME/ty/ty.toml"]
+    package env: ["CONDA_PREFIX", "PYTHONPATH", "VIRTUAL_ENV"]
+    parser: Sarif
+    pass exit: [0]
+    program: ["python3"]
+  in a project
+  argument
+    argv: ty check --no-progress --color never --output-format sarif --given
+  config
+    argv: ty check --no-progress --color never --output-format sarif --config-file {root}/dx/given.toml
+    config path: ["dx/given.toml"]
+  directory
+    directory: "app"
+  exclude
+    check.toml:2:1: 'exclude' has no meaning on 'ty', it judges the whole project   help: leave files out of its input: input = ["!old/"]
+  file
+    check.toml:2:1: key 'file' has no meaning on 'ty', which gives 1 verdict for the project   help: add files it reads with 'input', '!pattern' there takes files away
+  input
+    input: Some("[\"*.ipynb\", \"*.py\", \"*.pyi\", \"*.pyw\", \".gitignore\", \".ignore\", \".python-version\", \"poetry.lock\", \"py.typed\", \"pyproject.toml\", \"requirements*.txt\", \"ty.toml\", \"uv.lock\", \"!*.md\"] [] [] false + [\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    file: ["*.ipynb", "*.py", "*.pyi", "*.pyw", ".gitignore", ".ignore", ".python-version", "poetry.lock", "py.typed", "pyproject.toml", "requirements*.txt", "ty.toml", "uv.lock"] [] [] false
+    unit: Directory(UnitFolder { marker_list: [ConfigName { path: "Cargo.toml", table: None }], rule: Nearest })
+    folder: {"", "app", "old"}
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["CONDA_PREFIX", "PYTHONPATH", "TWO", "VIRTUAL_ENV"]
+    slot: Some(2)
+    slot is fixed: true
+    timeout: Some(180s)
+  parser
+    finding exit: [9]
+    parser: Gcc
+  program
+    program: ["python3", "extra"]
+  fix
+    fix: Some(["own", "--fix"])
+  variant
+    argv: ty check --no-progress --color never --output-format sarif {variant}
+    variant: [["--one"], ["--two"]]
+typos
+  alone
+    cache: Content
+    file: ["**"] [] [] true
+    stage: Commit
+    unit: File
+    description: Some("spelling")
+    hint: Some("accept a word with `[default.extend-words]` in `typos.toml`")
+    timeout: Some(540s)
+    argv: typos --format json --force-exclude --
+    config: [".typos.toml", "Cargo.toml", "_typos.toml", "pyproject.toml", "typos.toml"]
+    finding exit: [2]
+    fix: Some(["typos", "--write-changes", "--force-exclude", "--"])
+    parser: Typos
+    pass exit: [0]
+  in a project
+  argument
+    argv: typos --format json --force-exclude --given --
+    fix: Some(["typos", "--write-changes", "--force-exclude", "--given", "--"])
+  config
+    argv: typos --format json --force-exclude --config {root}/dx/given.toml --
+    config path: ["dx/given.toml"]
+    fix: Some(["typos", "--write-changes", "--force-exclude", "--config", "{root}/dx/given.toml", "--"])
+  directory
+    directory: "app"
+  exclude
+    file: ["**", "!old/"] [] [] true
+  file
+    file: ["*.own"] [] [] true
+  input
+    input: Some("[\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    check.toml:2:1: key 'marker' has no meaning on 'typos', which gives 1 verdict per file   help: a command with 'marker' takes 'input', not 'file'
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["TWO"]
+    slot: Some(2)
+    slot is fixed: true
+    timeout: Some(180s)
+  parser
+    finding exit: [9]
+    parser: Gcc
+  program
+    program: ["extra"]
+  fix
+    fix: Some(["own", "--fix"])
+  variant
+    argv: typos --format json --force-exclude {variant} --
+    variant: [["--one"], ["--two"]]
+yamlfmt
+  alone
+    cache: Content
+    file: ["*.yaml", "*.yml"] [] [] false
+    stage: Commit
+    unit: File
+    description: Some("YAML format")
+    hint: Some("a file excluded in `.yamlfmt` must be excluded in `check.toml` too")
+    start: Outermost
+    timeout: Some(540s)
+    argv: yamlfmt -
+    config: [".yamlfmt", ".yamlfmt.yaml", ".yamlfmt.yml", "yamlfmt.yaml", "yamlfmt.yml"]
+    home: ["$XDG_CONFIG_HOME/yamlfmt/.yamlfmt", "$XDG_CONFIG_HOME/yamlfmt/.yamlfmt.yaml", "$XDG_CONFIG_HOME/yamlfmt/.yamlfmt.yml", "$XDG_CONFIG_HOME/yamlfmt/yamlfmt.yaml", "$XDG_CONFIG_HOME/yamlfmt/yamlfmt.yml"]
+    stdin: true
+  in a project
+    folder: {"app"}
+  argument
+    argv: yamlfmt --given -
+  config
+    argv: yamlfmt -conf {root}/dx/given.toml -
+    config path: ["dx/given.toml"]
+    folder: gone
+  directory
+    directory: "app"
+    folder: gone
+  exclude
+    file: ["*.yaml", "*.yml", "!old/"] [] [] false
+  file
+    file: ["*.own"] [] [] false
+  input
+    input: Some("[\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    check.toml:2:1: key 'marker' has no meaning on the preset 'yamlfmt'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["TWO"]
+    slot: Some(2)
+    slot is fixed: true
+    timeout: Some(180s)
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the preset 'yamlfmt'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout
+  program
+    program: ["extra"]
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the preset 'yamlfmt'   help: remove it, a formatter repairs what it reports
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the preset 'yamlfmt'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout
+yamllint
+  alone
+    cache: Content
+    file: ["*.yaml", "*.yml"] [] [] false
+    stage: Commit
+    unit: File
+    description: Some("YAML lint")
+    start: Outermost
+    timeout: Some(540s)
+    argv: yamllint --format parsable --
+    config: [".yamllint", ".yamllint.yaml", ".yamllint.yml"]
+    finding exit: [1, 2]
+    home: ["$XDG_CONFIG_HOME/yamllint/config"]
+    parser: Gcc
+    pass exit: [0]
+  in a project
+    folder: {""}
+    config path: ["dx/base.yaml"]
+  argument
+    argv: yamllint --format parsable --given --
+  config
+    argv: yamllint --format parsable --config-file {root}/dx/given.toml --
+    config path: ["dx/given.toml"]
+    folder: gone
+  directory
+    directory: "app"
+    folder: gone
+  exclude
+    file: ["*.yaml", "*.yml", "!old/"] [] [] false
+  file
+    file: ["*.own"] [] [] false
+  input
+    input: Some("[\"dx/**\", \"!*.md\"] [] [] false")
+  marker
+    check.toml:2:1: key 'marker' has no meaning on 'yamllint', which gives 1 verdict per file   help: a command with 'marker' takes 'input', not 'file'
+  network
+    cache: For(86400s)
+    network: true
+  own
+    cache: For(10800s)
+    stage: Manual
+    description: Some("own text")
+    env: {"ONE": "1"}
+    hint: Some("own hint")
+    lane: Some("own")
+    pass env: ["TWO"]
+    slot: Some(2)
+    slot is fixed: true
+    timeout: Some(180s)
+  parser
+    finding exit: [9]
+  program
+    program: ["extra"]
+  fix
+    fix: Some(["own", "--fix"])
+  variant
+    argv: yamllint --format parsable {variant} --
+    variant: [["--one"], ["--two"]]

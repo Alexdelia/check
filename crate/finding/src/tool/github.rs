@@ -85,6 +85,10 @@ pub(crate) fn annotation_iter(output: Output<'_>) -> impl Iterator<Item = Annota
 		.filter_map(Annotation::read)
 }
 
+pub(crate) fn line_finding(line: &str) -> Option<Finding> {
+	Annotation::read(line).map(|annotation| annotation.finding())
+}
+
 pub(crate) fn parse(output: Output<'_>) -> Parsed {
 	let mut report = Report::default();
 	for annotation in annotation_iter(output) {

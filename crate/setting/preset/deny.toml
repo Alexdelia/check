@@ -1,0 +1,39 @@
+description = "licenses, bans and sources of Rust dependencies"
+command = [
+	"cargo-deny",
+	"--locked",
+	"--offline",
+	"--format",
+	"json",
+	"--color",
+	"never",
+	"check",
+	"bans",
+	"licenses",
+	"sources",
+]
+input = [
+	"**/.cargo/**",
+	".deny.exceptions.toml",
+	".deny.toml",
+	"COPYING*",
+	"Cargo.lock",
+	"Cargo.toml",
+	"LICENSE*",
+	"deny.exceptions.toml",
+	"deny.toml",
+	"rust-toolchain",
+	"rust-toolchain.toml",
+]
+finding_exit = [2, 4, 6, 8, 10, 12, 14]
+parser = "cargo-deny"
+pass_env = ["RUSTUP_TOOLCHAIN"]
+program = ["cargo", "rustc"]
+stage = "push"
+
+[preset]
+config_flag = "--config"
+kind = "cargo"
+
+[package]
+nix = ["cargo-deny"]

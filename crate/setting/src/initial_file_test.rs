@@ -1,9 +1,10 @@
 use std::path::Path;
 
+use crate::initial_file;
 use crate::initial_file::initial_file_with;
+use crate::preset_sign::sign;
 use crate::test_support::sample_load::project;
-use crate::test_support::sample_preset::SAMPLE_PRESET_LIST;
-use crate::{Preset, initial_file};
+use crate::test_support::sample_preset::{SAMPLE_CATALOG, SAMPLE_SIGN_LIST};
 
 const SHELL_FLAKE: &str = "{ outputs = _: { devShells.x.default = 1; }; }";
 
@@ -12,7 +13,8 @@ fn initial(path_list: &[&str], flake: Option<&str>) -> String {
 	initial_file_with(
 		&found_list,
 		&|path| (path == Path::new("flake.nix")).then(|| flake.map(str::to_owned))?,
-		SAMPLE_PRESET_LIST,
+		SAMPLE_CATALOG,
+		SAMPLE_SIGN_LIST,
 	)
 }
 
@@ -45,20 +47,19 @@ fn flake_without_dev_shell_needs_none() {
 #[test]
 fn long_list_takes_a_line_per_preset() {
 	let name_list = [
-		"a-rather-long-name-1",
-		"a-rather-long-name-2",
-		"a-rather-long-name-3",
-		"a-rather-long-name-4",
+		"newline",
+		"tidy",
+		"shell-lint",
+		"web-short",
+		"web",
+		"reader",
+		"unit-test",
 	];
-	let preset_list = name_list.map(|name| Preset {
-		detect: &["**"],
-		name,
-		..SAMPLE_PRESET_LIST[0]
-	});
-	let text = initial_file_with(&[Path::new("a")], &|_| None, &preset_list);
+	let sign_list = name_list.map(|name| sign(name, &["**"]));
+	let text = initial_file_with(&[Path::new("a")], &|_| None, SAMPLE_CATALOG, &sign_list);
 	assert_eq!(
 		text,
-		"preset = [\n\t\"a-rather-long-name-1\",\n\t\"a-rather-long-name-2\",\n\t\"a-rather-long-name-3\",\n\t\"a-rather-long-name-4\",\n]\n"
+		"preset = [\n\t\"newline\",\n\t\"tidy\",\n\t\"shell-lint\",\n\t\"web-short\",\n\t\"web\",\n\t\"reader\",\n\t\"unit-test\",\n]\n"
 	);
 }
 

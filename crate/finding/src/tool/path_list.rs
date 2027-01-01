@@ -3,13 +3,17 @@ use crate::source_path::source_path;
 use crate::tool::Output;
 use crate::{Finding, Parsed};
 
+pub(crate) fn line_finding(line: &str) -> Option<Finding> {
+	(!line.trim().is_empty()).then(|| Finding {
+		path: source_path(line),
+		..Finding::error("reported")
+	})
+}
+
 pub(crate) fn parse(output: Output<'_>) -> Parsed {
 	let mut report = Report::default();
-	for line in output.stdout.lines().filter(|line| !line.trim().is_empty()) {
-		report.add(Finding {
-			path: source_path(line),
-			..Finding::error("reported")
-		});
+	for finding in output.stdout.lines().filter_map(line_finding) {
+		report.add(finding);
 	}
 
 	report.finish()

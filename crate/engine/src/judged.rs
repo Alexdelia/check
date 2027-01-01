@@ -39,18 +39,14 @@ impl From<Judgment> for Judged {
 
 impl Judged {
 	pub(crate) fn broken(message: String) -> Self {
-		Self::from(Judgment {
-			end: JudgeEnd::Broken(Breakage {
+		Self::from(Judgment::without_unit(
+			JudgeEnd::Broken(Breakage {
 				help: None,
 				message,
 				missing_program: None,
 			}),
-			failed_list: Vec::new(),
-			note: None,
-			passed_list: Vec::new(),
-			remark_list: Vec::new(),
-			text: String::new(),
-		})
+			String::new(),
+		))
 	}
 
 	pub(crate) fn without(self, subject_set: &BTreeSet<Subject>) -> Self {

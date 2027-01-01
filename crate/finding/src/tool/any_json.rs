@@ -10,6 +10,13 @@ use crate::{Finding, Parsed};
 
 const NO_PLACE: &str = "its JSON report has no place check knows";
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Understanding {
+	Finding,
+	Nothing,
+	Unclear,
+}
+
 #[derive(Default)]
 struct Reader {
 	has_finding: bool,
@@ -51,17 +58,21 @@ impl Reader {
 }
 
 pub(crate) fn parse(output: Output<'_>) -> Parsed {
-	let mut reader = Reader::default();
-	for text in [output.stdout, output.stderr] {
-		for piece in piece_list::<Walked>(text) {
-			match piece {
-				Piece::Document(walked) => reader.read(walked),
-				Piece::Line(line) => reader.read_line(line),
-				Piece::Unread => reader.report.refuse_unread(),
-			}
-		}
+	read(output).finish()
+}
+
+pub(crate) fn understanding(document: &str) -> Understanding {
+	let reader = read(Output {
+		stderr: "",
+		stdout: document,
+	});
+	if reader.is_unclear {
+		Understanding::Unclear
+	} else if reader.has_finding {
+		Understanding::Finding
+	} else {
+		Understanding::Nothing
 	}
-	reader.finish()
 }
 
 fn document_start(line: &str) -> Option<usize> {
@@ -92,4 +103,18 @@ fn placed(draft: Draft) -> Option<Finding> {
 		path,
 		..draft.finding
 	})
+}
+
+fn read(output: Output<'_>) -> Reader {
+	let mut reader = Reader::default();
+	for text in [output.stdout, output.stderr] {
+		for piece in piece_list::<Walked>(text) {
+			match piece {
+				Piece::Document(walked) => reader.read(walked),
+				Piece::Line(line) => reader.read_line(line),
+				Piece::Unread => reader.report.refuse_unread(),
+			}
+		}
+	}
+	reader
 }

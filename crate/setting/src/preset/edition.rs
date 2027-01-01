@@ -1,4 +1,5 @@
 use crate::PresetInput;
+use crate::key_list::EDITION_LIST;
 use crate::manifest::MANIFEST;
 use crate::package_edition::{Declared, workspace_edition};
 use crate::preset::edition_group::EditionMap;
@@ -6,7 +7,6 @@ use crate::preset::nearest_config::NearestConfig;
 use crate::preset::option_value::{choice, required};
 
 const EDITION: &str = "edition";
-const EDITION_LIST: &[&str] = &["2015", "2018", "2021", "2024"];
 pub(super) const RUSTFMT_CONFIG: &[&str] = &[".rustfmt.toml", "rustfmt.toml"];
 
 pub(super) fn default_edition(

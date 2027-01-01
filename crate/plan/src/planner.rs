@@ -4,13 +4,11 @@ use std::sync::Arc;
 
 use environment::CheckEnvironment;
 use jiff::Timestamp;
-use setting::{CacheRule, Check, Kind, PathRegex};
+use setting::{Check, Kind, PathRegex};
 use trace::StampTable;
-use verdict::{CheckMemory, JudgedChange, VerdictStore};
+use verdict::{JudgedChange, VerdictStore};
 use workspace::{ShellState, Workspace};
 
-use crate::age_limit::age_limit;
-use crate::answer::{Answer, Trust};
 use crate::basis::{Basis, message};
 use crate::binary_file::BinaryFile;
 use crate::blocked_state::blocked_state;
@@ -19,7 +17,7 @@ use crate::check_survey::CheckSurvey;
 use crate::choice::{chosen_list, early_skip};
 use crate::held_file::HeldFile;
 use crate::identity::Identity;
-use crate::idle_glob::idle_glob_list;
+use crate::idle_choice::idle_choice_list;
 use crate::message_unit::message_unit;
 use crate::missing_program::missing_program_list;
 use crate::outside_memory::{OutsideMemory, judged_change};
@@ -27,6 +25,8 @@ use crate::own_change::own_change_set;
 use crate::parallel;
 use crate::ready_draft::ReadyDraft;
 use crate::recorded_memory::RecordedMemory;
+use crate::stored_answer::stored_answer;
+use crate::stored_left_out::left_out_warning;
 use crate::survey::Survey;
 use crate::unit::{Unit, unit_list};
 use crate::unit_key::UnitKey;
@@ -61,34 +61,6 @@ impl Debug for Planner<'_> {
 }
 
 impl<'plan> Planner<'plan> {
-	fn answer<'unit>(
-		&self,
-		check: &Check,
-		unit_list: Vec<Unit<'unit>>,
-		identity: &Identity<'_>,
-		recorded: Option<(&RecordedMemory, &Basis)>,
-		store: Option<&VerdictStore>,
-	) -> io::Result<Answer<'unit>> {
-		let memory = store
-			.map(|known| self.memory(check, identity, known))
-			.transpose()?
-			.flatten();
-		let trust = match recorded {
-			None => Trust::FULL,
-			Some(_) if memory.is_none() => Trust::default(),
-			Some((known, basis)) => known.trust_in(self.workspace, basis.unrecorded()),
-		};
-		let mut answer = Answer::of(unit_list, memory.as_ref(), self.now, trust)?;
-		if recorded.is_some()
-			&& trust.pass
-			&& check.cache == CacheRule::Content
-			&& self.survey.view.is_disk
-		{
-			answer.pass_all();
-		}
-		Ok(answer)
-	}
-
 	fn block(&self, environment: &CheckEnvironment, identity: &Identity<'_>) -> Option<Block> {
 		if self.lacks_shell(identity.check()) {
 			return Some(Block::Shell);
@@ -104,20 +76,6 @@ impl<'plan> Planner<'plan> {
 	const fn lacks_shell(&self, check: &Check) -> bool {
 		matches!(self.workspace.shell, ShellState::Failed(_))
 			&& !matches!(check.kind, Kind::Policy(_))
-	}
-
-	fn memory(
-		&self,
-		check: &Check,
-		identity: &Identity<'_>,
-		store: &VerdictStore,
-	) -> io::Result<Option<CheckMemory>> {
-		if self.option.force || check.cache == CacheRule::Never {
-			return Ok(None);
-		}
-		store
-			.memory(&identity.key, age_limit(check.cache))
-			.map(Some)
 	}
 
 	pub(crate) fn new(
@@ -198,7 +156,7 @@ impl<'plan> Planner<'plan> {
 		let mut warning_list = if message.is_some() {
 			Vec::new()
 		} else {
-			idle_glob_list(check, &self.survey)?
+			idle_choice_list(check, &self.survey)?
 		};
 		let survey = CheckSurvey::new(check, &self.survey)?;
 		warning_list.extend(check.file.regex_iter().filter_map(PathRegex::warning));
@@ -221,6 +179,7 @@ impl<'plan> Planner<'plan> {
 			&self.stamp_table,
 		);
 		let state = self.surveyed_state(&survey, environment, &basis, store, work)?;
+		warning_list.extend(left_out_warning(check, &state, store, self.now)?);
 		Ok((state, basis, warning_list))
 	}
 
@@ -260,8 +219,7 @@ impl<'plan> Planner<'plan> {
 			.as_ref()
 			.filter(|_| is_whole && !scope.is_narrowed);
 		let known = recorded.as_ref().map(|memory| (memory, basis));
-		let mut answer = self
-			.answer(check, unit_list, &identity, known, store)
+		let mut answer = stored_answer(self, check, unit_list, &identity, known, store)
 			.map_err(|error| UnreadStore::error(self.store, error))?;
 		let held_map = answer.leave_binary_out(survey, &self.binary, &self.held)?;
 		if answer.is_empty() {

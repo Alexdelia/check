@@ -29,8 +29,6 @@ fn default_of_a_cargo_preset_widens() {
 #[test]
 fn written_slot_never_widens() {
 	for (text, count) in [
-		("[check.test]\nslot = 2\n", 2),
-		("[check.clippy]\nslot = 4\n", 4),
 		("[check.x]\ncommand = [\"x\"]\ninput = [\"**\"]\n", 1),
 		(
 			"[check.x]\ncommand = [\"x\"]\ninput = [\"**\"]\nslot = 3\n",
@@ -44,6 +42,20 @@ fn written_slot_never_widens() {
 				widens: false
 			},
 			"{text}"
+		);
+	}
+}
+
+#[test]
+fn slot_written_on_a_cargo_preset_counts_for_nothing() {
+	for name in ["clippy", "test"] {
+		assert_eq!(
+			demand(&format!("[check.{name}]\nslot = 2\n")),
+			SlotDemand {
+				count: 4,
+				widens: true
+			},
+			"{name}"
 		);
 	}
 }

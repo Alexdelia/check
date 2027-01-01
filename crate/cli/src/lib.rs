@@ -48,6 +48,7 @@ mod run_argument;
 mod run_command;
 #[cfg(test)]
 mod run_command_test;
+mod schema_command;
 mod screen;
 mod shell_project;
 #[cfg(test)]

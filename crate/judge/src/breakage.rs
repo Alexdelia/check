@@ -21,6 +21,18 @@ pub(crate) fn refused(program: &str, refusal: &str) -> Breakage {
 	broken(format!("{program} gave no verdict: {refusal}"))
 }
 
+pub(crate) fn too_many_file(folder: &Path, count: usize) -> String {
+	let shown = if folder.as_os_str().is_empty() {
+		Path::new(".")
+	} else {
+		folder
+	};
+	format!(
+		"{shown}: the names of {count} files are too long for 1 command, 'exclude' takes files away",
+		shown = shown.display()
+	)
+}
+
 pub(crate) fn unexpected_end(program: &str, code: Option<i32>, parsed: &Parsed) -> Breakage {
 	let end = code.map_or_else(
 		|| "was killed by a signal".to_owned(),

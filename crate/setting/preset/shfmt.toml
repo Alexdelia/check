@@ -1,0 +1,12 @@
+description = "shell script format"
+format = ["shfmt", "--write", "--apply-ignore", "--"]
+file = ["*.bash", "*.sh", ".envrc"]
+stage = "commit"
+
+[preset]
+also_read = [".editorconfig"]
+home = ["$XDG_CONFIG_HOME/shfmt/editorconfig"]
+shebang = ["bash", "dash", "sh"]
+
+[package]
+nix = ["shfmt"]

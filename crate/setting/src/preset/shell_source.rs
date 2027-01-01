@@ -6,7 +6,7 @@ use crate::{PresetInput, PresetReach};
 
 const LONG_FLAG: &str = "--external-sources";
 const LONG_FLAG_START: usize = 4;
-pub(super) const RC_NAME_LIST: &[&str] = &[".shellcheckrc", "shellcheckrc"];
+const RC_NAME_LIST: &[&str] = &[".shellcheckrc", "shellcheckrc"];
 const SETTING: &str = "external-sources";
 const SHORT_FLAG: char = 'x';
 const VALUE_FLAG_LIST: [char; 9] = ['C', 'P', 'S', 'W', 'e', 'f', 'i', 'o', 's'];

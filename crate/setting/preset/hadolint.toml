@@ -1,0 +1,47 @@
+description = "container image recipe lint"
+command = ["hadolint", "--no-color", "--format", "sarif", "--"]
+file = [
+	"*.Containerfile",
+	"*.Dockerfile",
+	"*.containerfile",
+	"*.dockerfile",
+	"Containerfile",
+	"Containerfile.*",
+	"Dockerfile",
+	"Dockerfile.*",
+]
+exclude = ["*.dockerignore"]
+batch = true
+finding_exit = [1]
+hint = "a warning under the `failure-threshold` of hadolint fails too, unless `warning_fails = false`"
+parser = "hadolint"
+pass_env = [
+	"HADOLINT_DISABLE_IGNORE_PRAGMA",
+	"HADOLINT_FAILURE_THRESHOLD",
+	"HADOLINT_IGNORE",
+	"HADOLINT_OVERRIDE_*",
+	"HADOLINT_REQUIRE_LABELS",
+	"HADOLINT_STRICT_LABELS",
+	"HADOLINT_TRUSTED_REGISTRIES",
+]
+stage = "commit"
+warning_fails = true
+
+[preset]
+config = [".hadolint.yaml", ".hadolint.yml"]
+config_flag = "--config"
+config_word = ["-c"]
+home = [
+	"$XDG_CONFIG_HOME/hadolint.yaml",
+	"$XDG_CONFIG_HOME/hadolint.yml",
+	".hadolint.yaml",
+	".hadolint.yml",
+	".hadolint/config.yaml",
+	".hadolint/config.yml",
+	".hadolint/hadolint.yaml",
+	".hadolint/hadolint.yml",
+]
+start = "outermost"
+
+[package]
+nix = ["hadolint"]

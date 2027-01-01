@@ -37,6 +37,20 @@ fn toml_accepts_a_hash_inside_a_string() {
 }
 
 #[test]
+fn toml_accepts_the_line_that_names_its_schema() {
+	assert_accepted(
+		&NoComment,
+		"a.toml",
+		&["#:schema https://a.example/b.json\na = 1\n"],
+	);
+	assert_refused(
+		&NoComment,
+		"a.toml",
+		&["#:note\n", "a = 1 #:schema b.json\n", "#:schemas b\n"],
+	);
+}
+
+#[test]
 fn toml_does_not_let_an_unclosed_literal_hide_the_next_line() {
 	assert_eq!(
 		report(&NoComment, "a.toml", "a = 'open\n# note\nb = 'c'\n"),

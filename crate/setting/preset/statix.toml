@@ -1,0 +1,17 @@
+description = "Nix lint"
+command = ["statix", "check", "--format", "json", "--unrestricted", "--"]
+fix = ["statix", "fix", "--unrestricted", "--"]
+file = ["*.nix"]
+finding_exit = [1]
+parser = "statix"
+stage = "commit"
+warning_fails = true
+
+[preset]
+config = ["statix.toml"]
+config_flag = "--config"
+config_word = ["-c"]
+start = "outermost"
+
+[package]
+nix = ["statix"]

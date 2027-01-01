@@ -255,3 +255,30 @@ fn line_ends_and_final_newline_are_compared_as_bytes() {
 	assert_eq!(rewrite.judgment.passed_list, file_list(&["same"]));
 	assert_eq!(rewrite.change_list[0].content, b"a\nb\n");
 }
+
+#[test]
+fn file_is_formatted_in_the_folder_of_its_configuration() {
+	let project = Project::new(&[
+		("a.py", "A\n"),
+		("one/deep/a.py", "A\n"),
+		("two/a.py", "A\n"),
+	]);
+	let mut case = FormatCase::stdin(&["black", "-"]);
+	case.check.folder_set = ["one", "two"].map(PathBuf::from).into();
+	case.format.argv_group_list = vec![ArgvGroup {
+		argv: owned(&["black", "--config", "{root}/two/p.toml", "-"]),
+		ask_argv: None,
+		directory: PathBuf::from("two"),
+	}];
+	let step = upper();
+
+	let rewrite = case.judge(&project, &step, &["a.py", "one/deep/a.py", "two/a.py"]);
+
+	assert_eq!(rewrite.judgment.passed_list.len(), 3);
+	let mut directory_list = step.directory_list();
+	directory_list.sort();
+	assert_eq!(
+		directory_list,
+		["", "one", "two"].map(|folder| project.root().join(folder))
+	);
+}

@@ -1,0 +1,17 @@
+description = "YAML lint"
+command = ["yamllint", "--format", "parsable", "--"]
+file = ["*.yaml", "*.yml"]
+batch = true
+finding_exit = [1, 2]
+parser = "gcc"
+stage = "commit"
+
+[preset]
+config = [".yamllint", ".yamllint.yaml", ".yamllint.yml"]
+config_flag = "--config-file"
+config_word = ["--config-data", "-c", "-d"]
+home = ["$XDG_CONFIG_HOME/yamllint/config"]
+start = "outermost"
+
+[package]
+nix = ["yamllint"]

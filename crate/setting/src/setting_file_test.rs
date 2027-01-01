@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::test_support::sample_load::{load_repository_from, shown};
-use crate::{Check, FILE_NAME, Project, SettingError, preset_list};
+use crate::{Check, FILE_NAME, Project, SettingError};
 
 const CLIPPY: &str = "preset = [\"clippy\"]\n";
 const PACKAGE: &str = "[package]\nname = \"a\"\nedition = \"2024\"\n";
@@ -24,7 +24,7 @@ fn loaded_with(
 		&[("Cargo.toml", PACKAGE), ("sub/check.toml", CLIPPY)],
 	]
 	.concat();
-	load_repository_from(file, &whole, preset_list(), own_path)
+	load_repository_from(file, &whole, own_path)
 }
 
 fn only(project: Result<Project, SettingError>) -> Check {

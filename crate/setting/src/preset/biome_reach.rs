@@ -2,10 +2,9 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
-use crate::preset::biome_extend::extends_a_package;
+use crate::preset::biome_extend::{BIOME_EXTEND, extends_a_package};
 use crate::preset::jsonc::parsed;
 use crate::preset::nearest_config::NearestConfig;
-use crate::preset::web::EXTEND;
 use crate::{PresetInput, PresetReach};
 
 const LOCAL_DOMAIN_LIST: &[&str] = &[
@@ -114,7 +113,7 @@ fn reach(input: &PresetInput<'_>, crosses: impl Fn(&Value) -> bool) -> PresetRea
 	let reads_other_files = |config: &NearestConfig| {
 		!is_plugin(&config.path) && parsed(&config.text).is_none_or(|value| crosses(&value))
 	};
-	if EXTEND.whole_list(input).iter().any(reads_other_files) {
+	if BIOME_EXTEND.whole_list(input).iter().any(reads_other_files) {
 		PresetReach::every_file()
 	} else {
 		PresetReach::default()

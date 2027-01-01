@@ -1,6 +1,6 @@
 use std::fmt::{self, Debug, Display, Formatter};
 
-use crate::{Check, FileRule, PathRegex};
+use crate::{Check, DirectoryRule, FileRule, PathRegex, UnitRule};
 
 #[derive(Clone, Copy)]
 struct Canonical<'value>(&'value dyn Debug);
@@ -8,26 +8,6 @@ struct Canonical<'value>(&'value dyn Debug);
 struct Definition<'check> {
 	check: &'check Check,
 	file: Option<String>,
-}
-
-impl Check {
-	#[must_use]
-	pub fn definition(&self) -> String {
-		Definition {
-			check: self,
-			file: Some(rule_text(&self.file)),
-		}
-		.to_string()
-	}
-
-	#[must_use]
-	pub fn file_definition(&self) -> String {
-		Definition {
-			check: self,
-			file: None,
-		}
-		.to_string()
-	}
 }
 
 impl Display for Canonical<'_> {
@@ -40,7 +20,7 @@ impl Display for Definition<'_> {
 	fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
 		let check = self.check;
 		let input = check.input.as_ref().map(rule_text);
-		let field_list: [(&str, &dyn Debug); 10] = [
+		let mut field_list: Vec<(&str, &dyn Debug)> = vec![
 			("cache", &check.cache),
 			("directory", &check.directory),
 			("env", &check.env_map),
@@ -52,11 +32,21 @@ impl Display for Definition<'_> {
 			("recorded", &check.recorded),
 			("unit", &check.unit),
 		];
+		if check.start != DirectoryRule::Root {
+			field_list.push(("start", &check.start));
+			if check.unit == UnitRule::File {
+				field_list.push(("folder", &check.folder_set));
+			}
+		}
 		for (key, value) in field_list {
 			writeln!(f, "{key} = {text}", text = Canonical(value))?;
 		}
 		Ok(())
 	}
+}
+
+pub(crate) fn definition_text(check: &Check, file: Option<String>) -> String {
+	Definition { check, file }.to_string()
 }
 
 fn regex_text(regex_list: &[PathRegex]) -> String {

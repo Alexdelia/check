@@ -1,0 +1,23 @@
+description = "spelling"
+command = ["typos", "--format", "json", "--force-exclude", "--"]
+fix = ["typos", "--write-changes", "--force-exclude", "--"]
+batch = true
+finding_exit = [2]
+hint = "accept a word with `[default.extend-words]` in `typos.toml`"
+parser = "typos"
+stage = "commit"
+
+[preset]
+config = [
+	".typos.toml",
+	"Cargo.toml#package.metadata.typos",
+	"Cargo.toml#workspace.metadata.typos",
+	"_typos.toml",
+	"pyproject.toml#tool.typos",
+	"typos.toml",
+]
+config_flag = "--config"
+text = true
+
+[package]
+nix = ["typos"]

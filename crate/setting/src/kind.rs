@@ -18,6 +18,13 @@ pub struct ArgvGroup {
 	pub directory: PathBuf,
 }
 
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct CommandGroup {
+	pub argv: Vec<String>,
+	pub directory: PathBuf,
+	pub fix: Option<Vec<String>>,
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum FileArgument {
 	#[default]
@@ -30,6 +37,7 @@ pub enum FileArgument {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ToolCommand {
 	pub argv: Vec<String>,
+	pub argv_group_list: Vec<CommandGroup>,
 	pub compiles: bool,
 	pub config_name_list: Vec<String>,
 	pub config_path_list: Vec<PathBuf>,

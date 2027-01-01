@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -80,6 +81,7 @@ impl Ledger {
 				text: self.text(),
 				end: self.end,
 				failed_list: self.failed_list,
+				left_out_map: BTreeMap::new(),
 				note: None,
 				passed_list: self.passed_list,
 				remark_list: Vec::new(),

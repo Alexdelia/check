@@ -9,11 +9,19 @@ mod batch_verdict;
 #[cfg(test)]
 mod batch_verdict_test;
 mod breakage;
+mod call_line;
+#[cfg(test)]
+mod call_line_test;
 mod call_outcome;
 mod call_place;
 mod call_text;
 mod command_request;
 mod end_rank;
+mod excluded_finding;
+#[cfg(test)]
+mod excluded_finding_test;
+#[cfg(test)]
+mod excluded_report_test;
 mod exit_rule;
 mod file_argument;
 mod finding_rule;
@@ -39,6 +47,8 @@ mod judge_test_rule;
 mod judge_test_rule_test;
 #[cfg(test)]
 mod judge_text_test;
+#[cfg(test)]
+mod judge_unit_test;
 mod manifest_argument;
 #[cfg(test)]
 mod manifest_argument_test;
@@ -59,6 +69,8 @@ mod shell_quote;
 mod stored_test_memory;
 #[cfg(test)]
 mod stored_test_memory_test;
+#[cfg(test)]
+mod strict_yamllint_test;
 mod tally;
 mod target;
 mod test_judgment;
@@ -73,6 +85,7 @@ mod uniform_failure;
 #[cfg(test)]
 mod uniform_failure_test;
 mod unit_failure;
+mod unit_file;
 mod unread_remark;
 
 pub use command_request::CommandRequest;

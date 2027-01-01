@@ -4,20 +4,31 @@ use crate::check_table::CheckTable;
 use crate::check_value::CheckValue;
 use crate::entry::Entry;
 use crate::glob_cache::GlobCache;
-use crate::{FileRule, OwnGlob, PathRegex, SettingError};
+use crate::{FileRule, OwnGlob, PathRegex, SettingError, UnitRule};
 
+const EXCLUDE_KEY: &str = "exclude";
 pub const FILE_KEY: &str = "file";
-const KEY_LIST: [&str; 2] = [FILE_KEY, "input"];
+const KEY_LIST: [&str; 3] = [EXCLUDE_KEY, FILE_KEY, "input"];
 const NEGATION: char = '!';
 
 pub(crate) fn own_glob_list(
 	cache: &GlobCache,
 	table: &CheckTable<'_>,
 	value: &CheckValue,
+	unit: &UnitRule,
 ) -> Result<Vec<OwnGlob>, SettingError> {
 	let mut glob_list = Vec::new();
-	let mut regex_iter = value.file.iter().flat_map(|file| &file.regex_list);
-	for key in KEY_LIST {
+	let takes_folder = matches!(unit, UnitRule::Directory(_));
+	for key in KEY_LIST
+		.into_iter()
+		.filter(|key| takes_folder || *key != EXCLUDE_KEY)
+	{
+		let choice = if key == EXCLUDE_KEY {
+			&value.exclude
+		} else {
+			&value.file
+		};
+		let mut regex_iter = choice.iter().flat_map(|found| &found.regex_list);
 		let Some(entry) = table
 			.entry_map
 			.get(key)

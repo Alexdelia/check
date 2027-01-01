@@ -6,13 +6,14 @@ use toml::de::DeTable;
 
 use crate::entry::Entry;
 use crate::merged::Merged;
+use crate::preset::Catalog;
 use crate::project_builder::project;
 use crate::project_view::ProjectView;
 use crate::required_version::verify_version;
 use crate::root_setting::{verify_config_place, verify_only_setting};
 use crate::running_version::RUNNING_VERSION;
 use crate::source::Source;
-use crate::{Listing, Preset, Project, SettingError, preset_list};
+use crate::{Listing, Project, SettingError};
 
 const EXTEND_KEY: &str = "extend";
 pub const FILE_NAME: &str = "check.toml";
@@ -34,13 +35,13 @@ pub fn load_listed(
 }
 
 pub fn load_view(file: &Path, view: ProjectView<'_>) -> Result<Project, SettingError> {
-	load_with(file, view, preset_list())
+	load_with(file, view, Catalog::OWN)
 }
 
 pub(crate) fn load_with(
 	file: &Path,
 	view: ProjectView<'_>,
-	preset_list: &[Preset],
+	catalog: Catalog,
 ) -> Result<Project, SettingError> {
 	let root = main_source(file, &view)?;
 	let root_table = root.document()?;
@@ -89,7 +90,7 @@ pub(crate) fn load_with(
 		.map(|source| source.path.clone())
 		.collect();
 	let known = view.with_setting_file_list(&source_list);
-	let built = project(&merged, preset_list, known, source_list)?;
+	let built = project(&merged, catalog, known, source_list)?;
 	verify_config_place(&merged, &root, given.is_some())?;
 	Ok(built)
 }

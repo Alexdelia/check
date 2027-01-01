@@ -69,7 +69,14 @@ impl<'plan> RunFolder<'plan> {
 				.chain([directory])
 				.collect()
 		} else {
-			vec![directory]
+			survey
+				.check
+				.folder_set
+				.iter()
+				.map(PathBuf::as_path)
+				.filter(|folder| *folder != directory)
+				.chain([directory])
+				.collect()
 		};
 		Self {
 			folder_list,

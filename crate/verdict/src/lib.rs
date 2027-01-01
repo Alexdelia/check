@@ -10,6 +10,8 @@ mod judge_progress;
 mod judgment;
 #[cfg(test)]
 mod judgment_test;
+#[cfg(test)]
+mod left_out_count_test;
 mod outside_input;
 #[cfg(test)]
 mod outside_input_test;
@@ -18,6 +20,8 @@ mod outside_record;
 mod outside_record_test;
 mod recall;
 mod remark;
+#[cfg(test)]
+mod remark_test;
 mod run_record;
 #[cfg(test)]
 mod run_record_test;

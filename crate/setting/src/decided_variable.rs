@@ -9,6 +9,17 @@ const TEMPORARY_HELP: &str = "remove it, TMPDIR is already a private folder, giv
 	variable with env = { NAME = \"{tmp}\" }";
 const WRAPPER_HELP: &str = "remove it, only the package of check sets it";
 
+pub(crate) const DECIDED_LIST: [&str; 8] = [
+	"CARGO_BUILD_JOBS",
+	"CARGO_TARGET_DIR",
+	"CHECK_WRAPPER_PATH",
+	"PATH",
+	"TEMP",
+	"TEMPDIR",
+	"TMP",
+	"TMPDIR",
+];
+
 pub(crate) fn verify_variable(entry: &Entry<'_>) -> Result<(), SettingError> {
 	let help = match entry.key {
 		"CARGO_BUILD_JOBS" => SLOT_HELP,

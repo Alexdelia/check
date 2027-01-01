@@ -3,7 +3,6 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use setting::{Check, FileRule, UnitRule};
-use tree::EntryKind;
 use verdict::OutsideInput;
 
 use crate::linked_value::LinkedValue;
@@ -11,6 +10,7 @@ use crate::literal_input::literal_map;
 use crate::part_draft::part_name;
 use crate::survey::{Survey, SurveyedFile};
 use crate::tool::Tool;
+use crate::unit_folder::unit_folder_list;
 
 pub(crate) const INPUT: &str = "input";
 
@@ -82,7 +82,7 @@ impl<'plan> CheckSurvey<'plan> {
 			position_list,
 			survey,
 			tool: Tool::of_kind(&check.kind),
-			unit_folder_list: unit_folder_list(&check.unit, survey),
+			unit_folder_list: unit_folder_list(check, survey),
 		})
 	}
 
@@ -140,19 +140,4 @@ impl<'plan> CheckSurvey<'plan> {
 
 pub(crate) fn might_select(rule: &FileRule, path: &Path) -> bool {
 	rule.selects_kept(path) || rule.needs_shebang(path, true)
-}
-
-fn unit_folder_list<'view>(unit: &UnitRule, survey: &Survey<'view>) -> Vec<&'view Path> {
-	let UnitRule::Directory { marker } = unit else {
-		return Vec::new();
-	};
-	let depth = Path::new(marker).components().count();
-	let mut folder_list: Vec<&Path> = survey
-		.file_list
-		.iter()
-		.filter(|file| file.entry.kind != EntryKind::Submodule && file.path.ends_with(marker))
-		.filter_map(|file| file.path.ancestors().nth(depth))
-		.collect();
-	folder_list.sort_unstable();
-	folder_list
 }

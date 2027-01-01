@@ -6,7 +6,7 @@
 }:
 let
   inherit (pkgs) lib;
-  presetProgram = import ./preset-program.nix { inherit pkgs; };
+  presetProgram = import ./program-of-preset.nix { inherit pkgs; };
   known =
     name: preset: check:
     if check ? command || check ? format then

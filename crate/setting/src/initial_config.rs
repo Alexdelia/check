@@ -1,15 +1,16 @@
 use std::path::Path;
 
-use crate::{FileRule, Preset};
+use crate::FileRule;
+use crate::preset_sign::PresetSign;
 
 pub(crate) fn config_to_give<'path>(
-	preset: &Preset,
+	sign: &PresetSign,
 	path_list: &[&'path Path],
 ) -> Option<&'path Path> {
-	if matching(preset.config_place, path_list).next().is_some() {
+	if matching(sign.config_place, path_list).next().is_some() {
 		return None;
 	}
-	matching(preset.config_detect, path_list)
+	matching(sign.config, path_list)
 		.filter(|path| path.to_str().is_some())
 		.min_by_key(|path| (path.components().count(), *path))
 }

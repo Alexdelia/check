@@ -21,6 +21,10 @@ mod closest_test;
 mod common_folder;
 #[cfg(test)]
 mod common_folder_test;
+mod config_name;
+#[cfg(test)]
+mod config_name_test;
+mod config_table;
 mod decided_variable;
 #[cfg(test)]
 mod decided_variable_test;
@@ -36,6 +40,9 @@ mod exclusion_test;
 mod file_rule;
 #[cfg(test)]
 mod file_rule_test;
+mod folder_choice;
+#[cfg(test)]
+mod folder_choice_test;
 mod formatted_source;
 #[cfg(test)]
 mod formatted_source_test;
@@ -45,6 +52,7 @@ mod glob_scan;
 mod glob_text;
 #[cfg(test)]
 mod glob_text_test;
+mod gone_key;
 mod graph;
 mod idle_exclude;
 mod initial_config;
@@ -58,6 +66,8 @@ mod input_line;
 #[cfg(test)]
 mod input_line_test;
 mod input_value;
+mod key;
+mod key_list;
 mod key_path;
 #[cfg(test)]
 mod key_path_test;
@@ -71,6 +81,9 @@ mod listing;
 mod load;
 #[cfg(test)]
 mod load_test;
+mod lost_folder;
+#[cfg(test)]
+mod lost_folder_test;
 mod manifest;
 mod merged;
 mod name_pattern;
@@ -117,7 +130,10 @@ mod preset;
 mod preset_kind;
 #[cfg(test)]
 mod preset_kind_test;
+mod preset_schema;
 mod preset_scope;
+mod preset_sign;
+mod preset_use;
 mod program_choice;
 #[cfg(test)]
 mod program_choice_test;
@@ -155,6 +171,9 @@ mod sample_config_test;
 mod scan_memory;
 #[cfg(test)]
 mod scan_memory_test;
+mod schema;
+#[cfg(test)]
+mod schema_test;
 mod script_glob;
 mod selection;
 #[cfg(test)]
@@ -177,6 +196,9 @@ mod source_sign_test;
 mod source_test;
 mod stage;
 mod subject;
+mod taken_folder;
+#[cfg(test)]
+mod taken_folder_test;
 mod target_kind;
 mod taskless_text;
 #[cfg(test)]
@@ -187,15 +209,23 @@ mod tool_kind;
 #[cfg(test)]
 mod tool_kind_test;
 mod unit_rule;
+mod value_kind;
 mod value_reader;
+mod value_schema;
+mod work_folder;
 mod workspace_member;
 
 pub use absent_file::AbsentFile;
-pub use check::{CacheRule, Check, OwnGlob, UnitRule};
+pub use check::{CacheRule, Check, OwnGlob, UnitFolder, UnitRule};
 pub use closest::closest;
+pub use config_name::ConfigName;
 pub use file_rule::FileRule;
 pub use initial_file::initial_file;
-pub use kind::{ArgvGroup, CoverageRule, FileArgument, Kind, TestRule, ToolCommand, ToolFormat};
+pub use key::{Key, KeyPlace};
+pub use key_list::KEY_LIST;
+pub use kind::{
+	ArgvGroup, CommandGroup, CoverageRule, FileArgument, Kind, TestRule, ToolCommand, ToolFormat,
+};
 pub use lenient_shell::lenient_shell;
 pub use letter_set::LetterSet;
 pub use listing::Listing;
@@ -206,14 +236,18 @@ pub use partial_exclude::PartialExclude;
 pub use path_regex::PathRegex;
 pub use pattern_set::PatternSet;
 pub use preset::{
-	FILE_PLACEHOLDER, Preset, PresetFile, PresetInput, PresetReach, PresetUnit, ROOT_PLACEHOLDER,
-	VARIANT_PLACEHOLDER, cargo_code, preset, preset_list,
+	FILE_PLACEHOLDER, Preset, PresetFile, PresetInput, PresetJudge, PresetReach, PresetUnit,
+	ROOT_PLACEHOLDER, VARIANT_PLACEHOLDER, cargo_code, preset, preset_list, preset_name_list,
 };
 pub use program_choice::ProgramChoice;
 pub use project::{HookSetting, Project};
 pub use project_view::ProjectView;
 pub use scan_memory::{ScanMemory, ScanQuestion, SourceQuestion};
+pub use schema::{SCHEMA_URL, schema};
 pub use setting_error::SettingError;
 pub use shell_setting::{NixSource, ShellSetting, ShellSource};
 pub use stage::Stage;
+pub use subject::Subject;
 pub use taskless_text::taskless_text;
+pub use value_kind::ValueKind;
+pub use work_folder::DirectoryRule;

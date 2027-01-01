@@ -1,0 +1,6 @@
+description = "size of a file in bytes"
+file = ["**"]
+stage = "commit"
+
+[preset]
+kind = "policy"

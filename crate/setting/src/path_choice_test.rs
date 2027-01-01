@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use crate::test_support::sample_load::{failure, only_check, project};
-use crate::{Check, FileRule};
+use crate::test_support::sample_load::{failure, load_repository, only_check, project};
+use crate::{Check, FILE_NAME, FileRule};
 
 const LINT: &str = "[check.shell-lint]\n";
 const OWN: &str = "[check.x]\ncommand = [\"x\"]\ninput = []\n";
@@ -165,9 +165,8 @@ fn exclude_of_a_command_without_files_is_told() {
 	assert_eq!(
 		told(
 			"[check.x]\ncommand = [\"x\"]\nmarker = \"a\"\ninput = [\"b/\"]\nexclude = [\"raw\"]\n"
-		)
-		.len(),
-		1
+		),
+		[""; 0]
 	);
 	assert_eq!(
 		told(&format!("{OWN}file = [\"a\"]\nexclude = [\"b\"]\n")),
@@ -187,4 +186,23 @@ fn file_is_judged_when_its_regex_gives_up() {
 	assert!(!taken.selects(Path::new("ab")));
 	let script = with_line(LINT, &format!("file = [{slow}]")).file;
 	assert!(script.needs_shebang(Path::new(&long), true));
+}
+
+#[test]
+fn slot_of_a_preset_that_compiles_is_told() {
+	let of = |name: &str| {
+		load_repository(&[(FILE_NAME, &format!("[check.{name}]\nslot = 2\n"))]).unwrap()
+	};
+	let mut clippy = of("clippy");
+	assert_eq!(
+		clippy.warning_list,
+		[
+			"check.toml:2: check.clippy: 'slot' does nothing here, it takes the processors that are free: take it out"
+		]
+	);
+	let check = clippy.check_list.remove(0);
+	assert_eq!((check.slot, check.is_slot_fixed), (Some(4), false));
+	let mut typos = of("typos");
+	assert_eq!(typos.warning_list, [""; 0]);
+	assert!(typos.check_list.remove(0).is_slot_fixed);
 }

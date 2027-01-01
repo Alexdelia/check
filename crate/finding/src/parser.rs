@@ -125,7 +125,7 @@ impl Parser {
 		}
 	}
 
-	fn read_output(&self, output: Output<'_>) -> Parsed {
+	pub(crate) fn read_output(&self, output: Output<'_>) -> Parsed {
 		match self {
 			Self::Biome => tool::biome::parse(output),
 			Self::Cargo => tool::cargo::parse(output),

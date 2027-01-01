@@ -77,6 +77,7 @@ After that, `check` is enough.
 | run again what is stored | `check --force clippy` |
 | the index, or what 1 commit changed | `check --staged`, `check --commit HEAD~1` |
 | every preset and its options | `check list --preset` |
+| `check.toml` in the editor: completion, wrong keys | line 1 of the file, `check init` writes it: `#:schema https://raw.githubusercontent.com/Alexdelia/check/main/doc/check.schema.json`; `check schema` prints the schema |
 | settings kept elsewhere | `check --config dx/check.toml`, or `CHECK_CONFIG=dx/check.toml` |
 | files a check reads without saying so | `check audit <name>` |
 | size and cleanup of what is stored | `check cache`, `check cache clean --older-than 7d` |
@@ -118,33 +119,70 @@ format = ["treefmt", "--no-cache"]
 input = ["treefmt.toml"]
 ```
 
-Top level: `base`, `check`, `exclude`, `extend`, `hook.fix`, `minimum_version`, `preset`, `shell`, `timeout`.
+| key at the top | meaning |
+|---|---|
+| `base` | branch or revision the work is compared with, default the main branch of the remote |
+| `check` | checks, each a table `[check.<name>]` |
+| `exclude` | files no check is given, and folders no `marker` finds; what a tool reads all the same still counts |
+| `extend` | setting files read first, this one on top |
+| `hook` | what the git hooks do |
+| `minimum_version` | oldest `check` that may read this file |
+| `preset` | presets used as they are |
+| `shell` | where the programs come from |
+| `timeout` | time limit of each check, default `"9m"` |
+| `hook.fix` | the commit hook repairs formatting and stages it, default `true` |
 
 | key of a check | meaning |
 |---|---|
-| `preset` | preset to start from, default the name of the check |
+| `after` | checks that end first |
+| `argument` | arguments of a preset, in front of the files |
+| `batch` | several files per process, default `false` |
+| `cache` | `false`: never stored; or how long a pass is good: `"24h"`, it ends up to a 16th of that time earlier |
 | `command` | program and arguments; `{file}`, `{root}`, `{variant}` are replaced |
-| `format` | formatter that rewrites the files it is given |
-| `fix` | command that repairs what `command` reports |
-| `file` | files given to the command, 1 result each. On a preset: these names instead of its own; scripts it finds by their first line stay, below the folders named. `{ regex = ".." }` keeps of them only what matches |
-| `input` | files the command reads; `"recorded"`: traced instead of listed; needed with `file` or `format`, `[]` for none. `"!log/"` never counts, even when read, except the configuration of a preset and a file the command names; alone: every other file counts, a preset keeps its own |
-| `marker` | 1 run per folder holding a file of this name |
-| `variant` | 1 run per list of arguments |
-| `batch` | several files per process |
+| `config` | configuration file of a preset |
+| `description` | text of `check list` |
+| `directory` | folder the command runs in, default the root, or the one a preset finds |
+| `enable` | `false`: the check is off |
+| `env` | variables that are set; `{root}`, `{tmp}` are replaced |
 | `exclude` | files the command is not given, by pattern or `{ regex = ".." }`. One it reads all the same still counts, `input = ["!.."]` ends that |
-| `argument`, `config` | arguments and configuration file of a preset |
-| `limit`, `pattern`, `lint`, `profile`, .. | options of 1 preset, named in `check list --preset` |
-| `directory` | where the command runs |
-| `stage` | `commit`, `push`, `manual`, `message` |
-| `env`, `pass_env` | variables set (`{root}`, `{tmp}` are replaced), variables let through from the caller by name or pattern |
-| `cache` | `false`, or how long a pass is good: `"24h"`; it ends up to a 16th of that time earlier |
-| `network` | the result depends on the outside world |
-| `timeout`, `lane`, `after` | time limit, never at the same time, order |
-| `slot` | most processor slots it takes; without it a cargo preset starts with 4 and takes free ones, 1/4 of them stay free |
+| `file` | files given to the command, 1 result each. On a preset: these names instead of its own; scripts it finds by their first line stay, below the folders named. `{ regex = ".." }` keeps of them only what matches |
+| `finding_exit` | exit codes that mean findings, default all that do not mean passed |
+| `fix` | command that repairs what `command` reports |
+| `format` | formatter that rewrites the files it is given |
+| `hint` | text below a failure |
+| `input` | files the command reads; `"recorded"`: traced instead of listed; needed with `file` or `format`, `[]` for none. `"!log/"` never counts, even when read, except the configuration of a preset and a file the command names; alone: every other file counts, a preset keeps its own |
+| `lane` | checks of 1 lane never run at the same time |
+| `marker` | 1 run per folder that holds a file of this name; `exclude` of the same check takes folders away, and with `parser` and `finding_exit` what is found in them |
+| `network` | the result depends on the outside world, `--offline` leaves it out |
 | `parser` | how findings are read: a tool, `gcc` for `path:line: text`, `github`, `json`, `sarif`, or `{ pattern = ".." }`; `raw` reads none |
-| `pass_exit`, `finding_exit`, `warning_fails` | what counts as passed and as found |
+| `pass_env` | variables let through from the caller, by name or pattern |
+| `pass_exit` | exit codes that mean passed, default `[0]` |
+| `preset` | preset to start from, default the name of the check |
 | `program` | other programs whose version matters |
-| `description`, `hint`, `enable` | text, text under a failure, on or off |
+| `slot` | processors a tool with threads of its own takes, default 1; not for a cargo preset, it starts with 4, takes free ones, and 1/4 of them stay free |
+| `stage` | `commit`, `push`, `manual`, `message` |
+| `target` | what a preset that judges folders is given, instead of its own words; `{file}`: every file of the folder |
+| `timeout` | time limit, default the one at the top |
+| `variant` | 1 run per list of arguments, all must pass |
+| `warning_fails` | a warning is a failure |
+
+| key of 1 preset | preset | meaning |
+|---|---|---|
+| `ascii` | `commit-message` | only ASCII, default `true` |
+| `attribute` | `nix-build` | flake outputs to build, needed |
+| `body` | `commit-message` | the message may have a body, default `false` |
+| `edition` | `rustfmt` | edition of every file, default the one of its package |
+| `function` | `coverage` | functions that must be covered, in percent, default 100 |
+| `limit` | `commit-message` | letters of the first line, default 80 |
+| `limit` | `file-size` | lines of a file, default 300 |
+| `limit` | `large-file` | size of a file, default `"1 MiB"` |
+| `line` | `coverage` | lines that must be covered, in percent, default 100 |
+| `lint` | `clippy` | lint options behind `--`: `["--deny", "clippy::todo"]` |
+| `message` | `pattern` | text of a finding |
+| `pattern` | `commit-message` | expression the message must match |
+| `pattern` | `pattern` | expression no file may match, needed |
+| `profile` | `coverage`, `test` | nextest profile |
+| `region` | `coverage` | regions that must be covered, in percent, default 100 |
 
 ```toml
 [check.spelling]
@@ -169,6 +207,12 @@ With `parser = "json"` an object counts when it has a message and a line or a pa
 A check with `enable = false` stays in `check list` and counts as `SKIP`; `--skip` takes its name, `check <name>` refuses it.
 
 `rustfmt` judges the files `cargo fmt --all` formats, each with the edition of its package: every target of the workspace and of its path dependencies, and the modules they name. Left out: a `.rs` file no `mod` leads to, a file git ignores (the modules it names are judged), and a package outside of the workspace. For such a package, add a second check with `preset = "rustfmt"`, `directory = "fuzz"` and `file = ["fuzz/**/*.rs"]`; without `file` it judges the path dependencies of `fuzz` again, mostly the main package. `file = ["*.rs"]` takes every file. Without a `Cargo.toml`, or in a package `cargo fmt` refuses because it has no target, or a target or `mod` without a file, it is every `.rs` file. A file that `ignore` or `format_generated_files` in `rustfmt.toml` leaves out is `OK`, with a `rustfmt` that knows these keys. The `rustfmt.toml` nearest to a file decides, for `ignore` too; `cargo fmt` takes the one nearest to the target. A file that packages of 2 editions share is judged with the newest.
+
+`hadolint`, `statix`, `taplo-format`, `yamlfmt` and `yamllint` start in the outermost folder above a file that holds their configuration, `one/.yamllint` for `one/deep/a.yaml`: relative paths in it count from there. Without one, and when `config`, `argument` or `env` names a configuration or another path of the repository, they start in the root. `directory` decides instead.
+
+A check with `marker` passes although its tool failed when each line of the output is a finding in a file its own `exclude` names, or a sum of them, and the exit code is one of `finding_exit`; 1 warning says how many, each time. Any other line, such as `cannot read src/b.py`, fails; so does a JSON document without a finding, a SARIF report that says it is not complete, and a file outside of the repository. `exclude` takes a folder away when it names the folder, or all in it, and gives no file of it back with `!`: `["*.lock"]` takes none. One that takes every folder away is a warning.
+
+A warning of `yamllint` passes: `warning_fails = true`, or `argument = ["--strict"]`, makes it fail.
 
 Patterns: `*.md` matches at any depth, `dx/**` and `/README.md` start at the root, `vendor/` is a folder, `!x` takes away.
 
@@ -216,13 +260,15 @@ Any command that starts the program behind its words will do; it is asked as it 
 
 | key of `[shell]` | meaning |
 |---|---|
-| `command` | starts a program in the environment; not together with `nix` |
-| `nix` | `true`: the dev shell of `flake.nix`; or a file such as `"shell.nix"` |
 | `attribute` | another dev shell than the default one |
-| `config` | `true`: the setting is written in nix, see [Nix](#nix) |
+| `command` | starts a program in the environment; not together with `nix` |
+| `config` | `true`: the setting is written in nix |
 | `input` | more files that count for the dev shell of a flake |
-| `pass_env` | variables of the caller the tool needs, beside `HOME`, `PATH`, `XDG_*`, proxies and its own (`MISE_*` for `mise`); a check sees them too when the command hands them on. What an active tool keeps for itself (`DIRENV_DIFF`, ..) goes only when it is named in full |
+| `nix` | `true`: the dev shell of `flake.nix`; or a file such as `"shell.nix"` |
+| `pass_env` | variables of the caller the command needs, beside `HOME`, `PATH`, `XDG_*`, proxies and its own (`MISE_*` for `mise`) |
 
+- `config`: see [Nix](#nix)
+- `pass_env`: a check sees them too when the command hands them on. What an active tool keeps for itself (`DIRENV_DIFF`, ..) goes only when it is named in full
 - a `command` or `shell.nix` is asked in every run (mise about 0.1 s, direnv 0.2 s, `shell.nix` 1 to 2 s), its answer is never stored: it goes through a file without a name, so nothing of it is left when `check` is killed. The `TMPDIR` of a `command` is its own and goes with the answer: a variable that names a file in it names nothing. The dev shell of a flake is kept until a file it names changes, or a preset or a program of `check.toml` does
 - it approves nothing: `direnv allow`, `mise trust` stay yours. A tool that refuses or fails is `KO shell`, exit `1`, never the `PATH` instead
 - the tool is not installed: a run by hand and a hook judge with the programs of the machine and say so above the last line; `--full`, and every run with `CI` set, end with `69`. The same for a check that is nix itself (`nix-flake`, `nix-build`) without nix: left out and named

@@ -1,0 +1,38 @@
+description = "known vulnerabilities of Rust dependencies"
+command = [
+	"cargo-deny",
+	"--locked",
+	"--format",
+	"json",
+	"--color",
+	"never",
+	"check",
+	"advisories",
+]
+input = [
+	"**/.cargo/**",
+	".deny.exceptions.toml",
+	".deny.toml",
+	"COPYING*",
+	"Cargo.lock",
+	"Cargo.toml",
+	"LICENSE*",
+	"deny.exceptions.toml",
+	"deny.toml",
+	"rust-toolchain",
+	"rust-toolchain.toml",
+]
+finding_exit = [1]
+network = true
+parser = "cargo-deny"
+pass_env = ["RUSTUP_TOOLCHAIN"]
+program = ["cargo", "git", "rustc"]
+cache = "24h"
+stage = "push"
+
+[preset]
+config_flag = "--config"
+kind = "cargo"
+
+[package]
+nix = ["cargo-deny", "gitMinimal"]

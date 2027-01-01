@@ -221,7 +221,8 @@ fn reads(name: &str, naming: &NamingKey) -> bool {
 
 #[test]
 fn every_preset_says_which_keys_name_another_file() {
-	let known: Vec<&str> = PRESET_KEY_LIST.iter().map(|&(name, _)| name).collect();
+	let mut known: Vec<&str> = PRESET_KEY_LIST.iter().map(|&(name, _)| name).collect();
+	known.sort_unstable();
 	let name_list: Vec<&str> = preset_list().iter().map(|preset| preset.name).collect();
 
 	assert_eq!(known, name_list);

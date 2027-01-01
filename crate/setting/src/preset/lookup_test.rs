@@ -1,4 +1,5 @@
 use crate::preset::test_support::Request;
+use crate::preset_sign::SIGN_LIST;
 use crate::{Kind, Preset, preset_list};
 
 fn detail(preset: &Preset) -> String {
@@ -58,15 +59,22 @@ fn row(name: &str, text_list: &[String]) -> Option<String> {
 
 fn scope(preset: &Preset) -> String {
 	let file = preset.file;
+	let sign = SIGN_LIST.iter().find(|sign| sign.preset == preset.name);
 	let kind = if file.text { "text" } else { "any" };
 	[
 		row("file", &owned(file.include)),
 		row("exclude", &owned(file.exclude)),
 		row("shebang", &owned(file.shebang)),
 		row("content", &owned(&[kind])),
-		row("detect", &owned(preset.detect)),
-		row("detected config", &owned(preset.config_detect)),
-		row("config found alone", &owned(preset.config_place)),
+		row("detect", &owned(sign.map_or(&[], |known| known.file))),
+		row(
+			"detected config",
+			&owned(sign.map_or(&[], |known| known.config)),
+		),
+		row(
+			"config found alone",
+			&owned(sign.map_or(&[], |known| known.config_place)),
+		),
 		row("env", &owned(preset.env)),
 		row("hint", &owned(preset.hint.as_slice())),
 	]

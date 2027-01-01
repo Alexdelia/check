@@ -1,0 +1,17 @@
+description = "no comment in code"
+file = [
+	"*.bash",
+	"*.nix",
+	"*.py",
+	"*.rs",
+	"*.sh",
+	"*.toml",
+	"*.ts",
+	"*.tsx",
+	"*.yaml",
+	"*.yml",
+]
+stage = "commit"
+
+[preset]
+kind = "policy"

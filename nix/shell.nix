@@ -3,7 +3,7 @@ let
   inherit (pkgs) lib;
   programOnly = import ./program-only.nix { inherit pkgs; };
   presetProgramList = lib.concatLists (
-    lib.attrValues (import ./preset-program.nix { inherit pkgs; })
+    lib.attrValues (import ./program-of-preset.nix { inherit pkgs; })
   );
 in
 pkgs.mkShell {

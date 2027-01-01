@@ -1,0 +1,22 @@
+description = "GitHub workflows lint"
+command = ["actionlint", "-no-color", "-oneline"]
+input = [
+	"/.github/actionlint.yaml",
+	"/.github/actionlint.yml",
+	"/.github/workflows/*.yaml",
+	"/.github/workflows/*.yml",
+	"action.yaml",
+	"action.yml",
+]
+finding_exit = [1]
+parser = "gcc"
+program = ["shellcheck"]
+stage = "commit"
+
+[preset]
+config_flag = "-config-file"
+listing = true
+optional_program = ["pyflakes"]
+
+[package]
+nix = ["actionlint"]

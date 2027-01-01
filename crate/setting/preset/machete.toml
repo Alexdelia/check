@@ -1,0 +1,18 @@
+description = "no unused Rust dependency"
+command = ["cargo-machete", "--quiet"]
+argument = ["--skip-target-dir"]
+input = ["*.rs", ".gitignore", ".ignore", "Cargo.lock", "Cargo.toml"]
+finding_exit = [1]
+parser = "cargo-machete"
+stage = "push"
+warning_fails = true
+
+[preset]
+home = [
+	"$XDG_CONFIG_HOME/git/config",
+	"$XDG_CONFIG_HOME/git/ignore",
+	".gitconfig",
+]
+
+[package]
+nix = ["cargo-machete"]

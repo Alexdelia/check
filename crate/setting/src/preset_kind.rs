@@ -1,24 +1,24 @@
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::check_table::CheckTable;
 use crate::check_value::CheckValue;
 use crate::entry::Entry;
+use crate::preset_use::{uses_argument, uses_config};
 use crate::project_view::ProjectView;
 use crate::{Kind, Preset, PresetInput, PresetReach, SettingError};
-
-const PROBE_ARGUMENT: &str = "--check-probe";
-const PROBE_CONFIG: &str = "check-probe";
 
 type Reader<'read> = &'read dyn Fn(&Path) -> Option<String>;
 
 pub(crate) struct PresetKind<'text> {
 	directory: PathBuf,
+	folder_set: BTreeSet<PathBuf>,
 	option_map: BTreeMap<String, toml::Value>,
 	preset: &'text Preset,
 	project: &'text ProjectView<'text>,
+	target: Option<Vec<String>>,
 }
 
 impl<'text> PresetKind<'text> {
@@ -38,8 +38,8 @@ impl<'text> PresetKind<'text> {
 			})
 		};
 		let input = self.input(value.argument.as_deref(), value.config.as_deref(), &read);
-		let built = (self.preset.build)(&input);
-		let reach = (self.preset.reach)(&input);
+		let built = self.preset.kind(&input);
+		let reach = self.preset.reach(&input);
 		if let Some(cause) = failure.into_inner() {
 			return Err(table.place.error(cause));
 		}
@@ -59,9 +59,11 @@ impl<'text> PresetKind<'text> {
 			argument,
 			config,
 			directory: &self.directory,
+			folder_set: &self.folder_set,
 			option_map: &self.option_map,
 			project: self.project,
 			read,
+			target: self.target.as_deref(),
 		}
 	}
 
@@ -69,10 +71,11 @@ impl<'text> PresetKind<'text> {
 		preset: &'text Preset,
 		table: &CheckTable<'_>,
 		value: &CheckValue,
-		project: &'text ProjectView<'text>,
+		(project, folder_set): (&'text ProjectView<'text>, &BTreeSet<PathBuf>),
 	) -> Result<Self, SettingError> {
 		Ok(Self {
 			directory: value.directory.clone().unwrap_or_default(),
+			folder_set: folder_set.clone(),
 			option_map: table
 				.entry_map
 				.values()
@@ -81,6 +84,7 @@ impl<'text> PresetKind<'text> {
 				.collect::<Result<_, SettingError>>()?,
 			preset,
 			project,
+			target: value.target.clone(),
 		})
 	}
 
@@ -96,17 +100,15 @@ impl<'text> PresetKind<'text> {
 		}
 	}
 
-	fn probe(&self, argument: Option<&[String]>, config: Option<&Path>) -> bool {
-		let read = |path: &Path| self.project.read(path).ok().flatten();
-		(self.preset.build)(&self.input(argument, config, &read))
-			!= (self.preset.build)(&self.input(None, None, &read))
+	fn reader(&self) -> impl Fn(&Path) -> Option<String> {
+		|path| self.project.read(path).ok().flatten()
 	}
 
 	fn verify_argument(&self, table: &CheckTable<'_>) -> Result<(), SettingError> {
 		let Some(entry) = table.entry_map.get("argument") else {
 			return Ok(());
 		};
-		if self.probe(Some(&[PROBE_ARGUMENT.to_owned()]), None) {
+		if uses_argument(self.preset, &self.input(None, None, &self.reader())) {
 			return Ok(());
 		}
 		Err(entry
@@ -126,7 +128,7 @@ impl<'text> PresetKind<'text> {
 		else {
 			return Ok(());
 		};
-		if !self.probe(None, Some(Path::new(PROBE_CONFIG))) {
+		if !uses_config(self.preset, &self.input(None, None, &self.reader())) {
 			return Err(entry
 				.key_error(format!(
 					"preset '{name}' takes no 'config'",

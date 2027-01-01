@@ -2,12 +2,11 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::load::load_with;
+use crate::preset::Catalog;
 use crate::project_view::ProjectView;
 use crate::running_version::RUNNING_VERSION;
-use crate::test_support::sample_preset::SAMPLE_PRESET_LIST;
-use crate::{
-	Check, FILE_NAME, Kind, Listing, Preset, Project, SettingError, ToolCommand, preset_list,
-};
+use crate::test_support::sample_preset::SAMPLE_CATALOG;
+use crate::{Check, FILE_NAME, Kind, Listing, Project, SettingError, ToolCommand};
 
 pub(crate) fn command_of(check: Check) -> ToolCommand {
 	let Kind::Command(command) = check.kind else {
@@ -28,18 +27,17 @@ pub(crate) fn load_list(file_list: &[(&str, &str)]) -> Result<Project, SettingEr
 	load_with(
 		Path::new(FILE_NAME),
 		ProjectView::new(&|path| read(file_list, path), None),
-		SAMPLE_PRESET_LIST,
+		SAMPLE_CATALOG,
 	)
 }
 
 pub(crate) fn load_repository(file_list: &[(&str, &str)]) -> Result<Project, SettingError> {
-	load_repository_with(file_list, preset_list())
+	load_repository_from(FILE_NAME, file_list, &|_| None)
 }
 
 pub(crate) fn load_repository_from(
 	file: &str,
 	file_list: &[(&str, &str)],
-	preset_list: &[Preset],
 	own_path: &dyn Fn(&Path) -> Option<PathBuf>,
 ) -> Result<Project, SettingError> {
 	let content = |path: &Path| read(file_list, path).ok().flatten().map(String::into_bytes);
@@ -51,15 +49,8 @@ pub(crate) fn load_repository_from(
 	load_with(
 		Path::new(file),
 		ProjectView::new(&|path| read(file_list, path), Some(listing)).with_own_path(own_path),
-		preset_list,
+		Catalog::OWN,
 	)
-}
-
-pub(crate) fn load_repository_with(
-	file_list: &[(&str, &str)],
-	preset_list: &[Preset],
-) -> Result<Project, SettingError> {
-	load_repository_from(FILE_NAME, file_list, preset_list, &|_| None)
 }
 
 pub(crate) fn only_check(text: &str) -> Check {

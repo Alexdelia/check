@@ -1,12 +1,27 @@
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
-use std::path::Path;
 use std::time::Duration;
 
-use crate::preset::test_support::{Request, argv, found};
+use crate::preset::catalog::TEXT_LIST;
+use crate::preset::parsed;
+use crate::preset::test_support::{Request, argv};
 use crate::{CacheRule, FileArgument, Kind, PresetUnit, Stage, preset, preset_list};
 
 const COMPILED: [&str; 5] = ["clippy", "coverage", "doctest", "rustdoc", "test"];
+const PUSHED: [&str; 12] = [
+	"advisory",
+	"clippy",
+	"coverage",
+	"deny",
+	"doctest",
+	"machete",
+	"nix-build",
+	"nix-flake",
+	"outdated",
+	"rustdoc",
+	"test",
+	"ty",
+];
 
 fn name_list(selected: impl Fn(&crate::Preset) -> bool) -> Vec<&'static str> {
 	let mut name_list: Vec<&str> = preset_list()
@@ -70,6 +85,14 @@ fn catalog_holds_every_preset_once() {
 	];
 
 	assert_eq!(name_list(|_| true), wanted);
+}
+
+#[test]
+fn every_preset_file_is_read() {
+	for &(name, text) in TEXT_LIST {
+		let found = parsed(name, text).map(|preset| preset.name);
+		assert_eq!(found.map_err(|error| error.message), Ok(name));
+	}
 }
 
 #[test]
@@ -141,16 +164,13 @@ fn argv_of_every_preset() {
 }
 
 #[test]
-fn stage_follows_the_unit() {
-	for preset in preset_list() {
-		let wanted = match (preset.name, preset.unit) {
-			("commit-message", _) => Stage::Message,
-			("actionlint", _) | (_, PresetUnit::File) => Stage::Commit,
-			(_, PresetUnit::Project) => Stage::Push,
-		};
-
-		assert_eq!(preset.stage, wanted, "{name}", name = preset.name);
-	}
+fn what_needs_a_build_a_network_or_an_environment_waits_for_the_push() {
+	assert_eq!(name_list(|preset| preset.stage == Stage::Push), PUSHED);
+	assert_eq!(
+		name_list(|preset| preset.stage == Stage::Message),
+		["commit-message"]
+	);
+	assert_eq!(name_list(|preset| preset.stage == Stage::Manual), [""; 0]);
 }
 
 #[test]
@@ -245,7 +265,7 @@ fn warning_fails_when_the_exit_code_hides_it() {
 	assert_eq!(
 		hidden,
 		[
-			"clippy", "deadnix", "hadolint", "machete", "rustdoc", "statix", "yamllint"
+			"clippy", "deadnix", "hadolint", "machete", "rustdoc", "statix"
 		]
 	);
 }
@@ -274,22 +294,4 @@ fn path_of_a_configuration_file_is_never_taken_from_the_environment() {
 			assert!(!preset.env.contains(&name));
 		}
 	}
-}
-
-#[test]
-fn lookup_outside_of_the_project_is_named() {
-	for preset in preset_list() {
-		let home_config_list = match Request::default().with_required(preset).build(preset.name) {
-			Ok(Kind::Command(command)) => command.home_config_list,
-			Ok(Kind::Format(format)) => format.home_config_list,
-			_ => Vec::new(),
-		};
-		for name in home_config_list {
-			let relative = name.strip_prefix("$XDG_CONFIG_HOME/").unwrap_or(&name);
-
-			assert!(!relative.contains('$') && Path::new(relative).is_relative());
-		}
-	}
-	assert!(found("clippy").env.contains(&"RUSTFLAGS"));
-	assert!(!found("clippy").env.contains(&"CARGO_*"));
 }

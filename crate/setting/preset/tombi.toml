@@ -1,0 +1,35 @@
+description = "TOML lint"
+command = [
+	"tombi",
+	"lint",
+	"--offline",
+	"--no-cache",
+	"--quiet",
+	"--diagnostics-format",
+	"sarif",
+	"--diagnostics-file",
+	"/dev/stdout",
+	"--",
+]
+file = ["*.toml"]
+batch = true
+finding_exit = [1]
+parser = "sarif"
+stage = "commit"
+
+[preset]
+config = [
+	".config/.tombi.toml",
+	".config/tombi.toml",
+	".tombi.toml",
+	"pyproject.toml#tool.tombi",
+	"tombi.toml",
+]
+home = [
+	"$XDG_CONFIG_HOME/tombi/config.toml",
+	"$XDG_CONFIG_HOME/tombi/tombi.toml",
+]
+listing = true
+
+[package]
+nix = ["tombi"]

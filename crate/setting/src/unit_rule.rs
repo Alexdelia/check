@@ -1,10 +1,11 @@
 use crate::check_table::CheckTable;
 use crate::check_value::CheckValue;
 use crate::entry::Entry;
+use crate::folder_choice::marked_by;
 use crate::input_line::InputLine;
 use crate::origin::Origin;
 use crate::preset_scope::reads_every_file;
-use crate::{Preset, SettingError, UnitRule};
+use crate::{DirectoryRule, Preset, SettingError, UnitFolder, UnitRule};
 
 pub(crate) fn unit_rule(
 	table: &CheckTable<'_>,
@@ -14,18 +15,27 @@ pub(crate) fn unit_rule(
 	let base = match *origin {
 		Origin::Command(_) if value.file.is_none() => UnitRule::Project,
 		Origin::Command(_) | Origin::Format(_) => UnitRule::File,
-		Origin::Preset(preset) => preset.unit.into(),
+		Origin::Preset(preset) => preset.unit_rule(),
 	};
 	if base == UnitRule::Project {
 		verify_project(table, value, origin.preset())?;
 	}
 	let (Some(entry), Some(marker)) = (table.entry_map.get("marker"), value.marker.as_ref()) else {
-		return Ok(base);
+		let is_fixed = value.directory.is_some() && matches!(base, UnitRule::Directory(_));
+		return Ok(if is_fixed {
+			UnitRule::Directory(UnitFolder {
+				marker_list: Vec::new(),
+				rule: DirectoryRule::Root,
+			})
+		} else {
+			base
+		});
 	};
 	verify_marker(entry, table.name, value, &base)?;
-	Ok(UnitRule::Directory {
-		marker: marker.clone(),
-	})
+	Ok(UnitRule::Directory(UnitFolder {
+		marker_list: marked_by(marker),
+		rule: DirectoryRule::Nearest,
+	}))
 }
 
 fn verify_marker(

@@ -1,11 +1,15 @@
-use crate::preset::cargo::{CARGO_CONFIG, cargo_command};
+use crate::preset::cargo::cargo_command;
 use crate::preset::option_value::text_list;
-use crate::preset::outside_package::outside_list;
-use crate::preset::tool_argv::{ToolArgv, owned};
+use crate::preset::preset_tool::PresetTool;
+use crate::preset::tool_argv::{OPTION_END, owned};
+use crate::preset::tool_template::ToolTemplate;
 use crate::{Kind, PresetInput, ToolCommand, VARIANT_PLACEHOLDER};
 
-const CONFIG: &[&str] = &[".clippy.toml", "clippy.toml"];
 const EVERY_TARGET: &str = "--all-targets";
+const FIX: &[&str] = &["--fix", "--allow-dirty", "--allow-staged", "--allow-no-vcs"];
+const FIX_LEVEL: &[&str] = &["--deny", "warnings"];
+const LEVEL: &[&str] = &["--cap-lints", "warn"];
+const REPORT: &[&str] = &["--message-format=json"];
 const TARGET_FLAG_LIST: [&str; 10] = [
 	EVERY_TARGET,
 	"--bench",
@@ -18,20 +22,19 @@ const TARGET_FLAG_LIST: [&str; 10] = [
 	"--test",
 	"--tests",
 ];
-const WORKSPACE: &[&str] = &["--workspace"];
 
-pub(super) fn clippy(input: &PresetInput<'_>) -> Result<Kind, String> {
+pub(super) fn clippy(tool: &PresetTool, input: &PresetInput<'_>) -> Result<Kind, String> {
 	let lint_list = text_list(input, "lint")?.unwrap_or_default();
 	let argv = |mode: &[&str], target: &[&str], level: &[&str]| {
-		let mut argv = ToolArgv::new(input, &["cargo", "clippy", "--locked"])
-			.with(mode)
-			.argument(WORKSPACE)
-			.with(target)
-			.with(&["--"])
-			.with(level)
-			.done();
-		argv.extend(lint_list.iter().cloned());
-		argv
+		let before = [tool.command.clone(), owned(mode)].concat();
+		let end = [
+			owned(target),
+			owned(&[OPTION_END]),
+			owned(level),
+			lint_list.clone(),
+		]
+		.concat();
+		ToolTemplate::new(tool).argv(input, &before, &end)
 	};
 	let target: &[&str] = if chooses_target(input) {
 		&[]
@@ -39,27 +42,15 @@ pub(super) fn clippy(input: &PresetInput<'_>) -> Result<Kind, String> {
 		&[EVERY_TARGET]
 	};
 	Ok(Kind::Command(ToolCommand {
+		argv: argv(REPORT, &[VARIANT_PLACEHOLDER], LEVEL),
 		compiles: true,
-		config_name_list: owned(&[CARGO_CONFIG, CONFIG].concat()),
-		fix: Some(argv(
-			&["--fix", "--allow-dirty", "--allow-staged", "--allow-no-vcs"],
-			target,
-			&["--deny", "warnings"],
-		)),
-		outside_list: outside_list(input),
+		fix: Some(argv(FIX, target, FIX_LEVEL)),
 		variant_list: if target.is_empty() {
 			Vec::new()
 		} else {
 			vec![Vec::new(), owned(target)]
 		},
-		..cargo_command(
-			argv(
-				&["--message-format=json"],
-				&[VARIANT_PLACEHOLDER],
-				&["--cap-lints", "warn"],
-			),
-			&["cargo-clippy", "clippy-driver", "rustc"],
-		)
+		..cargo_command(tool, input)
 	}))
 }
 

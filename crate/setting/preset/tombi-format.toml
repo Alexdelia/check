@@ -1,0 +1,29 @@
+description = "TOML format by tombi"
+format = [
+	"tombi",
+	"format",
+	"--offline",
+	"--no-cache",
+	"--quiet",
+	"--stdin-filename={file}",
+	"-",
+]
+file = ["*.toml"]
+hint = "a file excluded in `tombi.toml` must be excluded in `check.toml` too"
+stage = "commit"
+
+[preset]
+config = [
+	".config/.tombi.toml",
+	".config/tombi.toml",
+	".tombi.toml",
+	"pyproject.toml#tool.tombi",
+	"tombi.toml",
+]
+home = [
+	"$XDG_CONFIG_HOME/tombi/config.toml",
+	"$XDG_CONFIG_HOME/tombi/tombi.toml",
+]
+
+[package]
+nix = ["tombi"]

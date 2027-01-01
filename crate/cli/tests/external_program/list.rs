@@ -28,6 +28,20 @@ fn the_presets_need_no_setting_file() {
 	assert!(row("file-size").ends_with("  limit"), "{list:?}");
 	assert!(row("commit-message").contains("pattern"), "{list:?}");
 	assert!(row("shellcheck").ends_with("shell script lint"), "{list:?}");
+	let word_list = |name: &str| row(name).split_whitespace().collect::<Vec<_>>().join(" ");
+	assert!(
+		word_list("shfmt").starts_with("shfmt shfmt commit *.bash"),
+		"{list:?}"
+	);
+	assert!(word_list("shfmt").contains(" fix "), "{list:?}");
+	assert!(
+		word_list("clippy").starts_with("clippy cargo push project - "),
+		"{list:?}"
+	);
+	assert!(
+		word_list("typos").starts_with("typos typos commit ** fix "),
+		"{list:?}"
+	);
 }
 
 #[test]
@@ -57,5 +71,7 @@ fn every_kind_of_check_is_listed() {
 	assert_eq!(document["check"][1]["command"][0], "cat");
 	assert_eq!(document["check"][2]["unit"], "directory:part.toml");
 	let preset = project.check(&["list", "--preset", "--json"]).document();
-	assert_eq!(preset["preset"][0]["name"], "ascii-only");
+	assert_eq!(preset["preset"][0]["name"], "actionlint");
+	assert_eq!(preset["preset"][0]["fix"], false);
+	assert_eq!(preset["preset"][0]["unit"], "project");
 }

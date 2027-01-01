@@ -38,14 +38,7 @@ impl UnitFlow {
 	pub(crate) fn new() -> Self {
 		Self {
 			arrival: Notify::new(),
-			ended: RefCell::new(Judgment {
-				end: JudgeEnd::Judged,
-				failed_list: Vec::new(),
-				note: None,
-				passed_list: Vec::new(),
-				remark_list: Vec::new(),
-				text: String::new(),
-			}),
+			ended: RefCell::new(Judgment::without_unit(JudgeEnd::Judged, String::new())),
 			kept_set: RefCell::default(),
 			refusal: OnceCell::new(),
 		}

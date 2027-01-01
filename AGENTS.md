@@ -26,6 +26,6 @@ Check runner in Rust on `cli-core`. Usage: `README.md`.
 - a new thing that can change a result enters the key, with a test that changes it and expects a run
 - tests run under `cargo nextest` (1 process per test) with `--config-file dx/rust/nextest.toml`; a missing program fails the test
 - tests starting programs: `crate/*/tests/external_program/`
-- a new preset: catalog in `crate/setting/src/preset/`, its packages in `nix/preset-program.nix`
+- a new preset: 1 file `crate/setting/preset/<name>.toml`, its packages in `[package] nix`; keys: `KEY_LIST` in `crate/setting/src/key_list.rs`
 - every line printed goes through `cli-core`'s `ui`; no line without information
 - no comment in code, no host path, no unnamed format placeholder

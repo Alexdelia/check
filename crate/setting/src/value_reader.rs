@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::closest::suggestion;
 use crate::decided_variable::verify_variable;
 use crate::entry::Entry;
 use crate::pattern::is_negated;
@@ -7,7 +8,7 @@ use crate::repo_path::repo_path;
 use crate::{CacheRule, SettingError, Stage};
 
 const CACHE_TYPE: &str = "true, false or a duration such as '24h'";
-const EXIT_LIMIT: i64 = 255;
+pub(crate) const EXIT_LIMIT: i64 = 255;
 const NOT_PLAIN_LIST: [char; 7] = ['*', '?', '[', '\\', ']', '{', '}'];
 const STAGE_LIST: [(&str, Stage); 4] = [
 	("commit", Stage::Commit),
@@ -163,10 +164,16 @@ pub(crate) fn stage(entry: &Entry<'_>) -> Result<Stage, SettingError> {
 		.find(|&&(known, _)| known == name)
 		.map(|&(_, stage)| stage)
 		.ok_or_else(|| {
-			entry
-				.error(format!("unknown stage '{name}'"))
-				.with_help("stages: commit, push, manual, message")
+			let known = "stages: commit, push, manual, message";
+			entry.error(format!("unknown stage '{name}'")).with_help(
+				suggestion(&name, &stage_name_list())
+					.map_or_else(|| known.to_owned(), |guess| format!("{guess} {known}")),
+			)
 		})
+}
+
+pub(crate) fn stage_name_list() -> [&'static str; 4] {
+	STAGE_LIST.map(|(name, _)| name)
 }
 
 pub(crate) fn variant_list(entry: &Entry<'_>) -> Result<Vec<Vec<String>>, SettingError> {

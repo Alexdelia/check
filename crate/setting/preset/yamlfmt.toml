@@ -1,0 +1,27 @@
+description = "YAML format"
+format = ["yamlfmt", "-"]
+file = ["*.yaml", "*.yml"]
+hint = "a file excluded in `.yamlfmt` must be excluded in `check.toml` too"
+stage = "commit"
+
+[preset]
+config = [
+	".yamlfmt",
+	".yamlfmt.yaml",
+	".yamlfmt.yml",
+	"yamlfmt.yaml",
+	"yamlfmt.yml",
+]
+config_flag = "-conf"
+config_word = ["--conf"]
+home = [
+	"$XDG_CONFIG_HOME/yamlfmt/.yamlfmt",
+	"$XDG_CONFIG_HOME/yamlfmt/.yamlfmt.yaml",
+	"$XDG_CONFIG_HOME/yamlfmt/.yamlfmt.yml",
+	"$XDG_CONFIG_HOME/yamlfmt/yamlfmt.yaml",
+	"$XDG_CONFIG_HOME/yamlfmt/yamlfmt.yml",
+]
+start = "outermost"
+
+[package]
+nix = ["yamlfmt"]

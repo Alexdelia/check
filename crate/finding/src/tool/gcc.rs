@@ -41,6 +41,10 @@ fn is_sentence(path: &str) -> bool {
 	path.contains(' ') && (!is_path_like || path.contains(": ") || path.contains(" /"))
 }
 
+pub(crate) fn line_finding(line: &str) -> Option<Finding> {
+	read_line(line).map(|(finding, _)| finding)
+}
+
 fn line_finding_list(text: &str) -> Vec<Finding> {
 	let mut finding_list: Vec<Finding> = Vec::new();
 	for (finding, is_note) in text.lines().filter_map(read_line) {

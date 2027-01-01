@@ -45,7 +45,7 @@ args = ["y"]
 [check.x]
 comand = ["x"]
 => check.toml:2:1: unknown key 'comand'
-  help: did you mean 'command'? keys: after, argument, batch, cache, command, config, description, directory, enable, env, exclude, file, finding_exit, fix, format, hint, input, lane, marker, network, parser, pass_env, pass_exit, preset, program, slot, stage, timeout, variant, warning_fails
+  help: did you mean 'command'? keys: after, argument, batch, cache, command, config, description, directory, enable, env, exclude, file, finding_exit, fix, format, hint, input, lane, marker, network, parser, pass_env, pass_exit, preset, program, slot, stage, target, timeout, variant, warning_fails
 
 [check.x]
 command = ["x"]
@@ -112,7 +112,7 @@ parser = { regex = "a" }
 command = ["x"]
 stage = "pre-commit"
 => check.toml:3:9: unknown stage 'pre-commit'
-  help: stages: commit, push, manual, message
+  help: did you mean 'commit'? stages: commit, push, manual, message
 
 [check.x]
 command = ["x", "{files}"]

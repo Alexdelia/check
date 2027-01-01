@@ -6,19 +6,18 @@ use futures::stream::FuturesUnordered;
 use verdict::Judgment;
 
 use crate::CommandRequest;
-use crate::argv::variant_argv_list;
+use crate::call_line::CallLine;
 use crate::judge_state::JudgeState;
 use crate::target::{Target, subject_set, target_list};
 use crate::tool_run::ToolRun;
 
 pub fn judge_command<'run>(request: &'run CommandRequest<'run>) -> LocalFuture<'run, Judgment> {
 	Box::pin(async move {
-		let command = request.command;
-		let argv_list = variant_argv_list(&command.argv, &command.variant_list);
+		let line_list = CallLine::list_of(request.command);
 		let tool = ToolRun::new(request);
-		let mut state = JudgeState::new(request, &subject_set(request), argv_list.len());
-		for argv in &argv_list {
-			judge_variant(request, &tool, argv, &mut state).await;
+		let mut state = JudgeState::new(request, &subject_set(request), line_list.len());
+		for line in &line_list {
+			judge_variant(request, &tool, line, &mut state).await;
 			if state.is_over() {
 				break;
 			}
@@ -30,11 +29,11 @@ pub fn judge_command<'run>(request: &'run CommandRequest<'run>) -> LocalFuture<'
 fn judge_variant<'call>(
 	request: &'call CommandRequest<'call>,
 	tool: &'call ToolRun<'call>,
-	argv: &'call [String],
+	line: &'call CallLine,
 	state: &'call mut JudgeState<'_>,
 ) -> LocalFuture<'call, ()> {
 	Box::pin(async move {
-		let mut queue: VecDeque<Target> = target_list(request, argv).into();
+		let mut queue: VecDeque<Target> = target_list(request, line).into();
 		let mut running = FuturesUnordered::new();
 		loop {
 			while !tool.is_halted()
@@ -47,7 +46,7 @@ fn judge_variant<'call>(
 				if state.is_pointless(&target) {
 					continue;
 				}
-				running.push(tool.run(argv, target));
+				running.push(tool.run(line, target));
 			}
 			let Some((target, end)) = running.next().await else {
 				break;

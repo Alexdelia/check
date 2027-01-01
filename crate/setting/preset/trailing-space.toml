@@ -1,0 +1,16 @@
+description = "no space at the end of a line"
+exclude = [
+	"*.ambr",
+	"*.csv",
+	"*.diff",
+	"*.golden",
+	"*.patch",
+	"*.snap",
+	"*.snapshot",
+	"*.tsv",
+]
+stage = "commit"
+
+[preset]
+kind = "policy"
+text = true

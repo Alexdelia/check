@@ -5,12 +5,8 @@ use crate::{Breakage, FailedUnit, Failure, JudgeEnd, JudgeProgress, Judgment, Su
 
 fn judgment(end: JudgeEnd, failed_list: Vec<FailedUnit>) -> Judgment {
 	Judgment {
-		end,
 		failed_list,
-		note: None,
-		passed_list: Vec::new(),
-		remark_list: Vec::new(),
-		text: String::new(),
+		..Judgment::without_unit(end, String::new())
 	}
 }
 

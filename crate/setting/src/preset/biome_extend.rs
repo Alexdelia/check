@@ -2,12 +2,18 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use crate::preset::extended_config::{Anchor, ExtendRule};
 use crate::preset::jsonc::{parsed, text_list, value_list};
 
 const CONFIG_KIND_LIST: &[&str] = &["json", "jsonc"];
+pub(super) const BIOME_EXTEND: ExtendRule = ExtendRule {
+	anchor: Anchor::Chain,
+	name_list: &[".biome.json", ".biome.jsonc", "biome.json", "biome.jsonc"],
+	named: extended_name_list,
+};
 const PATH_START_LIST: [char; 2] = ['.', '/'];
 
-pub(super) fn extended_name_list(text: &str) -> Vec<String> {
+fn extended_name_list(text: &str) -> Vec<String> {
 	let Some(config) = parsed(text) else {
 		return Vec::new();
 	};

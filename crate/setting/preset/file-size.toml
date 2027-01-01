@@ -1,0 +1,6 @@
+description = "number of lines of a file"
+stage = "commit"
+
+[preset]
+kind = "policy"
+text = true

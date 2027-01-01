@@ -1,0 +1,67 @@
+description = "TypeScript, JavaScript, JSON and CSS lint, format and import order"
+command = [
+	"biome",
+	"check",
+	"--colors=off",
+	"--no-errors-on-unmatched",
+	"--reporter=sarif",
+	"--max-diagnostics=none",
+	"--",
+]
+fix = [
+	"biome",
+	"check",
+	"--colors=off",
+	"--no-errors-on-unmatched",
+	"--write",
+	"--",
+]
+file = [
+	"*.astro",
+	"*.cjs",
+	"*.code-workspace",
+	"*.css",
+	"*.cts",
+	"*.gql",
+	"*.graphql",
+	"*.grit",
+	"*.html",
+	"*.js",
+	"*.json",
+	"*.jsonc",
+	"*.jsx",
+	"*.mjs",
+	"*.mts",
+	"*.scss",
+	"*.svelte",
+	"*.ts",
+	"*.tsx",
+	"*.vue",
+	"*.webmanifest",
+]
+batch = true
+finding_exit = [1]
+parser = "biome"
+stage = "commit"
+
+[preset]
+config = [".biome.json", ".biome.jsonc", "biome.json", "biome.jsonc"]
+also_read = [
+	".editorconfig",
+	".gitignore",
+	".ignore",
+	"package.json",
+	"tsconfig.json",
+	"turbo.json",
+	"turbo.jsonc",
+]
+config_flag = "--config-path"
+home = [
+	"$XDG_CONFIG_HOME/biome/.biome.json",
+	"$XDG_CONFIG_HOME/biome/.biome.jsonc",
+	"$XDG_CONFIG_HOME/biome/biome.json",
+	"$XDG_CONFIG_HOME/biome/biome.jsonc",
+]
+
+[package]
+nix = ["biome"]

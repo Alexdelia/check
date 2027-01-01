@@ -37,6 +37,10 @@ pub(crate) fn group(unit_list: &[Key]) -> Key {
 	encoder.key()
 }
 
+pub(crate) fn left_out(unit: &Key) -> Key {
+	derived("left out", unit)
+}
+
 pub(crate) fn next_pass(pass: &Key) -> Key {
 	derived("next pass", pass)
 }

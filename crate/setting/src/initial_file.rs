@@ -5,33 +5,36 @@ use std::path::Path;
 use crate::initial_config::{config_to_give, matching};
 use crate::load::load_with;
 use crate::manifest::MANIFEST;
+use crate::preset::Catalog;
+use crate::preset_sign::{PresetSign, SIGN_LIST};
 use crate::project_view::ProjectView;
-use crate::{FILE_NAME, Listing, Preset, preset_list};
+use crate::{FILE_NAME, Listing, Preset};
 
 const DEV_SHELL_MARK_LIST: [&str; 2] = ["devShell", "mkShell"];
 const FLAKE_FILE: &str = "flake.nix";
 const LINE_WIDTH: usize = 80;
 
-struct Proposal<'preset> {
-	name: &'preset str,
+struct Proposal {
+	name: &'static str,
 	table: Option<String>,
 }
 
 #[must_use]
 pub fn initial_file(path_list: &[&Path], read: &dyn Fn(&Path) -> Option<String>) -> String {
-	initial_file_with(path_list, read, preset_list())
+	initial_file_with(path_list, read, Catalog::OWN, SIGN_LIST)
 }
 
 pub(crate) fn initial_file_with(
 	path_list: &[&Path],
 	read: &dyn Fn(&Path) -> Option<String>,
-	preset_list: &[Preset],
+	catalog: Catalog,
+	sign_list: &[PresetSign],
 ) -> String {
-	let proposal_list: Vec<Proposal<'_>> = preset_list
+	let proposal_list: Vec<Proposal> = sign_list
 		.iter()
-		.filter(|preset| matching(preset.detect, path_list).next().is_some())
-		.map(|preset| proposal(preset, path_list))
-		.filter(|proposal| loads(proposal, path_list, read, preset_list))
+		.filter(|sign| matching(sign.file, path_list).next().is_some())
+		.filter_map(|sign| Some(proposal((catalog.find)(sign.preset)?, sign, path_list)))
+		.filter(|proposal| loads(proposal, path_list, read, catalog))
 		.collect();
 	text(&proposal_list, read)
 }
@@ -54,10 +57,10 @@ fn list_text(name_list: &[&str]) -> String {
 }
 
 fn loads(
-	proposal: &Proposal<'_>,
+	proposal: &Proposal,
 	path_list: &[&Path],
 	read: &dyn Fn(&Path) -> Option<String>,
-	preset_list: &[Preset],
+	catalog: Catalog,
 ) -> bool {
 	let file = Path::new(FILE_NAME);
 	let text = proposal
@@ -85,11 +88,11 @@ fn loads(
 		read_list: &read_manifest,
 	};
 	let view = ProjectView::new(&read_sample, Some(listing));
-	load_with(file, view, preset_list).is_ok()
+	load_with(file, view, catalog).is_ok()
 }
 
-fn proposal<'preset>(preset: &'preset Preset, path_list: &[&Path]) -> Proposal<'preset> {
-	let config = config_to_give(preset, path_list).and_then(Path::to_str);
+fn proposal(preset: &Preset, sign: &PresetSign, path_list: &[&Path]) -> Proposal {
+	let config = config_to_give(sign, path_list).and_then(Path::to_str);
 	let line =
 		config.map_or_default(|path| format!("config = {path}\n", path = toml::Value::from(path)));
 	Proposal {
@@ -99,7 +102,7 @@ fn proposal<'preset>(preset: &'preset Preset, path_list: &[&Path]) -> Proposal<'
 	}
 }
 
-fn text(proposal_list: &[Proposal<'_>], read: &dyn Fn(&Path) -> Option<String>) -> String {
+fn text(proposal_list: &[Proposal], read: &dyn Fn(&Path) -> Option<String>) -> String {
 	let plain_list: Vec<&str> = proposal_list
 		.iter()
 		.filter(|proposal| proposal.table.is_none())

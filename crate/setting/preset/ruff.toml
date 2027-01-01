@@ -1,0 +1,32 @@
+description = "Python lint"
+command = [
+	"ruff",
+	"check",
+	"--no-cache",
+	"--force-exclude",
+	"--no-fix",
+	"--no-fix-only",
+	"--output-format",
+	"json",
+	"--",
+]
+fix = ["ruff", "check", "--no-cache", "--force-exclude", "--fix", "--"]
+file = ["*.ipynb", "*.py", "*.pyi", "*.pyw", "pyproject.toml"]
+batch = true
+finding_exit = [1]
+parser = "ruff"
+stage = "commit"
+
+[preset]
+config = [".ruff.toml", "pyproject.toml#tool.ruff", "ruff.toml"]
+config_flag = "--config"
+home = [
+	"$XDG_CONFIG_HOME/ruff/.ruff.toml",
+	"$XDG_CONFIG_HOME/ruff/pyproject.toml",
+	"$XDG_CONFIG_HOME/ruff/ruff.toml",
+]
+listing = true
+shebang = ["python", "python3"]
+
+[package]
+nix = ["ruff"]

@@ -19,7 +19,10 @@ pub(crate) struct Tool<'check> {
 
 impl<'check> Tool<'check> {
 	fn of_command(command: &'check ToolCommand) -> Self {
-		let (program_list, argument_list) = divided(&[&command.argv], &command.program_list);
+		let argv_list: Vec<&Vec<String>> = iter::once(&command.argv)
+			.chain(command.argv_group_list.iter().map(|group| &group.argv))
+			.collect();
+		let (program_list, argument_list) = divided(&argv_list, &command.program_list);
 		Self {
 			argument_list: argument_list
 				.into_iter()
