@@ -2,11 +2,10 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use shell::ShellError;
+use shell::{ShellError, told_line};
 use ui::{ReportDetailBlock, ReportOutcome};
 use workspace::{ShellState, Workspace};
 
-use crate::check_end::Warning;
 use crate::check_run::CheckRun;
 use crate::message::message;
 use crate::row_end::{tell_tail, without_line};
@@ -15,14 +14,14 @@ use crate::run_error::RunError;
 const NAME: &str = "shell";
 
 fn log(run: &CheckRun<'_>, error: &ShellError) -> Option<PathBuf> {
-	if error.output.is_empty() {
+	if error.output.is_empty() || !run.session.has_log() {
 		return None;
 	}
 	let path = run.session.run_dir().join(run.ref_name.log(NAME));
 	match fs::write(&path, format!("{output}\n", output = error.output)) {
 		Ok(()) => Some(path),
 		Err(cause) => {
-			run.warn_once(&Warning::new(format!("cannot write a log: {cause}")));
+			run.session.log_failed(cause);
 			None
 		}
 	}
@@ -31,7 +30,7 @@ fn log(run: &CheckRun<'_>, error: &ShellError) -> Option<PathBuf> {
 pub(crate) const fn shell_error(workspace: &Workspace) -> Option<&ShellError> {
 	match &workspace.shell {
 		ShellState::Failed(error) => Some(error),
-		ShellState::None | ShellState::Ready(_) => None,
+		ShellState::Absent(_) | ShellState::None | ShellState::Ready(_) => None,
 	}
 }
 
@@ -43,7 +42,8 @@ pub(crate) fn tell_shell(run: &CheckRun<'_>) -> Option<PathBuf> {
 	let line_list = [error.excerpt(), error.detail_list()].concat();
 	if line_list.is_empty() {
 		let rest = without_line(&error.output, |line| {
-			line.trim_end_matches('.')
+			told_line(line.trim(), &run.opened.workspace.root)
+				.trim_end_matches('.')
 				.eq_ignore_ascii_case(&error.message)
 		});
 		tell_tail(&row, head, &rest, known.help.as_deref());

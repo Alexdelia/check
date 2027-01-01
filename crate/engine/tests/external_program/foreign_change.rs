@@ -1,33 +1,11 @@
-use std::env;
 use std::fs;
-use std::os::unix::fs::symlink;
-use std::path::PathBuf;
 
 use insta::assert_snapshot;
 
 use crate::gate::{FORCE, FULL, HOOK, WHOLE, gated_project, saved_note, when_changed};
-use crate::project::Project;
 
 const EACH: &str =
 	"[check.a]\ncommand = [\"gated\"]\nfile = [\"*.txt\"]\ninput = []\nbatch = true\n";
-const PROGRAM_LIST: [&str; 9] = [
-	"bash", "cat", "dirname", "git", "mkdir", "mkfifo", "setsid", "sh", "wc",
-];
-
-fn without_tracer(project: &mut Project) {
-	let folder = project.path("few");
-	fs::create_dir_all(&folder).unwrap();
-	for name in PROGRAM_LIST {
-		if let Some(program) = env::split_paths(&env::var_os("PATH").unwrap())
-			.map(|place| place.join(name))
-			.find(|path| path.is_file())
-		{
-			symlink(program, folder.join(name)).unwrap();
-		}
-	}
-	let search_path: Vec<PathBuf> = vec![project.path("bin"), folder];
-	project.set("PATH", env::join_paths(search_path).unwrap());
-}
 
 #[test]
 fn file_that_somebody_saves_costs_1_more_run_and_1_warning() {
@@ -157,7 +135,7 @@ fn file_that_the_check_reads_and_somebody_changes_gives_no_stored_pass() {
 #[test]
 fn without_a_tracer_a_saved_file_costs_no_second_run_and_nothing_is_stored() {
 	let mut project = gated_project(WHOLE, "");
-	without_tracer(&mut project);
+	project.trace_each_run();
 	let captured = when_changed(&project, &FULL, 1, &saved_note(&project));
 
 	assert_eq!(captured.code, Some(0_i32), "{captured:?}");

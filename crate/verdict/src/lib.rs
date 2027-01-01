@@ -1,6 +1,7 @@
 mod check_memory;
 #[cfg(test)]
 mod check_memory_test;
+mod dated_pass;
 mod failed_group;
 #[cfg(test)]
 mod failed_group_test;
@@ -16,6 +17,7 @@ mod outside_record;
 #[cfg(test)]
 mod outside_record_test;
 mod recall;
+mod remark;
 mod run_record;
 #[cfg(test)]
 mod run_record_test;
@@ -39,6 +41,7 @@ pub use judgment::{Breakage, FailedUnit, JudgeEnd, Judgment};
 pub use outside_input::OutsideInput;
 pub use outside_record::{JudgedChange, OutsideRecord};
 pub use recall::Recall;
+pub use remark::Remark;
 pub use run_record::RunRecord;
 pub use shared_end::{SharedEnd, SharedState};
 pub use subject::Subject;

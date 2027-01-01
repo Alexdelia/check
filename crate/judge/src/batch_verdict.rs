@@ -2,12 +2,13 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use finding::Finding;
+use finding::{Finding, Guess};
 use verdict::Subject;
 
 use crate::answer::Answer;
 use crate::finding_rule::{FindingRule, strongest};
 use crate::finding_text::finding_list_text;
+use crate::guess_share::GuessShare;
 use crate::unit_failure::UnitFailure;
 
 const SHARED_TEXT_LIMIT: usize = 16 * 1024;
@@ -75,12 +76,15 @@ impl BatchRule {
 impl BatchVerdict {
 	fn whole(file_list: Vec<PathBuf>, answer: &Answer) -> Self {
 		let group = group(&file_list);
+		let mut share = GuessShare::of(&file_list, &answer.guess);
 		Self {
 			failed_list: file_list
 				.into_iter()
 				.map(|file| {
 					let failure = UnitFailure {
 						group: Arc::clone(&group),
+						guess: share.taken(&file),
+						is_told_beside: !answer.guess.finding_list.is_empty(),
 						..UnitFailure::of(answer)
 					};
 					(file, failure)
@@ -107,6 +111,8 @@ impl<'answer> NamedFinding<'answer> {
 					text: self.text(&finding_list),
 					finding_list,
 					group: Arc::clone(&group),
+					guess: Guess::default(),
+					is_told_beside: false,
 				};
 				(file, failure)
 			})

@@ -1,0 +1,235 @@
+== biome
+warning bad.js:3:1 This let declares a variable that is only assigned once [lint/style/useConst]
+Safe fix: Use const instead.
+error bad.js:2:7 Using == may be unsafe if you are relying on type coercion [lint/suspicious/noDoubleEquals]
+error bad.js:2:15 This is an unexpected use of the debugger statement [lint/suspicious/noDebugger]
+error bad.js:4:1 This statement must be preceded by a blank line. Add a newline before this statement [assist/source/organizeImports]
+error bad.js not formatted [format]
+refusal: none
+bad.js:3:1: warning: This let declares a variable that is only assigned once [lint/style/useConst]
+	Safe fix: Use const instead.
+bad.js:2:7: Using == may be unsafe if you are relying on type coercion [lint/suspicious/noDoubleEquals]
+bad.js:2:15: This is an unexpected use of the debugger statement [lint/suspicious/noDebugger]
+bad.js:4:1: This statement must be preceded by a blank line. Add a newline before this statement [assist/source/organizeImports]
+bad.js: not formatted [format]
+== biome
+warning /repo/bad.js:3:1 This let declares a variable that is only assigned once [lint/style/useConst]
+error /repo/bad.js:2:7 Using == may be unsafe if you are relying on type coercion [lint/suspicious/noDoubleEquals]
+error /repo/bad.js:2:15 This is an unexpected use of the debugger statement [lint/suspicious/noDebugger]
+error /repo/bad.js:4:1 This statement must be preceded by a blank line. Add a newline before this statement [assist/source/organizeImports]
+error /repo/bad.js not formatted [format]
+refusal: none
+/repo/bad.js:3:1: warning: This let declares a variable that is only assigned once [lint/style/useConst]
+/repo/bad.js:2:7: Using == may be unsafe if you are relying on type coercion [lint/suspicious/noDoubleEquals]
+/repo/bad.js:2:15: This is an unexpected use of the debugger statement [lint/suspicious/noDebugger]
+/repo/bad.js:4:1: This statement must be preceded by a blank line. Add a newline before this statement [assist/source/organizeImports]
+/repo/bad.js: not formatted [format]
+== cargo
+warning /repo/clippy.toml:2:12 `std::nope::a` does not refer to a reachable function [-]
+add `allow-invalid = true` to the entry to suppress this warning
+refusal: none
+warning: `std::nope::a` does not refer to a reachable function
+ --> /repo/clippy.toml:2:12
+  |
+2 |   { path = "std::nope::a", reason = "no" },
+  |            ^^^^^^^^^^^^^^
+  |
+  = help: add `allow-invalid = true` to the entry to suppress this warning
+== cargo
+error  linking with `cc` failed: exit status: 1 [-]
+rust-lld: error: undefined symbol: not_there
+>>> referenced by main.rs:5 (src/main.rs:5)
+>>>               /target/debug/build/link/702890e1da4bc01d/out/link.link.3f58dfd764f80bf1-cgu.0.rcgu.o:(link::main)
+collect2: error: ld returned 1 exit status
+refusal: none
+error: linking with `cc` failed: exit status: 1
+  |
+  = note:  "cc" "-m64" "/target/debug/build/link/702890e1da4bc01d/out/rustcUDckAB/symbols.o" "<2 object files omitted>" "-Wl,--as-needed" "-Wl,-Bstatic" "<sysroot>/lib/rustlib/x86_64-unknown-linux-gnu/lib/{libstd-*,libpanic_unwind-*,libobject-*,libmemchr-*,libaddr2line-*,libgimli-*,libcfg_if-*,librustc_demangle-*,libstd_detect-*,libhashbrown-*,librustc_std_workspace_alloc-*,libminiz_oxide-*,libadler2-*,libunwind-*,liblibc-*,librustc_std_workspace_core-*,liballoc-*,libcore-*,libcompiler_builtins-*}.rlib" "-Wl,-Bdynamic" "-lgcc_s" "-lutil" "-lrt" "-lpthread" "-lm" "-ldl" "-lc" "-L" "/target/debug/build/link/702890e1da4bc01d/out/rustcUDckAB/raw-dylibs" "-B<sysroot>/lib/rustlib/x86_64-unknown-linux-gnu/bin/gcc-ld" "-fuse-ld=lld" "-Wl,--eh-frame-hdr" "-Wl,-z,noexecstack" "-L" "<sysroot>/lib/rustlib/x86_64-unknown-linux-gnu/lib" "-o" "/target/debug/build/link/702890e1da4bc01d/out/link" "-Wl,--gc-sections" "-pie" "-Wl,-z,relro,-z,now" "-nodefaultlibs"
+  = note: some arguments are omitted. use `--verbose` to show all linker arguments
+  = note: rust-lld: error: undefined symbol: not_there
+          >>> referenced by main.rs:5 (src/main.rs:5)
+          >>>               /target/debug/build/link/702890e1da4bc01d/out/link.link.3f58dfd764f80bf1-cgu.0.rcgu.o:(link::main)
+          collect2: error: ld returned 1 exit status
+== cargo
+warning src/lib.rs:1:5 unused import: `std::collections::HashMap` [unused_imports]
+remove the whole `use` item: delete 1:1-2:1
+warning src/lib.rs:10:9 unused variable: `unused` [unused_variables]
+if this is intentional, prefix it with an underscore: replace 10:9-10:15 with `_unused`
+warning src/lib.rs:9:8 this function could have a `#[must_use]` attribute [clippy::must_use_candidate]
+add the attribute: at 9:1 insert `#[must_use]`
+warning src/lib.rs:14:5 unneeded `return` statement [clippy::needless_return]
+remove `return`: replace 14:5-14:17 with `value`, delete 14:17-14:18
+refusal: none
+warning: unused import: `std::collections::HashMap`
+ --> src/lib.rs:1:5
+  |
+1 | use std::collections::HashMap;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `unused`
+  --> src/lib.rs:10:9
+   |
+10 |     let unused = 2;
+   |         ^^^^^^ help: if this is intentional, prefix it with an underscore: `_unused`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: this function could have a `#[must_use]` attribute
+  --> src/lib.rs:9:8
+   |
+ 9 | pub fn a(value: u32) -> u32 {
+   |        ^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#must_use_candidate
+   = note: `-W clippy::must-use-candidate` implied by `-W clippy::pedantic`
+   = help: to override `-W clippy::pedantic` add `#[allow(clippy::must_use_candidate)]`
+help: add the attribute
+   |
+ 9 + #[must_use]
+10 | pub fn a(value: u32) -> u32 {
+   |
+
+warning: unneeded `return` statement
+  --> src/lib.rs:14:5
+   |
+14 |     return value;
+   |     ^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_return
+   = note: `#[warn(clippy::needless_return)]` on by default
+help: remove `return`
+   |
+14 -     return value;
+14 +     value
+   |
+== cargo
+error src/lib.rs:8:1 mismatched types: expected `u32`, found `&str` [E0308]
+3:27: expected `u32` because of return type
+in the macro at src/lib.rs:4:13
+error src/lib.rs:11:17 mismatched types: expected `u8`, found `u32` [E0308]
+you can convert a `u32` to a `u8` and panic if the converted value doesn't fit: at 11:30 insert `.try_into().unwrap()`
+11:12: expected due to this
+refusal: none
+error[E0308]: mismatched types
+ --> src/lib.rs:4:13
+  |
+1 | macro_rules! make {
+2 |     ($name:ident) => {
+3 |         pub fn $name() -> u32 {
+  |                           --- expected `u32` because of return type
+4 |             "text"
+  |             ^^^^^^ expected `u32`, found `&str`
+...
+8 | make!(one);
+  | ---------- in this macro invocation
+
+error[E0308]: mismatched types
+  --> src/lib.rs:11:17
+   |
+11 |     let _: u8 = vec![1u32][0];
+   |            --   ^^^^^^^^^^^^^ expected `u8`, found `u32`
+   |            |
+   |            expected due to this
+   |
+help: you can convert a `u32` to a `u8` and panic if the converted value doesn't fit
+   |
+11 |     let _: u8 = vec![1u32][0].try_into().unwrap();
+   |                              ++++++++++++++++++++
+
+Some errors have detailed explanations: E0308, E0425.
+
+For more information about an error, try `rustc --explain E0308`.
+== cargo
+warning  unknown lint: `zzz_unknown` [E0602]
+warning  unknown lint: `clippy::not_a_lint` [E0602]
+did you mean: `clippy::no_effect`
+refusal: none
+warning[E0602]: unknown lint: `zzz_unknown`
+  |
+  = note: requested on the command line with `-D zzz_unknown`
+  = note: `#[warn(unknown_lints)]` on by default
+
+warning[E0602]: unknown lint: `clippy::not_a_lint`
+  |
+  = help: did you mean: `clippy::no_effect`
+  = note: requested on the command line with `-W clippy::not_a_lint`
+
+For more information about this error, try `rustc --explain E0602`.
+== cargo
+error src/lib.rs:2:5 mismatched types: expected `String`, found `u32` [E0308]
+try using a conversion method: at 2:10 insert `.to_string()`
+1:25: expected `std::string::String` because of return type
+error src/lib.rs:8:5 borrow of moved value: `text` [E0382]
+consider cloning the value if the performance cost is acceptable: at 7:14 insert `.clone()`
+7:10: value moved here
+value borrowed here after move
+6:9: move occurs because `text` has type `std::string::String`, which does not implement the `Copy` trait
+refusal: none
+error[E0308]: mismatched types
+ --> src/lib.rs:2:5
+  |
+1 | pub fn a(value: u32) -> String {
+  |                         ------ expected `std::string::String` because of return type
+2 |     value
+  |     ^^^^^ expected `String`, found `u32`
+  |
+help: try using a conversion method
+  |
+2 |     value.to_string()
+  |          ++++++++++++
+
+error[E0382]: borrow of moved value: `text`
+ --> src/lib.rs:8:5
+  |
+6 |     let text = String::new();
+  |         ---- move occurs because `text` has type `std::string::String`, which does not implement the `Copy` trait
+7 |     drop(text);
+  |          ---- value moved here
+8 |     text.len() as u32
+  |     ^^^^ value borrowed here after move
+  |
+help: consider cloning the value if the performance cost is acceptable
+  |
+7 |     drop(text.clone());
+  |              ++++++++
+
+Some errors have detailed explanations: E0277, E0308, E0382, E0425.
+
+For more information about an error, try `rustc --explain E0277`.
+== cargo-deny
+
+refusal: none
+{"fields":{"code":"duplicate","graphs":[{"Krate":{"name":"bitflags","version":"1.3.2"},"parents":[{"Krate":{"name":"tidy","version":"0.1.0"}}]},{"Krate":{"name":"bitflags","version":"2.13.2"},"parents":[{"Krate":{"name":"tidy","version":"0.1.0"}}]}],"labels":[{"column":1,"line":4,"message":"lock entries","span":"bitflags 1.3.2 registry+https://github.com/rust-lang/crates.io-index\nbitflags 2.13.2 registry+https://github.com/rust-lang/crates.io-index"}],"message":"found 2 duplicate entries for crate 'bitflags'","severity":"error"},"type":"diagnostic"}
+{"fields":{"code":"banned","graphs":[{"Krate":{"name":"serde","version":"1.0.230"},"parents":[{"Krate":{"name":"tidy","version":"0.1.0"}}]}],"labels":[{"column":19,"line":6,"message":"banned here","span":"serde"}],"message":"crate 'serde = 1.0.230' is explicitly banned","severity":"error"},"type":"diagnostic"}
+{"fields":{"code":"wildcard","graphs":[{"Krate":{"name":"tidy","version":"0.1.0"}}],"labels":[{"column":10,"line":9,"message":"wildcard dependency","span":"*"}],"message":"found 1 wildcard dependency for crate 'tidy'","severity":"error"},"type":"diagnostic"}
+{"fields":{"code":"license-not-encountered","graphs":[],"labels":[{"column":18,"line":2,"message":"unmatched license allowance","span":"BSL-1.0"}],"message":"license was not encountered","severity":"warning"},"type":"diagnostic"}
+{"fields":{"code":"license-not-encountered","graphs":[],"labels":[{"column":11,"line":2,"message":"unmatched license allowance","span":"ISC"}],"message":"license was not encountered","severity":"warning"},"type":"diagnostic"}
+{"fields":{"code":"rejected","graphs":[{"Krate":{"name":"addr2line","version":"0.27.1"},"parents":[{"Krate":{"name":"backtrace","version":"0.3.77"},"parents":[{"Krate":{"name":"tokio","version":"1.40.0"},"parents":[{"Krate":{"name":"tidy","version":"0.1.0"}}]}]}]}],"labels":[{"column":12,"line":43,"message":"","span":"Apache-2.0 OR MIT"},{"column":12,"line":43,"message":"rejected: license is not explicitly allowed","span":"Apache-2.0"},{"column":26,"line":43,"message":"rejected: license is not explicitly allowed","span":"MIT"}],"message":"failed to satisfy license requirements","notes":["Apache-2.0 - Apache License 2.0:","  - OSI approved","  - FSF Free/Libre","MIT - MIT License:","  - OSI approved","  - FSF Free/Libre"],"severity":"error"},"type":"diagnostic"}
+{"fields":{"code":"source-not-allowed","graphs":[{"Krate":{"name":"addr2line","version":"0.27.1"},"parents":[{"Krate":{"name":"backtrace","version":"0.3.77"},"parents":[{"Krate":{"name":"tokio","version":"1.40.0"},"parents":[{"Krate":{"name":"tidy","version":"0.1.0"}}]}]}]}],"labels":[{"column":18,"line":1,"message":"source","span":"registry+https://github.com/rust-lang/crates.io-index"}],"message":"detected 'registry' source not explicitly allowed","severity":"error"},"type":"diagnostic"}
+{"fields":{"bans":{"errors":3,"helps":0,"notes":0,"warnings":0},"licenses":{"errors":24,"helps":0,"notes":0,"warnings":2},"sources":{"errors":23,"helps":0,"notes":0,"warnings":0}},"type":"summary"}
+== cargo-deny
+
+refusal: none
+{"fields":{"advisory":{"aliases":["GHSA-rr8g-9fpq-6wmg"],"categories":["memory-corruption"],"collection":"crates","cvss":null,"date":"2025-04-07","description":"The broadcast channel internally calls `clone` on the stored value when\nreceiving it, and only requires `T:Send`. This means that using the broadcast\nchannel with values that are `Send` but not `Sync` can trigger unsoundness if\nthe `clone` implementation makes use of the value being `!Sync`.\n\nThank you to Austin Bonander for finding and reporting this issue.","expect-deleted":false,"id":"RUSTSEC-2025-0023","informational":"unsound","keywords":[],"license":"CC0-1.0","package":"tokio","references":[],"related":[],"source":null,"title":"Broadcast channel calls clone in parallel, but does not require `Sync`","url":"https://github.com/tokio-rs/tokio/pull/7232","withdrawn":null},"code":"unsound","graphs":[{"Krate":{"name":"tokio","version":"1.40.0"},"parents":[{"Krate":{"name":"tidy","version":"0.1.0"}}]}],"labels":[{"column":1,"line":19,"message":"unsound advisory detected","span":"tokio 1.40.0 registry+https://github.com/rust-lang/crates.io-index"}],"message":"Broadcast channel calls clone in parallel, but does not require `Sync`","notes":["ID: RUSTSEC-2025-0023","Advisory: https://rustsec.org/advisories/RUSTSEC-2025-0023","The broadcast channel internally calls `clone` on the stored value when\nreceiving it, and only requires `T:Send`. This means that using the broadcast\nchannel with values that are `Send` but not `Sync` can trigger unsoundness if\nthe `clone` implementation makes use of the value being `!Sync`.\n\nThank you to Austin Bonander for finding and reporting this issue.","Announcement: https://github.com/tokio-rs/tokio/pull/7232","1 dependent has version requirements that preclude updating:","tidy = 0.1.0","  - tokio = '=1.40.0'"],"severity":"error"},"type":"diagnostic"}
+== cargo-deny
+
+refusal: none
+{"fields":{"code":"unexpected-value","labels":[{"column":22,"line":2,"message":"unexpected value","span":"zz"}],"message":"expected '[\"allow\", \"warn\", \"deny\"]'","severity":"error"},"type":"diagnostic"}
+{"fields":{"code":"unexpected-keys","labels":[{"column":1,"line":3,"message":"","span":"zz"}],"message":"found 1 unexpected keys, expected: [\"multiple-versions\", \"multiple-versions-include-dev\", \"highlight\", \"deny\", \"allow\", \"allow-workspace\", \"features\", \"external-default-features\", \"workspace-default-features\", \"skip\", \"skip-tree\", \"wildcards\", \"allow-wildcard-paths\", \"allow-build-scripts\", \"build\", \"workspace-dependencies\", \"std-replacements\"]","severity":"error"},"type":"diagnostic"}
+{"fields":{"level":"ERROR","message":"failed to deserialize config from '/repo/deny.toml'","timestamp":"2026-12-23T19:48:00.280817839Z"},"type":"log"}
+== cargo-outdated
+error  bitflags 1.3.2 -> 2.13.2 [-]
+used by member, old
+error  itoa 0.4.8 -> 1.0.19 [-]
+used by old
+error  tokio 1.40.0 -> 1.55.0 [-]
+used by old
+refusal: none
+bitflags 1.3.2 -> 2.13.2
+	used by member, old
+itoa 0.4.8 -> 1.0.19
+	used by old
+tokio 1.40.0 -> 1.55.0
+	used by old

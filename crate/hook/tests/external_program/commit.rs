@@ -88,7 +88,10 @@ fn missing_program_fails_on_one_line_and_blocks_the_commit() {
 	assert!(!committed.passed());
 	assert_eq!(
 		committed.error_text(),
-		"check: pre-commit hook blocked: no check program on PATH and /nix/store/gone/bin/check cannot run: enter the dev shell or put check on PATH, then run: check hook install"
+		format!(
+			"check: pre-commit hook blocked: no check program on PATH and /nix/store/gone/bin/check cannot run: enter the dev shell or put check on PATH, then run: check hook install; if check was removed on purpose: rm \"{hook}\"",
+			hook = sandbox.path("repository/.bare/hooks/pre-commit").display()
+		)
 	);
 	assert_eq!(commit_count(&sandbox), 0);
 }

@@ -1,0 +1,9 @@
+extend = ["base.toml"]
+preset = ["typos"]
+
+[check.own]
+command = ["jq", "--version"]
+input = ["check.toml"]
+
+[check.shellcheck]
+enable = false

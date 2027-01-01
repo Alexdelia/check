@@ -16,7 +16,7 @@ pub(crate) fn absent_id(recorded: &ObjectId) -> ObjectId {
 	ObjectId::of_blob(recorded.format(), text.as_bytes())
 }
 
-fn resolved(git: &Git<'_>, tree: Tree) -> ResolvedTree {
+pub(crate) fn resolved(git: &Git<'_>, tree: Tree) -> ResolvedTree {
 	let submodule_list = submodule_list(&tree);
 	if submodule_list.is_empty() {
 		return ResolvedTree {

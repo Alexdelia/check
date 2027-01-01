@@ -4,15 +4,15 @@ use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
 
-use crate::{Access, Place, RecordedInput, Trace};
+use crate::test_support::with_plain_place;
+use crate::{Access, RecordedInput, Trace};
 
-fn place(root: &Path) -> Place<'_> {
-	Place {
-		fixed: &|_| false,
-		ignored: &|_| false,
-		root,
-		tracked: &|_| None,
-	}
+fn difference(recorded: &RecordedInput, root: &Path) -> Option<PathBuf> {
+	with_plain_place(root, |place| recorded.difference(place)).unwrap()
+}
+
+fn recorded(root: &Path, path: PathBuf) -> RecordedInput {
+	with_plain_place(root, |place| RecordedInput::new(&trace(path), place)).unwrap()
 }
 
 fn trace(path: PathBuf) -> Trace {
@@ -31,10 +31,10 @@ fn record_of_1_worktree_holds_in_another() {
 		fs::write(top.join(name).join("a"), text).unwrap();
 	}
 	let one = top.join("one");
-	let recorded = RecordedInput::new(&trace(one.join("a")), &place(&one)).unwrap();
-	assert_eq!(recorded.difference(&place(&top.join("two"))).unwrap(), None);
+	let known = recorded(&one, one.join("a"));
+	assert_eq!(difference(&known, &top.join("two")), None);
 	assert_eq!(
-		recorded.difference(&place(&top.join("three"))).unwrap(),
+		difference(&known, &top.join("three")),
 		Some(PathBuf::from("a"))
 	);
 }
@@ -47,8 +47,8 @@ fn root_given_through_a_link_is_the_same_root() {
 	fs::write(top.join("real/a"), "1").unwrap();
 	symlink("real", top.join("link")).unwrap();
 	let link = top.join("link");
-	let recorded = RecordedInput::new(&trace(top.join("real/a")), &place(&link)).unwrap();
-	let path_list: Vec<_> = recorded.path_list().collect();
+	let known = recorded(&link, top.join("real/a"));
+	let path_list: Vec<_> = known.path_list().collect();
 	assert_eq!(path_list, [(Path::new("a"), Access::Stat)]);
 }
 
@@ -56,9 +56,8 @@ fn root_given_through_a_link_is_the_same_root() {
 fn root_itself_is_an_empty_path() {
 	let folder = TempDir::new().unwrap();
 	let top = folder.path().canonicalize().unwrap();
-	let recorded = RecordedInput::new(&trace(top.clone()), &place(&top)).unwrap();
-	let path_list: Vec<_> = recorded.path_list().collect();
+	let known = recorded(&top, top.clone());
+	let path_list: Vec<_> = known.path_list().collect();
 	assert_eq!(path_list, [(Path::new(""), Access::Stat)]);
-	assert_eq!(recorded.difference(&place(&top)).unwrap(), None);
-	assert!(format!("{place:?}", place = place(&top)).contains("root"));
+	assert_eq!(difference(&known, &top), None);
 }

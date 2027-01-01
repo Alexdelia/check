@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -6,8 +7,8 @@ use capture::LocalFuture;
 use jiff::Timestamp;
 use verdict::Subject;
 
-use crate::attempt::{Attempt, AttemptEnd};
-use crate::check_end::CheckEnd;
+use crate::attempt::{Attempt, AttemptEnd, TraceWish};
+use crate::check_end::{CheckEnd, Warning};
 use crate::check_job::CheckJob;
 use crate::compiled_source::kept_compiled;
 use crate::execution::Execution;
@@ -16,15 +17,18 @@ use crate::kept::{kept, kept_part, remembered_change, remembered_writer, share};
 use crate::moved_end::{Cause, blamed_end, lost_end, restless_end, unproven_end};
 use crate::movement::Movement;
 use crate::proof::proof;
-use crate::recorded::RunTrace;
 use crate::renewal::Renewal;
+use crate::retrial::Retrial;
 use crate::ruling::{Case, Outcome, Ruling, ruling};
+use crate::trace_report::TraceRetry;
+use crate::tracing::RunTrace;
 use crate::unit_flow::kept_ended;
+use crate::watch_learning::remembered_watch;
 use crate::workplace::PlaceKind;
 use crate::writer::Writer;
-use crate::writer_search::can_prove;
 
 pub(crate) struct Conclusion<'run> {
+	pub can_prove: bool,
 	pub end: CheckEnd,
 	pub ended: Timestamp,
 	pub execution: &'run Execution<'run>,
@@ -32,7 +36,8 @@ pub(crate) struct Conclusion<'run> {
 	pub judged: Judged,
 	pub movement: Movement,
 	pub outcome: Outcome,
-	pub trace: RunTrace,
+	pub retry: Option<Retrial>,
+	pub trace: io::Result<RunTrace>,
 	pub writer: Writer,
 }
 
@@ -82,9 +87,12 @@ impl<'run> Conclusion<'run> {
 		})
 	}
 
-	fn counted(self, is_judged_again: bool) -> LocalFuture<'run, AttemptEnd> {
+	fn counted(mut self, is_judged_again: bool) -> LocalFuture<'run, AttemptEnd> {
 		Box::pin(async move {
 			self.tell_change(is_judged_again);
+			remembered_watch(self.job, self.execution, self.outcome).await;
+			let slowness = self.slowness();
+			self.end.warning_list.extend(slowness);
 			remembered_writer(self.job, &self.movement, &self.writer).await;
 			remembered_change(self.job, &self.movement, &BTreeSet::new()).await;
 			if self.outcome == Outcome::Broken {
@@ -117,8 +125,14 @@ impl<'run> Conclusion<'run> {
 			.job
 			.attempt
 			.after(self.kind(), &self.movement, &self.writer);
-		let is_refused = self.execution.is_watched(self.job) && self.outcome != Outcome::Passed;
-		let next = if is_refused { after.unwatched() } else { after };
+		let next = match &self.retry {
+			Some(known) if known.wish == TraceRetry::Traced => Attempt {
+				trace: TraceWish::Again,
+				..after
+			},
+			Some(known) => after.unwatched(known.change.clone()),
+			None => after,
+		};
 		if self.kind() == PlaceKind::Snapshot {
 			return next;
 		}
@@ -164,20 +178,22 @@ impl<'run> Conclusion<'run> {
 
 	pub(crate) fn ruled(self) -> LocalFuture<'run, AttemptEnd> {
 		let ready = self.job.ready;
+		let knows_who_wrote =
+			self.job.planned.check.recorded && matches!(self.trace, Ok(RunTrace::Traced(_)));
 		let declared_set: BTreeSet<PathBuf> = ready
 			.input_set
 			.union(&ready.shared_set)
-			.filter(|path| !self.job.planned.own_change_set().contains(*path))
+			.filter(|path| !knows_who_wrote && !self.job.planned.own_change_set().contains(*path))
 			.cloned()
 			.collect();
 		let ruling = ruling(&Case {
 			attempt: self.job.attempt,
-			can_prove: can_prove(self.job, self.kind()),
+			can_prove: self.can_prove,
 			declared_set: &declared_set,
-			is_traced_for_proof: self.execution.is_watched(self.job),
 			kind: self.kind(),
 			movement: &self.movement,
 			outcome: self.outcome,
+			retry: self.retry.as_ref().map(|known| known.wish),
 			writer: &self.writer,
 		});
 		match ruling {
@@ -188,7 +204,7 @@ impl<'run> Conclusion<'run> {
 				self.again(next, &doubtful_set)
 			}
 			Ruling::AgainInSnapshot => self.again_in_snapshot(),
-			Ruling::AgainUnwatched => {
+			Ruling::AgainUnwatched | Ruling::AgainWatched => {
 				let next = Attempt {
 					number: self.job.attempt.number,
 					..self.next()
@@ -208,6 +224,12 @@ impl<'run> Conclusion<'run> {
 			Ruling::Restless(path_set) => self.restless(&path_set),
 			Ruling::Unstored(path_set) => self.unstored(path_set),
 		}
+	}
+
+	fn slowness(&self) -> Option<Warning> {
+		let step = self.execution.step;
+		let report = step.trace_report.borrow();
+		report.slowness(self.outcome, step.stopwatch.spent())
 	}
 
 	fn tell_change(&self, is_judged_again: bool) {

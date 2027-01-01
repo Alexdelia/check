@@ -1,0 +1,20 @@
+---
+source: crate/setting/src/path_choice_test.rs
+expression: "[\"exclude = [{ regex = '^(a' }]\\n\",\n\"[check.x]\\ncommand = [\\\"x\\\"]\\ninput = []\\nfile = [\\n\\t\\\"a\\\",\\n\\t{ regex = 'a(?i)' },\\n]\\n\",\n\"[check.x]\\nfile = [{ glob = 'a' }]\\n\",\n\"[check.x]\\nfile = [{ regex = 'a', glob = 'a' }]\\n\",\n\"[check.x]\\nfile = [{ regex = 1 }]\\n\", \"[check.x]\\nfile = [1]\\n\",\n\"[check.x]\\nfile = []\\n\",\n\"[check.x]\\ncommand = [\\\"x\\\"]\\ninput = [{ regex = 'a' }]\\n\",\n\"[check.x]\\nexclude = [\\\"!a\\\"]\\n\",].map(failure).join(\"\\n\")"
+---
+check.toml:1:22: the regex holds a '(' that is not closed
+  help: write { regex = '^src/' }, in Python's syntax, searched in the path from the root of the repository
+check.toml:6:12: the regex holds the flag '(?i)' behind its start, where it has no meaning
+  help: write { regex = '^src/' }, in Python's syntax, searched in the path from the root of the repository
+check.toml:2:11: unknown key 'glob' in 'file', a table there holds 1 key, 'regex'
+  help: write { regex = '^src/' }, in Python's syntax, searched in the path from the root of the repository
+check.toml:2:9: a table in 'file' holds 1 key, 'regex'
+  help: write { regex = '^src/' }, in Python's syntax, searched in the path from the root of the repository
+check.toml:2:19: key 'regex' must be a string, not an integer
+check.toml:2:9: each value of 'file' must be a string, not an integer
+check.toml:2:8: key 'file' must not be empty
+  help: write '**' for every file
+check.toml:3:10: each value of 'input' must be a string, not a table
+  help: a regex is for 'file' and 'exclude', write a pattern such as 'src/'
+check.toml:2:11: key 'exclude' only holds patterns starting with '!', which take away from the others
+  help: add the pattern they take away from, '**' for every file

@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::{Check, PartialExclude};
+use crate::{Check, PartialExclude, ShellSetting};
 
 #[derive(Clone, Debug, Default)]
 pub struct Project {
@@ -18,13 +18,6 @@ pub struct Project {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct HookSetting {
 	pub fix: bool,
-}
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct ShellSetting {
-	pub attribute: Option<String>,
-	pub input_list: Vec<String>,
-	pub nix: bool,
 }
 
 impl Default for HookSetting {

@@ -14,7 +14,7 @@ use tree::Tree;
 use crate::check_run::CheckRun;
 use crate::checkout_line_end::CheckoutLineEnd;
 use crate::command_fix::CommandFix;
-use crate::content_fix::{ContentFix, unpassed_list};
+use crate::content_fix::{ContentFix, repair_subject_list};
 use crate::open_file::OpenFileShare;
 use crate::opened::{Opened, ProjectSource};
 use crate::place_reader::ContentMap;
@@ -229,7 +229,7 @@ impl FixPass<'_> {
 		Box::pin(async move {
 			let workspace = Arc::clone(&opened.workspace);
 			let rule = self.rule.clone();
-			let share = OpenFileShare::of(self.host.open_file_limit, DRAFT_THREAD_COUNT);
+			let share = OpenFileShare::of(self.host.file_limit, DRAFT_THREAD_COUNT, false);
 			let thread_count = usize::try_from(share.job_count).unwrap_or(1);
 			on_thread(move || {
 				let settled_list = match &workspace.git {
@@ -281,7 +281,7 @@ fn unmoved_map(
 ) -> LocalFuture<'_, io::Result<ContentMap>> {
 	Box::pin(async move {
 		let path_set: BTreeSet<PathBuf> = repairable_list(opened)
-			.flat_map(|(_, ready)| unpassed_list(ready))
+			.flat_map(|(planned, ready)| repair_subject_list(planned, ready))
 			.filter_map(|subject| subject.path().map(Path::to_path_buf))
 			.collect();
 		let path_list: Vec<PathBuf> = path_set.into_iter().collect();

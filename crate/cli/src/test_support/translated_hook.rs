@@ -17,7 +17,16 @@ pub(crate) fn translated(
 	file_list: &[(&str, &str)],
 	program_list: &[&str],
 ) -> Translated {
-	let source = format!("repos:\n- repo: local\n  hooks:\n{hook_text}");
+	translated_from("local", hook_text, file_list, program_list)
+}
+
+pub(crate) fn translated_from(
+	origin: &str,
+	hook_text: &str,
+	file_list: &[(&str, &str)],
+	program_list: &[&str],
+) -> Translated {
+	let source = format!("repos:\n- repo: {origin}\n  hooks:\n{hook_text}");
 	let whole = [file_list, &[(SOURCE, source.as_str())]].concat();
 	let sample = SampleRepository::new(&whole, program_list);
 	let (draft, _) = sample.drafted();

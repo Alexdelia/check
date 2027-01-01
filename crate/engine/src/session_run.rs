@@ -11,6 +11,7 @@ use proc::Session;
 use ui::{prose, resource};
 
 use crate::EngineHost;
+use crate::absent_tool::absent_tool_text;
 use crate::check_end::{CheckEnd, Warning};
 use crate::check_graph::CheckGraph;
 use crate::check_run::CheckRun;
@@ -85,7 +86,7 @@ impl SessionRun<'_> {
 			fixed_list: &judged.repaired.path_list,
 			opened: &judged.repaired.opened,
 			ref_name: judged.ref_name,
-			run_dir: Some(session.run_dir()),
+			run_dir: session.has_log().then(|| session.run_dir()),
 			shell_log: judged.shell_log,
 			warning_list: judged.warning_list,
 		}
@@ -149,10 +150,9 @@ impl SessionRun<'_> {
 			}
 			.told()
 			.await;
-			let exit = worse_exit(
-				outcome.exit(),
-				idle.as_ref().map_or(Exit::Ok, |error| error.exit),
-			);
+			let idle_exit = idle.as_ref().map_or(Exit::Ok, |error| error.exit);
+			let exit = worse_exit(outcome.exit(), idle_exit);
+			tell_absent_tool(&run, told);
 			let warning_list = document_warning_list(&run, &end_map);
 			run.finish().await;
 			let change = self.index_change(session, exit, repaired).await;
@@ -172,12 +172,11 @@ impl SessionRun<'_> {
 	}
 
 	fn keep(&self, session: &Session<'_>, document: Document) {
-		let text = format!("{document}\n", document = document_value(&document));
-		if let Err(error) = fs::write(session.run_dir().join(REPORT_NAME), text) {
-			session.warn(
-				None,
-				prose!("cannot write the report: {}", resource::io_error(&error)),
-			);
+		if session.has_log() {
+			let text = format!("{document}\n", document = document_value(&document));
+			if let Err(error) = fs::write(session.run_dir().join(REPORT_NAME), text) {
+				session.log_failed(error);
+			}
 		}
 		*self.document.borrow_mut() = Some(document);
 	}
@@ -259,7 +258,7 @@ fn document_warning_list(
 	let row_warning = end_map.iter().flat_map(|(name, end)| {
 		end.warning_list
 			.iter()
-			.map(move |warning| format!("{name}: {message}", message = warning.message))
+			.map(move |warning| warning.named(name))
 	});
 	run.warning_list
 		.borrow()
@@ -274,6 +273,14 @@ fn refused(session: &Session<'_>, request: &crate::RunRequest, error: &RunError)
 	Ended {
 		document: failure_document(error, Some(request)),
 		exit: error.exit,
+	}
+}
+
+fn tell_absent_tool(run: &CheckRun<'_>, told: &RefCell<BTreeSet<String>>) {
+	if let Some(text) = absent_tool_text(run.opened)
+		&& told.borrow_mut().insert(text.clone())
+	{
+		run.warn_once(&Warning::new(text));
 	}
 }
 

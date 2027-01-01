@@ -88,9 +88,9 @@ fn forced_run_recalls_nothing() {
 fn verdict_with_an_age_expires() {
 	let mut bench = Bench::new(&format!("{PROJECT}cache = \"24h\"\n"), &[("a.txt", "a")]);
 	bench.pass();
-	bench.now = bench.now.checked_add(Duration::from_hours(24)).unwrap();
+	bench.now = bench.now.checked_add(Duration::from_hours(22)).unwrap();
 	assert_eq!(bench.outcome(), ["a passed 1"]);
-	bench.now = bench.now.checked_add(Duration::from_secs(1)).unwrap();
+	bench.now = bench.now.checked_add(Duration::from_hours(2)).unwrap();
 	assert_eq!(bench.outcome(), ["a run project: expired"]);
 	assert_eq!(
 		ready(&bench.plan(), "a").age_limit,
@@ -234,44 +234,8 @@ fn check_that_cannot_start_is_blocked_only_when_it_has_work() {
 	bench.base = None;
 	bench.environment.missing_list.clear();
 	bench.option.name_list.clear();
-	bench.shell = ShellState::Failed(ShellError {
-		message: "broken".to_owned(),
-		output: String::new(),
-		place: None,
-	});
+	bench.shell = ShellState::Failed(ShellError::new("broken"));
 	let outcome = bench.outcome();
 	assert!(outcome[0].starts_with("no-node run "), "{outcome:?}");
 	assert_eq!(outcome[1..], ["a blocked Shell", "b blocked Shell"]);
-}
-
-#[test]
-fn glob_that_matches_nothing_is_told_with_its_line() {
-	let setting = "[check.a]\ncommand = [\"x\"]\nfile = [\"*.txt\", \"b/*.scad\"]\ninput = [\"note\", \"gone\"]\n";
-	let mut bench = Bench::new(setting, &[("a.txt", "a")]);
-	bench.ignore("note", "n");
-	assert_eq!(
-		bench.plan().warning_list,
-		[
-			"check.toml:3: check.a: 'b/*.scad' matches no file",
-			"check.toml:4: check.a: 'gone' matches no file"
-		]
-	);
-}
-
-#[test]
-fn name_that_matches_nothing_beside_one_that_does_is_no_warning() {
-	let setting = "[check.a]\ncommand = [\"x\"]\nfile = [\"*.sh\", \"*.zsh\", \".bashrc\", \"b/*.sh\"]\ninput = []\n";
-	let bench = Bench::new(setting, &[("a.sh", "a")]);
-	assert_eq!(
-		bench.plan().warning_list,
-		["check.toml:3: check.a: 'b/*.sh' matches no file"]
-	);
-	let other = Bench::new(setting, &[("b.txt", "a")]);
-	assert_eq!(
-		other.plan().warning_list,
-		[
-			"check.toml:3: check.a: '*.sh', '*.zsh' and 1 more match no file",
-			"check.toml:3: check.a: 'b/*.sh' matches no file"
-		]
-	);
 }

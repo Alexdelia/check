@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use crate::FileRule;
 use crate::glob_cache::GlobCache;
+use crate::path_choice::PathChoice;
 
 fn owned(list: &[&str]) -> Vec<String> {
 	list.iter().map(|&text| text.to_owned()).collect()
@@ -115,8 +116,8 @@ fn negation_only_acts_in_its_own_list() {
 		&cache,
 		&owned(&["**"]),
 		&[
-			&owned(&["*.md", "!a.md"]),
-			&owned(&["docs", "vendor", "!vendor/b.md"]),
+			&PathChoice::from(owned(&["*.md", "!a.md"])),
+			&PathChoice::from(owned(&["docs", "vendor", "!vendor/b.md"])),
 		],
 		&Arc::default(),
 	)
@@ -129,7 +130,7 @@ fn negation_only_acts_in_its_own_list() {
 	let include_only = FileRule::layered(
 		&cache,
 		&owned(&["**", "!vendor/b.rs"]),
-		&[&owned(&["vendor", "!vendor/b.rs"])],
+		&[&PathChoice::from(owned(&["vendor", "!vendor/b.rs"]))],
 		&Arc::default(),
 	)
 	.unwrap();

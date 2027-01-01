@@ -15,9 +15,15 @@ mod finished_unit;
 #[cfg(test)]
 mod foreign_change;
 #[cfg(test)]
+mod format_only;
+#[cfg(test)]
 mod full_disk;
 #[cfg(test)]
 mod gate;
+#[cfg(test)]
+mod given_up_regex;
+#[cfg(test)]
+mod guess;
 #[cfg(test)]
 mod hint;
 #[cfg(test)]
@@ -37,6 +43,8 @@ mod kept_byte;
 #[cfg(test)]
 mod kind;
 #[cfg(test)]
+mod left_running;
+#[cfg(test)]
 mod line_end;
 #[cfg(test)]
 mod moved_input;
@@ -45,9 +53,13 @@ mod moved_package;
 #[cfg(test)]
 mod moved_unit;
 #[cfg(test)]
+mod open_file_limit;
+#[cfg(test)]
 mod other_encoding;
 #[cfg(test)]
 mod outcome;
+#[cfg(test)]
+mod outer;
 #[cfg(test)]
 mod outside_file;
 #[cfg(test)]
@@ -65,6 +77,9 @@ mod push;
 #[cfg(test)]
 mod refusal;
 #[cfg(test)]
+#[cfg(target_arch = "x86_64")]
+mod refused_ring;
+#[cfg(test)]
 mod refused_start;
 #[cfg(test)]
 mod repair;
@@ -73,11 +88,16 @@ mod repair_race;
 #[cfg(test)]
 mod repair_state;
 #[cfg(test)]
+#[cfg(target_arch = "x86_64")]
+mod ring_tool;
+#[cfg(test)]
 mod scope_hint;
 #[cfg(test)]
 mod setting_file;
 #[cfg(test)]
 mod shared_work;
+#[cfg(test)]
+mod shell_command;
 #[cfg(test)]
 mod shown;
 #[cfg(test)]
@@ -91,13 +111,21 @@ mod test_binary_package;
 #[cfg(test)]
 mod tool_behavior;
 #[cfg(test)]
+mod trace_limit;
+#[cfg(test)]
+mod traced_run;
+#[cfg(test)]
 mod tracked_change;
 #[cfg(test)]
 mod unstored;
 #[cfg(test)]
 mod vanished_input;
 #[cfg(test)]
+mod watched_part;
+#[cfg(test)]
 mod watched_run;
+#[cfg(test)]
+mod when_watched;
 #[cfg(test)]
 mod widening;
 #[cfg(test)]

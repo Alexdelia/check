@@ -16,20 +16,17 @@ fn name_of_a_socket_is_read_as_the_kernel_reads_it() {
 fn address_of_the_network_is_named_with_its_port() {
 	assert_eq!(
 		address(2, &[0, 80, 127, 0, 0, 1, 0, 0]),
-		Address::Internet("127.0.0.1:80".to_owned())
+		Address::Internet("127.0.0.1:80".parse().unwrap())
 	);
 	let mut six = vec![1, 187, 0, 0, 0, 0];
 	six.extend([0; 15]);
 	six.push(1);
-	assert_eq!(address(10, &six), Address::Internet("[::1]:443".to_owned()));
 	assert_eq!(
-		address(40, &[]),
-		Address::Internet("address family 40".to_owned())
+		address(10, &six),
+		Address::Internet("[::1]:443".parse().unwrap())
 	);
-	assert_eq!(
-		address(2, &[0]),
-		Address::Internet("address family 2".to_owned())
-	);
+	assert_eq!(address(40, &[]), Address::Other(40));
+	assert_eq!(address(2, &[0]), Address::Other(2));
 }
 
 #[test]

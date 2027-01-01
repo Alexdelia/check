@@ -1,0 +1,45 @@
+commit = "23fde017483ad355062e9d82f133db71064b03d0"
+home_state = [".cache"]
+image = "python"
+prepare = [
+	["python", "-m", "venv", ".venv"],
+	[
+		".venv/bin/pip",
+		"install",
+		"--quiet",
+		"--editable",
+		".",
+		"cloudpickle",
+		"hypothesis",
+		"pympler",
+		"pytest",
+	],
+]
+replay = 5
+source = ["src/**/*.py", "src/**/*.pyi", "tests/*.py"]
+url = "https://github.com/python-attrs/attrs"
+setting = """
+[check.pytest]
+command = [".venv/bin/python", "-m", "pytest", "-p", "no:cacheprovider", "{file}"]
+exclude = ["tests/test_forward_references.py"]
+file = ["tests/test_*.py"]
+input = ["src/", "tests/", "pyproject.toml"]
+"""
+
+[environment]
+HYPOTHESIS_STORAGE_DIRECTORY = "{home}/.cache/hypothesis"
+SETUPTOOLS_SCM_PRETEND_VERSION = "26.2.0"
+
+[check.pytest]
+command = [
+	"bash",
+	"-c",
+	'''
+export out=$(mktemp -d)
+printf '%s\n' tests/test_*.py | sed /forward_references/d | xargs -P 4 -I % bash -c '.venv/bin/python -m pytest -p no:cacheprovider "$0" >"$out/${0##*/}" 2>&1' % || code=1
+cat "$out"/*
+rm -r "$out"
+exit "${code:-0}"
+''',
+]
+reader = "pytest"

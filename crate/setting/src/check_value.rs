@@ -8,10 +8,10 @@ use crate::check_table::CheckTable;
 use crate::entry::Entry;
 use crate::input_value::InputValue;
 use crate::parser_reader::parser;
+use crate::path_choice::PathChoice;
 use crate::project_view::ProjectView;
 use crate::value_reader::{
-	cache, command, env_map, exit_list, extra_glob_list, glob_list, marker, name_list,
-	pass_env_list, slot, stage, variant_list,
+	cache, command, env_map, exit_list, marker, name_list, pass_env_list, slot, stage, variant_list,
 };
 use crate::{CacheRule, SettingError, Stage};
 
@@ -27,8 +27,8 @@ pub(crate) struct CheckValue {
 	pub directory: Option<PathBuf>,
 	pub enable: Option<bool>,
 	pub env: BTreeMap<String, String>,
-	pub exclude: Option<Vec<String>>,
-	pub file: Option<Vec<String>>,
+	pub exclude: Option<PathChoice>,
+	pub file: Option<PathChoice>,
 	pub finding_exit: Option<Vec<i32>>,
 	pub fix: Option<Vec<String>>,
 	pub format: Option<Vec<String>>,
@@ -65,8 +65,8 @@ impl CheckValue {
 			directory: table.read("directory", Entry::path)?,
 			enable: table.read("enable", Entry::boolean)?,
 			env: env_map(&table.env_map)?,
-			exclude: table.read("exclude", extra_glob_list)?,
-			file: table.read("file", glob_list)?,
+			exclude: table.read("exclude", PathChoice::of_exclude)?,
+			file: table.read("file", PathChoice::of_file)?,
 			finding_exit: table.read("finding_exit", exit_list)?,
 			fix: table.read("fix", command)?,
 			format: table.read("format", command)?,

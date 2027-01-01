@@ -1,10 +1,22 @@
+use std::time::Duration;
+
 use finding::Finding;
 use once::{Key, KeyEncoder};
 
 const VERSION: u32 = 1;
 
-pub(crate) fn dated_pass(unit: &Key) -> Key {
-	derived("dated pass", unit)
+pub(crate) fn dated_pass(unit: &Key, limit: Duration) -> Key {
+	let mut encoder = KeyEncoder::new("dated pass", VERSION);
+	encoder.push_key(unit);
+	encoder.push_text(&format!("{limit:?}"));
+	encoder.key()
+}
+
+pub(crate) fn dated_step(generation: &Key, number: i128) -> Key {
+	let mut encoder = KeyEncoder::new("dated step", VERSION);
+	encoder.push_key(generation);
+	encoder.push_text(&number.to_string());
+	encoder.key()
 }
 
 fn derived(domain: &str, unit: &Key) -> Key {

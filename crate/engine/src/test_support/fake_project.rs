@@ -6,7 +6,7 @@ use std::time::Duration;
 use app::test_support::sandbox::Sandbox;
 use app::{Context, Exit};
 use environment::Caller;
-use plan::PlanOption;
+use plan::{CheckChoice, PlanOption};
 use proc::test_support::scripted_runner::ScriptedRunner;
 use setting::Stage;
 use ui::OutputOption;
@@ -73,8 +73,8 @@ impl FakeProject {
 			cache: &CacheFolder::new(top.join("cache")),
 			caller: &caller,
 			capture: &NoGit,
+			file_limit: None,
 			has_terminal: false,
-			open_file_limit: None,
 			running: None,
 			started: Duration::ZERO,
 		};
@@ -110,6 +110,7 @@ pub(crate) fn request() -> RunRequest {
 		fix: false,
 		open: OpenRequest::default(),
 		option: PlanOption {
+			choice: CheckChoice::Every,
 			force: false,
 			full: false,
 			name_list: Vec::new(),

@@ -131,7 +131,7 @@ pub(crate) fn removed(caller: &mut Caller<'_>, place: Place) -> io::Result<()> {
 			done: vec![Action::new(ActionKind::Remove, target.path.clone())],
 			otherwise: vec![Action::note(target.path.clone(), Moment::Stat, false)],
 			sign: Sign::Gone {
-				before: thing.identity,
+				before: thing.stamp,
 				path: target.path.clone(),
 			},
 		}));
@@ -185,7 +185,7 @@ pub(crate) fn renamed(
 		],
 		otherwise,
 		sign: Sign::Gone {
-			before: thing.identity,
+			before: thing.stamp,
 			path: source.path.clone(),
 		},
 	}));

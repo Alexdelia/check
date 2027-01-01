@@ -10,9 +10,10 @@ publish.workspace = true
 name = "launcher"
 
 [dependencies]
-capture.workspace = true
 listener.workspace = true
-rustix = { workspace = true, features = ["event", "fs", "net", "process", "stdio", "thread"] }
+proc.workspace = true
+rustix = { workspace = true, features = ["event", "fs", "net", "process", "thread"] }
+ui.workspace = true
 
 [dev-dependencies]
 libc.workspace = true

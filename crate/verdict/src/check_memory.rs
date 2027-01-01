@@ -5,7 +5,7 @@ use jiff::Timestamp;
 use once::{Key, Ledger, Store};
 use serde::de::DeserializeOwned;
 
-use crate::{Failure, Recall, unit_key};
+use crate::{Failure, Recall, dated_pass, unit_key};
 
 #[derive(Debug)]
 pub struct CheckMemory {
@@ -23,18 +23,38 @@ impl CheckMemory {
 		pass
 	}
 
-	fn dated_recall(&self, unit: &Key, limit: Duration, now: Timestamp) -> io::Result<Recall> {
-		let stored: Option<Timestamp> = self.stored(&unit_key::dated_pass(unit), now)?;
-		Ok(stored.map_or(Recall::Unknown, |passed| {
-			Duration::try_from(now.duration_since(passed))
-				.ok()
-				.filter(|age| *age <= limit)
-				.map_or(Recall::Expired, |_| Recall::Passed)
-		}))
+	fn dated_recall(&self, unit: &Key, limit: Duration, now: Timestamp) -> Recall {
+		let generation = self.current_pass(&unit_key::dated_pass(unit, limit));
+		if !self.ledger.contains(&generation) {
+			return Recall::Unknown;
+		}
+		let is_young = dated_pass::young_step_list(&generation, limit, now)
+			.iter()
+			.any(|step| self.ledger.contains(step));
+		if is_young {
+			Recall::Passed
+		} else {
+			Recall::Expired
+		}
 	}
 
 	pub(crate) fn group(&self, group: &Key, now: Timestamp) -> io::Result<Option<Vec<Key>>> {
 		self.stored(group, now)
+	}
+
+	fn keep_dated_pass(
+		&mut self,
+		unit_list: &[Key],
+		limit: Duration,
+		now: Timestamp,
+	) -> io::Result<()> {
+		let mut pass_list = Vec::new();
+		for unit in unit_list {
+			let generation = self.current_pass(&unit_key::dated_pass(unit, limit));
+			pass_list.extend(dated_pass::step_now(&generation, limit, now));
+			pass_list.push(generation);
+		}
+		self.ledger.add(&pass_list)
 	}
 
 	pub fn keep_failure(&mut self, unit: &Key, failure: &Failure) -> io::Result<()> {
@@ -43,7 +63,9 @@ impl CheckMemory {
 			return Ok(());
 		}
 		let byte_list = serde_json::to_vec(failure)?;
-		self.store.put_value(&unit_key::failure(unit), &byte_list)
+		let place = unit_key::failure(unit);
+		self.store.put_value(&place, &byte_list)?;
+		self.ledger.add(&[place])
 	}
 
 	pub fn keep_group(&self, unit_list: &[Key]) -> io::Result<Key> {
@@ -54,15 +76,11 @@ impl CheckMemory {
 	}
 
 	pub fn keep_pass(&mut self, unit_list: &[Key], now: Timestamp) -> io::Result<()> {
-		if self.limit.is_some() {
-			let byte_list = serde_json::to_vec(&now)?;
-			return unit_list.iter().try_for_each(|unit| {
-				self.store
-					.put_value(&unit_key::dated_pass(unit), &byte_list)
-			});
+		if let Some(limit) = self.limit {
+			return self.keep_dated_pass(unit_list, limit, now);
 		}
 		for unit in unit_list {
-			let _: bool = self.store.remove_value(&unit_key::failure(unit))?;
+			self.remove_failure(unit)?;
 		}
 		let pass_list: Vec<Key> = unit_list
 			.iter()
@@ -81,15 +99,27 @@ impl CheckMemory {
 
 	pub fn recall(&self, unit: &Key, now: Timestamp) -> io::Result<Recall> {
 		if let Some(limit) = self.limit {
-			return self.dated_recall(unit, limit, now);
+			return Ok(self.dated_recall(unit, limit, now));
 		}
 		if self.ledger.contains(&self.current_pass(unit)) {
 			return Ok(Recall::Passed);
 		}
-		let stored: Option<Failure> = self.stored(&unit_key::failure(unit), now)?;
+		let place = unit_key::failure(unit);
+		if !self.ledger.contains(&place) {
+			return Ok(Recall::Unknown);
+		}
+		let stored: Option<Failure> = self.stored(&place, now)?;
 		Ok(stored
 			.filter(|failure| !failure.is_of_the_machine())
 			.map_or(Recall::Unknown, Recall::Failed))
+	}
+
+	fn remove_failure(&self, unit: &Key) -> io::Result<()> {
+		let place = unit_key::failure(unit);
+		if self.ledger.contains(&place) {
+			let _: bool = self.store.remove_value(&place)?;
+		}
+		Ok(())
 	}
 
 	fn revocation_list(&self, unit: &Key) -> Vec<Key> {
@@ -103,13 +133,12 @@ impl CheckMemory {
 	}
 
 	pub fn revoke(&mut self, unit: &Key) -> io::Result<()> {
-		if self.limit.is_some() {
-			return self
-				.store
-				.remove_value(&unit_key::dated_pass(unit))
-				.map(|_| ());
+		let _: bool = self.ledger.refresh()?;
+		if let Some(limit) = self.limit {
+			let pass = unit_key::dated_pass(unit, limit);
+			return self.ledger.add(&self.revocation_list(&pass));
 		}
-		let _: bool = self.store.remove_value(&unit_key::failure(unit))?;
+		self.remove_failure(unit)?;
 		self.ledger.add(&self.revocation_list(unit))
 	}
 

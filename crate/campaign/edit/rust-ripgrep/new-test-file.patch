@@ -1,0 +1,21 @@
+# a new red test in a new file of a known test binary
+diff --git a/tests/extra.rs b/tests/extra.rs
+new file mode 100644
+--- /dev/null
++++ b/tests/extra.rs
+@@ -0,0 +1,5 @@
++use crate::util::{Dir, TestCommand};
++
++rgtest!(extra_empty, |_dir: Dir, _cmd: TestCommand| {
++    assert_eq!("one", "two");
++});
+diff --git a/tests/tests.rs b/tests/tests.rs
+--- a/tests/tests.rs
++++ b/tests/tests.rs
+@@ -7,5 +7,6 @@
+ mod util;
+ 
+ // Tests for ripgrep's handling of binary files.
+ mod binary;
++mod extra;
+ // Tests related to most features in ripgrep. If you're adding something new

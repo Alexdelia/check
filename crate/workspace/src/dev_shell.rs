@@ -1,26 +1,38 @@
 use std::cell::{Cell, RefCell};
+use std::env::join_paths;
 use std::io;
 use std::path::Path;
 
 use setting::ShellSetting;
-use shell::{ShellEnv, ShellError, ShellRequest, build_env, cached_env, has_nix, inherited_env};
+use shell::{ShellEnv, ShellError, ShellRequest, build_env, cached_env, inherited_env};
 use tree::{GitError, ObjectId, Snapshot};
 
+use crate::absent_shell::is_on_a_server;
 use crate::disk_listing::disk_listing;
 use crate::free_snapshot::awaited_snapshot;
 use crate::open_error::OpenErrorKind;
-use crate::shell_source::shell_key;
-use crate::{Host, OpenError, ProjectPlace, RepositoryFolder, ShellState, View};
+use crate::wanted_shell::WantedShell;
+use crate::{
+	AbsentShell, Host, ListingSource, OpenError, ProjectPlace, RepositoryFolder, ShellState, View,
+};
 
 const NOTICE: &str = "building the dev shell";
 const SNAPSHOT_NOTICE: &str = "waiting for a free copy of the files, other runs use them all";
+const SEARCH_PATH: &str = "PATH";
 const SHELL_VARIABLE: &str = "CHECK_SHELL";
 
+struct Answer {
+	built: Result<ShellEnv, ShellError>,
+	key: String,
+}
+
 pub(crate) struct DevShell<'open> {
-	failure: RefCell<Option<(String, ShellError)>>,
+	answer: RefCell<Option<Answer>>,
 	has_built: Cell<bool>,
 	host: &'open Host<'open>,
 	is_announced: Cell<bool>,
+	is_full: bool,
+	listing_source: ListingSource,
 	place: &'open ProjectPlace,
 	repository: &'open RepositoryFolder,
 }
@@ -28,110 +40,135 @@ pub(crate) struct DevShell<'open> {
 impl<'open> DevShell<'open> {
 	fn build(
 		&self,
-		request: &ShellRequest<'_>,
+		wanted: &WantedShell<'_>,
+		root: &Path,
 		current_key: &dyn Fn(&Path) -> Option<String>,
 	) -> Result<ShellEnv, ShellError> {
-		let caller = |name: &str| self.host.caller.searched(name);
-		if has_nix(&caller) && !self.is_announced.replace(true) {
+		if !wanted.is_command() && !self.is_announced.replace(true) {
 			(self.host.notice)(NOTICE);
 		}
-		build_env(self.host.capture, request, &caller, current_key)
+		self.with_request(wanted, root, |request| {
+			build_env(
+				self.host.capture,
+				request,
+				&|name| {
+					if wanted.is_command() && name == SEARCH_PATH {
+						join_paths(self.host.caller.known_folder_list()).ok()
+					} else {
+						self.host.caller.searched(name)
+					}
+				},
+				current_key,
+			)
+		})
 	}
 
 	fn built(
 		&self,
 		tree_id: Option<&ObjectId>,
 		setting: &ShellSetting,
-		key: &str,
+		wanted: &WantedShell<'_>,
 	) -> Result<ShellEnv, ShellError> {
 		let from_worktree = || {
-			self.with_request(setting, key, &self.place.root, |request| {
-				self.build(request, &|_| self.disk_key(setting))
+			self.build(wanted, &self.place.root, &|_| {
+				if wanted.is_command() {
+					Some(wanted.key.clone())
+				} else {
+					self.disk_key(setting)
+				}
 			})
 		};
-		let Some(tree) = tree_id else {
+		let Some(tree) = tree_id.filter(|_| !wanted.is_command()) else {
 			return from_worktree();
 		};
-		let is_on_disk = || self.disk_key(setting).as_deref() == Some(key);
+		let is_on_disk = || self.disk_key(setting).as_ref() == Some(&wanted.key);
 		if is_on_disk() {
 			let built = from_worktree();
 			if built.is_ok() || is_on_disk() {
 				return built;
 			}
 		}
-		self.built_in_snapshot(tree, setting, key)
+		self.built_in_snapshot(tree, wanted)
 	}
 
 	fn built_in_snapshot(
 		&self,
 		tree_id: &ObjectId,
-		setting: &ShellSetting,
-		key: &str,
+		wanted: &WantedShell<'_>,
 	) -> Result<ShellEnv, ShellError> {
-		let snapshot = self.snapshot(tree_id).map_err(|error| ShellError {
-			message: error.to_string(),
-			output: String::new(),
-			place: None,
-		})?;
-		let env = self.with_request(setting, key, snapshot.root(), |request| {
-			cached_env(request).map_or_else(|| self.build(request, &|_| Some(key.to_owned())), Ok)
-		})?;
+		let snapshot = self
+			.snapshot(tree_id)
+			.map_err(|error| ShellError::new(&error.to_string()))?;
+		let root = snapshot.root();
+		let env = self.with_request(wanted, root, cached_env).map_or_else(
+			|| self.build(wanted, root, &|_| Some(wanted.key.clone())),
+			Ok,
+		)?;
 		Ok(self
-			.cached(setting, key)
-			.unwrap_or_else(|| env.rebased(snapshot.root(), &self.place.root)))
+			.cached(wanted)
+			.unwrap_or_else(|| env.rebased(root, &self.place.root)))
 	}
 
-	pub(crate) fn cached(&self, setting: &ShellSetting, key: &str) -> Option<ShellEnv> {
-		self.with_request(setting, key, &self.place.root, cached_env)
+	fn built_once(
+		&self,
+		tree_id: Option<&ObjectId>,
+		setting: &ShellSetting,
+		wanted: &WantedShell<'_>,
+	) -> Result<ShellEnv, ShellError> {
+		let known = self
+			.answer
+			.borrow()
+			.as_ref()
+			.filter(|answer| answer.key == wanted.key)
+			.map(|answer| answer.built.clone());
+		known.unwrap_or_else(|| {
+			self.has_built.set(true);
+			let built = self.built(tree_id, setting, wanted);
+			drop(self.answer.replace(Some(Answer {
+				built: built.clone(),
+				key: wanted.key.clone(),
+			})));
+			built
+		})
+	}
+
+	pub(crate) fn cached(&self, wanted: &WantedShell<'_>) -> Option<ShellEnv> {
+		self.with_request(wanted, &self.place.root, cached_env)
 	}
 
 	fn disk_key(&self, setting: &ShellSetting) -> Option<String> {
-		let git = self.place.git.as_ref();
+		let git = self
+			.place
+			.git
+			.as_ref()
+			.map(|git| (git, &self.listing_source));
 		let root = &self.place.root;
 		let listing = disk_listing(git, root, &self.repository.draft()).ok()?;
-		shell_key(&View::of(self.place, &listing, true), setting).ok()
+		let view = View::of(self.place, &listing, true);
+		self.wanted(&view, setting).ok()?.map(|wanted| wanted.key)
+	}
+
+	pub(crate) fn is_strict(&self) -> bool {
+		self.is_full || is_on_a_server(self.host.caller)
 	}
 
 	pub(crate) const fn new(
 		host: &'open Host<'open>,
 		place: &'open ProjectPlace,
 		repository: &'open RepositoryFolder,
+		is_full: bool,
+		listing_source: ListingSource,
 	) -> Self {
 		Self {
-			failure: RefCell::new(None),
+			answer: RefCell::new(None),
 			has_built: Cell::new(false),
 			host,
 			is_announced: Cell::new(false),
+			is_full,
+			listing_source,
 			place,
 			repository,
 		}
-	}
-
-	fn nix_state(
-		&self,
-		view: &View<'_>,
-		tree_id: Option<&ObjectId>,
-		setting: &ShellSetting,
-	) -> Result<ShellState, OpenError> {
-		let key = shell_key(view, setting).map_err(|error| unreadable(&error))?;
-		if let Some(env) = self.cached(setting, &key) {
-			return Ok(ShellState::Ready(env));
-		}
-		let known = self.failure.take().filter(|(failed, _)| *failed == key);
-		let built = known.map_or_else(
-			|| {
-				self.has_built.set(true);
-				self.built(tree_id, setting, &key)
-			},
-			|(_, error)| Err(error),
-		);
-		Ok(match built {
-			Ok(env) => ShellState::Ready(env),
-			Err(error) => {
-				drop(self.failure.replace(Some((key, error.clone()))));
-				ShellState::Failed(error)
-			}
-		})
 	}
 
 	fn snapshot(&self, tree_id: &ObjectId) -> Result<Snapshot, GitError> {
@@ -151,6 +188,33 @@ impl<'open> DevShell<'open> {
 		})
 	}
 
+	fn sourced_state(
+		&self,
+		view: &View<'_>,
+		tree_id: Option<&ObjectId>,
+		setting: &ShellSetting,
+	) -> Result<ShellState, OpenError> {
+		let Some(wanted) = self
+			.wanted(view, setting)
+			.map_err(|error| unreadable(&error))?
+		else {
+			return Ok(ShellState::None);
+		};
+		if let Some(env) = self.cached(&wanted) {
+			return Ok(ShellState::Ready(env));
+		}
+		if let Some(absent) = AbsentShell::of(wanted.origin, view, self.host.caller) {
+			return Ok(if self.is_strict() {
+				ShellState::Failed(absent.error(self.is_full))
+			} else {
+				ShellState::Absent(absent)
+			});
+		}
+		Ok(self
+			.built_once(tree_id, setting, &wanted)
+			.map_or_else(ShellState::Failed, ShellState::Ready))
+	}
+
 	pub(crate) fn state(
 		&self,
 		view: &View<'_>,
@@ -163,8 +227,8 @@ impl<'open> DevShell<'open> {
 			.unwrap_or_default()
 			.to_string_lossy();
 		match &*asked {
-			"" if setting.nix => self.nix_state(view, tree_id, setting),
-			"" | "off" => Ok(ShellState::None),
+			"" => self.sourced_state(view, tree_id, setting),
+			"off" => Ok(ShellState::None),
 			"inherit" => Ok(ShellState::Ready(inherited_env(&caller.variable_map))),
 			other => Err(unknown_rule(other)),
 		}
@@ -174,18 +238,27 @@ impl<'open> DevShell<'open> {
 		self.has_built.take()
 	}
 
+	pub(crate) fn wanted<'setting>(
+		&self,
+		view: &View<'_>,
+		setting: &'setting ShellSetting,
+	) -> io::Result<Option<WantedShell<'setting>>> {
+		WantedShell::of(view, setting, self.host.caller)
+	}
+
 	fn with_request<Output>(
 		&self,
-		setting: &ShellSetting,
-		key: &str,
+		wanted: &WantedShell<'_>,
 		root: &Path,
 		work: impl FnOnce(&ShellRequest<'_>) -> Output,
 	) -> Output {
 		work(&ShellRequest {
-			attribute: setting.attribute.as_deref(),
 			built_after: self.host.shell_built_after,
 			directory: &self.repository.shell(),
-			key,
+			given_list: &wanted.given_list,
+			key: &wanted.key,
+			origin: wanted.origin,
+			program: self.host.running.as_deref(),
 			root,
 			temporary: &self.repository.temporary(),
 		})

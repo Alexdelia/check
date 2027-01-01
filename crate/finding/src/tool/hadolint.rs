@@ -38,6 +38,7 @@ pub(crate) fn parse(output: Output<'_>) -> Parsed {
 				}
 				report.report_line(line);
 			}
+			Piece::Unread => report.refuse_unread(),
 		}
 	}
 	for text in [output.stdout, output.stderr] {

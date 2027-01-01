@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use crate::ShellEnv;
 use crate::builder_noise::{is_builder_noise, output_name_list};
 use crate::caller_env::{NO_CERTIFICATE, SEARCH_PATH};
+use crate::handed_env::is_set_by_the_tool;
 use crate::handed_path::HandedPath;
 use crate::output_search_path::without_output_search_path;
 use crate::random_seed::without_random_seed;
@@ -17,9 +18,10 @@ const LINKER_FLAG_PREFIX: &[u8] = b"NIX_LDFLAGS";
 pub(crate) fn shell_change(
 	shell: &BTreeMap<OsString, OsString>,
 	handed: &BTreeMap<OsString, OsString>,
+	given_list: &[(OsString, OsString)],
 ) -> ShellEnv {
 	let output_list = output_name_list(shell);
-	let handed_path = HandedPath::of(handed);
+	let handed_path = HandedPath::of(handed, given_list);
 	let output_folder_list: Vec<&OsStr> = output_list
 		.iter()
 		.filter_map(|name| shell.get(*name))
@@ -34,7 +36,7 @@ pub(crate) fn shell_change(
 			.iter()
 			.filter(|&(name, value)| {
 				name.as_os_str() != SEARCH_PATH
-					&& handed.get(name) != Some(value)
+					&& is_set_by_the_tool(name, value, handed, given_list)
 					&& !is_builder_noise(name)
 					&& !output_list.contains(&name.as_os_str())
 					&& value.as_os_str() != NO_CERTIFICATE
@@ -44,10 +46,11 @@ pub(crate) fn shell_change(
 				Some((name.clone(), kept))
 			})
 			.collect(),
+		..ShellEnv::default()
 	}
 }
 
-fn search_path(env: &BTreeMap<OsString, OsString>) -> &OsStr {
+pub(crate) fn search_path(env: &BTreeMap<OsString, OsString>) -> &OsStr {
 	env.get(OsStr::new(SEARCH_PATH))
 		.map_or_default(OsString::as_os_str)
 }

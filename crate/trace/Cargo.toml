@@ -10,18 +10,19 @@ publish.workspace = true
 name = "trace"
 
 [dependencies]
+capture.workspace = true
 launcher.workspace = true
 listener.workspace = true
 once.workspace = true
 rustix = { workspace = true, features = ["event", "fs", "net", "process"] }
 serde.workspace = true
+tempfile.workspace = true
+tree.workspace = true
 
 [dev-dependencies]
-capture.workspace = true
 proptest.workspace = true
-rustix = { workspace = true, features = ["fs", "process", "thread"] }
+rustix = { workspace = true, features = ["fs", "net", "process", "thread"] }
 serde_json.workspace = true
-tempfile.workspace = true
 
 [lints]
 workspace = true

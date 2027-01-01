@@ -10,6 +10,7 @@ publish.workspace = true
 name = "setting"
 
 [dependencies]
+fancy-regex.workspace = true
 finding.workspace = true
 globset.workspace = true
 policy.workspace = true

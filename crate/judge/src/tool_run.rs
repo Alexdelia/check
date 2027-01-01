@@ -117,6 +117,7 @@ impl<'run> ToolRun<'run> {
 				directory: target.directory(self.request),
 				place: &place,
 				program: &program,
+				project_file: self.request.project_file,
 			}
 			.outcome(step_end)
 			.await;

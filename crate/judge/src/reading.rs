@@ -1,33 +1,64 @@
 use std::io;
-use std::path::Path;
+use std::sync::Arc;
 
 use capture::{Captured, LocalFuture, on_thread};
-use finding::{Parsed, Parser, ToolOutput};
+use finding::{Guess, GuessRequest, Parsed, Parser, ProjectFile, ToolText, Unread, guess, unread};
+
+use crate::call_place::CallPlace;
 
 const INLINE_BYTE_LIMIT: usize = 64 * 1024;
 
-pub(crate) fn read<'run>(
-	parser: &'run Parser,
-	captured: &'run Captured,
-	root: &'run Path,
-	folder: &'run Path,
-) -> LocalFuture<'run, io::Result<Parsed>> {
-	Box::pin(async move {
-		let size = captured.stdout.len().saturating_add(captured.stderr.len());
-		if size <= INLINE_BYTE_LIMIT {
-			return Ok(parsed(parser, captured, root, folder));
-		}
-		let (own_parser, own_captured) = (parser.clone(), captured.clone());
-		let (own_root, own_folder) = (root.to_path_buf(), folder.to_path_buf());
-		on_thread(move || parsed(&own_parser, &own_captured, &own_root, &own_folder)).await
-	})
+#[derive(Debug, Default)]
+pub(crate) struct Reading {
+	pub guess: Arc<Guess>,
+	pub parsed: Parsed,
+	pub unread: Option<Unread>,
 }
 
-fn parsed(parser: &Parser, captured: &Captured, root: &Path, folder: &Path) -> Parsed {
-	parser
-		.parse(ToolOutput {
-			stderr: &captured.stderr,
-			stdout: &captured.stdout,
+pub(crate) struct ReadingRequest<'run> {
+	pub captured: Captured,
+	pub parser: &'run Parser,
+	pub passed: Option<bool>,
+	pub place: &'run CallPlace,
+	pub project_file: &'run ProjectFile,
+}
+
+impl ReadingRequest<'_> {
+	pub(crate) fn read(self) -> LocalFuture<'static, io::Result<Reading>> {
+		let (stderr, stdout) = (self.captured.stderr, self.captured.stdout);
+		let size = stdout.len().saturating_add(stderr.len());
+		let (parser, passed) = (self.parser.clone(), self.passed);
+		let (root, folder) = (self.place.root.clone(), self.place.folder.clone());
+		let project_file = self.project_file.clone();
+		let work = move || {
+			let text = ToolText::new(stdout, stderr);
+			let is_guess = parser == Parser::Guess;
+			let guess = if is_guess && passed == Some(false) {
+				guess(
+					&text,
+					GuessRequest {
+						folder: &folder,
+						project_file: &project_file,
+						root: &root,
+					},
+				)
+			} else {
+				Guess::default()
+			};
+			Reading {
+				guess: Arc::new(guess),
+				unread: (is_guess && passed == Some(true))
+					.then(|| unread(&text))
+					.flatten(),
+				parsed: parser.read(text).located(&root, &folder),
+			}
+		};
+		Box::pin(async move {
+			if size <= INLINE_BYTE_LIMIT {
+				Ok(work())
+			} else {
+				on_thread(work).await
+			}
 		})
-		.located(root, folder)
+	}
 }

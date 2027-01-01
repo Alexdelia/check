@@ -101,6 +101,7 @@ impl Sandbox {
 				.iter()
 				.map(|&(name, value)| (name.into(), value.to_owned()))
 				.collect(),
+			..ShellEnv::default()
 		});
 	}
 

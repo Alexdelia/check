@@ -11,6 +11,7 @@ mod command;
 mod command_test;
 mod core_command;
 mod dispatch;
+mod doctor_listing;
 mod doctor_probe;
 mod duration_argument;
 #[cfg(test)]
@@ -28,7 +29,6 @@ mod init;
 mod json_refusal;
 #[cfg(test)]
 mod json_refusal_test;
-mod launched;
 mod list_command;
 mod machine;
 mod main_entry;
@@ -48,9 +48,15 @@ mod run_command;
 #[cfg(test)]
 mod run_command_test;
 mod screen;
+mod shell_project;
+#[cfg(test)]
+mod shell_project_test;
 mod snapshot_place;
 #[cfg(test)]
 mod snapshot_place_test;
+mod stable_program;
+#[cfg(test)]
+mod stable_program_test;
 mod standard_input;
 mod table;
 #[cfg(test)]

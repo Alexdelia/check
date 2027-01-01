@@ -1,0 +1,49 @@
+commit = "308dad57f5a2740b77fe2fd825bb53560b3feca5"
+count = ["bats"]
+image = "rust"
+replay = 5
+source = ["bin/*", "libexec/*", "completions/*", "test/*.bats", "test/*.bash"]
+url = "https://github.com/rbenv/rbenv"
+setting = """
+[check.bats]
+command = ["env", "--unset=GIT_CONFIG_GLOBAL", "bats", "--tap", "{file}"]
+file = ["test/*.bats"]
+input = ["bin/", "completions/", "libexec/", "rbenv.d/", "src/", "test/"]
+parser = { pattern = 'in test file (?P<path>[^,]+), line (?P<line>[0-9]+)[)]$' }
+"""
+
+[check.bats]
+command = [
+	"bash",
+	"-c",
+	'''
+export out=$(mktemp -d)
+printf '%s\n' test/*.bats | xargs -P 4 -I % bash -c 'bats --tap "$0" >"$out/${0##*/}" 2>&1' % || code=1
+cat "$out"/*
+rm -r "$out"
+exit "${code:-0}"
+''',
+]
+reader = "bats"
+
+[[variant]]
+setting = """
+[check.bats]
+command = ["env", "--unset=GIT_CONFIG_GLOBAL", "bats", "--tap", "--allow-empty-suite", "--filter", "^[a-m]", "{file}"]
+file = ["test/*.bats"]
+input = ["bin/", "completions/", "libexec/", "rbenv.d/", "src/", "test/"]
+parser = { pattern = 'in test file (?P<path>[^,]+), line (?P<line>[0-9]+)[)]$' }
+"""
+
+[variant.command]
+bats = [
+	"bash",
+	"-c",
+	'''
+export out=$(mktemp -d)
+printf '%s\n' test/*.bats | xargs -P 4 -I % bash -c 'bats --tap --allow-empty-suite --filter "^[a-m]" "$0" >"$out/${0##*/}" 2>&1' % || code=1
+cat "$out"/*
+rm -r "$out"
+exit "${code:-0}"
+''',
+]

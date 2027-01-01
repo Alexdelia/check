@@ -29,7 +29,7 @@ fn log_folder_that_refuses_writes_is_told_and_never_green() {
 	let project = word_project();
 	project.write("a.txt", "bad\n");
 	assert_eq!(project.code(&["run"]), 1_i32);
-	let log = project.path("tmp/check-1000/log");
+	let log = project.log_folder();
 	fs::set_permissions(&log, Permissions::from_mode(0o555)).unwrap();
 
 	let captured = project.check(&["run", "force"]);

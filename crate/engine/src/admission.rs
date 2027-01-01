@@ -64,8 +64,9 @@ fn lane<'call>(
 			return None;
 		}
 		job.run.warn_cache(&error);
+		let folder = job.run.private_folder().await.ok()?;
 		let own = RepositoryFolder {
-			path: job.run.session.run_dir().to_path_buf(),
+			path: folder.path().to_path_buf(),
 			..job.run.opened.workspace.repository.clone()
 		};
 		lock(job, &own.lane(name), &told_holder).await.ok()

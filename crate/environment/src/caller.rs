@@ -39,6 +39,11 @@ impl Caller {
 	}
 
 	#[must_use]
+	pub fn known_folder_list(&self) -> Vec<PathBuf> {
+		[self.search_path(), self.terminal_folder_list.clone()].concat()
+	}
+
+	#[must_use]
 	pub fn search_path(&self) -> Vec<PathBuf> {
 		let git_folder = self.variable(GIT_PROGRAM_VARIABLE).map(Path::new);
 		let mut folder_list = self.folder_list(SEARCH_PATH);

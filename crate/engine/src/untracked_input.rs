@@ -50,5 +50,6 @@ pub(crate) fn untracked_warning(
 	Some(Warning {
 		help: Some(format!("git add --intent-to-add {named}")),
 		message: format!("nix does not see untracked {named}{more}"),
+		names_check: false,
 	})
 }

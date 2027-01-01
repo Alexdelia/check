@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use crate::{Failure, Subject, UnitEnd};
+use crate::{Failure, Remark, Subject, UnitEnd};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Judgment {
@@ -9,6 +9,7 @@ pub struct Judgment {
 	pub failed_list: Vec<FailedUnit>,
 	pub note: Option<String>,
 	pub passed_list: Vec<Subject>,
+	pub remark_list: Vec<Remark>,
 	pub text: String,
 }
 

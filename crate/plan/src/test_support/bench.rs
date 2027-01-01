@@ -13,14 +13,14 @@ use tempfile::TempDir;
 use tree::{Entry, ObjectId, WorktreeListing, plain_tree};
 use verdict::{Failure, VerdictStore};
 use workspace::{
-	BaseDefinition, BaseTree, CacheFolder, RepositoryFolder, SettingFile, ShellState, Target, View,
-	Workspace,
+	BaseDefinition, BaseTree, CacheFolder, ListingSource, RepositoryFolder, SettingFile,
+	ShellState, Target, View, Workspace,
 };
 
 use crate::planner::Planner;
 use crate::test_support::disk::Disk;
 use crate::test_support::outcome::outcome_list;
-use crate::{Plan, PlanOption, PlanState};
+use crate::{CheckChoice, Plan, PlanOption, PlanState};
 
 pub(crate) const NOW: Timestamp = Timestamp::constant(1_700_000_000, 0);
 
@@ -114,10 +114,10 @@ impl Bench {
 			.filter(|(path, _)| !self.ignored_set.contains(*path))
 			.map(|(path, entry)| (path.to_path_buf(), *entry))
 			.collect();
-		WorktreeListing {
-			tree: tree::Tree::from_entry_list(entry_list),
-			untracked_set: self.untracked_set.clone(),
-		}
+		WorktreeListing::new(
+			tree::Tree::from_entry_list(entry_list),
+			self.untracked_set.clone(),
+		)
 	}
 
 	pub(crate) fn new(setting: &str, file_list: &[(&str, &str)]) -> Self {
@@ -140,6 +140,7 @@ impl Bench {
 			ignored_set: BTreeSet::new(),
 			now: NOW,
 			option: PlanOption {
+				choice: CheckChoice::Every,
 				force: false,
 				full: false,
 				name_list: Vec::new(),
@@ -237,8 +238,10 @@ impl Bench {
 			git: None,
 			head: None,
 			is_default_branch: false,
+			is_strict: false,
 			project: self.project(&listing),
 			listing,
+			listing_source: ListingSource::default(),
 			repository: RepositoryFolder {
 				id: KeyEncoder::new("repository", 1).key(),
 				path: top.join("cache/repository"),

@@ -12,6 +12,21 @@ impl Captured {
 	}
 
 	#[must_use]
+	pub fn output_text(&self) -> String {
+		[&self.stdout, &self.stderr]
+			.into_iter()
+			.flat_map(|byte_list| {
+				String::from_utf8_lossy(byte_list)
+					.trim_end()
+					.lines()
+					.map(str::to_owned)
+					.collect::<Vec<_>>()
+			})
+			.collect::<Vec<_>>()
+			.join("\n")
+	}
+
+	#[must_use]
 	pub fn passed(&self) -> bool {
 		self.code == Some(0)
 	}

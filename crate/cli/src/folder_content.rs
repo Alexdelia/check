@@ -1,9 +1,12 @@
 use std::fs::{self, DirEntry};
 use std::io::{self, ErrorKind};
+use std::os::unix::fs::MetadataExt as _;
 use std::path::Path;
 use std::time::SystemTime;
 
 use engine::remove_folder;
+
+const BLOCK_SIZE: u64 = 512;
 
 pub(crate) fn byte_count(path: &Path) -> u64 {
 	let Ok(metadata) = fs::symlink_metadata(path) else {
@@ -15,7 +18,7 @@ pub(crate) fn byte_count(path: &Path) -> u64 {
 			.map(|entry| byte_count(&entry.path()))
 			.fold(0, u64::saturating_add)
 	} else {
-		metadata.len()
+		metadata.blocks().saturating_mul(BLOCK_SIZE)
 	}
 }
 

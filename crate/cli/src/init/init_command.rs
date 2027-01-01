@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use app::Exit;
 use setting::{initial_file, preset};
-use shell::{ShellError, ShellRequest, build_env, has_nix};
+use shell::{ShellError, ShellOrigin, ShellRequest, build_env, has_nix};
 use tree::plain_tree;
 use ui::prose;
 use ui::resource::{diagnostic, hinted_command, path};
@@ -172,10 +172,12 @@ fn shell_path(
 	}
 	let repository = host.cache()?.repository(place.common_dir());
 	let request = ShellRequest {
-		attribute: None,
 		built_after: None,
 		directory: &repository.shell(),
+		given_list: &[],
 		key: SHELL_KEY,
+		origin: ShellOrigin::Flake(None),
+		program: host.running.as_deref(),
 		root: &place.root,
 		temporary: &repository.temporary(),
 	};

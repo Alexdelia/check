@@ -82,6 +82,7 @@ impl Ledger {
 				failed_list: self.failed_list,
 				note: None,
 				passed_list: self.passed_list,
+				remark_list: Vec::new(),
 			},
 			change_list: self.change_list,
 		}

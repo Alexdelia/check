@@ -190,6 +190,7 @@ impl PolicyJob<'_> {
 				Ruling::AgainInDoubt
 				| Ruling::AgainInSnapshot
 				| Ruling::AgainUnwatched
+				| Ruling::AgainWatched
 				| Ruling::AgainWhole
 				| Ruling::Proof(_) => {
 					let next = Attempt {

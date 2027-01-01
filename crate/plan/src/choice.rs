@@ -1,9 +1,9 @@
 use std::io::{self, ErrorKind};
 
-use setting::{Check, Stage};
+use setting::{Check, Kind, Stage};
 use workspace::{Target, Workspace};
 
-use crate::{PlanOption, SkipReason};
+use crate::{CheckChoice, PlanOption, SkipReason};
 
 pub(crate) fn chosen_list<'plan>(
 	workspace: &'plan Workspace,
@@ -31,6 +31,9 @@ pub(crate) fn chosen_list<'plan>(
 	let judges_message = is_message_target(workspace);
 	Ok(check_list
 		.iter()
+		.filter(|check| {
+			option.choice == CheckChoice::Every || matches!(check.kind, Kind::Format(_))
+		})
 		.filter(|check| {
 			if !option.name_list.is_empty() {
 				option.name_list.contains(&check.name)

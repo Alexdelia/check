@@ -3,7 +3,7 @@ use proptest::prelude::{ProptestConfig, any, proptest};
 use proptest::sample::{Index, select};
 
 use crate::Parser;
-use crate::test_support::{parse_both, sample};
+use crate::test_support::{guess_bytes, parse_both, sample};
 
 const SAMPLE_LIST: &[&[u8]] = &[
 	sample::BIOME_JSON,
@@ -44,6 +44,14 @@ fn parser_list() -> Vec<Parser> {
 		.collect()
 }
 
+fn check_guess(output: &[u8]) {
+	for finding in guess_bytes(&["src/a.rs", "a.nix", "a.sh"], output) {
+		assert!(finding.is_guess);
+		assert!(!finding.message.replace('\t', "").contains(char::is_control));
+		assert!(finding.line != Some(0) && finding.column != Some(0));
+	}
+}
+
 fn check(parser: &Parser, stdout: &[u8], stderr: &[u8]) {
 	let parsed = parse_both(parser, stdout, stderr);
 	assert!(!parsed.text.contains('\u{1b}'));
@@ -78,6 +86,7 @@ proptest! {
 		stderr in vec(any::<u8>(), 0..200),
 	) {
 		check(&parser, &stdout, &stderr);
+		check_guess(&stdout);
 	}
 
 	#[test]
@@ -107,5 +116,6 @@ proptest! {
 		let damaged = [truncated, &noise, &sample[at..]].concat();
 		check(&parser, truncated, &damaged);
 		check(&parser, &damaged, b"");
+		check_guess(&damaged);
 	}
 }

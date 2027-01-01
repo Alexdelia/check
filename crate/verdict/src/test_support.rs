@@ -1,3 +1,4 @@
+use std::fs;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -13,11 +14,27 @@ pub(crate) const NOW: Timestamp = Timestamp::constant(1_700_000_000, 0);
 
 #[derive(Debug)]
 pub(crate) struct Scratch {
-	_dir: TempDir,
+	dir: TempDir,
 	store: VerdictStore,
 }
 
 impl Scratch {
+	pub(crate) fn file_count(&self) -> usize {
+		let mut folder_list = vec![self.dir.path().to_path_buf()];
+		let mut file_list = Vec::new();
+		while let Some(folder) = folder_list.pop() {
+			for entry in fs::read_dir(folder).unwrap() {
+				let path = entry.unwrap().path();
+				if path.is_dir() {
+					folder_list.push(path);
+				} else {
+					file_list.push(path);
+				}
+			}
+		}
+		file_list.len()
+	}
+
 	pub(crate) fn memory(&self) -> CheckMemory {
 		self.store.memory(&key("identity"), None).unwrap()
 	}
@@ -31,7 +48,7 @@ impl Scratch {
 		let clock = Arc::new(ManualClock::at(NOW));
 		let store = Store::open_with_clock(&dir.path().join("cache"), clock);
 		Self {
-			_dir: dir,
+			dir,
 			store: VerdictStore::new(store),
 		}
 	}

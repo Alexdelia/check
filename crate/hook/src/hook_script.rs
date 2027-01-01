@@ -6,6 +6,7 @@ use crate::{HookError, HookEvent};
 pub const GUARD_VARIABLE: &str = "CHECK_HOOK";
 
 pub(crate) const IDENTIFICATION: &str = "# check hook v";
+pub(crate) const PROGRAM_MARK: &[u8] = b"\nprogram=";
 pub(crate) const SETTING_MARK: &[u8] = b"\nconfig=";
 
 const PLAIN_VERSION: u32 = 2;
@@ -44,7 +45,7 @@ fn after_program(event: HookEvent, argument: &str) -> String {
 if [ -f "$program" ] && [ -x "$program" ]; then
 	exec "$program" hook run {name}{argument} -- "$@"
 fi
-printf 'check: {name} hook blocked: no check program on PATH and %s cannot run: enter the dev shell or put check on PATH, then run: check hook install\n' "$program" >&2
+printf 'check: {name} hook blocked: no check program on PATH and %s cannot run: enter the dev shell or put check on PATH, then run: check hook install; if check was removed on purpose: rm "%s"\n' "$program" "$0" >&2
 exit 1
 "#,
 		name = event.name()

@@ -2,6 +2,7 @@ use std::fs::{self, File, Permissions};
 use std::os::unix::fs::PermissionsExt as _;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use rustix::fs::{AtFlags, CWD, StatxFlags, statx};
 use tempfile::TempDir;
 
 use crate::Stamp;
@@ -50,12 +51,35 @@ fn every_number_counts_and_the_change_time_can_be_left_out() {
 }
 
 #[test]
+fn stamp_of_a_system_call_is_the_stamp_of_the_metadata() {
+	let place = TempDir::new().unwrap();
+	let path = place.path().join("file");
+	fs::write(&path, "text").unwrap();
+	let found = statx(CWD, &path, AtFlags::empty(), StatxFlags::BASIC_STATS).unwrap();
+	let known = Stamp::of(&fs::symlink_metadata(&path).unwrap());
+	assert_eq!(Stamp::of_statx(&found), known);
+	assert!(known.is_same_file(&known));
+	let folder = Stamp::of(&fs::symlink_metadata(place.path()).unwrap());
+	assert!(!known.is_same_file(&folder));
+}
+
+#[test]
 fn stamp_is_old_100_milliseconds_after_its_change() {
 	let known = stamp(STORED);
 	assert!(!known.is_old_at(moment(1_000_500)));
 	assert!(!known.is_old_at(moment(1_000_599)));
 	assert!(known.is_old_at(moment(1_000_600)));
 	assert!(known.is_old_at(moment(9_000_000)));
+}
+
+#[test]
+fn stamp_in_whole_seconds_is_old_after_2_seconds() {
+	let whole = changed_at("1000,0");
+	for young in [1_000_100, 1_000_999, 1_001_100, 1_001_999] {
+		assert!(!whole.is_old_at(moment(young)), "{young}");
+	}
+	assert!(whole.is_old_at(moment(1_002_000)));
+	assert!(changed_at("1000,1").is_old_at(moment(1_000_101)));
 }
 
 #[test]
@@ -91,4 +115,15 @@ fn file_replaced_by_one_of_the_same_size_and_time_has_another_stamp() {
 	assert!(!known.is_same_but_for_change_time(&replaced));
 	fs::set_permissions(path("file"), Permissions::from_mode(0o700)).unwrap();
 	assert!(!replaced.is_same_but_for_change_time(&stamp_of("file")));
+}
+
+#[test]
+fn numbers_of_a_stamp_give_the_same_stamp_again() {
+	for time in [CHANGED, "-5,0", "9223372036854775807,1"] {
+		let known = changed_at(time);
+		assert_eq!(Stamp::of_number_list(known.number_list()), Some(known));
+	}
+	assert_eq!(stamp(STORED).device(), 1);
+	assert_eq!(stamp(STORED).mode(), 3);
+	assert_eq!(Stamp::of_number_list([u64::MAX; 8]), None);
 }

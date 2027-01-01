@@ -1,4 +1,4 @@
-use std::net::{Ipv4Addr, Ipv6Addr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 const HARMLESS_FAMILY_LIST: [u16; 3] = [0, 16, 38];
 const INTERNET: u16 = 2;
@@ -9,8 +9,9 @@ const UNIX: u16 = 1;
 pub(crate) enum Address {
 	Abstract(Vec<u8>),
 	File(Vec<u8>),
-	Internet(String),
+	Internet(SocketAddr),
 	Local,
+	Other(u16),
 }
 
 impl Address {
@@ -21,24 +22,22 @@ impl Address {
 		match u16::from_le_bytes(*family) {
 			UNIX => unix(rest),
 			known if HARMLESS_FAMILY_LIST.contains(&known) => Self::Local,
-			known => Self::Internet(
-				internet(known, rest).unwrap_or_else(|| format!("address family {known}")),
-			),
+			known => internet(known, rest).map_or(Self::Other(known), Self::Internet),
 		}
 	}
 }
 
-fn internet(family: u16, rest: &[u8]) -> Option<String> {
+fn internet(family: u16, rest: &[u8]) -> Option<SocketAddr> {
 	let (port_list, after) = rest.split_first_chunk()?;
 	let port = u16::from_be_bytes(*port_list);
 	match family {
 		INTERNET => {
 			let host = Ipv4Addr::from(*after.first_chunk::<4>()?);
-			Some(format!("{host}:{port}"))
+			Some(SocketAddr::new(IpAddr::V4(host), port))
 		}
 		INTERNET_6 => {
 			let host = Ipv6Addr::from(*after.get(4..)?.first_chunk::<16>()?);
-			Some(format!("[{host}]:{port}"))
+			Some(SocketAddr::new(IpAddr::V6(host), port))
 		}
 		_ => None,
 	}

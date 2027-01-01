@@ -14,8 +14,9 @@ fn project(body: &str) -> Project {
 
 #[test]
 fn hanging_tool_that_ignores_the_first_signal_is_stopped_at_its_timeout() {
-	let project =
-		project("trap '' TERM INT\necho started\nwhile :; do read -r -t 1 <>\"$top/never\"; done");
+	let project = project(
+		"trap '' TERM INT\necho started\nwhile ((SECONDS < 30)); do read -r -t 1 <>\"$top/never\"; done",
+	);
 	drop(project.fifo("never"));
 
 	assert_snapshot!(
@@ -52,11 +53,15 @@ fn flood_is_cut_and_never_passes() {
 fn daemon_left_behind_does_not_hold_the_run() {
 	let project = project("sleep 600 &\necho $! >\"$top/daemon\"\necho done");
 
-	assert_eq!(
-		project.shown(&["run", "full"]),
-		"OK 1|0/1 TIME\nexit Some(0)\n"
-	);
+	let shown = project.shown(&["run", "full"]);
 	let daemon = fs::read_to_string(project.path("daemon")).unwrap();
+	assert_eq!(
+		shown,
+		format!(
+			"warning: a: left running: sleep (pid {pid}), ended\nOK 1|0/1 TIME\nexit Some(0)\n",
+			pid = daemon.trim()
+		)
+	);
 	let state = fs::read_to_string(format!("/proc/{pid}/comm", pid = daemon.trim()));
 	assert_ne!(state.unwrap_or_default().trim(), "sleep");
 }

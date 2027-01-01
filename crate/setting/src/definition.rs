@@ -1,6 +1,6 @@
 use std::fmt::{self, Debug, Display, Formatter};
 
-use crate::{Check, FileRule};
+use crate::{Check, FileRule, PathRegex};
 
 #[derive(Clone, Copy)]
 struct Canonical<'value>(&'value dyn Debug);
@@ -59,21 +59,29 @@ impl Display for Definition<'_> {
 	}
 }
 
-fn rule_text(rule: &FileRule) -> String {
+fn regex_text(regex_list: &[PathRegex]) -> String {
+	let text_list: Vec<&str> = regex_list.iter().map(PathRegex::text).collect();
+	if text_list.is_empty() {
+		String::new()
+	} else {
+		format!(" & {text}", text = Canonical(&text_list))
+	}
+}
+
+pub(crate) fn rule_text(rule: &FileRule) -> String {
 	let layer_list: Vec<_> = rule
 		.partial_exclude_list
 		.iter()
-		.chain(
-			Some(rule.global_exclude.as_ref()).filter(|global_exclude| global_exclude.gives_back()),
-		)
-		.map(|partial| &partial.pattern_list)
+		.chain(Some(rule.global_exclude.as_ref()).filter(|exclude| !exclude.is_plain()))
+		.map(|partial| (&partial.pattern_list, regex_text(&partial.regex_list)))
 		.collect();
 	let addition = rule
 		.addition
 		.as_deref()
 		.map_or_default(|addition| format!(" + {text}", text = rule_text(addition)));
 	format!(
-		"{pattern} {layer} {shebang} {text}{addition}",
+		"{pattern} {layer} {shebang} {text}{condition}{addition}",
+		condition = regex_text(&rule.condition_list),
 		layer = Canonical(&layer_list),
 		pattern = Canonical(&rule.pattern_list),
 		shebang = Canonical(&rule.shebang_list),

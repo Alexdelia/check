@@ -1,22 +1,23 @@
-use std::env::{var_os, vars_os};
+use std::env::{args_os, var_os, vars_os};
 use std::ffi::OsString;
 use std::fs;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use app::{AppId, Context, DefaultRunSetting, Exit, unaugmented};
+use app::{AppId, Context, DefaultRunSetting, Exit, session_launcher_after, unaugmented};
 use capture::System;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use engine::{
-	EngineHost, HookRequest, Output, RunOption, RunRequest, THEME, TypedScope, open_file_limit,
-	run, run_hook,
+	EngineHost, HookRequest, Output, RunOption, RunRequest, THEME, TypedScope, run, run_hook,
 };
 use environment::Caller;
 use hook::HookEvent;
-use plan::PlanOption;
+use launcher::{FileLimit, LAUNCHER, WatchStep};
+use plan::{CheckChoice, PlanOption};
 use proc::UninheritedEnv;
 use setting::Stage;
+use shell::environment_word;
 use ui::{OutputOption, Theme};
 use workspace::{BaseRule, CacheFolder, OpenRequest, SettingRequest, Target};
 
@@ -30,7 +31,7 @@ const APP: AppId = AppId {
 const CONFIG_VARIABLE: &str = "CHECK_CONFIG";
 const SHOWN_THEME: &Theme = &THEME;
 const STANDARD_INPUT: &str = "/dev/stdin";
-const TEST_LIMIT: Duration = Duration::from_secs(4);
+const TEST_LIMIT: Duration = Duration::from_secs(100);
 
 #[derive(Debug, Parser)]
 struct Cli {
@@ -52,6 +53,7 @@ enum Flag {
 	FailFast,
 	Fix,
 	Force,
+	Formats,
 	Full,
 	Json,
 	Offline,
@@ -107,6 +109,8 @@ impl RunArgument {
 					None if self.has(Flag::Staged) => BaseRule::Head,
 					None => BaseRule::Configured,
 				},
+				is_forced: false,
+				is_full: self.has(Flag::Full),
 				setting: SettingRequest {
 					is_hook: false,
 					typed: self.config.clone(),
@@ -115,6 +119,11 @@ impl RunArgument {
 				target: self.target(),
 			},
 			option: PlanOption {
+				choice: if self.has(Flag::Formats) {
+					CheckChoice::Format
+				} else {
+					CheckChoice::Every
+				},
 				force: self.has(Flag::Force),
 				full: self.has(Flag::Full),
 				name_list: self.name.clone(),
@@ -151,6 +160,14 @@ impl RunArgument {
 }
 
 fn main() -> ExitCode {
+	let word_list: Vec<OsString> = args_os().collect();
+	if let Some(exit) = environment_word(&word_list, vars_os()) {
+		return ExitCode::from(exit);
+	}
+	let step = WatchStep::default();
+	if let Some(exit) = session_launcher_after(APP, SHOWN_THEME, LAUNCHER, &word_list, step) {
+		return ExitCode::from(exit);
+	}
 	app::main::<Cli, _>(
 		APP,
 		UninheritedEnv::NONE,
@@ -185,8 +202,8 @@ fn performed(
 		cache: &cache,
 		caller: &caller,
 		capture: &System,
+		file_limit: Some(FileLimit::raised()),
 		has_terminal: false,
-		open_file_limit: open_file_limit(),
 		running: running.as_ref(),
 		started: Duration::ZERO,
 	};

@@ -23,7 +23,7 @@ pub fn plan(request: &PlanRequest<'_>) -> io::Result<Plan> {
 		now: request.now,
 		root: &workspace.root,
 		shell: match &workspace.shell {
-			ShellState::Failed(_) | ShellState::None => None,
+			ShellState::Absent(_) | ShellState::Failed(_) | ShellState::None => None,
 			ShellState::Ready(env) => Some(env),
 		},
 		store: request.store.store(),

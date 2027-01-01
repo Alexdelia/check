@@ -8,11 +8,8 @@ let
     cargoExtraArgs = "--locked --package check-cli";
   };
   programPath = lib.makeBinPath [
-    pkgs.bash
     pkgs.gitMinimal
     pkgs.libnotify
-    pkgs.strace
-    pkgs.util-linux
   ];
 in
 craneLib.buildPackage (

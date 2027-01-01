@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -38,7 +38,7 @@ impl VariableLayer {
 		}
 		let shell = ShellEnv {
 			path_list: self.shell.env.path_list.clone(),
-			variable_map: BTreeMap::new(),
+			..ShellEnv::default()
 		};
 		shell.rebased(&self.root, root).path_list
 	}
@@ -113,9 +113,11 @@ impl VariableLayer {
 }
 
 fn joined(folder_list: &[PathBuf]) -> OsString {
+	let mut known_set = BTreeSet::new();
 	folder_list
 		.iter()
 		.map(|folder| folder.as_os_str())
+		.filter(|folder| known_set.insert(*folder))
 		.collect::<Vec<_>>()
 		.join(FOLDER_SEPARATOR.as_ref())
 }

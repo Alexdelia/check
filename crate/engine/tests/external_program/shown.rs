@@ -3,15 +3,18 @@ use std::path::Path;
 use capture::Captured;
 
 const RUN_MARK: &str = "_check_";
+const SHOWN_PRIVATE_FOLDER: &str = "TOP/tmp/check-1000/";
 
-pub(crate) fn masked(folder: &Path, captured: &Captured) -> String {
+pub(crate) fn masked(folder: &Path, uid: u32, captured: &Captured) -> String {
 	let text = format!(
 		"{error}{text}exit {code:?}\n",
 		code = captured.code,
 		error = lined(&captured.error_text()),
 		text = lined(&captured.text())
 	);
-	let known = text.replace(folder.to_str().unwrap().trim_end_matches('/'), "TOP");
+	let known = text
+		.replace(folder.to_str().unwrap().trim_end_matches('/'), "TOP")
+		.replace(&format!("TOP/tmp/check-{uid}/"), SHOWN_PRIVATE_FOLDER);
 	known
 		.lines()
 		.map(masked_line)
@@ -24,6 +27,7 @@ fn is_duration(word: &str) -> bool {
 	let number = word
 		.strip_suffix("ms")
 		.or_else(|| word.strip_suffix('s'))
+		.or_else(|| word.strip_suffix('m'))
 		.unwrap_or_default();
 	!number.is_empty() && number.chars().all(|letter| letter.is_ascii_digit())
 }

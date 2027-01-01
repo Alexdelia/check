@@ -170,6 +170,13 @@ pub(crate) fn program_on_path(name: &str) -> PathBuf {
 		.unwrap_or_else(|| panic!("{name} is not on PATH"))
 }
 
+pub(crate) fn check_program() -> PathBuf {
+	Command::cargo_bin("check")
+		.expect("no binary")
+		.get_program()
+		.into()
+}
+
 pub(crate) fn ended(command: &mut Command) -> Ended {
 	let output = command.output().expect("not started");
 	Ended {
@@ -180,14 +187,7 @@ pub(crate) fn ended(command: &mut Command) -> Ended {
 }
 
 fn path_with_check() -> OsString {
-	let binary = Command::cargo_bin("check")
-		.expect("no binary")
-		.get_program()
-		.to_owned();
-	let folder = Path::new(&binary)
-		.parent()
-		.expect("no folder")
-		.to_path_buf();
+	let folder = check_program().parent().expect("no folder").to_path_buf();
 	let known = env::var_os("PATH").expect("PATH is unset");
 	env::join_paths(once(folder).chain(env::split_paths(OsStr::new(&known)))).expect("not a PATH")
 }
