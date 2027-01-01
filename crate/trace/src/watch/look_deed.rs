@@ -11,7 +11,7 @@ use crate::watch::caller::Caller;
 use crate::watch::changed::Changed;
 use crate::watch::finding::Finding;
 use crate::watch::target::Target;
-use crate::watch::thing::Thing;
+use crate::watch::thing::{Thing, stamp_at};
 
 const CAPABILITY: &str = "security.capability";
 const LONGEST_CHAIN: usize = 6;
@@ -81,6 +81,9 @@ pub(crate) fn listed(caller: &mut Caller<'_>) -> io::Result<()> {
 		path: 0,
 	};
 	if let Some(folder) = caller.folder(place)?.filter(|path| is_absolute(path)) {
+		if let Some(stamp) = stamp_at(&folder) {
+			caller.tell(Finding::Seen(folder.clone(), stamp));
+		}
 		caller.note(folder, Moment::List, true);
 	}
 	Ok(())

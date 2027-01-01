@@ -34,6 +34,6 @@ pub(crate) fn is_folder(stamp: &Stamp) -> bool {
 	FileType::from_raw_mode(stamp.mode()).is_dir()
 }
 
-fn is_link(stamp: &Stamp) -> bool {
+pub(crate) fn is_link(stamp: &Stamp) -> bool {
 	FileType::from_raw_mode(stamp.mode()).is_symlink()
 }

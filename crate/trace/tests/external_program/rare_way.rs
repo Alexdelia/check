@@ -46,7 +46,7 @@ fn process_whose_memory_is_closed_is_told() {
 			.watched_program(&program, &["not dumpable"])
 			.passed()
 	);
-	let trace = project.report().trace.unwrap();
+	let trace = project.read_trace().unwrap();
 	let access = trace.access_map.get(&project.path("input"));
 	assert!(is_told(&trace) || access == Some(&Access::Read));
 }
@@ -60,7 +60,7 @@ fn call_with_a_foreign_number_is_told() {
 				.watched_program(&program, &["foreign number"])
 				.passed()
 		);
-		assert!(is_told(&project.report().trace.unwrap()));
+		assert!(is_told(&project.read_trace().unwrap()));
 	}
 }
 
@@ -68,7 +68,7 @@ fn call_with_a_foreign_number_is_told() {
 fn mount_without_the_right_to_it_changes_nothing() {
 	let (project, program) = project();
 	let captured = project.watched_program(&program, &["mounted without rights"]);
-	let trace = project.report().trace.unwrap();
+	let trace = project.read_trace().unwrap();
 	if captured.passed() {
 		assert_eq!(trace.unseen_list, []);
 		let access = trace.access_map.get(&project.path("input"));
@@ -100,7 +100,7 @@ fn file_behind_a_link_of_another_thread_is_seen_or_told() {
 		.take(DELAY_LIST.len() * ROUND_COUNT)
 	{
 		let captured = project.watched_program(&program, &["linked by another thread", delay]);
-		let trace = project.report().trace.unwrap();
+		let trace = project.read_trace().unwrap();
 		assert!(matches!(captured.code, Some(SAW_IT | SAW_NOTHING)));
 		let access = trace.access_map.get(&project.path("real/input"));
 		assert!(
@@ -132,7 +132,7 @@ fn text_that_only_the_kernel_can_read_is_told() {
 		let captured = project.watched_program(&program, &[way]);
 		if captured.code != Some(NOT_SUPPORTED) {
 			assert!(captured.passed(), "{way}: {captured:?}");
-			assert!(is_told(&project.report().trace.unwrap()), "{way}");
+			assert!(is_told(&project.read_trace().unwrap()), "{way}");
 		}
 	}
 }
@@ -143,6 +143,6 @@ fn child_that_makes_what_its_parent_missed_is_never_held() {
 	for way in ["spawned with an open", "moved by a vfork child"] {
 		let captured = project.watched_program(&program, &[way]);
 		assert!(captured.passed(), "{way}: {captured:?}");
-		assert_eq!(project.report().trace.unwrap().unseen_list, [], "{way}");
+		assert_eq!(project.read_trace().unwrap().unseen_list, [], "{way}");
 	}
 }

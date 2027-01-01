@@ -145,11 +145,12 @@ fn stored_pass(name: &str, left_out: usize) -> CheckEnd {
 
 fn holder_text(holder: Option<&FlightHolder>) -> String {
 	match holder {
-		Some(FlightHolder::Named(run)) => format!(
+		Some(FlightHolder::Named(run)) if run.run_dir.is_dir() => format!(
 			"check (pid {pid}), log {log}",
 			log = run.run_dir.display(),
 			pid = run.pid
 		),
+		Some(FlightHolder::Named(run)) => format!("check (pid {pid})", pid = run.pid),
 		Some(FlightHolder::Unnamed) | None => "another check".to_owned(),
 	}
 }

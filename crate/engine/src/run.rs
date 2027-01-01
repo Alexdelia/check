@@ -22,6 +22,7 @@ use crate::report_session::ReportSession;
 use crate::run_error::RunError;
 use crate::run_hint::RunHint;
 use crate::session_part::SessionPart;
+use crate::tracing::planned_refusal;
 use crate::{EngineHost, Output, RunRequest};
 
 const NOTHING_FORMATS: &str = "nothing formats: no check has format\n";
@@ -130,6 +131,12 @@ impl<'run> Start<'run> {
 	}
 
 	fn planned(&self, context: &mut Context<'_>, opened: &Opened, is_json: bool) -> Exit {
+		let warning_list: Vec<String> = opened
+			.warning_list
+			.iter()
+			.cloned()
+			.chain(planned_refusal(&opened.check_list))
+			.collect();
 		let text = if is_json {
 			let document = DocumentSource {
 				duration: self.host.started.saturating_add(self.clock.elapsed()),
@@ -141,20 +148,19 @@ impl<'run> Start<'run> {
 				ref_name: RefName::default(),
 				run_dir: None,
 				shell_log: None,
-				warning_list: opened
-					.warning_list
-					.iter()
-					.cloned()
+				warning_list: warning_list
+					.into_iter()
 					.chain(absent_tool_text(opened))
 					.collect(),
 			}
 			.document();
 			format!("{document}\n", document = document_value(&document))
 		} else {
-			plan_text(RunHint {
+			let hint = RunHint {
 				opened,
 				request: self.request,
-			})
+			};
+			plan_text(hint, &warning_list)
 		};
 		printed(context, &text, Exit::Ok)
 	}

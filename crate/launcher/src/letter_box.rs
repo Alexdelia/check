@@ -4,6 +4,7 @@ use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd};
 use std::path::Path;
 
 use rustix::cmsg_space;
+use rustix::event::{Timespec, poll};
 use rustix::fs::{CWD, Mode, OFlags, openat};
 use rustix::io::Errno;
 use rustix::net::{
@@ -16,7 +17,12 @@ use crate::handing_over::HANDING_OVER;
 use crate::message::Message;
 
 const LONGEST_MESSAGE: usize = 32;
+const MOST_TRIES: usize = 1000;
 const NAME: &str = "meeting";
+const PAUSE: Timespec = Timespec {
+	tv_nsec: 10_000_000,
+	tv_sec: 0,
+};
 
 #[derive(Debug)]
 pub(crate) struct LetterBox(pub OwnedFd);
@@ -28,16 +34,27 @@ pub(crate) struct Letter {
 }
 
 impl LetterBox {
-	pub(crate) fn hand_over(&self, descriptor: BorrowedFd<'_>) -> io::Result<()> {
+	pub(crate) fn hand_over(
+		&self,
+		descriptor: BorrowedFd<'_>,
+		holds_calls: bool,
+	) -> io::Result<()> {
 		let descriptor_list = [descriptor];
 		let mut space = [MaybeUninit::uninit(); cmsg_space!(ScmRights(1))];
 		let mut control = SendAncillaryBuffer::new(&mut space);
 		if !control.push(SendAncillaryMessage::ScmRights(&descriptor_list)) {
 			return Err(ErrorKind::InvalidInput.into());
 		}
-		let text = Message::Installed.text();
-		let _: usize = sendmsg(&self.0, &[IoSlice::new(&text)], &mut control, HANDING_OVER)?;
-		Ok(())
+		let text = Message::Installed { holds_calls }.text();
+		for _ in 0..MOST_TRIES {
+			match sendmsg(&self.0, &[IoSlice::new(&text)], &mut control, HANDING_OVER) {
+				Err(Errno::TOOMANYREFS) => {
+					let _: Option<usize> = poll(&mut [], Some(&PAUSE)).ok();
+				}
+				ended => return ended.map(drop).map_err(io::Error::from),
+			}
+		}
+		Err(Errno::TOOMANYREFS.into())
 	}
 
 	pub(crate) fn read(&self) -> io::Result<Option<Letter>> {

@@ -17,7 +17,10 @@ const WAKE_ANYWHERE: u64 = 0;
 const WAKE_ON_THE_SAME_PROCESSOR: u64 = 1;
 
 #[derive(Debug)]
-pub struct Listener(OwnedFd);
+pub struct Listener {
+	descriptor: OwnedFd,
+	holds_calls: bool,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Notification {
@@ -39,7 +42,7 @@ impl Listener {
 		// https://man7.org/linux/man-pages/man2/seccomp_unotify.2.html#safety:
 		let code = unsafe {
 			ioctl(
-				self.0.as_raw_fd(),
+				self.descriptor.as_raw_fd(),
 				SECCOMP_IOCTL_NOTIF_SEND,
 				&raw mut answer,
 			)
@@ -51,13 +54,30 @@ impl Listener {
 		self.answer(id, 0, GO_ON)
 	}
 
+	#[must_use]
+	pub const fn handed_over(descriptor: OwnedFd, holds_calls: bool) -> Self {
+		Self {
+			descriptor,
+			holds_calls,
+		}
+	}
+
+	#[must_use]
+	pub const fn holds_calls(&self) -> bool {
+		self.holds_calls
+	}
+
 	pub fn install(machine_list: &[Machine]) -> io::Result<Self> {
 		let mut code = code(machine_list);
 		let program = sock_fprog {
 			filter: code.as_mut_ptr(),
 			len: u16::try_from(code.len()).map_err(io::Error::other)?,
 		};
-		installed(&program, UNINTERRUPTED).or_else(|_| installed(&program, PLAIN))
+		installed(&program, UNINTERRUPTED)
+			.map(|descriptor| Self::handed_over(descriptor, true))
+			.or_else(|_| {
+				installed(&program, PLAIN).map(|descriptor| Self::handed_over(descriptor, false))
+			})
 	}
 
 	pub fn receive(&self) -> io::Result<Notification> {
@@ -73,7 +93,13 @@ impl Listener {
 			pid: 0,
 		};
 		// https://man7.org/linux/man-pages/man2/seccomp_unotify.2.html#safety:
-		let code = unsafe { ioctl(self.0.as_raw_fd(), SECCOMP_IOCTL_NOTIF_RECV, &raw mut found) };
+		let code = unsafe {
+			ioctl(
+				self.descriptor.as_raw_fd(),
+				SECCOMP_IOCTL_NOTIF_RECV,
+				&raw mut found,
+			)
+		};
 		done(c_long::from(code)).map(|_| Notification {
 			architecture: found.data.arch,
 			argument_list: found.data.args,
@@ -91,7 +117,7 @@ impl Listener {
 		// https://man7.org/linux/man-pages/man2/seccomp_unotify.2.html#safety:
 		let code = unsafe {
 			ioctl(
-				self.0.as_raw_fd(),
+				self.descriptor.as_raw_fd(),
 				SECCOMP_IOCTL_NOTIF_SET_FLAGS,
 				if is_wanted {
 					WAKE_ON_THE_SAME_PROCESSOR
@@ -106,13 +132,7 @@ impl Listener {
 
 impl AsFd for Listener {
 	fn as_fd(&self) -> BorrowedFd<'_> {
-		self.0.as_fd()
-	}
-}
-
-impl From<OwnedFd> for Listener {
-	fn from(descriptor: OwnedFd) -> Self {
-		Self(descriptor)
+		self.descriptor.as_fd()
 	}
 }
 
@@ -124,7 +144,7 @@ pub(crate) fn done(code: c_long) -> io::Result<c_long> {
 	}
 }
 
-fn installed(program: &sock_fprog, flags: c_ulong) -> io::Result<Listener> {
+fn installed(program: &sock_fprog, flags: c_ulong) -> io::Result<OwnedFd> {
 	// https://man7.org/linux/man-pages/man2/seccomp.2.html#safety:
 	let code = unsafe {
 		syscall(
@@ -136,5 +156,5 @@ fn installed(program: &sock_fprog, flags: c_ulong) -> io::Result<Listener> {
 	};
 	let number = done(code).and_then(|raw| c_int::try_from(raw).map_err(io::Error::other))?;
 	// https://doc.rust-lang.org/std/os/fd/trait.FromRawFd.html#safety:
-	Ok(Listener(unsafe { OwnedFd::from_raw_fd(number) }))
+	Ok(unsafe { OwnedFd::from_raw_fd(number) })
 }

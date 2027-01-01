@@ -78,7 +78,7 @@ impl ProjectSource {
 		Self {
 			cache: host.cache.clone(),
 			caller: Arc::new(host.caller.clone()),
-			capture: LongCapture::of_process(host.capture, runtime),
+			capture: LongCapture::of_process(host.capture, host.lowered_limit(), runtime),
 			clock,
 			has_terminal: host.has_terminal,
 			running: host.running.cloned(),

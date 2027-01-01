@@ -23,13 +23,13 @@ use crate::judged::judged;
 use crate::leader_start::LeaderStart;
 use crate::private_folder::CheckFolder;
 use crate::progress::ProgressView;
-use crate::recorded::tracer;
 use crate::renewal::{is_outdated, renewed_at_once};
 use crate::run_conclusion::concluded;
 use crate::shared_package::{package_state, refused_package};
 use crate::start_mark::start_time;
-use crate::step_lane::{StepLane, Tracer};
+use crate::step_lane::StepLane;
 use crate::stopwatch::Stopwatch;
+use crate::tracing::{Tracing, tracing};
 use crate::unit_flow::{UnitFlow, judged_beside_store};
 
 pub(crate) struct Prepared {
@@ -41,7 +41,7 @@ pub(crate) struct Prepared {
 	pub stamp: Arc<InputStamp>,
 	pub started: Timestamp,
 	pub target_dir: Option<PathBuf>,
-	pub tracer: Option<Tracer>,
+	pub tracing: Tracing,
 }
 
 pub(crate) struct Execution<'run> {
@@ -54,7 +54,7 @@ pub(crate) struct Execution<'run> {
 
 impl Execution<'_> {
 	pub(crate) fn is_watched(&self, job: &CheckJob<'_>) -> bool {
-		self.prepared.tracer.is_some() && !job.planned.check.recorded
+		self.prepared.tracing.tracer().is_some() && !job.planned.check.recorded
 	}
 }
 
@@ -170,7 +170,7 @@ pub(crate) fn prepared<'call>(
 			stamp: stamped(job, root.clone()).await?,
 			started: Timestamp::try_from(mark).map_err(io::Error::other)?,
 			target_dir,
-			tracer: tracer(job, &folder, wish)?,
+			tracing: tracing(job, wish).await,
 			folder,
 		})
 	})
@@ -200,13 +200,13 @@ fn settled<'call>(
 pub(crate) fn step_lane<'call>(
 	job: &'call CheckJob<'call>,
 	admission: &'call Admission<'call>,
-	prepared: &Prepared,
+	prepared: &'call Prepared,
 	stopwatch: &'call Stopwatch<'call>,
 ) -> StepLane<'call> {
 	let asks_itself = matches!(job.planned.check.kind, Kind::Test(_));
 	StepLane {
 		slot: admission.slot.as_ref().filter(|_| !asks_itself),
-		tracer: prepared.tracer.clone(),
+		tracer: prepared.tracing.tracer(),
 		..StepLane::new(&job.planned.check.name, job.run, job.stop, stopwatch)
 	}
 }
@@ -231,7 +231,7 @@ fn stamped<'call>(
 }
 
 pub(crate) fn tell_start(job: &CheckJob<'_>, admission: &Admission<'_>) {
-	if admission.lead.is_none() {
+	if admission.lead.is_none() || !job.run.session.has_log() {
 		return;
 	}
 	let start = LeaderStart {
@@ -239,7 +239,7 @@ pub(crate) fn tell_start(job: &CheckJob<'_>, admission: &Admission<'_>) {
 		started: job.run.session.clock().now(),
 	};
 	if let Err(error) = start.keep(job.run.session.run_dir(), &job.ready.flight()) {
-		job.run.warn_cache(&error);
+		job.run.session.log_failed(error);
 	}
 }
 

@@ -9,7 +9,7 @@ use rustix::process::getpid;
 use tempfile::TempDir;
 
 use crate::letter_box::LetterBox;
-use crate::meeting::{Guest, Meeting, News};
+use crate::meeting::{Guest, Meeting, News, Visitor};
 use crate::message::{Hello, Message};
 use crate::reason::Reason;
 
@@ -27,7 +27,7 @@ fn met(folder: &Path) -> (LetterBox, Guest) {
 	let mut waited = [PollFd::new(&meeting, PollFlags::IN)];
 	assert_eq!(poll(&mut waited, None), Ok(1));
 	let guest = meeting.guest().unwrap();
-	assert_eq!(guest.hello().unwrap(), HELLO);
+	assert_eq!(guest.visitor().unwrap(), Visitor::Command(HELLO));
 	assert_eq!(guest.process().unwrap(), getpid());
 	(visitor, guest)
 }
@@ -36,8 +36,8 @@ fn news_of(message: Message) -> News {
 	let folder = TempDir::new().unwrap();
 	let (visitor, mut guest) = met(folder.path());
 	guest.reserve().unwrap();
-	guest.let_in().unwrap();
-	assert_eq!(visitor.read().unwrap().unwrap().message, Message::Go);
+	guest.let_in(true).unwrap();
+	assert_eq!(visitor.read().unwrap().unwrap().message, Message::Go(true));
 	visitor.send(message).unwrap();
 	guest.news()
 }
@@ -48,7 +48,10 @@ fn guest_is_let_in_and_tells_what_became_of_it() {
 		news_of(Message::NotInstalled(16)),
 		News::NotInstalled(Reason::AlreadyTraced)
 	));
-	assert!(matches!(news_of(Message::Installed), News::NotArrived));
+	assert!(matches!(
+		news_of(Message::Installed { holds_calls: true }),
+		News::NotArrived
+	));
 	assert!(matches!(
 		news_of(Message::NotStarted(2)),
 		News::NotStarted(error) if error.raw_os_error() == Some(2_i32)
@@ -60,8 +63,12 @@ fn listener_arrives_as_a_descriptor() {
 	let folder = TempDir::new().unwrap();
 	let (visitor, mut guest) = met(folder.path());
 	let handed = File::open(folder.path()).unwrap();
-	visitor.hand_over(handed.as_fd()).unwrap();
-	assert!(matches!(guest.news(), News::Watched(_)));
+	visitor.hand_over(handed.as_fd(), true).unwrap();
+	assert!(matches!(
+		guest.news(),
+		News::Watched(listener) if listener.holds_calls()
+	));
+	guest.thank().unwrap();
 	assert_eq!(visitor.read().unwrap().unwrap().message, Message::Thanks);
 	drop(visitor);
 	assert!(matches!(guest.news(), News::Started));

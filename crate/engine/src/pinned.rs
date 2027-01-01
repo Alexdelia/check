@@ -43,6 +43,9 @@ impl PinnedRun<'_> {
 
 	pub(crate) fn run(&self, stdio: &mut Stdio) -> Result<Exit, RunError> {
 		let call = self.call();
+		if let Some(limit) = self.host.file_limit {
+			limit.give_back();
+		}
 		if self.stdin.is_empty() {
 			return Err(self.unavailable(&replaced_by(&call).to_string()));
 		}

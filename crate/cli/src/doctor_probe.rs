@@ -9,6 +9,7 @@ use clock::{Clock as _, SystemClock};
 use engine::idle_source_list;
 use hook::HookState;
 use tempfile::tempfile_in;
+use trace::probe;
 use tree::{GitVersion, OLDEST_GIT};
 use ui::resource::{diagnostic, env_name, hinted_command, value};
 use ui::{Label, Prose, label, prose};
@@ -71,13 +72,7 @@ impl Probe for Optional {
 }
 
 pub(crate) fn probe_list(host: &ProcessHost) -> Vec<Box<dyn Probe>> {
-	let mut list: Vec<Box<dyn Probe>> = vec![
-		answer(label!("git"), git_status(host)),
-		needed(
-			label!("setsid"),
-			prose!("install util-linux: a check is stopped with its children through setsid"),
-		),
-	];
+	let mut list: Vec<Box<dyn Probe>> = vec![answer(label!("git"), git_status(host))];
 	if host.shell_setting().uses_nix() {
 		list.push(needed(
 			label!("nix"),
@@ -88,10 +83,7 @@ pub(crate) fn probe_list(host: &ProcessHost) -> Vec<Box<dyn Probe>> {
 		label!("notify-send"),
 		prose!("install libnotify: a run over 1 minute ends with a notification"),
 	));
-	list.push(optional(
-		label!("strace"),
-		prose!("check audit and input = \"recorded\" need strace"),
-	));
+	list.push(answer(label!("trace"), trace_status()));
 	list.push(answer(label!("cache"), cache_status(host)));
 	list.push(answer(label!("config"), config_status(host)));
 	list.push(answer(label!("hook"), hook_status(host)));
@@ -237,6 +229,16 @@ fn needed(name: Label, help: Prose) -> Box<dyn Probe> {
 
 fn optional(name: Label, loss: Prose) -> Box<dyn Probe> {
 	Box::new(Optional { loss, name })
+}
+
+fn trace_status() -> Status {
+	match probe() {
+		Ok(()) => Status::Ok,
+		Err(reason) => Status::Warned {
+			help: prose!("check audit and input = \"recorded\" need it, all else works without"),
+			prose: prose!("{}", diagnostic(None, None, &reason.to_string())),
+		},
+	}
 }
 
 fn warned(failure: &Failure) -> Status {

@@ -33,10 +33,10 @@ impl PolicyCheck<'_> {
 			attempt: self.attempt,
 			can_prove: false,
 			declared_set: &self.ready.input_set,
-			is_traced_for_proof: false,
 			kind: PlaceKind::Worktree,
 			movement,
 			outcome: outcome(end),
+			retry: None,
 			writer: &Writer::default(),
 		})
 	}

@@ -1,11 +1,12 @@
 use std::collections::BTreeSet;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use capture::{LocalFuture, on_thread};
 use jiff::Timestamp;
 use plan::PlannedCheck;
+use trace::{Access, Trace};
 use tree::WorktreeListing;
 use verdict::Subject;
 
@@ -16,6 +17,7 @@ use crate::execution::Execution;
 use crate::folder_watch::FolderWatch;
 use crate::input_stamp::InputStamp;
 use crate::workplace::Workplace;
+use crate::writer::inside_set;
 use crate::writer_memory::WriterMemory;
 
 #[derive(Clone, Debug, Default)]
@@ -55,6 +57,36 @@ impl Movement {
 		self.moved_unit_set.is_empty()
 			&& self.touched_set.is_empty()
 			&& self.unexplained_folder_set.is_empty()
+	}
+
+	pub(crate) fn seen_in(self, root: &Path, trace: &Trace) -> Self {
+		if !trace.unseen_list.is_empty() {
+			return self;
+		}
+		let seen_set = inside_set(root, trace.access_map.keys().chain(&trace.written_set));
+		let listed = trace
+			.access_map
+			.iter()
+			.filter(|(_, access)| **access == Access::List)
+			.map(|(folder, _)| folder);
+		let listed_set = inside_set(root, listed);
+		let is_seen = |path: &PathBuf| {
+			seen_set.contains(path)
+				|| path
+					.parent()
+					.is_some_and(|folder| listed_set.contains(folder))
+		};
+		let kept = |path_set: BTreeSet<PathBuf>| -> BTreeSet<PathBuf> {
+			path_set.into_iter().filter(is_seen).collect()
+		};
+		let [moved_set, touched_set] = [self.moved_set, self.touched_set].map(kept);
+		Self {
+			moved_unit_set: known_unless(moved_set.is_empty(), self.moved_unit_set),
+			touched_unit_set: known_unless(touched_set.is_empty(), self.touched_unit_set),
+			moved_set,
+			touched_set,
+			..self
+		}
 	}
 
 	pub(crate) fn unexplained_set(&self) -> BTreeSet<PathBuf> {
@@ -112,4 +144,8 @@ impl<'run> Watch<'run> {
 			was_alone: execution.admission.visit.was_alone(),
 		}
 	}
+}
+
+fn known_unless(is_over: bool, unit_set: BTreeSet<Subject>) -> BTreeSet<Subject> {
+	if is_over { BTreeSet::new() } else { unit_set }
 }

@@ -1,9 +1,11 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use once::ContentHash;
 use tree::Stamp;
 
+use crate::witness::is_folder;
 use crate::{Access, Place, Role, Trace};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -16,16 +18,13 @@ pub struct UsedPath {
 }
 
 #[must_use]
-pub fn used_list(
-	trace: &Trace,
-	first_seen_map: &BTreeMap<PathBuf, Stamp>,
-	place: &Place<'_>,
-) -> Vec<UsedPath> {
+pub fn used_list(trace: &Trace, started: SystemTime, place: &Place<'_>) -> Vec<UsedPath> {
 	let changed_folder_set: BTreeSet<&Path> = trace
 		.written_set
 		.iter()
 		.filter_map(|written| written.parent())
 		.collect();
+	let proves_content = |stamp: &Stamp| is_folder(stamp) || stamp.is_old_at(started);
 	trace
 		.access_map
 		.iter()
@@ -38,8 +37,12 @@ pub fn used_list(
 		.map(|(path, access)| UsedPath {
 			access: *access,
 			first_listing: None,
-			first_own: None,
-			first_seen: first_seen_map.get(path).copied(),
+			first_own: trace.first_own_map.get(path).copied(),
+			first_seen: trace
+				.first_seen_map
+				.get(path)
+				.copied()
+				.filter(proves_content),
 			path: path.clone(),
 		})
 		.collect()

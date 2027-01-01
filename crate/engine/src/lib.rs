@@ -3,6 +3,9 @@ mod admission;
 mod attempt;
 mod attempt_series;
 mod blind_copy;
+mod brief_helper;
+#[cfg(test)]
+mod brief_helper_test;
 mod call_program;
 mod cargo_folder;
 mod cargo_target;
@@ -73,6 +76,9 @@ mod leader_start;
 #[cfg(test)]
 mod leader_start_test;
 mod left_out;
+mod leftover_text;
+#[cfg(test)]
+mod leftover_text_test;
 mod line_end;
 #[cfg(test)]
 mod line_end_test;
@@ -126,6 +132,8 @@ mod repair_refusal;
 mod report_document;
 mod report_session;
 mod report_setting;
+mod report_wait;
+mod retrial;
 mod row_end;
 mod ruling;
 mod run;
@@ -149,6 +157,7 @@ mod slot_demand;
 mod slot_demand_test;
 mod slot_holding;
 mod start_mark;
+mod step_end;
 mod step_lane;
 mod step_record;
 mod stopwatch;
@@ -156,6 +165,10 @@ mod stored;
 #[cfg(test)]
 mod test_support;
 mod theme;
+mod trace_report;
+#[cfg(test)]
+mod trace_report_test;
+mod tracing;
 mod unit_flow;
 #[cfg(test)]
 mod unit_flow_test;
@@ -166,6 +179,10 @@ mod unowned_change;
 mod unowned_change_test;
 mod untracked_input;
 mod verdict_end;
+mod watch_learning;
+mod watch_memory;
+#[cfg(test)]
+mod watch_memory_test;
 mod workplace;
 mod worse_exit;
 #[cfg(test)]
@@ -184,7 +201,6 @@ pub use hook_difference::HookDifference;
 pub use hook_run::{HookRequest, run_hook};
 pub use idle_memo::idle_source_list;
 pub use message::{Message, message};
-pub use open_file::open_file_limit;
 pub use private_parent::private_parent;
 pub use problem_exit::problem_exit;
 pub use report_setting::report_setting;

@@ -19,7 +19,8 @@ impl Access {
 		}
 	}
 
-	pub(crate) const fn stronger(self, other: Self) -> Self {
+	#[must_use]
+	pub const fn stronger(self, other: Self) -> Self {
 		if self.strength() < other.strength() {
 			other
 		} else {

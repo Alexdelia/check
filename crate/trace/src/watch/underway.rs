@@ -4,7 +4,7 @@ use crate::watch::effect::{Effect, effect_of};
 use crate::watch::finding::Finding;
 use crate::watch::process_state::{Underway, have_passed, is_alive};
 
-const MANY: usize = 64;
+const FEW: usize = 64;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Order {
@@ -16,6 +16,7 @@ pub(crate) enum Order {
 #[derive(Debug, Default)]
 pub(crate) struct UnderwayMap {
 	is_lost: bool,
+	known_count: usize,
 	last_map: BTreeMap<u32, (Underway, Effect)>,
 }
 
@@ -24,12 +25,7 @@ impl UnderwayMap {
 		if finding_list.is_empty() {
 			return;
 		}
-		let _: Option<_> = self
-			.last_map
-			.insert(one.thread, (one, effect_of(finding_list)));
-		if self.last_map.len() > MANY {
-			self.last_map.retain(|thread, _| is_alive(*thread));
-		}
+		self.enter(one, effect_of(finding_list));
 	}
 
 	pub(crate) fn await_before(
@@ -38,7 +34,7 @@ impl UnderwayMap {
 		has_happened: impl Fn(u32) -> bool,
 	) -> Order {
 		let is_awaited = |other| effect.waits_for(other);
-		if self.is_lost || !self.last_map.values().any(|(_, other)| is_awaited(*other)) {
+		if !self.holds_back(effect) {
 			return Order::Untouched;
 		}
 		let awaited_list: Vec<Underway> = self
@@ -54,7 +50,27 @@ impl UnderwayMap {
 		}
 	}
 
+	fn enter(&mut self, one: Underway, effect: Effect) {
+		let _: Option<_> = self.last_map.insert(one.thread, (one, effect));
+		if self.last_map.len() > self.known_count.saturating_mul(2).max(FEW) {
+			self.last_map.retain(|thread, _| is_alive(*thread));
+			self.known_count = self.last_map.len();
+		}
+	}
+
 	pub(crate) fn forget(&mut self, thread: u32) {
 		let _: Option<_> = self.last_map.remove(&thread);
+	}
+
+	pub(crate) fn holds_back(&self, effect: Effect) -> bool {
+		!self.is_lost
+			&& self
+				.last_map
+				.values()
+				.any(|(_, other)| effect.waits_for(*other))
+	}
+
+	pub(crate) fn look(&mut self, one: Underway) {
+		self.enter(one, Effect::Looks);
 	}
 }

@@ -1,6 +1,5 @@
 use std::cell::RefCell;
 use std::collections::BTreeSet;
-use std::env::split_paths;
 use std::ffi::OsString;
 use std::fs::canonicalize;
 use std::io;
@@ -12,11 +11,13 @@ use std::time::Duration;
 use app::Exit;
 use cli_core::once::Store;
 use clock::{Clock as _, SystemClock};
+use launcher::FileLimit;
 use plan::{
 	Block, CheckChoice, PlanOption, PlanRequest, PlanState, PlannedCheck, ReadyCheck, plan,
 };
 use setting::{Kind, Stage};
 use tokio::runtime::Runtime;
+use trace::{KEPT_FILE_COUNT, Supervisor, probe};
 use verdict::{Subject, VerdictStore};
 use workspace::{Host, OpenRequest, Opening, STORE_FOLDER, Workspace, open};
 
@@ -32,7 +33,7 @@ use crate::unknown_name::{KnownName, unknown_name};
 
 const CARGO_LANE: &str = "cargo";
 const PAUSE: Duration = Duration::from_millis(100);
-const TRACER: &str = "strace";
+const SHARE_OF_KEPT_FILE: u64 = 4;
 
 pub(crate) fn audit_command(
 	argument: &AuditArgument,
@@ -44,7 +45,12 @@ pub(crate) fn audit_command(
 	let name = argument.name.as_str();
 	let request = host.worktree_request(argument.config.path.as_deref());
 	verify_name(argument, host, &request)?;
-	let tracer = tracer(host)?;
+	probe().map_err(|reason| {
+		Failure::new(
+			Exit::Unavailable,
+			format!("cannot trace what {name} reads: {reason}"),
+		)
+	})?;
 	let workspace = opened(host, &request, clock, runtime, screen)?;
 	let planned = planned(name, host, clock, &workspace)?;
 	let ready = match &planned.state {
@@ -69,7 +75,9 @@ pub(crate) fn audit_command(
 		root: &root,
 		tree: &workspace.listing.tree,
 	};
-	let step = run.step(&tracer);
+	let supervisor = Supervisor::open(folder.trace(), kept_file_count())
+		.map_err(|error| Failure::at(folder.trace(), &error))?;
+	let step = run.step(&supervisor);
 	let judgment = runtime()
 		.and_then(|started| started.block_on(run.judged(&step)))
 		.map_err(|error| Failure::new(Exit::OsError, format!("cannot run {name}: {error}")))?;
@@ -84,6 +92,12 @@ pub(crate) fn audit_command(
 	}
 	let result = declared(&planned, ready).compared(&step.read_list.take());
 	told(name, &result, screen)
+}
+
+fn kept_file_count() -> usize {
+	usize::try_from(FileLimit::raised().own.div_euclid(SHARE_OF_KEPT_FILE))
+		.unwrap_or(usize::MAX)
+		.min(KEPT_FILE_COUNT)
 }
 
 fn blocked(name: &str, block: &Block) -> Failure {
@@ -219,21 +233,6 @@ fn planned(
 		.into_iter()
 		.find(|planned| planned.check.name == name)
 		.ok_or_else(|| Failure::usage(format!("no check is named '{name}'")))
-}
-
-fn tracer(host: &ProcessHost) -> Result<PathBuf, Failure> {
-	host.caller
-		.variable("PATH")
-		.into_iter()
-		.flat_map(split_paths)
-		.map(|folder| folder.join(TRACER))
-		.find(|program| program.is_file())
-		.ok_or_else(|| {
-			Failure::new(
-				Exit::Unavailable,
-				format!("{TRACER} is not on the PATH, an audit needs it"),
-			)
-		})
 }
 
 fn verify_name(

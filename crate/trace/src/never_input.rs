@@ -7,6 +7,8 @@ const FILE_LIST: [&[u8]; 2] = [b"/etc/ld-nix.so.preload", b"/etc/ld.so.cache"];
 
 const FOLDER_LIST: [&[u8]; 5] = [b"/dev", b"/proc", b"/run/nscd", b"/sys", b"/var/run/nscd"];
 
+const SHARED_MEMORY: &[u8] = b"/dev/shm";
+
 const STORE: &[u8] = b"/nix/store/";
 
 pub(crate) fn is_behind_a_process(path: &[u8]) -> bool {
@@ -36,8 +38,11 @@ pub(crate) fn is_never_input(path: &[u8]) -> bool {
 fn is_left_out(path: &[u8]) -> bool {
 	path.starts_with(STORE)
 		|| FILE_LIST.contains(&path)
-		|| FOLDER_LIST.iter().any(|folder| {
-			path.strip_prefix(*folder)
-				.is_some_and(|rest| matches!(rest.first(), None | Some(b'/')))
-		})
+		|| (FOLDER_LIST.iter().any(|folder| is_within(path, folder))
+			&& !is_within(path, SHARED_MEMORY))
+}
+
+fn is_within(path: &[u8], folder: &[u8]) -> bool {
+	path.strip_prefix(folder)
+		.is_some_and(|rest| matches!(rest.first(), None | Some(b'/')))
 }

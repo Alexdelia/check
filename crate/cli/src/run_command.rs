@@ -3,7 +3,8 @@ use std::path::{Path, PathBuf};
 
 use app::{Context, Exit};
 use clock::{Clock as _, SystemClock};
-use engine::{EngineHost, Output, RunOption, RunRequest, TypedScope, open_file_limit};
+use engine::{EngineHost, Output, RunOption, RunRequest, TypedScope};
+use launcher::FileLimit;
 use plan::{CheckChoice, PlanOption};
 use setting::Stage;
 use ui::OutputOption;
@@ -42,8 +43,8 @@ pub(crate) fn run_command(
 		cache: &cache,
 		caller: &host.caller,
 		capture: host.capture,
+		file_limit: Some(FileLimit::raised()),
 		has_terminal: host.has_terminal,
-		open_file_limit: open_file_limit(),
 		running: host.running.as_ref(),
 		started: clock.elapsed(),
 	};

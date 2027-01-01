@@ -24,6 +24,7 @@ fn is_kept(sandbox: &Sandbox, path: PathBuf, wanted: Access) -> bool {
 	let plan = sandbox.plan_of(&workspace);
 	let end = plan.check_list[0]
 		.keep_recorded(&RecordedRun {
+			counts_whole_tree: false,
 			now: LATER,
 			outcome: RecordedOutcome::Passed,
 			run_folder_list: &[],
