@@ -54,6 +54,7 @@ impl Snapshot {
 		let listing = worktree::listed_tree(
 			&git.with_root(self.root.clone()),
 			Some(&kept_index(&self.directory)),
+			None,
 		)?;
 		if self.link_map.is_empty() {
 			return Ok(listing);
@@ -62,10 +63,10 @@ impl Snapshot {
 			let original = self.tracked.get(path).filter(|_| self.is_led(path));
 			(path.to_path_buf(), *original.unwrap_or(entry))
 		});
-		Ok(WorktreeListing {
-			tree: Tree::from_entry_list(entry_list.collect()),
-			..listing
-		})
+		Ok(WorktreeListing::new(
+			Tree::from_entry_list(entry_list.collect()),
+			listing.untracked_set.clone(),
+		))
 	}
 
 	pub fn open(git: &Git<'_>, tree: &ObjectId, directory: &Path) -> Result<Self, GitError> {

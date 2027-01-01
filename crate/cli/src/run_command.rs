@@ -115,6 +115,7 @@ fn opened(run: &RunArgument, setting: SettingRequest) -> OpenRequest {
 			(None, true) => BaseRule::Head,
 			(None, false) => BaseRule::Configured,
 		},
+		is_forced: run.selection.force,
 		is_full: run.selection.full,
 		setting,
 		target: match (&run.target.commit, run.target.staged) {

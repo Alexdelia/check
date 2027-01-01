@@ -11,6 +11,8 @@ mod found_setting;
 #[cfg(test)]
 mod isolated_capture;
 #[cfg(test)]
+mod listing;
+#[cfg(test)]
 mod message_setting;
 #[cfg(test)]
 mod moved_file;

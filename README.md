@@ -137,7 +137,7 @@ Top level: `base`, `check`, `exclude`, `extend`, `hook.fix`, `minimum_version`, 
 | `directory` | where the command runs |
 | `stage` | `commit`, `push`, `manual`, `message` |
 | `env`, `pass_env` | variables set (`{root}`, `{tmp}` are replaced), variables let through from the caller by name or pattern |
-| `cache` | `false`, or how long a pass is good: `"24h"` |
+| `cache` | `false`, or how long a pass is good: `"24h"`; it ends up to a 16th of that time earlier |
 | `network` | the result depends on the outside world |
 | `timeout`, `lane`, `after` | time limit, never at the same time, order |
 | `slot` | most processor slots it takes; without it a cargo preset starts with 4 and takes free ones, 1/4 of them stay free |
@@ -243,6 +243,7 @@ A result is reused only when all of this is the same: content of the inputs, con
 - a Rust file that nothing compiles is `KO`: `compiled by nothing: src/a.rs`, see [doc/verdict.md](doc/verdict.md#a-rust-file-that-nothing-compiles)
 - Rust tests: 1 result per test binary, only binaries whose inputs changed run again
 - the same work asked twice at the same time runs once, the second waits for it, as long as the first one may take; a run that waits for another one says so after 10 s. A time out of the first is no answer for a run that may wait longer
+- which files there are is remembered per worktree and `git` program: `git status` is asked only about names not seen before, and as a whole after an update of `check`, after a change of `.gitignore` or of the git configuration, in a repository with another one inside that is no submodule, and on a file system that is not local (NFS, FUSE). `check --force` asks for everything again, `check doctor` compares both, row `listing`
 - results lie in `~/.cache/check` (`XDG_CACHE_HOME`, `CHECK_CACHE_DIR`); without a home that can be written, in the `.git` folder, and the copies of a commit that is judged in the temporary folder (`TMPDIR`, or `/tmp` and `/var/tmp` when that lies in a repository); without both, nothing is stored and 1 warning says so
 
 ## Environment of a check

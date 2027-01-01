@@ -51,6 +51,14 @@ pub(crate) fn is_behind_symlink(root: &Path, path: &Path) -> bool {
 		.any(|parent| parent != Path::new("") && root.join(parent).is_symlink())
 }
 
+pub(crate) fn kind_of(metadata: &Metadata) -> Option<EntryKind> {
+	if metadata.is_symlink() {
+		Some(EntryKind::Symlink)
+	} else {
+		metadata.is_file().then(|| file_kind(metadata))
+	}
+}
+
 pub(crate) fn read(root: &Path, path: &Path) -> io::Result<OnDisk> {
 	if is_behind_symlink(root, path) {
 		return Ok(OnDisk::Absent);

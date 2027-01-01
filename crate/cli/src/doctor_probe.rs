@@ -15,6 +15,7 @@ use ui::{Label, Prose, label, prose};
 use workspace::{OpenErrorKind, ProjectPlace};
 
 use crate::cache_place::{CACHE_VARIABLE, nowhere};
+use crate::doctor_listing::listing_status;
 use crate::environment_status::environment_status_list;
 use crate::failure::Failure;
 use crate::hook_command::{hook_directory, state_name};
@@ -94,6 +95,7 @@ pub(crate) fn probe_list(host: &ProcessHost) -> Vec<Box<dyn Probe>> {
 	list.push(answer(label!("cache"), cache_status(host)));
 	list.push(answer(label!("config"), config_status(host)));
 	list.push(answer(label!("hook"), hook_status(host)));
+	list.extend(listing_status(host).map(|status| answer(label!("listing"), status)));
 	list.extend(
 		environment_status_list(host)
 			.into_iter()

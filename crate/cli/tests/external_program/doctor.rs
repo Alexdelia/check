@@ -47,3 +47,18 @@ fn a_cache_folder_that_cannot_be_written_is_an_error() {
 	);
 	assert_ne!(doctor.code, Some(0_i32), "{doctor:?}");
 }
+
+#[test]
+fn listing_is_compared_with_the_one_of_git() {
+	let project = Project::sample();
+	project.write("later.txt", "later\n");
+	for round in ["first", "from memory"] {
+		let doctor = project.check(&["doctor"]);
+		assert_eq!(doctor.code, Some(0_i32), "{round} {doctor:?}");
+		assert!(
+			format!("{doctor:?}").contains("listing"),
+			"{round} {doctor:?}"
+		);
+		assert!(!doctor.error.contains("not as git lists it"), "{doctor:?}");
+	}
+}

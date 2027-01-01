@@ -44,8 +44,8 @@ fn each_change_is_told_100_milliseconds_later_and_never_by_an_unknown_file_syste
 		(1_000_000, 100, false),
 		(1_000_000, 101, true),
 		(0, 101, false),
-		(0, 1_099, false),
-		(0, 1_100, true),
+		(0, 1_999, false),
+		(0, 2_000, true),
 	] {
 		for (file_system, expected) in [
 			(FileSystem::InMemory, is_told),

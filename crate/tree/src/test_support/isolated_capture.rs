@@ -1,3 +1,4 @@
+use std::env;
 use std::ffi::OsString;
 use std::io;
 use std::path::PathBuf;
@@ -13,12 +14,16 @@ const IDENTITY_LIST: [(&str, &str); 8] = [
 	("GIT_COMMITTER_EMAIL", "committer@example.invalid"),
 	("GIT_COMMITTER_NAME", "committer"),
 	("GIT_CONFIG_NOSYSTEM", "1"),
-	("GIT_CONFIG_GLOBAL", "/dev/null"),
+	(USER_CONFIG, "/dev/null"),
 ];
+
+const SEARCH_PATH: &str = "PATH";
+const USER_CONFIG: &str = "GIT_CONFIG_GLOBAL";
 
 #[derive(Debug)]
 pub(crate) struct IsolatedCapture {
 	call_list: Mutex<Vec<Call>>,
+	has_user_config: bool,
 	home: PathBuf,
 	inherited_list: Vec<(String, OsString)>,
 }
@@ -42,9 +47,37 @@ impl IsolatedCapture {
 	pub(crate) const fn new(home: PathBuf) -> Self {
 		Self {
 			call_list: Mutex::new(Vec::new()),
+			has_user_config: false,
 			home,
 			inherited_list: Vec::new(),
 		}
+	}
+
+	pub(crate) fn variable(&self, name: &str) -> Option<OsString> {
+		self.variable_list()
+			.into_iter()
+			.rev()
+			.find_map(|(known, value)| (known == name).then_some(value))
+			.or_else(|| env::var_os(name).filter(|_| name == SEARCH_PATH))
+	}
+
+	fn variable_list(&self) -> Vec<(String, OsString)> {
+		let place_list = [
+			("HOME", self.home.clone()),
+			("XDG_CONFIG_HOME", self.home.join("config")),
+		];
+		IDENTITY_LIST
+			.into_iter()
+			.filter(|(name, _)| !(self.has_user_config && *name == USER_CONFIG))
+			.map(|(name, value)| (name.to_owned(), OsString::from(value)))
+			.chain(place_list.map(|(name, value)| (name.to_owned(), value.into_os_string())))
+			.chain(self.inherited_list.iter().cloned())
+			.collect()
+	}
+
+	pub(crate) const fn with_user_config(mut self) -> Self {
+		self.has_user_config = true;
+		self
 	}
 }
 
@@ -55,21 +88,13 @@ impl Capture for IsolatedCapture {
 			.unwrap_or_else(PoisonError::into_inner)
 			.push(call.clone());
 		let argv = call.argv();
-		let bare = Call::new(argv[0], call.directory())
-			.argument_list(argv.iter().skip(1))
-			.with_stdin(call.stdin())
-			.env("HOME", &self.home)
-			.env("XDG_CONFIG_HOME", self.home.join("config"));
-		let isolated = IDENTITY_LIST
-			.into_iter()
-			.fold(bare, |isolated, (name, value)| isolated.env(name, value));
-		let inheriting = self
-			.inherited_list
-			.iter()
-			.fold(isolated, |inheriting, variable| {
-				inheriting.env(&variable.0, &variable.1)
-			});
-		System.run(&call.env_list().iter().fold(inheriting, |wired, setting| {
+		let isolated = self.variable_list().into_iter().fold(
+			Call::new(argv[0], call.directory())
+				.argument_list(argv.iter().skip(1))
+				.with_stdin(call.stdin()),
+			|isolated, (name, value)| isolated.env(&name, value),
+		);
+		System.run(&call.env_list().iter().fold(isolated, |wired, setting| {
 			match setting.value.as_ref() {
 				Some(value) => wired.env(&setting.name, value),
 				None => wired.env_remove(&setting.name),

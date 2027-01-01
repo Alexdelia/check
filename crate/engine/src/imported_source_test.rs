@@ -11,10 +11,7 @@ fn foreign(
 	disk_list: &[(&str, &str)],
 	untracked: &str,
 ) -> Option<ForeignCode> {
-	let disk = WorktreeListing {
-		tree: tree(disk_list),
-		untracked_set: [PathBuf::from(untracked)].into(),
-	};
+	let disk = WorktreeListing::new(tree(disk_list), [PathBuf::from(untracked)].into());
 	let imported = ImportedSource {
 		label: ".venv".to_owned(),
 		source: source.into(),

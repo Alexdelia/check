@@ -59,12 +59,12 @@ fn stamp_is_old_100_milliseconds_after_its_change() {
 }
 
 #[test]
-fn stamp_of_a_whole_second_is_old_when_that_second_is_over() {
+fn stamp_in_whole_seconds_is_old_after_2_seconds() {
 	let whole = changed_at("1000,0");
-	for young in [1_000_100, 1_000_999, 1_001_099] {
+	for young in [1_000_100, 1_000_999, 1_001_100, 1_001_999] {
 		assert!(!whole.is_old_at(moment(young)), "{young}");
 	}
-	assert!(whole.is_old_at(moment(1_001_100)));
+	assert!(whole.is_old_at(moment(1_002_000)));
 	assert!(changed_at("1000,1").is_old_at(moment(1_000_101)));
 }
 

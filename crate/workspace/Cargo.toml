@@ -11,6 +11,7 @@ name = "workspace"
 
 [dependencies]
 capture.workspace = true
+clock.workspace = true
 environment.workspace = true
 lockfile.workspace = true
 once.workspace = true
