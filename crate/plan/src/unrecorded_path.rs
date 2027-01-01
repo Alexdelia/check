@@ -1,6 +1,5 @@
 use std::env;
 use std::ffi::OsString;
-use std::fs;
 use std::iter;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
@@ -42,8 +41,6 @@ impl UnrecordedPath {
 			home: self.home.clone(),
 			repository_list: iter::once(place.join(REPOSITORY))
 				.chain(self.repository_list.iter().cloned())
-				.flat_map(|folder| [fs::canonicalize(&folder).ok(), Some(folder)])
-				.flatten()
 				.collect(),
 			stamp_table: Arc::clone(&self.stamp_table),
 		}

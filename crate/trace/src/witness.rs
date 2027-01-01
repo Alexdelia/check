@@ -5,6 +5,7 @@ use tree::Stamp;
 pub(crate) struct Witness<'seen> {
 	pub first: Option<&'seen Stamp>,
 	pub known: Option<&'seen Stamp>,
+	pub own: Option<&'seen Stamp>,
 	pub told: Option<&'seen Stamp>,
 }
 
@@ -18,8 +19,14 @@ impl Witness<'_> {
 	}
 
 	pub(crate) fn is_turned(&self, own: &Stamp) -> bool {
+		let is_other = |stamp: &Stamp| stamp != own;
 		self.told
-			.is_some_and(|stamp| is_link(stamp) && stamp != own)
+			.filter(|stamp| is_link(stamp))
+			.is_some_and(is_other)
+			|| self
+				.own
+				.filter(|stamp| is_link(stamp) || is_link(own))
+				.is_some_and(is_other)
 	}
 }
 

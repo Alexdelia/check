@@ -90,6 +90,18 @@ fn state_seen_through_a_link_to_the_git_folder_is_never_stored() {
 }
 
 #[test]
+fn state_behind_a_git_folder_that_is_a_link_is_never_stored() {
+	let sandbox = Sandbox::new(SETTING, &[]);
+	let store = sandbox.path("store");
+	fs::rename(sandbox.root.join(".git"), &store).unwrap();
+	symlink(&store, sandbox.root.join(".git")).unwrap();
+	for name in ["MERGE_HEAD", "index"] {
+		assert!(!is_kept(&sandbox, store.join(name), Access::Read), "{name}");
+	}
+	assert!(is_kept(&sandbox, store, Access::Stat));
+}
+
+#[test]
 fn worktree_inside_the_git_folder_is_no_state_of_it() {
 	let sandbox = with_git_folder_elsewhere().in_worktree("store/inner");
 	for name in ["config", "worktrees/inner/HEAD"] {

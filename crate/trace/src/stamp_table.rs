@@ -97,7 +97,11 @@ impl StampTable {
 	fn is_moved(&self, used: &UsedPath) -> bool {
 		let own = match fs::symlink_metadata(&used.path) {
 			Ok(own) => own,
-			Err(error) => return used.access != Access::Absent || !is_missing(&error),
+			Err(error) => {
+				return used.access != Access::Absent
+					|| used.first_seen.is_some()
+					|| !is_missing(&error);
+			}
 		};
 		let followed = if own.is_symlink() {
 			fs::metadata(&used.path)
@@ -223,6 +227,7 @@ impl StampTable {
 		Witness {
 			first: used.first_seen.as_ref(),
 			known: self.known(&used.path).map(|known| &known.stamp),
+			own: used.first_own.as_ref(),
 			told: self.seen_map.get(used.path.as_os_str().as_bytes()),
 		}
 	}

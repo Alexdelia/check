@@ -46,6 +46,7 @@ fn used(sandbox: &Sandbox, name: &str, access: Access) -> UsedPath {
 	UsedPath {
 		access,
 		first_listing: listing_hash(&sandbox.path(name)).ok(),
+		first_own: None,
 		first_seen: stamp(sandbox, name),
 		path: sandbox.path(name),
 	}
@@ -189,6 +190,7 @@ fn absent_name_moved_when_it_is_there() {
 	let absent = |name: &str| UsedPath {
 		access: Access::Absent,
 		first_listing: None,
+		first_own: None,
 		first_seen: None,
 		path: sandbox.path(name),
 	};

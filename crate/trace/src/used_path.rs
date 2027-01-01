@@ -10,6 +10,7 @@ use crate::{Access, Place, Role, Trace};
 pub struct UsedPath {
 	pub access: Access,
 	pub first_listing: Option<ContentHash>,
+	pub first_own: Option<Stamp>,
 	pub first_seen: Option<Stamp>,
 	pub path: PathBuf,
 }
@@ -37,6 +38,7 @@ pub fn used_list(
 		.map(|(path, access)| UsedPath {
 			access: *access,
 			first_listing: None,
+			first_own: None,
 			first_seen: first_seen_map.get(path).copied(),
 			path: path.clone(),
 		})
