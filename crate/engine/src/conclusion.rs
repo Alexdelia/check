@@ -43,9 +43,12 @@ impl<'run> Conclusion<'run> {
 		doubtful_set: &BTreeSet<Subject>,
 	) -> LocalFuture<'run, AttemptEnd> {
 		let settled = self.judged.without(doubtful_set);
-		let next = attempt.settled_by(self.job.ready, &settled.judgment);
+		let settling = attempt
+			.clone()
+			.settled_by(self.job.ready, &settled.judgment);
 		Box::pin(async move {
-			kept_part(self.job, self.execution, settled).await;
+			let is_kept = kept_part(self.job, self.execution, settled).await;
+			let next = if is_kept { settling } else { attempt };
 			Renewal {
 				attempt: next,
 				original: self.job.original,
@@ -86,7 +89,7 @@ impl<'run> Conclusion<'run> {
 			remembered_change(self.job, &self.movement, &BTreeSet::new()).await;
 			if self.outcome == Outcome::Broken {
 				kept_ended(self.job, self.execution).await;
-				share(self.job, &self.end, None).await;
+				share(self.job, self.execution, &self.end, None).await;
 				return AttemptEnd::ended(self.end);
 			}
 			if self.outcome == Outcome::Passed {

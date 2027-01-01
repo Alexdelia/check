@@ -6,12 +6,15 @@ use super::draft::Draft;
 use super::hook_file::HookFile;
 use super::known_hook::KnownHook;
 use super::repository_view::RepositoryView;
-use super::source_hook::{SourceFile, SourceHook};
+use super::source_file::{SOURCE_NAME, SourceFile};
+use super::source_hook::SourceHook;
 use super::text_pattern::text_pattern_check;
 use super::tool_translation::{note_wrapper, put_preset, put_valid, translate_tool};
 use super::tool_use::ToolUse;
 use super::treefmt::formatter_use_list;
 
+const BARE_LIST_CAUSE: &str =
+	"its hooks stand in a list without `repos:`, pre-commit itself reads that no more";
 const DEFAULT_LARGE_KILOBYTE: i64 = 500;
 const FOREIGN_LANGUAGE_LIST: [&str; 3] = ["docker", "docker_image", "fail"];
 const LARGE_FILE: &str = "large-file";
@@ -21,7 +24,6 @@ const MESSAGE_CAUSE: &str =
 const PATTERN_LANGUAGE: &str = "pygrep";
 const REMOTE_CAUSE: &str = "what its `entry` is stands only in its repository: write a check with `command`, or with the preset pattern";
 const RUNNABLE_LANGUAGE_LIST: [&str; 4] = ["script", "system", "unsupported", "unsupported_script"];
-pub(super) const SOURCE_NAME: &str = ".pre-commit-config.yaml";
 const TREEFMT: &str = "treefmt";
 const UNKNOWN_CAUSE: &str =
 	"no preset does its work and its command is not in this file: write a check with `command`";
@@ -32,6 +34,9 @@ pub(crate) fn translate_file(source: &SourceFile, view: &RepositoryView, draft: 
 			"files",
 			format!("the pattern {pattern} for every hook is not kept"),
 		);
+	}
+	if source.is_bare_list {
+		draft.note(SOURCE_NAME, BARE_LIST_CAUSE);
 	}
 	for lost in &source.lost_list {
 		draft.is_unread = true;

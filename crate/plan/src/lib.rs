@@ -30,6 +30,8 @@ mod linked_value;
 mod literal_input;
 mod message_unit;
 mod missing_program;
+#[cfg(test)]
+mod module_scope_test;
 mod named_file;
 #[cfg(test)]
 mod named_file_test;
@@ -44,6 +46,9 @@ mod outside_package_test;
 mod outside_removed_test;
 #[cfg(test)]
 mod outside_scope_test;
+mod outward_input;
+#[cfg(test)]
+mod outward_input_test;
 mod own_change;
 mod parallel;
 mod part_draft;
@@ -64,6 +69,10 @@ mod reason;
 #[cfg(test)]
 mod recall_test;
 mod recipe_file;
+#[cfg(test)]
+mod recorded_content_test;
+#[cfg(test)]
+mod recorded_folder_test;
 mod recorded_memory;
 #[cfg(test)]
 mod recorded_outside_test;
@@ -91,14 +100,18 @@ mod unit;
 mod unit_key;
 mod unread_store;
 mod unrecorded_path;
+#[cfg(test)]
+mod unrecorded_path_test;
 mod watched_folder;
 #[cfg(test)]
 mod watched_folder_test;
 mod why;
 mod work;
+mod worktree_stamp;
 
 pub use basis::Basis;
 pub use outside_memory::OutsideMemory;
+pub use outward_input::{OutwardDifference, OutwardInput};
 pub use plan::{Plan, plan};
 pub use plan_request::{PlanOption, PlanRequest};
 pub use plan_state::{Block, PlanState, SkipReason};

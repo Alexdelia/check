@@ -1,4 +1,3 @@
-use super::init_command::drafted;
 use crate::test_support::sample_repository::SampleRepository;
 use crate::test_support::translated_hook::{SOURCE, translated};
 
@@ -93,7 +92,7 @@ repos:
     exclude: ^vendor/
 ";
 	let sample = SampleRepository::new(&[(SOURCE, source), ("a.x", "x\n")], &["lint"]);
-	let (draft, _) = drafted(&sample.view);
+	let (draft, _) = sample.drafted();
 	assert!(
 		draft
 			.text()
@@ -188,7 +187,7 @@ fn a_folder_and_a_type_are_1_pattern() {
 fn a_pattern_for_every_hook_is_said() {
 	let source = "files: ^src/\nrepos: []\n";
 	let sample = SampleRepository::new(&[(SOURCE, source)], &[]);
-	let (draft, _) = drafted(&sample.view);
+	let (draft, _) = sample.drafted();
 	assert!(
 		draft.note_list.iter().any(|note| note.subject == "files"),
 		"{draft:?}"

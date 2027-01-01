@@ -1,4 +1,4 @@
-use crate::init::{Note, drafted};
+use crate::init::Note;
 use crate::test_support::sample_repository::SampleRepository;
 
 pub(crate) const SOURCE: &str = ".pre-commit-config.yaml";
@@ -20,7 +20,7 @@ pub(crate) fn translated(
 	let source = format!("repos:\n- repo: local\n  hooks:\n{hook_text}");
 	let whole = [file_list, &[(SOURCE, source.as_str())]].concat();
 	let sample = SampleRepository::new(&whole, program_list);
-	let (draft, _) = drafted(&sample.view);
+	let (draft, _) = sample.drafted();
 	Translated {
 		left_out_list: draft.left_out_list.iter().map(Note::line).collect(),
 		missing_list: draft

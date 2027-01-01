@@ -65,8 +65,12 @@ impl<'plan> NamedPart<'plan> {
 		name: &str,
 	) -> io::Result<Vec<PathBuf>> {
 		let mut found_list = Vec::new();
+		let root = self.survey.survey.view.worktree;
 		let mut text_list = Vec::new();
 		for path in run_folder.outside_list(name) {
+			if let Ok(outward) = path.strip_prefix(root) {
+				let _: bool = draft.outward.path_set.insert(outward.to_path_buf());
+			}
 			if !self.config_set.contains(&path)
 				&& let Some(text) = self.survey.survey.disk_file.value(&path)?
 			{

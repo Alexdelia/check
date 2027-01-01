@@ -3,7 +3,7 @@ use std::path::Path;
 
 use crate::RULE_TEXT;
 
-const WITHOUT_RULE_LIST: [&str; 2] = ["lib.rs", "rule_text.rs"];
+const WITHOUT_RULE_LIST: [&str; 4] = ["lib.rs", "rule_text.rs", "test_support", "test_support.rs"];
 
 #[test]
 fn text_of_every_file_that_decides_is_told() {

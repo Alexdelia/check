@@ -3,20 +3,27 @@ use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, BufReader};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use capture::{Call, Capture as _, Captured, System};
 use tempfile::TempDir;
-use trace::{Place, RecordedInput, Trace, tracer_argument_list};
+use trace::{
+	Access, Place, ProjectRoot, RecordedInput, Report, Role, StampTable, Supervisor, Trace,
+	tracer_argument_list,
+};
 
-use crate::program::program_on_path;
+use crate::program::{launcher, program_on_path};
 
+const EXCLUDE_FILE: &str = "info/exclude";
 const IGNORED_LIST: [&str; 3] = [".git", "home", "ignored"];
 const NOTHING: &str = ":";
 
 pub(crate) struct Project {
 	_folder: TempDir,
+	report: Mutex<Option<Report>>,
 	root: PathBuf,
 	shell: PathBuf,
+	supervisor: Option<Supervisor>,
 	trace_file: PathBuf,
 	tracer: PathBuf,
 }
@@ -44,8 +51,10 @@ impl Project {
 		let top = folder.path().canonicalize().unwrap();
 		let project = Self {
 			_folder: folder,
+			report: Mutex::new(None),
 			root: top.join("project"),
 			shell: program_on_path("bash"),
+			supervisor: None,
 			trace_file: top.join("trace"),
 			tracer: program_on_path("strace"),
 		};
@@ -62,6 +71,10 @@ impl Project {
 	}
 
 	pub(crate) fn read_trace(&self) -> io::Result<Trace> {
+		if self.supervisor.is_some() {
+			let report = self.report();
+			return report.trace.map_err(io::Error::other);
+		}
 		let file = File::open(&self.trace_file)?;
 		Trace::read(BufReader::new(file), &self.root)
 	}
@@ -74,6 +87,10 @@ impl Project {
 		fs::remove_file(self.path(name)).unwrap();
 	}
 
+	pub(crate) fn report(&self) -> Report {
+		self.report.lock().unwrap().take().unwrap()
+	}
+
 	pub(crate) fn run_shell(&self, argument_list: &[&str]) -> Captured {
 		System
 			.run(&self.call(&self.shell).argument_list(argument_list))
@@ -84,6 +101,18 @@ impl Project {
 		&self.shell
 	}
 
+	pub(crate) fn stop_watching(&mut self) {
+		self.supervisor = None;
+	}
+
+	pub(crate) fn supervisor(&self) -> &Supervisor {
+		self.supervisor.as_ref().unwrap()
+	}
+
+	pub(crate) fn top(&self) -> &Path {
+		self.root.parent().unwrap()
+	}
+
 	pub(crate) fn trace(&self, argument_list: &[&str]) -> Trace {
 		let captured = self.traced(argument_list);
 		assert!(captured.passed(), "{text}", text = captured.error_text());
@@ -91,6 +120,9 @@ impl Project {
 	}
 
 	pub(crate) fn traced(&self, argument_list: &[&str]) -> Captured {
+		if self.supervisor.is_some() {
+			return self.watched(argument_list);
+		}
 		System
 			.run(
 				&self
@@ -114,18 +146,71 @@ impl Project {
 		self.with_place(|place| RecordedInput::new(trace, place))
 	}
 
+	pub(crate) fn watched(&self, argument_list: &[&str]) -> Captured {
+		self.watched_program(&self.shell, argument_list)
+	}
+
+	pub(crate) fn watched_program(&self, program: &Path, argument_list: &[&str]) -> Captured {
+		self.watched_under(&[], program, argument_list)
+	}
+
+	pub(crate) fn watched_under(
+		&self,
+		outer_list: &[OsString],
+		program: &Path,
+		argument_list: &[&str],
+	) -> Captured {
+		let mut supervised = self.supervisor().expect(false);
+		let mut word_list = outer_list.to_vec();
+		word_list.push(launcher().into_os_string());
+		word_list.extend_from_slice(supervised.word_list());
+		let call = self
+			.call(Path::new(&word_list[0]))
+			.argument_list(&word_list[1..])
+			.argument(program.as_os_str())
+			.argument_list(argument_list);
+		let captured = System.run(&call).unwrap();
+		let _left: Vec<u32> = supervised.left_after_the_command();
+		*self.report.lock().unwrap() = Some(supervised.report());
+		captured
+	}
+
+	pub(crate) fn with_each_tracer() -> [Self; 2] {
+		[Self::with_tracer(), Self::with_supervisor()]
+	}
+
 	fn with_place<Output>(&self, act: impl FnOnce(&Place<'_>) -> Output) -> Output {
 		let ignored = |path: &Path| {
 			IGNORED_LIST
 				.iter()
 				.any(|name| path.starts_with(self.path(name)))
 		};
-		act(&Place {
-			fixed: &|_| false,
-			ignored: &ignored,
-			root: &self.root,
-			tracked: &|_| None,
-		})
+		let root = ProjectRoot::new(&self.root);
+		let role = |path: &Path, _: Access| {
+			let name = root.name(path);
+			if ignored(path) && !name.ends_with(EXCLUDE_FILE) {
+				Role::Never
+			} else if name.is_relative() {
+				Role::Tree {
+					id: None,
+					path: name,
+				}
+			} else {
+				Role::Environment(name)
+			}
+		};
+		let table = StampTable::default();
+		act(&Place::new(&self.root, &role, &|path, metadata| {
+			table.content(path, metadata)
+		}))
+	}
+
+	pub(crate) fn with_supervisor() -> Self {
+		let mut project = Self::new();
+		let folder = project.root.with_file_name("meeting");
+		fs::create_dir_all(&folder).unwrap();
+		project.supervisor = Some(Supervisor::open(&folder).unwrap());
+		project
 	}
 
 	pub(crate) fn with_tracer() -> Self {

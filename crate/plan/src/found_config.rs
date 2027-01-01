@@ -7,6 +7,7 @@ use workspace::is_in_store;
 use crate::check_survey::CheckSurvey;
 use crate::part_draft::{PartDraft, part_name};
 use crate::project_value::{ProjectValue, Reach};
+use crate::repo_path::inside;
 
 const CONFIG: &str = "config";
 const PLACE_SEPARATOR: &str = ", ";
@@ -29,9 +30,13 @@ pub(crate) struct FoundConfig<'plan> {
 impl<'plan> FoundConfig<'plan> {
 	fn add_above(&self, draft: &mut PartDraft) -> io::Result<()> {
 		let survey = self.survey.survey;
+		draft
+			.outward
+			.above_set
+			.extend(self.above_set.iter().map(|name| name.to_path_buf()));
 		for name in &self.above_set {
 			let mut found = Vec::new();
-			for folder in survey.view.place.ancestors().skip(1) {
+			for folder in survey.view.worktree.ancestors().skip(1) {
 				found.extend(survey.disk_file.value(&folder.join(name))?);
 			}
 			if !found.is_empty() {
@@ -173,6 +178,9 @@ pub(crate) fn add_given_config(
 		.map_or(&[][..], |tool| &tool.config_path_list);
 	for given in given_list {
 		let path = given.strip_prefix(root).unwrap_or(given);
+		if inside(Path::new(""), path).is_none() && path.is_relative() {
+			let _: bool = draft.outward.path_set.insert(path.to_path_buf());
+		}
 		let is_found = if path.is_absolute() {
 			let found = survey.survey.disk_file.value(path)?;
 			let is_there = found.is_some();

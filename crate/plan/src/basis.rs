@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use environment::{CheckEnvironment, Place};
 use setting::PartialExclude;
+use trace::StampTable;
 use workspace::{Target, Workspace};
 
 use crate::PlanOption;
@@ -40,6 +41,7 @@ impl Basis {
 		workspace: &Workspace,
 		environment: &CheckEnvironment,
 		own_change_set: BTreeSet<PathBuf>,
+		stamp_table: &Arc<StampTable>,
 	) -> Self {
 		let variable_list = environment.variable_list(&Place {
 			home: Path::new(PRIVATE_FOLDER),
@@ -55,7 +57,7 @@ impl Basis {
 			is_narrowed: false,
 			message: message(workspace),
 			own_change_set,
-			unrecorded: UnrecordedPath::new(workspace, &variable_list),
+			unrecorded: UnrecordedPath::new(workspace, &variable_list, Arc::clone(stamp_table)),
 			variable_set: named
 				.chain(environment.project_program_list.iter().cloned())
 				.collect(),

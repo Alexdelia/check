@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use setting::{ScanMemory as _, ScanQuestion};
+use setting::{ScanMemory as _, ScanQuestion, SourceQuestion};
 
 use crate::scan_store::ScanStore;
 use crate::test_support::{PlainFolder, disk_view};
@@ -97,4 +97,31 @@ fn source_behind_a_link_is_never_kept() {
 
 	assert_eq!(recalled(&place, &[], false), None);
 	assert!(!place.path("cache").exists());
+}
+
+#[test]
+fn each_source_has_an_answer_of_its_own() {
+	let place = PlainFolder::new(&[("a.rs", "a"), ("b.rs", "b"), ("real", "c")]);
+	place.link("c.rs", "real");
+	let path_list = ["a.rs", "b.rs", "c.rs"].map(Path::new);
+	let question = SourceQuestion {
+		rule_text_list: &["rule"],
+		source_list: &path_list,
+	};
+	let recalled = || with_store(&place, &[], false, |store, _| store.recall_each(&question));
+	assert_eq!(recalled(), [None, None, None]);
+	with_store(&place, &[], false, |store, _| {
+		store.keep_each(&question, &[Some(b"1".to_vec()), None, Some(b"3".to_vec())]);
+	});
+	assert_eq!(recalled(), [Some(b"1".to_vec()), None, None]);
+	place.write("b.rs", "a");
+	assert_eq!(recalled(), [Some(b"1".to_vec()), Some(b"1".to_vec()), None]);
+	place.write("a.rs", "edited");
+	with_store(&place, &[], false, |store, _| {
+		store.keep_each(&question, &[Some(b"4".to_vec()), None, None]);
+	});
+	place.write("b.rs", "b");
+	assert_eq!(recalled(), [Some(b"4".to_vec()), None, None]);
+	place.write("a.rs", "a");
+	assert_eq!(recalled(), [Some(b"1".to_vec()), None, None]);
 }

@@ -1,0 +1,22 @@
+[package]
+name = "check-dart"
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "dart"
+
+[dependencies]
+once.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+source.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

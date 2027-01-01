@@ -1,17 +1,23 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsString;
 use std::fs::{self, File, Permissions};
 use std::io;
 use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use once::ContentHash;
 use tempfile::TempDir;
 
-use crate::{Access, Place, RecordedInput, Trace};
+use crate::{Access, Place, ProjectRoot, RecordedInput, Role, Trace};
 
 pub(crate) struct Sandbox {
 	_folder: TempDir,
 	ignored_list: Vec<&'static str>,
+	program_map: BTreeMap<OsString, &'static str>,
+	refused_set: BTreeSet<OsString>,
+	repository: String,
+	role_map: BTreeMap<PathBuf, Role>,
 	top: PathBuf,
 	tracked_map: BTreeMap<PathBuf, &'static str>,
 }
@@ -60,9 +66,17 @@ impl Sandbox {
 		Self {
 			_folder: folder,
 			ignored_list: Vec::new(),
+			program_map: BTreeMap::new(),
+			refused_set: BTreeSet::new(),
+			repository: String::new(),
+			role_map: BTreeMap::new(),
 			top,
 			tracked_map: BTreeMap::new(),
 		}
+	}
+
+	pub(crate) fn outside(&self, name: &str) -> String {
+		self.top.join(name).to_str().unwrap().to_owned()
 	}
 
 	pub(crate) fn path(&self, name: &str) -> PathBuf {
@@ -94,8 +108,45 @@ impl Sandbox {
 		self.try_record(input_list, written_list).unwrap()
 	}
 
+	pub(crate) fn refuse(&mut self, address_list: &[&str]) {
+		self.refused_set = address_list.iter().map(Into::into).collect();
+	}
+
 	pub(crate) fn remove(&self, name: &str) {
 		fs::remove_file(self.path(name)).unwrap();
+	}
+
+	pub(crate) fn resolve(&mut self, program: &str, name: &'static str) {
+		let _: Option<&str> = self.program_map.insert(program.into(), name);
+	}
+
+	fn role(&self, absolute: &Path, root: &ProjectRoot) -> Role {
+		let is_ignored = self
+			.ignored_list
+			.iter()
+			.any(|name| absolute.starts_with(self.path(name)));
+		let path = root.name(absolute);
+		if is_ignored {
+			Role::Never
+		} else if let Some(role) = self.role_map.get(absolute) {
+			role.clone()
+		} else if path.is_relative() {
+			let id = self.tracked_map.get(&path).map(|id| (*id).to_owned());
+			Role::Tree { id, path }
+		} else {
+			Role::Environment(path)
+		}
+	}
+
+	pub(crate) fn set_repository(&mut self, state: &str) {
+		state.clone_into(&mut self.repository);
+	}
+
+	pub(crate) fn set_role(&mut self, name: &str, role: Role) {
+		let path = name
+			.strip_prefix("../")
+			.map_or_else(|| self.path(name), |outside| self.top.join(outside));
+		drop(self.role_map.insert(path, role));
 	}
 
 	pub(crate) fn stored_list(&self, recorded: &RecordedInput) -> Vec<(String, Access)> {
@@ -131,18 +182,22 @@ impl Sandbox {
 		self.with_place(|place| RecordedInput::new(&trace, place))
 	}
 
-	fn with_place<Output>(&self, act: impl FnOnce(&Place<'_>) -> Output) -> Output {
-		let ignored = |path: &Path| {
-			self.ignored_list
-				.iter()
-				.any(|name| path.starts_with(self.path(name)))
-		};
-		let tracked = |path: &Path| self.tracked_map.get(path).map(|id| (*id).to_owned());
+	pub(crate) fn with_place<Output>(&self, act: impl FnOnce(&Place<'_>) -> Output) -> Output {
+		let top = self.top.join("root");
+		let root = ProjectRoot::new(&top);
 		act(&Place {
-			fixed: &|_| false,
-			ignored: &ignored,
-			root: &self.top.join("root"),
-			tracked: &tracked,
+			program: &|name| {
+				let path = self.path(self.program_map.get(name)?);
+				Some(path).filter(|found| found.exists())
+			},
+			refuses: &|address| self.refused_set.contains(address),
+			repository: &|_| Ok(self.repository.clone()),
+			target: Some(&self.top.join("target")),
+			..Place::new(&top, &|path, _| self.role(path, &root), &|path, _| {
+				File::open(path)
+					.and_then(ContentHash::of_reader)
+					.map(|hash| hash.to_string())
+			})
 		})
 	}
 

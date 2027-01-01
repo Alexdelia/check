@@ -13,6 +13,7 @@ pub struct Host<'host> {
 	pub cache: CacheFolder,
 	pub caller: &'host Caller,
 	pub capture: &'static dyn Capture,
+	pub has_terminal: bool,
 	pub notice: &'host dyn Fn(&str),
 	pub pause: &'host dyn Fn() -> io::Result<()>,
 	pub running: Option<PathBuf>,

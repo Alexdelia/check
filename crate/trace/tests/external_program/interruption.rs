@@ -12,12 +12,15 @@ signal=$1
 shift
 "$@" &
 group=$!
-until [ -s traced ]; do sleep 0.01; done
+until [ -s traced ] || ((SECONDS >= 30)); do sleep 0.01; done
 kill "-$signal" -- "-$group"
 wait "$group"
 code=$?
 read -r traced <traced
-while kill -0 "$traced" 2>/dev/null; do sleep 0.01; done
+while kill -0 "$traced" 2>/dev/null; do
+	((SECONDS < 30)) || exit 1
+	sleep 0.01
+done
 exit "$code"
 "#;
 

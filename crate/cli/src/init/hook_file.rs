@@ -7,7 +7,8 @@ use super::file_pattern::glob_list;
 use super::file_tag::{script_list, tag_glob_list};
 use super::known_hook::KnownHook;
 use super::repository_view::RepositoryView;
-use super::source_hook::{SourceFile, SourceHook};
+use super::source_file::SourceFile;
+use super::source_hook::SourceHook;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct HookFile {

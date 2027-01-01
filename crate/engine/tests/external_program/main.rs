@@ -1,4 +1,6 @@
 #[cfg(test)]
+mod blind_copy;
+#[cfg(test)]
 mod cargo_project;
 #[cfg(test)]
 mod copy_wait;
@@ -40,6 +42,8 @@ mod kind;
 mod line_end;
 #[cfg(test)]
 mod moved_input;
+#[cfg(test)]
+mod moved_package;
 #[cfg(test)]
 mod moved_unit;
 #[cfg(test)]
@@ -84,6 +88,8 @@ mod slot;
 mod started;
 #[cfg(test)]
 mod store;
+#[cfg(test)]
+mod test_binary_package;
 #[cfg(test)]
 mod tool_behavior;
 #[cfg(test)]

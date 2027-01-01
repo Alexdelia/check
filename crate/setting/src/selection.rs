@@ -66,6 +66,7 @@ impl SelectionSource<'_> {
 			}),
 			(Some(include), None) => self.rule(include, &[], global_exclude),
 			(None, Some(preset)) => Ok(FileRule {
+				path_set: self.reach.path_set.clone(),
 				shebang_list: owned(preset.file.shebang),
 				text: preset.file.text,
 				..self.rule(

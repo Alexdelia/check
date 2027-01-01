@@ -200,6 +200,7 @@ fn file_with_other_arguments_or_a_newline_in_its_name_is_not_listed() {
 	let mut case = case();
 	case.format.argv_group_list = vec![ArgvGroup {
 		argv: owned(&["fmt", "--old"]),
+		ask_argv: None,
 		directory: "old".into(),
 	}];
 	let mut subject_list = file_list(&many.path_list());

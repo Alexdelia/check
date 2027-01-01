@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeSet;
 use std::time::Duration;
 
@@ -20,6 +20,7 @@ pub(crate) struct UnitFlow {
 	arrival: Notify,
 	ended: RefCell<Judgment>,
 	kept_set: RefCell<BTreeSet<Subject>>,
+	refusal: OnceCell<String>,
 }
 
 impl UnitFlow {
@@ -46,11 +47,20 @@ impl UnitFlow {
 				text: String::new(),
 			}),
 			kept_set: RefCell::default(),
+			refusal: OnceCell::new(),
 		}
 	}
 
 	fn open(&self) -> Judgment {
 		self.ended.borrow().clone().without(&self.kept_set.borrow())
+	}
+
+	pub(crate) fn refusal(&self) -> Option<String> {
+		self.refusal.get().cloned()
+	}
+
+	pub(crate) fn refuse(&self, cause: String) {
+		let _: &String = self.refusal.get_or_init(|| cause);
 	}
 }
 
@@ -89,7 +99,7 @@ pub(crate) fn kept_ended<'call>(
 		}
 		let settled = open.without(&movement.doubtful_unit_set());
 		let kept = settled.clone();
-		kept_part(job, execution, Judged::from(settled)).await;
+		let _: bool = kept_part(job, execution, Judged::from(settled)).await;
 		flow.mark(&kept);
 	})
 }
