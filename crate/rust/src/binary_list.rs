@@ -143,13 +143,16 @@ impl BinaryList {
 		let is_reached = |package: &str| {
 			package == binary.package || dependency_list.iter().any(|found| found.id == package)
 		};
-		self.program_list
+		let mut used_list: Vec<&Program> = self
+			.program_list
 			.iter()
 			.filter(|program| {
 				program.is_dynamic_library
 					|| (binary.runs_program() && is_reached(&program.package))
 			})
-			.collect()
+			.collect();
+		used_list.sort_unstable_by(|left, right| left.path.cmp(&right.path));
+		used_list
 	}
 
 	pub(crate) fn with_example_list(mut self, artifact_list: &[Artifact]) -> Self {

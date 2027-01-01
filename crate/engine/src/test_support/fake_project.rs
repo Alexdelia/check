@@ -67,11 +67,13 @@ impl FakeProject {
 				("PATH".into(), top.join("bin").into()),
 			]
 			.into(),
+			..Caller::default()
 		};
 		let host = EngineHost {
 			cache: &CacheFolder::new(top.join("cache")),
 			caller: &caller,
 			capture: &NoGit,
+			has_terminal: false,
 			open_file_limit: None,
 			running: None,
 			started: Duration::ZERO,

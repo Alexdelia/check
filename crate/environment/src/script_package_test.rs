@@ -1,5 +1,7 @@
 use std::fs;
 
+use jiff::SignedDuration;
+
 use crate::test_support::{Sandbox, preset_command};
 
 fn part(sandbox: &Sandbox) -> String {
@@ -8,7 +10,7 @@ fn part(sandbox: &Sandbox) -> String {
 
 #[test]
 fn upgraded_python_package_changes_the_script_that_loads_it() {
-	let sandbox = Sandbox::new();
+	let mut sandbox = Sandbox::new();
 	let package = "venv/lib/python3.13/site-packages/tool-1.0.dist-info";
 	let script = sandbox.program(
 		"venv/bin/tool",
@@ -23,6 +25,7 @@ fn upgraded_python_package_changes_the_script_that_loads_it() {
 		sandbox.path("venv/lib/python3.13/site-packages/tool-1.1.dist-info"),
 	)
 	.unwrap();
+	sandbox.now += SignedDuration::from_secs(1);
 	assert_ne!(part(&sandbox), one);
 }
 

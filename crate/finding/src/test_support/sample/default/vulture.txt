@@ -1,0 +1,3 @@
+demo/a.py:1: unused import 'os' (90% confidence)
+demo/a.py:5: unused function 'one' (60% confidence)
+demo/broken.py:1: invalid syntax at "def one(:"

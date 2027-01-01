@@ -1,7 +1,8 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use finding::{Finding, Severity};
-use rust::{CoverageReport, TestEnd, TestReport};
+use rust::{CoverageReport, TestEnd, TestReport, UnfinishedTest};
 use verdict::{Breakage, FailedUnit, Failure, JudgeEnd, Judgment, Subject};
 
 use crate::breakage::broken;
@@ -33,8 +34,8 @@ impl TestJudgment {
 				text,
 			),
 			TestEnd::Judged(report) => Self::reported(report),
-			TestEnd::Stopped => Self::without_verdict(JudgeEnd::Stopped, String::new()),
-			TestEnd::TimedOut { text } => Self::without_verdict(JudgeEnd::TimedOut, text),
+			TestEnd::Stopped(unfinished) => Self::unfinished(JudgeEnd::Stopped, unfinished),
+			TestEnd::TimedOut(unfinished) => Self::unfinished(JudgeEnd::TimedOut, unfinished),
 		}
 	}
 
@@ -53,9 +54,28 @@ impl TestJudgment {
 				failed_list,
 				note,
 				passed_list,
+				remark_list: Vec::new(),
 				text: report.text,
 			},
 		}
+	}
+
+	fn unfinished(end: JudgeEnd, unfinished: UnfinishedTest) -> Self {
+		let UnfinishedTest { finding_list, text } = unfinished;
+		let mut told = Self::without_verdict(end, text.clone());
+		if !finding_list.is_empty() {
+			told.judgment.failed_list.push(FailedUnit {
+				failure: Failure {
+					finding_list,
+					text,
+					..Failure::default()
+				},
+				group: Arc::default(),
+				is_proven: false,
+				subject: Subject::Project,
+			});
+		}
+		told
 	}
 
 	const fn without_verdict(end: JudgeEnd, text: String) -> Self {
@@ -66,6 +86,7 @@ impl TestJudgment {
 				failed_list: Vec::new(),
 				note: None,
 				passed_list: Vec::new(),
+				remark_list: Vec::new(),
 				text,
 			},
 		}
@@ -81,7 +102,7 @@ fn failed_unit(report: &TestReport) -> FailedUnit {
 			.iter()
 			.any(|finding| is_error(finding) && has_project_path(finding));
 	let finding_list = if report.finding_list.is_empty() {
-		vec![unexplained(&report.text, TEST_FAILED_CODE)]
+		vec![unexplained(&report.text, TEST_FAILED_CODE, &[])]
 	} else {
 		report.finding_list.clone()
 	};
@@ -89,7 +110,9 @@ fn failed_unit(report: &TestReport) -> FailedUnit {
 		failure: Failure {
 			finding_list,
 			text: report.text.clone(),
+			..Failure::default()
 		},
+		group: Arc::default(),
 		is_proven,
 		subject: Subject::Project,
 	}

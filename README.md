@@ -54,7 +54,8 @@ After that, `check` is enough.
 
 - its program is missing: the check is written all the same, and fails with the way to get the program
 - it cannot be translated (docker, `fail`, a pattern over several lines, a script that reads `PRE_COMMIT_*`, a hook of another repository whose command is not known here): 1 warning, and its name in a comment of `check.toml`
-- a part of the YAML that is not understood: the same, the other hooks are written, exit `1`
+- a hook of a wrong shape (`args` is a map): the same, the other hooks are written, exit `1`
+- a file that is no YAML: nothing is written, its line and column are told, exit `78`
 - its command writes files (`dart format`, `uv run black`, `sed -i`, `bash -c 'black .'`, codespell with `write-changes` in its configuration, ..): a `format` when it is given files, otherwise the same command that only judges; without one, 1 warning. A script that writes is not recognized
 - its `additional_dependencies` (plugins of flake8, types for mypy, ..): not installed, named in 1 warning and in a comment of `check.toml`; without them the tool judges less
 - its file type, `types: [shell]`: the names pre-commit knows for it; scripts without extension are named in 1 warning
@@ -79,7 +80,7 @@ After that, `check` is enough.
 | files a check reads without saying so | `check audit <name>` |
 | size and cleanup of what is stored | `check cache`, `check cache clean --older-than 7d` |
 
-Exit: `0` passed, `1` a check failed or `check init` did not understand a hook, `64` usage, `69` only programs are missing (git too, or it is too old) or unknown run in `check report`, `71` git or the system failed, `73` file already there or no temporary folder to use, `74` cannot write, `78` bad or missing `check.toml`, `129` `130` `143` stopped by a signal. The same problem ends every command with the same code.
+Exit: `0` passed, `1` a check failed or `check init` did not understand a hook, `64` usage, `69` only programs are missing (git too, or it is too old), or `check report` finds no such run or 1 that has not ended, `71` git or the system failed, `73` file already there or no temporary folder to use, `74` cannot write, `78` bad or missing `check.toml`, `129` `130` `143` stopped by a signal. The same problem ends every command with the same code.
 
 ## check.toml
 
@@ -134,21 +135,27 @@ Top level: `base`, `check`, `exclude`, `extend`, `hook.fix`, `minimum_version`, 
 | `limit`, `pattern`, `lint`, `profile`, .. | options of 1 preset, named in `check list --preset` |
 | `directory` | where the command runs |
 | `stage` | `commit`, `push`, `manual`, `message` |
-| `env`, `pass_env` | variables set, variables let through from the caller |
+| `env`, `pass_env` | variables set (`{root}`, `{tmp}` are replaced), variables let through from the caller by name or pattern |
 | `cache` | `false`, or how long a pass is good: `"24h"` |
 | `network` | the result depends on the outside world |
 | `timeout`, `lane`, `after` | time limit, never at the same time, order |
 | `slot` | most processor slots it takes; without it a cargo preset starts with 4 and takes free ones, 1/4 of them stay free |
-| `parser` | how findings are read: a tool, `sarif`, or `{ pattern = ".." }` |
+| `parser` | how findings are read: a tool, `gcc` for `path:line: text`, `github`, `json`, `sarif`, or `{ pattern = ".." }`; `raw` reads none |
 | `pass_exit`, `finding_exit`, `warning_fails` | what counts as passed and as found |
 | `program` | other programs whose version matters |
 | `description`, `hint`, `enable` | text, text under a failure, on or off |
 
 Without `file` and `input` the whole repository is the input: slower, never wrong. An unknown key is an error with the closest name.
 
+Without `parser` the exit code alone decides. When it is bad, `check` looks in the output for places in files of the repository and shows them like findings. A path that may be two files names both. An error line without a place, or a place without a message, is shown with the end of the output below them. `+3 more in the log` are places it could not match, lines of a log that hold a place, and files only named. A check that passes while its output holds SARIF or GitHub annotations warns and names the `parser` that makes them count.
+
+With `parser = "json"` an object counts when it has a message and a line or a path, or when it says that it failed; one that says it passed does not. A report with findings `check` cannot read is no verdict.
+
 `minimum_version = "0.2.0"`: an older `check` stops there and says so, before it reads anything else. `extend` and `config` take a path relative to the root, or one outside of the repository.
 
 A check with `enable = false` stays in `check list` and counts as `SKIP`; `--skip` takes its name, `check <name>` refuses it.
+
+`rustfmt` judges the files `cargo fmt --all` formats, each with the edition of its package: every target of the workspace and of its path dependencies, and the modules they name. Left out: a `.rs` file no `mod` leads to, a file git ignores (the modules it names are judged), and a package outside of the workspace. For such a package, add a second check with `preset = "rustfmt"`, `directory = "fuzz"` and `file = ["fuzz/**/*.rs"]`; without `file` it judges the path dependencies of `fuzz` again, mostly the main package. `file = ["*.rs"]` takes every file. Without a `Cargo.toml`, or in a package `cargo fmt` refuses because it has no target, or a target or `mod` without a file, it is every `.rs` file. A file that `ignore` or `format_generated_files` in `rustfmt.toml` leaves out is `OK`, with a `rustfmt` that knows these keys. The `rustfmt.toml` nearest to a file decides, for `ignore` too; `cargo fmt` takes the one nearest to the target. A file that packages of 2 editions share is judged with the newest.
 
 Patterns: `*.md` matches at any depth, `dx/**` and `/README.md` start at the root, `vendor/` is a folder, `!x` takes away.
 
@@ -179,12 +186,23 @@ Only the place changes: every path and pattern in the file still starts at the r
 
 A result is reused only when all of this is the same: content of the inputs, configuration files the tool finds, arguments, programs, variables, dev shell. Times and paths do not count.
 
-- the environment of a check is built, never the caller's: a variable it needs goes in `pass_env`
-- a file that moves during the run: the result is told, not stored
-- a failure is stored only when it names a place in an input
+- the environment of a check is built from named parts, see [Environment of a check](doc/environment.md)
+- a file that moves during the run: judged again, 3 times at most, then `KO` with the names of the files that keep changing. What counts as moved, and who is blamed: [doc/verdict.md](doc/verdict.md)
+- a check that changes, removes or renames a file git tracks is `KO` and names it; only a formatter, a `fix`, or a file taken away from its input may change
+- each result is stored when it ends: a run that is stopped or out of time loses only what was not judged, its last lines name the failures known so far
+- a failure is stored only when a compiler, a linter or a test judged a source: a failed build script, a missing target, a linker or a download is told and tried again next time
+- a tool that fails the same way for each of 4 files tried alone is broken: its error is told once, no file is blamed
+- a file that failed together with others is judged again once any of them changes
+- a Rust file that nothing compiles is `KO`: `compiled by nothing: src/a.rs`, see [doc/verdict.md](doc/verdict.md#a-rust-file-that-nothing-compiles)
 - Rust tests: 1 result per test binary, only binaries whose inputs changed run again
-- the same work asked twice at the same time runs once, the second waits for it
+- the same work asked twice at the same time runs once, the second waits for it, as long as the first one may take; a run that waits for another one says so after 10 s. A time out of the first is no answer for a run that may wait longer
 - results lie in `~/.cache/check` (`XDG_CACHE_HOME`, `CHECK_CACHE_DIR`); without a home that can be written, in the `.git` folder, and the copies of a commit that is judged in the temporary folder (`TMPDIR`, or `/tmp` and `/var/tmp` when that lies in a repository); without both, nothing is stored and 1 warning says so
+
+## Environment of a check
+
+A check finds what the same command finds in your terminal: `HOME`, your git config, the folders of your tools, and the environment of a Python or Flutter project, active or not. `check doctor` tells which one is used. A variable it needs beside them goes in `pass_env`. In a commit that differs from the worktree, a check that would judge the code of the worktree, or change an environment of yours, is not judged.
+
+All rules: [doc/environment.md](doc/environment.md)
 
 ## Repair
 
@@ -260,6 +278,10 @@ A Rust workspace of 22 test binaries, 27 checks with clippy and 100% coverage, 8
 Not seen, so a stored result can be too old. `check audit <name>` finds most of them, `input` closes them:
 
 - a file read by a custom command outside of its `input`
+- in the home, a configuration file of a tool `check` does not know, and what a git `include.path` leads to; the content of a folder of a tool (`PUB_CACHE`). The global version of pyenv, rbenv, asdf, mise, nvm, fvm and rustup is seen, the one of another version manager is not
+- a file edited by hand in an installed Python package; the source of an editable install outside of the repository
+- Hatch, tox or nox behind a `Makefile` or script beside a `.venv`: the packages they use are not compared
+- a Rust test that starts Python in a commit hook: an editable install shows it the code of the worktree
 - a file named only by a variable, or inside a shell string
 - a script or program behind the script a command names: what it starts, and the git history it reads; the word `git` in a `Makefile`, `justfile`, `Rakefile`, `package.json` that the command runs is seen
 - a dev shell that reads its flake as a whole: a bare `./.`, `self.rev`, `readDir ./.`; `[shell] input` closes it, and `--force` builds the shell again. A path joined to `self` or `./.` is seen; one joined to a value that is not understood takes every file, so the shell is built again after each edit: `[shell] input` closes that too
@@ -272,6 +294,11 @@ Not seen, so a stored result can be too old. `check audit <name>` finds most of 
 Also:
 
 - `input = "recorded"` costs 80 to 300 ms per traced command, and does not see permission bits other than execute, nor extended attributes
+- `input = "recorded"`: a file counts by its content and its execute bit, also one the command only looked at, never by its time. A folder that was only looked at counts for being there, one that was listed for the names in it. `.git` counts for being there when a command looks at it; one that reads the state in it or lists it is not stored, also when the git folder has another name (`.bare`, `--separate-git-dir`) or is reached through a link
+- `input = "recorded"`: a pass is not stored when a folder the command looked at was made or moved in by another program during the run. A file that cannot be read but was looked at counts by its size, mode and times
+- `input = "recorded"` reads each file it does not know yet whole, whatever its size: a 10 GB disk image that a command only looks at costs about 4 s in every run that finds it with a new time. A file younger than 3 minutes (longer where `dirty_expire_centisecs` or `dirty_writeback_centisecs` of the kernel are set high), on a RAM disk (`tmpfs`) or on a network file system is read in every run
+- `input = "recorded"`: a file that another program changes through a shared memory mapping keeps its time for a while. Such a change is missed while the command runs, and in a container whose layers lie on a RAM disk
+- `input = "recorded"` is a record, no protection: a program that rewrites the text of a path, or changes the working folder, in one thread while another thread opens a file can hide that file
 - `--fix`: an edit made by an editor in the same microseconds can be lost; extended attributes of a repaired file are lost
 - a commit hook lists the index a last time right before it ends, and refuses the commit when it is no longer the judged one; a `git add` in the 2 to 20 ms between that and git reading the index is committed unjudged
 - cache folder deleted right after a SIGKILL inside `--fix`: drafts stay beside the files, delete `.check-<digits>-*`

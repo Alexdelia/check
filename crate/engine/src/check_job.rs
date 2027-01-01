@@ -1,27 +1,37 @@
+use std::collections::BTreeSet;
 use std::ffi::OsString;
+use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use capture::LocalFuture;
+use finding::ProjectFile;
 use once::FlightLead;
 use pipeline::StopSignal;
 use plan::{PlannedCheck, ReadyCheck};
 use proc::ReportRowHandle;
-use setting::UnitRule;
+use setting::{Kind, UnitRule};
+use verdict::Subject;
 
-use crate::admission::{Admission, lane_list, slot};
+use crate::admission::{Admission, lane_list, slot, visit};
+use crate::attempt::{Attempt, AttemptEnd};
 use crate::cargo_folder::cargo_folder;
-use crate::check_end::{CheckEnd, Verdict, Warning, joined};
+use crate::check_end::{CheckEnd, Warning};
 use crate::check_run::CheckRun;
 use crate::execution::executed;
 use crate::flight_turn::{FlightTurn, flight_turn};
+use crate::free_place::refilled;
+use crate::judged_listing::JudgedListing;
+use crate::workplace::Workplace;
 
 pub(crate) const JOB_VARIABLE: &str = "CARGO_BUILD_JOBS";
 const TIMEOUT: Duration = Duration::from_mins(9);
 
 #[derive(Clone, Copy)]
 pub(crate) struct CheckJob<'run> {
+	pub attempt: &'run Attempt,
+	pub original: &'run Arc<PlannedCheck>,
 	pub planned: &'run Arc<PlannedCheck>,
 	pub ready: &'run ReadyCheck,
 	pub row: Option<&'run ReportRowHandle<'run>>,
@@ -29,34 +39,79 @@ pub(crate) struct CheckJob<'run> {
 	pub stop: &'run StopSignal,
 }
 
-enum Admitted {
+enum Admitted<'run> {
 	Answered(Box<CheckEnd>),
-	Running(Box<Admission>),
+	Running(Box<Admission<'run>>),
 }
 
 impl CheckJob<'_> {
-	fn admitted(&self) -> LocalFuture<'_, Admitted> {
+	fn admission(
+		&self,
+		lead: Option<FlightLead>,
+		place: Workplace,
+	) -> LocalFuture<'_, io::Result<Admission<'_>>> {
 		Box::pin(async move {
-			let lead: Option<FlightLead> = match flight_turn(self).await {
-				FlightTurn::Answered(end) => return Admitted::Answered(end),
-				FlightTurn::Led(lead) => lead,
-			};
-			let place = match self.run.place.of(self.run.opened, self.planned).await {
-				Ok(place) => place,
-				Err(error) => {
-					return Admitted::Answered(Box::new(CheckEnd::broken(format!(
-						"cannot prepare a snapshot of the target: {error}"
-					))));
-				}
-			};
 			let lane_list = lane_list(self, &place).await;
 			let slot = slot(self).await;
-			Admitted::Running(Box::new(Admission {
+			let visit = visit(self, place.kind).await;
+			if self.attempt.is_alone
+				&& let Some(snapshot) = self.run.place.known_snapshot(place.kind)
+			{
+				refilled(self, snapshot).await?;
+			}
+			Ok(Admission {
 				lane_list,
 				lead,
 				place,
 				slot,
-			}))
+				visit,
+			})
+		})
+	}
+
+	fn admitted(&self) -> LocalFuture<'_, io::Result<Admitted<'_>>> {
+		Box::pin(async move {
+			loop {
+				let lead = match flight_turn(self).await {
+					FlightTurn::Answered(end) => return Ok(Admitted::Answered(end)),
+					FlightTurn::Led(lead) => lead,
+				};
+				let free = self.run.place.free(self).await?;
+				if let Some(place) = free {
+					let admission = self.admission(lead, place).await?;
+					return Ok(Admitted::Running(Box::new(admission)));
+				}
+				drop(lead);
+				self.run.place.wait_for_snapshot(self).await?;
+			}
+		})
+	}
+
+	pub(crate) fn attempted(&self) -> LocalFuture<'_, AttemptEnd> {
+		Box::pin(async move {
+			let admitted = tokio::select! {
+				biased;
+				() = self.run.session.cancelled() => {
+					return AttemptEnd::ended(self.stopped_end());
+				}
+				() = self.stop.stopped() => return AttemptEnd::ended(self.stopped_end()),
+				admitted = self.admitted() => admitted,
+			};
+			match admitted {
+				Err(error) => AttemptEnd::ended(CheckEnd::broken(format!(
+					"cannot prepare a snapshot of the target: {error}"
+				))),
+				Ok(Admitted::Answered(end)) => AttemptEnd::Ended(end),
+				Ok(Admitted::Running(admission)) => {
+					if self.run.is_failed_fast.get() {
+						admission.release();
+						return AttemptEnd::ended(self.stopped_end());
+					}
+					let end = executed(self, &admission).await;
+					admission.release();
+					end
+				}
+			}
 		})
 	}
 
@@ -72,29 +127,6 @@ impl CheckJob<'_> {
 		job_count.into_iter().chain(target_dir).collect()
 	}
 
-	pub(crate) fn end(&self) -> LocalFuture<'_, CheckEnd> {
-		Box::pin(async move {
-			let admitted = tokio::select! {
-				biased;
-				() = self.run.session.cancelled() => return self.stopped_end(),
-				() = self.stop.stopped() => return self.stopped_end(),
-				admitted = self.admitted() => admitted,
-			};
-			match admitted {
-				Admitted::Answered(end) => *end,
-				Admitted::Running(admission) => {
-					if self.run.is_failed_fast.get() {
-						admission.release();
-						return self.stopped_end();
-					}
-					let end = executed(self, &admission).await;
-					admission.release();
-					end
-				}
-			}
-		})
-	}
-
 	pub(crate) fn is_file_unit(&self) -> bool {
 		self.planned.check.unit == UnitRule::File
 	}
@@ -105,6 +137,18 @@ impl CheckJob<'_> {
 			|| self.run.session.proceed().is_err()
 	}
 
+	pub(crate) fn is_writer(&self) -> bool {
+		matches!(self.planned.check.kind, Kind::Command(_) | Kind::Test(_))
+	}
+
+	pub(crate) fn listing(&self) -> JudgedListing {
+		JudgedListing::of(&self.run.opened.workspace, self.attempt)
+	}
+
+	pub(crate) fn project_file(&self) -> ProjectFile {
+		self.run.project_file.of(self.listing())
+	}
+
 	pub(crate) fn stopped_end(&self) -> CheckEnd {
 		CheckEnd::not_run(if self.run.session.proceed().is_err() {
 			"stopped"
@@ -113,7 +157,15 @@ impl CheckJob<'_> {
 		})
 	}
 
-	pub(crate) fn target_dir(&self, admission: &Admission) -> Option<PathBuf> {
+	pub(crate) fn subject_set(&self) -> BTreeSet<Subject> {
+		self.ready
+			.run_list
+			.iter()
+			.map(|unit| unit.subject.clone())
+			.collect()
+	}
+
+	pub(crate) fn target_dir(&self, admission: &Admission<'_>) -> Option<PathBuf> {
 		cargo_folder(&self.planned.check).map(|name| admission.place.target.join(name))
 	}
 
@@ -130,37 +182,5 @@ impl CheckJob<'_> {
 			"{name}: waiting for {holder}",
 			name = self.planned.check.name
 		)));
-	}
-
-	pub(crate) fn with_stored_failure(&self, end: CheckEnd) -> CheckEnd {
-		with_stored_failure(self.ready, end)
-	}
-}
-
-pub(crate) fn with_stored_failure(ready: &ReadyCheck, end: CheckEnd) -> CheckEnd {
-	if ready.failed_list.is_empty() || matches!(end.verdict, Verdict::NotRun(_)) {
-		return end;
-	}
-	let stored_list = ready.failed_list.iter().map(|stored| &stored.failure);
-	CheckEnd {
-		finding_list: stored_list
-			.clone()
-			.flat_map(|failure| failure.finding_list.iter().cloned())
-			.chain(end.finding_list)
-			.collect(),
-		shows_stored: true,
-		text: joined(
-			stored_list
-				.map(|failure| failure.text.as_str())
-				.chain([end.text.as_str()]),
-		),
-		verdict: match end.verdict {
-			Verdict::Passed => Verdict::Failed,
-			verdict @ (Verdict::Broken(_)
-			| Verdict::Failed
-			| Verdict::NotRun(_)
-			| Verdict::Skipped(_)) => verdict,
-		},
-		..end
 	}
 }

@@ -1,4 +1,5 @@
 use std::fs;
+use std::iter;
 use std::time::Duration;
 
 use crate::check_end::{CheckEnd, Verdict, Warning};
@@ -7,7 +8,7 @@ use crate::check_run::CheckRun;
 use crate::execution::Execution;
 use crate::step_record::StepRecord;
 
-pub(crate) fn logged(job: &CheckJob<'_>, execution: &Execution<'_>, end: CheckEnd) -> CheckEnd {
+pub(crate) fn log_head(job: &CheckJob<'_>, execution: &Execution<'_>) -> String {
 	let variable_list: Vec<String> = execution
 		.prepared
 		.env_list
@@ -15,15 +16,13 @@ pub(crate) fn logged(job: &CheckJob<'_>, execution: &Execution<'_>, end: CheckEn
 		.map(|(name, _)| name.to_string_lossy().into_owned())
 		.collect();
 	let record_list = execution.step.record_list.borrow();
-	let head = record_list
-		.iter()
-		.map(step_text)
+	iter::once(job.attempt.log_head.clone())
+		.chain(record_list.iter().map(step_text))
 		.chain([format!(
 			"variable: {names}\n",
 			names = variable_list.join(" ")
 		)])
-		.collect::<String>();
-	written(job.run, &job.planned.check.name, &head, end)
+		.collect()
 }
 
 fn second_text(duration: Duration) -> String {

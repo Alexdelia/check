@@ -82,6 +82,7 @@ pub(crate) fn parse(output: Output<'_>) -> Parsed {
 				line_list.push(line);
 				read_line(line, &mut report);
 			}
+			Piece::Unread => report.refuse_unread(),
 		}
 	}
 	read_failure(line_list.into_iter(), &mut report);

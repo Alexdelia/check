@@ -1,3 +1,6 @@
+mod binary_flow;
+#[cfg(test)]
+mod binary_flow_test;
 mod binary_key;
 mod binary_list;
 #[cfg(test)]
@@ -60,6 +63,9 @@ mod gap_finding;
 #[cfg(test)]
 mod gap_finding_test;
 mod give_way;
+mod idle_source;
+#[cfg(test)]
+mod idle_source_test;
 mod included_file;
 #[cfg(test)]
 mod included_file_test;
@@ -138,6 +144,7 @@ mod test_support;
 mod toolbox;
 #[cfg(test)]
 mod toolbox_test;
+mod unfinished_test;
 mod unit_folder;
 mod unkeyed_input;
 #[cfg(test)]
@@ -159,6 +166,7 @@ pub use cargo_clean::clean_call_list;
 pub use coverage_count::CoverageCount;
 pub use coverage_floor::CoverageFloor;
 pub use coverage_report::CoverageReport;
+pub use idle_source::BuiltTree;
 pub use included_file::included_file_set;
 pub use own_input::identity_with_input;
 pub use request::TestRequest;
@@ -172,4 +180,5 @@ pub use test_memory::TestMemory;
 pub use test_progress::TestProgress;
 pub use test_report::TestReport;
 pub use test_run::run_test;
+pub use unfinished_test::UnfinishedTest;
 pub use unkeyed_input::KeyedPlace;

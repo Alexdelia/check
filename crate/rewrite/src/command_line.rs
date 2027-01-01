@@ -1,7 +1,7 @@
 use std::ffi::OsString;
 use std::path::Path;
 
-use setting::{FILE_PLACEHOLDER, ROOT_PLACEHOLDER, ToolFormat};
+use setting::{ArgvGroup, FILE_PLACEHOLDER, ROOT_PLACEHOLDER, ToolFormat};
 
 use crate::file_name::{FileName, is_embedded, rendered};
 use crate::relative_path::clean;
@@ -23,6 +23,11 @@ pub(crate) fn argument_list(
 			}
 		})
 		.collect()
+}
+
+pub(crate) fn asking_template(format: &ToolFormat, path: &Path) -> Option<Vec<String>> {
+	let argv = group_of(format, path).map_or(&format.ask_argv, |group| &group.ask_argv);
+	argv.as_deref().map(with_file)
 }
 
 pub(crate) fn command_text(template: &[String], root: &Path) -> String {
@@ -57,14 +62,18 @@ pub(crate) fn takes_one_file(template: &[String]) -> bool {
 	template.iter().any(|argument| is_embedded(argument))
 }
 
-pub(crate) fn template_of<'format>(format: &'format ToolFormat, path: &Path) -> &'format [String] {
+fn group_of<'format>(format: &'format ToolFormat, path: &Path) -> Option<&'format ArgvGroup> {
 	format
 		.argv_group_list
 		.iter()
-		.map(|group| (clean(&group.directory), &group.argv))
+		.map(|group| (clean(&group.directory), group))
 		.filter(|(directory, _)| path.starts_with(directory))
 		.max_by_key(|(directory, _)| directory.components().count())
-		.map_or(&format.argv, |(_, argv)| argv)
+		.map(|(_, group)| group)
+}
+
+pub(crate) fn template_of<'format>(format: &'format ToolFormat, path: &Path) -> &'format [String] {
+	group_of(format, path).map_or(&format.argv, |group| &group.argv)
 }
 
 pub(crate) fn with_file(template: &[String]) -> Vec<String> {

@@ -7,7 +7,10 @@ use crate::test_support::{Project, ran};
 fn only_workspace_crates_are_instrumented_and_the_build_writes_no_profile() {
 	let project = Project::new().covered();
 	let step = project.tool_step(|label, _| (label == "test").then_some(StepEnd::Stopped));
-	assert_eq!(project.run(&step), TestEnd::Stopped);
+	assert_eq!(
+		project.run(&step),
+		TestEnd::Stopped(crate::UnfinishedTest::default())
+	);
 	let wrapper = project
 		.path("tool/cargo-llvm-cov")
 		.to_string_lossy()

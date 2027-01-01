@@ -77,7 +77,7 @@ fn folder_cargo_cannot_clean_is_removed() {
 #[test]
 fn stopped_clean_ends_the_run() {
 	let (end, _) = clean_list(&built_project(), || Some(StepEnd::Stopped));
-	assert_eq!(end, TestEnd::Stopped);
+	assert_eq!(end, TestEnd::Stopped(crate::UnfinishedTest::default()));
 }
 
 #[test]

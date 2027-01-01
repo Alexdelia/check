@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use crate::machine_failure::is_machine_failure;
 use crate::{Severity, stored_path};
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
@@ -12,6 +13,10 @@ pub struct Finding {
 	pub column: Option<u32>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub detail: Option<String>,
+	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
+	pub is_guess: bool,
+	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
+	pub is_machine: bool,
 	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
 	pub is_repairable: bool,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
@@ -73,6 +78,11 @@ impl Finding {
 			message: message.into(),
 			..Self::default()
 		}
+	}
+
+	#[must_use]
+	pub fn is_machine_failure(&self) -> bool {
+		is_machine_failure(self)
 	}
 
 	#[must_use]

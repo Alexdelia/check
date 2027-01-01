@@ -34,9 +34,9 @@ fn file_outside_the_project_is_seen_when_only_looked_at() {
 			touched: "../outside",
 		},
 		Attack {
-			change: "touch -d 2001-01-01 ../outside",
-			script: "test ../outside -nt a",
-			setup: "touch -d 2002-02-02 a; echo a >../outside",
+			change: "rm ../outside; mkdir ../outside",
+			script: "test -f ../outside",
+			setup: "echo a >../outside",
 			touched: "../outside",
 		},
 	]);
@@ -193,6 +193,24 @@ fn name_of_any_byte_is_seen() {
 			script: "grep -q good $'\\xff'/$'a\\x80 \"<>, ) = 3'",
 			setup: "mkdir $'\\xff'; echo good >$'\\xff'/$'a\\x80 \"<>, ) = 3'; echo a >a; ln -s $'\\xff' link",
 			touched: "",
+		},
+	]);
+}
+
+#[test]
+fn link_to_an_own_answer_is_seen() {
+	assert_seen(&[
+		Attack {
+			change: "echo bad >b; ln -sfn b k",
+			script: "echo good >a; grep -q good k",
+			setup: "ln -s a k",
+			touched: "k",
+		},
+		Attack {
+			change: "echo bad >e/n; ln -sfn e l",
+			script: "echo good >d/n; grep -q good l/n",
+			setup: "mkdir d e; ln -s d l",
+			touched: "l",
 		},
 	]);
 }

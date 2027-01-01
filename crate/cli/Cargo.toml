@@ -25,9 +25,11 @@ cli_core = { workspace = true, features = ["lockfile", "once", "report"] }
 clock.workspace = true
 engine.workspace = true
 environment.workspace = true
+finding.workspace = true
 hook.workspace = true
 jiff.workspace = true
 judge.workspace = true
+launcher.workspace = true
 notification.workspace = true
 plan.workspace = true
 rewrite.workspace = true
@@ -53,6 +55,7 @@ ui = { workspace = true, features = [
 ] }
 verdict.workspace = true
 workspace.workspace = true
+yaml.workspace = true
 
 [dev-dependencies]
 app = { workspace = true, features = ["test-util"] }

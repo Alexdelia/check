@@ -45,6 +45,7 @@ pub(crate) fn failure(message: &str) -> Failure {
 	Failure {
 		finding_list: vec![Finding::error(message).at("src/a.rs").line(3)],
 		text: format!("tool said {message}"),
+		..Failure::default()
 	}
 }
 

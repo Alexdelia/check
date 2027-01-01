@@ -1,11 +1,12 @@
 use std::os::unix::ffi::OsStrExt as _;
+use std::slice;
 use std::sync::Arc;
 
 use capture::LocalFuture;
 use futures::future::join_all;
 
 use crate::batch::{batch_list, share};
-use crate::command_line::{takes_one_file, template_of, with_file};
+use crate::command_line::{asking_template, takes_one_file, template_of, with_file};
 use crate::judged_file::JudgedFile;
 use crate::list_place::{ListPlace, NamedSet};
 use crate::tool_call::tool_call;
@@ -123,6 +124,29 @@ pub(crate) fn judge_list<'run>(
 		.await;
 		unproven_list.extend(unproven_batch_list.into_iter().flatten());
 		unproven_list
+	})
+}
+
+pub(crate) fn is_left_out<'run>(
+	run: &'run ToolRun<'run>,
+	file: &'run Arc<JudgedFile>,
+) -> LocalFuture<'run, Option<bool>> {
+	Box::pin(async move {
+		let request = run.request();
+		let Some(template) = asking_template(request.format, &file.path) else {
+			return Some(false);
+		};
+		let batch = slice::from_ref(file);
+		let Some(place) = ListPlace::read(request, batch).await else {
+			return Some(false);
+		};
+		let listing = Listing {
+			place: &place,
+			run,
+			template: &template,
+		};
+		let listed = listing.listed(batch).await?;
+		Some(listed.is_proof && listed.named.path_set.is_empty())
 	})
 }
 

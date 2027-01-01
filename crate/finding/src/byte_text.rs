@@ -1,6 +1,6 @@
 use std::ffi::OsString;
-use std::os::unix::ffi::OsStringExt as _;
-use std::path::PathBuf;
+use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
+use std::path::{Path, PathBuf};
 
 const RAW_BYTE_BASE: u32 = 0x0010_FF00;
 
@@ -11,6 +11,10 @@ pub(crate) fn decode(byte_list: &[u8]) -> String {
 		text.extend(chunk.invalid().iter().copied().filter_map(raw_character));
 	}
 	text
+}
+
+pub(crate) fn of_path(path: &Path) -> String {
+	decode(path.as_os_str().as_bytes())
 }
 
 pub(crate) fn path(text: &str) -> PathBuf {
@@ -31,6 +35,14 @@ pub(crate) fn path(text: &str) -> PathBuf {
 
 pub(crate) fn readable(text: &str) -> String {
 	text.replace(is_raw, "\u{FFFD}")
+}
+
+pub(crate) fn readable_owned(text: String) -> String {
+	if text.contains(is_raw) {
+		readable(&text)
+	} else {
+		text
+	}
 }
 
 fn is_raw(character: char) -> bool {

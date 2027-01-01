@@ -10,27 +10,31 @@ use workspace::RepositoryFolder;
 use crate::cargo_folder::{cargo_folder, is_cargo_lane};
 use crate::check_job::CheckJob;
 use crate::check_run::CheckRun;
+use crate::company::Visit;
+use crate::patience::told_when_long;
 use crate::slot_demand::SlotDemand;
 use crate::slot_holding::SlotHolding;
-use crate::workplace::Workplace;
+use crate::workplace::{PlaceKind, Workplace};
 
+const COMPANY_HOLDER: &str = "the checks that run now, to be judged alone";
 const LANE_LIMIT: Duration = Duration::from_hours(24);
-const NOTICE_AFTER: Duration = Duration::from_secs(10);
 
 #[derive(Debug)]
-pub(crate) struct Admission {
+pub(crate) struct Admission<'run> {
 	pub lane_list: Vec<HeldLock>,
 	pub lead: Option<FlightLead>,
 	pub place: Workplace,
 	pub slot: Option<SlotHolding>,
+	pub visit: Visit<'run>,
 }
 
-impl Admission {
+impl Admission<'_> {
 	pub(crate) fn held(&self) -> u32 {
 		self.slot.as_ref().map_or(1, SlotHolding::held)
 	}
 
 	pub(crate) fn release(self) {
+		drop(self.visit);
 		drop(self.slot);
 		drop(self.lane_list);
 		drop(self.lead);
@@ -101,24 +105,23 @@ fn lock<'call>(
 	})
 }
 
-fn patient<'call, T>(
+pub(crate) fn patient<'call, T>(
 	job: &'call CheckJob<'call>,
 	holder: &'call dyn Fn() -> Option<String>,
-	mut wait: LocalFuture<'call, T>,
+	wait: LocalFuture<'call, T>,
 ) -> LocalFuture<'call, T>
 where
 	T: 'call,
 {
 	Box::pin(async move {
-		tokio::select! {
-			biased;
-			end = &mut wait => return end,
-			() = job.run.session.clock().sleep(NOTICE_AFTER) => {}
-		}
-		if let Some(name) = holder() {
-			job.waits(&name);
-		}
-		wait.await
+		let tell = || {
+			let named = holder();
+			if let Some(name) = &named {
+				job.waits(name);
+			}
+			named.is_some()
+		};
+		told_when_long(job.run.session.clock(), &tell, wait).await
 	})
 }
 
@@ -142,4 +145,15 @@ pub(crate) fn slot<'call>(job: &'call CheckJob<'call>) -> LocalFuture<'call, Opt
 
 pub(crate) fn target_lane(target: &Path) -> String {
 	format!("target {path}", path = target.display())
+}
+
+pub(crate) fn visit<'run>(
+	job: &'run CheckJob<'run>,
+	kind: PlaceKind,
+) -> LocalFuture<'run, Visit<'run>> {
+	let arrival = job
+		.run
+		.company(kind)
+		.visit(job.attempt.is_alone, job.is_writer());
+	patient(job, &|| Some(COMPANY_HOLDER.to_owned()), arrival)
 }

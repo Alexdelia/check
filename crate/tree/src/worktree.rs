@@ -68,11 +68,14 @@ fn untracked_set(status_list: &[Status<'_>], tree: &Tree) -> BTreeSet<PathBuf> {
 		.collect()
 }
 
-pub(crate) fn worktree_tree(git: &Git<'_>) -> Result<WorktreeListing, GitError> {
+pub(crate) fn listed_tree(
+	git: &Git<'_>,
+	snapshot_index: Option<&Path>,
+) -> Result<WorktreeListing, GitError> {
 	let root = git.root().ok_or_else(|| GitError::WithoutWorktree {
 		git_dir: git.git_dir().to_path_buf(),
 	})?;
-	let listing = Listing::of(git)?;
+	let listing = Listing::of(git, snapshot_index)?;
 	let tracked_list = listing.tracked_list()?;
 	let status_list = listing.status_list()?;
 	let doubtful_set = doubtful_set(root, &tracked_list, &status_list);

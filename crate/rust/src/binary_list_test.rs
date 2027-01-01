@@ -70,9 +70,31 @@ fn integration_test_uses_the_programs_and_examples_of_its_dependencies() {
 	};
 	assert_eq!(
 		path_list("two::run"),
-		["two", "examples/show"].map(|name| Path::new("/w/target/debug").join(name))
+		["examples/show", "two"].map(|name| Path::new("/w/target/debug").join(name))
 	);
 	assert_eq!(path_list("two::bin/two"), Vec::<PathBuf>::new());
+}
+
+#[test]
+fn order_of_the_messages_changes_nothing() {
+	let program_list = |reversed: bool| {
+		let mut artifact_list = ["b", "a"].map(|name| Artifact {
+			example: Some(PathBuf::from(name)),
+			package: "far-id".to_owned(),
+			..Artifact::default()
+		});
+		if reversed {
+			artifact_list.reverse();
+		}
+		let far = Package {
+			id: "far-id".to_owned(),
+			..Package::default()
+		};
+		let list = sample().with_example_list(&artifact_list);
+		let used_list = list.used_program_list(&sample_binary("two::run"), &[&far]);
+		used_list.into_iter().cloned().collect::<Vec<Program>>()
+	};
+	assert_eq!(program_list(false), program_list(true));
 }
 
 #[test]

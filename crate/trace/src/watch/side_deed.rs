@@ -1,0 +1,122 @@
+use std::fs;
+use std::io;
+
+use launcher::Post;
+
+use crate::action::{Action, ActionKind};
+use crate::path_use::Moment;
+use crate::unseen::Unseen;
+use crate::watch::address::Address;
+use crate::watch::caller::{Caller, number};
+use crate::watch::doubt::{Doubt, Sign};
+use crate::watch::finding::Finding;
+use crate::watch::look_deed::looked_at;
+use crate::watch::sight::Sight;
+
+const LONGEST_ADDRESS: u64 = 128;
+const LONGEST_MESSAGE_LIST: u64 = 1024;
+const SOCKET_BIND: u64 = 2;
+const SOCKET_CONNECT: u64 = 3;
+const SOCKET_SEND_MESSAGE: u64 = 16;
+const SOCKET_SEND_MESSAGE_LIST: u64 = 20;
+const SOCKET_SEND_TO: u64 = 11;
+
+pub(crate) fn bound(caller: &mut Caller<'_>) -> io::Result<()> {
+	match address(caller, caller.argument(1), caller.argument(2))? {
+		Address::Abstract(name) if !is_taken(&name) => {
+			caller.tell(Finding::Socket { is_own: true, name });
+		}
+		Address::File(text) => {
+			if let Some(target) = caller.target_named(&text)?
+				&& target.sight == Sight::Missing
+			{
+				caller.tell(Finding::Doubt(Doubt {
+					done: vec![Action::new(ActionKind::Bind, target.path.clone())],
+					otherwise: vec![Action::note(target.path.clone(), Moment::Absent, true)],
+					sign: Sign::Made(target.path),
+				}));
+			}
+		}
+		Address::Abstract(_) | Address::Internet(_) | Address::Local => {}
+	}
+	Ok(())
+}
+
+pub(crate) fn called(caller: &mut Caller<'_>, at: u64, length: u64) -> io::Result<()> {
+	match address(caller, at, length)? {
+		Address::Abstract(name) => caller.tell(Finding::Socket {
+			is_own: false,
+			name,
+		}),
+		Address::File(text) => {
+			if let Some(target) = caller.target_named(&text)? {
+				if target.thing().is_some() || target.sight == Sight::Refused {
+					caller.tell(Finding::Done(Action::new(ActionKind::Connect, target.path)));
+				} else {
+					looked_at(caller, &target, true);
+				}
+			}
+		}
+		Address::Internet(name) => caller.tell(Finding::Unseen(Unseen::Network(name))),
+		Address::Local => {}
+	}
+	Ok(())
+}
+
+pub(crate) fn connected(caller: &mut Caller<'_>) -> io::Result<()> {
+	called(caller, caller.argument(1), caller.argument(2))
+}
+
+pub(crate) fn sent(caller: &mut Caller<'_>, post: Post) -> io::Result<()> {
+	let first = caller.argument(1);
+	match post {
+		Post::ToAddress => called(caller, caller.argument(4), caller.argument(5)),
+		Post::WithHeader => with_header(caller, first),
+		Post::WithHeaderList => {
+			let step: u64 = if caller.is_short { 32 } else { 64 };
+			let count = caller.argument(2).min(LONGEST_MESSAGE_LIST);
+			(0..count).try_for_each(|at| {
+				with_header(caller, first.saturating_add(step.saturating_mul(at)))
+			})
+		}
+	}
+}
+
+pub(crate) fn socket_called(caller: &mut Caller<'_>) -> io::Result<()> {
+	let call = caller.argument(0);
+	let text = caller.byte_list(caller.argument(1), 24)?;
+	let word_list = text.chunks(4).map(number);
+	for (argument, word) in caller.argument_list.iter_mut().zip(word_list) {
+		*argument = word;
+	}
+	match call {
+		SOCKET_BIND => bound(caller),
+		SOCKET_CONNECT => connected(caller),
+		SOCKET_SEND_MESSAGE => sent(caller, Post::WithHeader),
+		SOCKET_SEND_MESSAGE_LIST => sent(caller, Post::WithHeaderList),
+		SOCKET_SEND_TO => sent(caller, Post::ToAddress),
+		_ => Ok(()),
+	}
+}
+
+fn address(caller: &mut Caller<'_>, at: u64, length: u64) -> io::Result<Address> {
+	let size = usize::try_from(length.min(LONGEST_ADDRESS)).unwrap_or_default();
+	if at == 0 || size == 0 {
+		return Ok(Address::Local);
+	}
+	caller.byte_list(at, size).map(|found| Address::of(&found))
+}
+
+fn is_taken(name: &[u8]) -> bool {
+	fs::read("/proc/net/unix").is_ok_and(|text| {
+		text.split(|byte| *byte == b'\n')
+			.any(|line| line.ends_with(&[b" ", name].concat()))
+	})
+}
+
+fn with_header(caller: &mut Caller<'_>, at: u64) -> io::Result<()> {
+	let step = if caller.is_short { 4 } else { 8 };
+	let name = caller.word(at)?;
+	let length = caller.word(at.saturating_add(step))? & u64::from(u32::MAX);
+	called(caller, name, length)
+}

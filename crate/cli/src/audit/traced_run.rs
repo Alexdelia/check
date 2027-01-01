@@ -9,6 +9,7 @@ use std::sync::Arc;
 use capture::LocalFuture;
 use cli_core::once::Store;
 use engine::TARGET_RUNNER;
+use finding::ProjectFile;
 use jiff::Timestamp;
 use judge::{CommandRequest, StoredTestMemory, TestRuleRequest, judge_command, judge_test_rule};
 use plan::ReadyCheck;
@@ -50,8 +51,15 @@ impl TracedRun<'_> {
 				permit: &Semaphore::new(PERMIT_COUNT),
 				permit_count: PERMIT_COUNT,
 				progress: &|_| {},
+				project_file: &{
+					let tree = self.tree.clone();
+					ProjectFile::new(move || {
+						tree.iter().map(|(path, _)| path.to_path_buf()).collect()
+					})
+				},
 				root: self.root,
 				scratch: self.folder.scratch(),
+				settled: &|_| {},
 				step,
 				subject_list: &self.subject_list(),
 			})
@@ -102,6 +110,7 @@ impl TracedRun<'_> {
 				reader: &reader,
 				root: self.root,
 				scratch: self.folder.scratch(),
+				settled: &|_| {},
 				step,
 				subject_list: &self.subject_list(),
 			})

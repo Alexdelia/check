@@ -4,6 +4,7 @@ use crate::{Finding, Parsed};
 
 fn located(path_list: &[&str], root: &str, directory: &str) -> Vec<String> {
 	Parsed {
+		error_line: None,
 		finding_list: path_list
 			.iter()
 			.map(|path| Finding::error("x").at(*path))
@@ -47,6 +48,7 @@ fn same_place_written_twice_is_1_finding() {
 #[test]
 fn finding_without_path_and_text_are_kept() {
 	let parsed = Parsed {
+		error_line: None,
 		finding_list: vec![Finding::error("x").line(3)],
 		refusal: None,
 		text: "kept".to_owned(),

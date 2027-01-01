@@ -1,0 +1,4 @@
+  File "demo/broken.py", line 1
+    def one(:
+            ^
+SyntaxError: invalid syntax

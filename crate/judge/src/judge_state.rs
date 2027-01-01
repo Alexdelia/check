@@ -11,7 +11,9 @@ use crate::end_rank::stronger;
 use crate::finding_rule::FindingRule;
 use crate::tally::Tally;
 use crate::target::{Target, takes_file};
+use crate::uniform_failure::UniformFailure;
 use crate::unit_failure::UnitFailure;
+use crate::unread_remark::UnreadRemark;
 
 const EXTRA_CALL_LIMIT: usize = 32;
 
@@ -22,9 +24,36 @@ pub(crate) struct JudgeState<'run> {
 	request: &'run CommandRequest<'run>,
 	rule: BatchRule,
 	tally: Tally,
+	uniform: UniformFailure,
+	unread: UnreadRemark,
 }
 
 impl<'run> JudgeState<'run> {
+	fn cut_end(&self, text: &str) -> (JudgeEnd, String) {
+		let program = self.request.command.argv.first();
+		let (message, told) = program.zip(self.uniform.proof()).map_or_else(
+			|| {
+				let failed = match self.uniform.failed_list() {
+					[] => String::new(),
+					failed_list => format!(", these do: {names}", names = named(failed_list)),
+				};
+				let message = format!(
+					"{EXTRA_CALL_LIMIT} runs were not enough to tell which files fail{failed}"
+				);
+				(message, text.to_owned())
+			},
+			|(name, (first, probed_list))| {
+				let message = format!(
+					"{name} fails the same way for each file tried alone ({probed}): {error}",
+					error = first.message,
+					probed = named(probed_list)
+				);
+				(message, first.text.clone())
+			},
+		);
+		(JudgeEnd::Broken(broken(message)), told)
+	}
+
 	fn extra_list(&mut self, next_list: Vec<Vec<PathBuf>>) -> Vec<Target> {
 		let left = EXTRA_CALL_LIMIT.saturating_sub(self.extra_count);
 		self.is_cut |= next_list.len() > left;
@@ -37,21 +66,31 @@ impl<'run> JudgeState<'run> {
 		extra_list
 	}
 
+	fn fail(&mut self, subject: &Subject, failure: UnitFailure) {
+		self.tally.fail(subject.clone(), failure);
+		self.tell_settled(subject);
+	}
+
 	pub(crate) fn finish(self, text: String) -> Judgment {
-		let end = if self.is_cut && self.end == JudgeEnd::Judged {
-			JudgeEnd::Broken(broken(format!(
-				"{EXTRA_CALL_LIMIT} runs were not enough to tell which files fail"
-			)))
+		let (end, told) = if self.is_cut && self.end == JudgeEnd::Judged {
+			self.cut_end(&text)
 		} else {
-			self.end
+			(self.end, text)
 		};
 		let (failed_list, passed_list) = self.tally.finish(self.rule.finding);
+		let is_passed = end == JudgeEnd::Judged && failed_list.is_empty();
 		Judgment {
 			end,
 			failed_list,
 			note: None,
 			passed_list,
-			text,
+			remark_list: self
+				.unread
+				.remark(&self.request.check.name)
+				.into_iter()
+				.filter(|_| is_passed)
+				.collect(),
+			text: told,
 		}
 	}
 
@@ -59,10 +98,27 @@ impl<'run> JudgeState<'run> {
 		self.is_cut || self.end != JudgeEnd::Judged
 	}
 
+	pub(crate) fn is_pointless(&self, target: &Target) -> bool {
+		matches!(target, Target::Probe(_)) && !self.uniform.is_probing()
+	}
+
+	pub(crate) fn is_useless(&self) -> bool {
+		self.uniform.proof().is_some()
+	}
+
+	pub(crate) fn is_waiting(&self, target: &Target) -> bool {
+		self.uniform.is_probing() && !matches!(target, Target::Probe(_))
+	}
+
 	fn judge(&mut self, target: Target, answer: &Answer) -> Vec<Target> {
 		let subject = match target {
 			Target::Directory(directory) => Subject::Directory(directory),
 			Target::FileList(batch) => return self.judge_batch(batch, answer),
+			Target::Probe(file) => {
+				self.uniform.probe(&file, answer);
+				self.is_cut |= self.uniform.proof().is_some();
+				return Vec::new();
+			}
 			Target::Project => Subject::Project,
 		};
 		let has_failing = answer
@@ -70,22 +126,29 @@ impl<'run> JudgeState<'run> {
 			.iter()
 			.any(|finding| self.rule.finding.fails(finding));
 		if answer.passed && !has_failing {
-			self.tally.pass(subject);
+			self.pass(&subject);
 		} else {
-			self.tally.fail(subject, UnitFailure::of(answer));
+			self.fail(&subject, UnitFailure::of(answer));
 		}
 		Vec::new()
 	}
 
 	fn judge_batch(&mut self, batch: Vec<PathBuf>, answer: &Answer) -> Vec<Target> {
+		let probe_list = self.uniform.add(&batch, answer);
 		let verdict = self.rule.verdict(batch, answer);
+		self.uniform.split(&verdict.rerun, &answer.text);
 		for (file, failure) in verdict.failed_list {
-			self.tally.fail(Subject::File(file), failure);
+			self.fail(&Subject::File(file), failure);
 		}
 		for file in verdict.passed_list {
-			self.tally.pass(Subject::File(file));
+			self.pass(&Subject::File(file));
 		}
-		self.extra_list(verdict.rerun)
+		let extra_list = self.extra_list(verdict.rerun);
+		probe_list
+			.into_iter()
+			.map(Target::Probe)
+			.chain(extra_list)
+			.collect()
 	}
 
 	pub(crate) fn new(
@@ -105,7 +168,14 @@ impl<'run> JudgeState<'run> {
 				splits: takes_file(request),
 			},
 			tally: Tally::new(subject_set, variant_count),
+			uniform: UniformFailure::default(),
+			unread: UnreadRemark::default(),
 		}
+	}
+
+	fn pass(&mut self, subject: &Subject) {
+		self.tally.pass(subject.clone());
+		self.tell_settled(subject);
 	}
 
 	pub(crate) fn settle(&mut self, target: Target, end: Option<CallEnd>) -> Vec<Target> {
@@ -113,7 +183,10 @@ impl<'run> JudgeState<'run> {
 			return Vec::new();
 		};
 		let next_list = match ended.halt() {
-			Err(answer) => self.judge(target, &answer),
+			Err(answer) => {
+				self.unread.add(answer.unread);
+				self.judge(target, &answer)
+			}
 			Ok(halt) => {
 				self.end = stronger(self.end.clone(), halt);
 				Vec::new()
@@ -122,4 +195,18 @@ impl<'run> JudgeState<'run> {
 		(self.request.progress)(self.tally.progress());
 		next_list
 	}
+
+	fn tell_settled(&self, subject: &Subject) {
+		if let Some(end) = self.tally.settled(subject, self.rule.finding) {
+			(self.request.settled)(end);
+		}
+	}
+}
+
+fn named(file_list: &[PathBuf]) -> String {
+	file_list
+		.iter()
+		.map(|file| file.display().to_string())
+		.collect::<Vec<_>>()
+		.join(", ")
 }

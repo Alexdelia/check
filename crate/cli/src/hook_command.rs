@@ -4,7 +4,7 @@ use app::Exit;
 use hook::{HookAction, HookChange, HookDirectory, HookState};
 use ui::prose;
 use ui::resource::{diagnostic, hinted_command, path, value};
-use workspace::repository_error;
+use workspace::{ProjectPlace, TerminalFile, repository_error};
 
 use crate::failure::Failure;
 use crate::hook_config::{HookedFile, install_command, other_file, unread_setting};
@@ -33,6 +33,7 @@ pub(crate) fn hook_install(
 	}
 	let chosen = HookedFile::chosen(config.path.as_deref(), host, directory.setting())?;
 	let change_list = directory.install(&host.installed_program()?, chosen.path.as_deref())?;
+	let _: Option<()> = keep_terminal(host).ok();
 	shown_change(&change_list, screen)?;
 	if let Some(failure) = chosen.warning {
 		let notice = failure.notice();
@@ -40,6 +41,21 @@ pub(crate) fn hook_install(
 	}
 	warned_leftover(host, screen)?;
 	Ok(Exit::Ok)
+}
+
+fn keep_terminal(host: &ProcessHost) -> Result<(), Failure> {
+	let place = ProjectPlace::around(
+		host.capture,
+		&host.caller.directory,
+		&host.setting_request(None),
+	)?;
+	let folder = host.cache_or_nowhere()?.repository(place.common_dir());
+	if host.has_terminal || !folder.terminal().exists() {
+		let _: Option<()> = TerminalFile::of(&host.caller)
+			.write(&folder, &place.root)
+			.ok();
+	}
+	Ok(())
 }
 
 pub(crate) fn hook_status(host: &ProcessHost, screen: &mut Screen<'_>) -> Result<Exit, Failure> {

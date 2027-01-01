@@ -6,6 +6,8 @@ mod batch;
 #[cfg(test)]
 mod batch_test;
 mod batch_verdict;
+#[cfg(test)]
+mod batch_verdict_test;
 mod breakage;
 mod call_outcome;
 mod call_place;
@@ -17,6 +19,9 @@ mod file_argument;
 mod finding_rule;
 mod finding_text;
 mod guarded_memory;
+mod guess_share;
+#[cfg(test)]
+mod guess_verdict_test;
 #[cfg(test)]
 mod judge_batch_property_test;
 #[cfg(test)]
@@ -64,7 +69,11 @@ mod test_rule_request;
 #[cfg(test)]
 mod test_support;
 mod tool_run;
+mod uniform_failure;
+#[cfg(test)]
+mod uniform_failure_test;
 mod unit_failure;
+mod unread_remark;
 
 pub use command_request::CommandRequest;
 pub use judge_command::judge_command;

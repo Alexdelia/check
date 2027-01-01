@@ -5,6 +5,8 @@ use std::path::Path;
 use app::Environment;
 use cli_core::doctor::{Executable, Probe, Status, is_on_path};
 use cli_core::proc::{LocalFuture, Session};
+use clock::{Clock as _, SystemClock};
+use engine::idle_source_list;
 use hook::HookState;
 use tempfile::tempfile_in;
 use tree::{GitVersion, OLDEST_GIT};
@@ -13,6 +15,7 @@ use ui::{Label, Prose, label, prose};
 use workspace::{FoundSetting, OpenErrorKind, ProjectPlace};
 
 use crate::cache_place::CACHE_VARIABLE;
+use crate::environment_status::environment_status_list;
 use crate::failure::Failure;
 use crate::hook_command::{hook_directory, state_name};
 use crate::hook_config::{install_command, other_file, unread_setting};
@@ -92,6 +95,12 @@ pub(crate) fn probe_list(host: &ProcessHost) -> Vec<Box<dyn Probe>> {
 	list.push(answer(label!("cache"), cache_status(host)));
 	list.push(answer(label!("config"), config_status(host)));
 	list.push(answer(label!("hook"), hook_status(host)));
+	list.extend(
+		environment_status_list(host)
+			.into_iter()
+			.map(|(name, status)| answer(name, status)),
+	);
+	list.extend(idle_status(host).map(|status| answer(label!("source"), status)));
 	list
 }
 
@@ -189,6 +198,27 @@ fn hook_status(host: &ProcessHost) -> Status {
 		return Status::Skipped(prose!("no git repository here"));
 	}
 	asked().unwrap_or_else(|failure| warned(&failure))
+}
+
+fn idle_status(host: &ProcessHost) -> Option<Status> {
+	let request = host.worktree_request(None);
+	let root = ProjectPlace::find(host.capture, &host.caller.directory, &request.setting)
+		.ok()?
+		.root;
+	let now = SystemClock::start().now();
+	let path_list = idle_source_list(&host.cache().ok()?, &root, now).ok()??;
+	if path_list.is_empty() {
+		return Some(Status::Ok);
+	}
+	let names = path_list
+		.iter()
+		.map(|path| path.display().to_string())
+		.collect::<Vec<_>>()
+		.join(", ");
+	Some(Status::Warned {
+		help: prose!("declare it with mod, or build it in a check (its feature, --all-targets)"),
+		prose: prose!("compiled by nothing: {}", value(&names)),
+	})
 }
 
 fn in_repository(directory: &Path) -> bool {

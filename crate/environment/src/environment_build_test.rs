@@ -122,7 +122,6 @@ fn caller_that_gives_the_same_tools_gives_the_same_parts() {
 	for (name, value) in [
 		("TERM", "xterm"),
 		("COLUMNS", "80"),
-		("USER", "other"),
 		("PWD", "/x"),
 		("GIT_DIR", "/x/.git"),
 		("RUST_LOG", "debug"),
@@ -131,7 +130,6 @@ fn caller_that_gives_the_same_tools_gives_the_same_parts() {
 	] {
 		sandbox.set(name, value);
 	}
-	sandbox.set("HOME", sandbox.path("work"));
 	sandbox.search_in(&["home", "absent", "bin"]);
 	assert_eq!(sandbox.environment(&check).part_map, one);
 }
@@ -241,4 +239,26 @@ fn default_environment_can_be_filled_by_hand() {
 	};
 	assert_eq!(environment.variable_list(&place).len(), 6);
 	assert_eq!(environment.withheld_list("AAAA"), Vec::<String>::new());
+}
+
+#[test]
+fn user_and_folders_of_the_user_are_keyed() {
+	let check = preset_command(&["tool"]);
+	for name in [
+		"HOME",
+		"LOGNAME",
+		"SSL_CERT_FILE",
+		"USER",
+		"XDG_CACHE_HOME",
+		"XDG_CONFIG_HOME",
+		"XDG_DATA_HOME",
+		"XDG_RUNTIME_DIR",
+		"XDG_STATE_HOME",
+	] {
+		let mut sandbox = Sandbox::new();
+		let before = sandbox.environment(&check).part_map;
+		sandbox.set(name, sandbox.path("work"));
+		let changed = changed_set(&before, &sandbox.environment(&check).part_map);
+		assert!(changed.contains(&format!("environment {name}")), "{name}");
+	}
 }

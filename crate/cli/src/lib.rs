@@ -15,6 +15,7 @@ mod doctor_probe;
 mod duration_argument;
 #[cfg(test)]
 mod duration_argument_test;
+mod environment_status;
 mod failure;
 mod failure_document;
 mod folder_content;
@@ -27,6 +28,7 @@ mod init;
 mod json_refusal;
 #[cfg(test)]
 mod json_refusal_test;
+mod launched;
 mod list_command;
 mod machine;
 mod main_entry;

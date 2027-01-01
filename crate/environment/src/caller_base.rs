@@ -5,6 +5,8 @@ use std::sync::Arc;
 
 use crate::Caller;
 use crate::latest::Latest;
+use crate::own_home::own_home;
+use crate::tool_folder::tool_folder_map;
 use crate::withheld::{is_told, named_list};
 
 static LATEST: Latest<CallerBase> = Latest::new();
@@ -13,14 +15,17 @@ static LATEST: Latest<CallerBase> = Latest::new();
 pub(crate) struct CallerBase {
 	pub caller: Caller,
 	pub folder_list: Vec<PathBuf>,
+	pub home: Option<PathBuf>,
 	pub told_set: BTreeSet<String>,
+	pub tool_folder_map: BTreeMap<OsString, OsString>,
 }
 
 impl CallerBase {
 	fn new(caller: &Caller) -> Self {
 		Self {
 			caller: caller.clone(),
-			folder_list: caller.search_path(),
+			folder_list: [caller.search_path(), caller.terminal_folder_list.clone()].concat(),
+			home: own_home(caller),
 			told_set: caller
 				.variable_map
 				.keys()
@@ -28,6 +33,7 @@ impl CallerBase {
 				.filter(|name| is_told(name))
 				.map(str::to_owned)
 				.collect(),
+			tool_folder_map: tool_folder_map(caller),
 		}
 	}
 

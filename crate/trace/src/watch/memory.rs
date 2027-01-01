@@ -1,0 +1,98 @@
+use std::collections::VecDeque;
+use std::fs::File;
+use std::io::{self, ErrorKind};
+use std::os::unix::fs::FileExt as _;
+
+use crate::watch::mapping::is_mapped;
+
+const ADDRESS: u64 = 0x00ff_ffff_ffff_ffff;
+const LONGEST_PATH: usize = 4096;
+const MOST_OPEN: usize = 8;
+const SHORT_PATH: usize = 512;
+
+#[derive(Debug, Default)]
+pub(crate) struct Memory {
+	open_list: VecDeque<(u32, File)>,
+}
+
+impl Memory {
+	pub(crate) fn forget(&mut self) {
+		self.open_list.clear();
+	}
+
+	fn known(&self, thread: u32, address: u64, length: usize) -> Option<Vec<u8>> {
+		self.open_list
+			.iter()
+			.find(|(owner, _)| *owner == thread)
+			.map(|(_, file)| bytes_at(file, address, length))
+			.filter(|found| !found.is_empty())
+	}
+
+	fn opened(&mut self, thread: u32) -> io::Result<File> {
+		let name = format!("/proc/{thread}/mem");
+		File::open(&name).or_else(|error| {
+			if self.open_list.is_empty() {
+				return Err(error);
+			}
+			self.forget();
+			File::open(&name)
+		})
+	}
+
+	pub(crate) fn read(&mut self, thread: u32, address: u64, length: usize) -> io::Result<Vec<u8>> {
+		if let Some(found) = self.known(thread, address, length) {
+			return Ok(found);
+		}
+		self.open_list.retain(|(owner, _)| *owner != thread);
+		self.open_list.truncate(MOST_OPEN.saturating_sub(1));
+		let file = self.opened(thread)?;
+		let found = bytes_at(&file, address, length);
+		self.open_list.push_front((thread, file));
+		Ok(found)
+	}
+
+	pub(crate) fn text(&mut self, thread: u32, address: u64) -> io::Result<Option<Vec<u8>>> {
+		for length in [SHORT_PATH, LONGEST_PATH] {
+			let mut found = self.read(thread, address, length)?;
+			if let Some(end) = found.iter().position(|byte| *byte == 0) {
+				found.truncate(end);
+				return Ok(Some(found));
+			}
+			if found.len() < length {
+				return refused_after(&found, thread, address).map(|()| None);
+			}
+		}
+		Ok(None)
+	}
+
+	pub(crate) fn whole(
+		&mut self,
+		thread: u32,
+		address: u64,
+		length: usize,
+	) -> io::Result<Vec<u8>> {
+		let found = self.read(thread, address, length)?;
+		if found.len() < length {
+			refused_after(&found, thread, address)?;
+		}
+		Ok(found)
+	}
+}
+
+fn bytes_at(file: &File, address: u64, length: usize) -> Vec<u8> {
+	let mut byte_list = vec![0; length];
+	let count = file
+		.read_at(&mut byte_list, address & ADDRESS)
+		.unwrap_or_default();
+	byte_list.truncate(count);
+	byte_list
+}
+
+fn refused_after(found: &[u8], thread: u32, address: u64) -> io::Result<()> {
+	let length = u64::try_from(found.len()).unwrap_or_default();
+	if is_mapped(thread, (address & ADDRESS).saturating_add(length)) {
+		Err(ErrorKind::PermissionDenied.into())
+	} else {
+		Ok(())
+	}
+}

@@ -1,0 +1,3 @@
+Error: File
+"/repo/t.md"
+is not formatted.

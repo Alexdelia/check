@@ -1,12 +1,16 @@
-use finding::Finding;
+use std::sync::Arc;
+
+use finding::{Finding, Guess, Unread};
 use verdict::{Breakage, JudgeEnd};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Answer {
 	pub code: i32,
 	pub finding_list: Vec<Finding>,
+	pub guess: Arc<Guess>,
 	pub passed: bool,
 	pub text: String,
+	pub unread: Option<Unread>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

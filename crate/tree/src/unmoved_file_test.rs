@@ -76,3 +76,23 @@ fn file_staged_after_the_judged_tree_is_left_out() {
 		["b.txt", "c.txt"].map(PathBuf::from)
 	);
 }
+
+#[test]
+fn file_written_again_with_its_content_is_unmoved_whatever_the_index_holds() {
+	let repository = crlf_repository("*.txt text eol=crlf\n");
+	let git = repository.git();
+	let judged = git.worktree_tree().unwrap().tree;
+	repository.write("a.txt", "one\r\ntwo\r\n");
+	repository.write("b.txt", "other\r\n");
+	repository.run(&["add", "b.txt"]);
+	fs::remove_file(repository.path("c.txt")).unwrap();
+	let path_list = [&NAME_LIST[..], &["absent"]].concat();
+	let unmoved_set = git
+		.unmoved_set(
+			&judged,
+			&path_list.into_iter().map(PathBuf::from).collect::<Vec<_>>(),
+		)
+		.unwrap();
+
+	assert_eq!(unmoved_set, [PathBuf::from("a.txt")].into());
+}

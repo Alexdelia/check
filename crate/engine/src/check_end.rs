@@ -2,9 +2,9 @@ use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use finding::Finding;
+use finding::{Finding, LeftOut};
 use plan::SkipReason;
-use verdict::{Breakage, Failure, SharedEnd, SharedState};
+use verdict::{Breakage, Failure, Remark, SharedEnd, SharedState};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) enum Origin {
@@ -27,6 +27,7 @@ pub(crate) enum Verdict {
 pub(crate) struct Warning {
 	pub help: Option<String>,
 	pub message: String,
+	pub names_check: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -34,6 +35,7 @@ pub(crate) struct CheckEnd {
 	pub duration: Duration,
 	pub finding_list: Vec<Finding>,
 	pub is_refused: bool,
+	pub left_out: LeftOut,
 	pub log: Option<PathBuf>,
 	pub note: Option<String>,
 	pub origin: Origin,
@@ -51,10 +53,6 @@ impl CheckEnd {
 			message,
 			missing_program: None,
 		}))
-	}
-
-	pub(crate) const fn is_broken(&self) -> bool {
-		matches!(self.verdict, Verdict::Broken(_))
 	}
 
 	pub(crate) const fn is_failure(&self) -> bool {
@@ -75,6 +73,7 @@ impl CheckEnd {
 				.iter()
 				.flat_map(|failure| failure.finding_list.iter().cloned())
 				.collect(),
+			left_out: left_out_of(failure_list),
 			text: joined(failure_list.iter().map(|failure| failure.text.as_str())),
 			..Self::new(if failure_list.is_empty() {
 				Verdict::Passed
@@ -89,6 +88,7 @@ impl CheckEnd {
 			duration: Duration::ZERO,
 			finding_list: Vec::new(),
 			is_refused: false,
+			left_out: LeftOut::NOTHING,
 			log: None,
 			note: None,
 			origin: Origin::Run,
@@ -128,6 +128,7 @@ impl From<SharedEnd> for CheckEnd {
 		};
 		Self {
 			finding_list: end.finding_list,
+			left_out: end.left_out,
 			origin: Origin::Shared,
 			text: end.text,
 			..base
@@ -135,11 +136,30 @@ impl From<SharedEnd> for CheckEnd {
 	}
 }
 
+impl From<&Remark> for Warning {
+	fn from(remark: &Remark) -> Self {
+		Self {
+			help: remark.help.clone(),
+			message: remark.message.clone(),
+			names_check: true,
+		}
+	}
+}
+
 impl Warning {
+	pub(crate) fn named(&self, name: &str) -> String {
+		if self.names_check {
+			self.message.clone()
+		} else {
+			format!("{name}: {message}", message = self.message)
+		}
+	}
+
 	pub(crate) const fn new(message: String) -> Self {
 		Self {
 			help: None,
 			message,
+			names_check: false,
 		}
 	}
 
@@ -149,8 +169,19 @@ impl Warning {
 			message: format!(
 				"cannot write in the cache folder, nothing is stored or shared with another run: {error}"
 			),
+			names_check: false,
 		}
 	}
+}
+
+pub(crate) fn left_out_of<'failure>(
+	failure_list: impl IntoIterator<Item = &'failure Failure>,
+) -> LeftOut {
+	failure_list
+		.into_iter()
+		.fold(LeftOut::default(), |sum, failure| {
+			sum.with(failure.left_out)
+		})
 }
 
 pub(crate) fn joined<'text, L>(text_list: L) -> String
