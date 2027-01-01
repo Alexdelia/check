@@ -1,3 +1,7 @@
+use std::os::unix::fs::MetadataExt as _;
+
+use serde_json::json;
+
 use crate::checker::Bench;
 
 #[test]
@@ -35,13 +39,50 @@ fn a_checker_that_repeats_its_last_answer_is_wrong() {
 }
 
 #[test]
-fn a_checker_that_touches_a_file_does_damage() {
-	Bench::new("touch part/sum.sh").blamed(14, 1, "damage: (part/sum.sh: time)");
+fn a_checker_that_touches_a_file_does_damage_and_the_time_is_put_back() {
+	let bench = Bench::new("touch -d @5 part/sum.sh");
+	bench.blamed(14, 1, "damage: (part/sum.sh: time)");
+	let metadata = bench.path("work/check/repo/part/sum.sh").metadata();
+	assert_ne!(metadata.expect("gone").mtime(), 5);
 }
 
 #[test]
 fn a_checker_that_changes_a_mode_does_damage() {
 	Bench::new("chmod g-r part/sum.sh").blamed(14, 1, "damage: (part/sum.sh: mode)");
+}
+
+#[test]
+fn a_checker_that_takes_the_right_to_write_stops_no_walk() {
+	for (mode, wanted) in [
+		(
+			"0444",
+			"damage: (part/sum.sh: mode; part/text.sh: mode; folder ./part: mode)",
+		),
+		(
+			"0000",
+			"damage: (part/sum.sh: content, mode; part/text.sh: content, mode; ",
+		),
+	] {
+		let bench = Bench::new(&format!(
+			"[[ -e $HOME/.cache/shut ]] || {{ touch \"$HOME/.cache/shut\"; chmod {mode} part/*.sh; chmod 0555 part; }}"
+		));
+		bench.blamed(14, 2, wanted);
+		let record_list = bench.record_list("work");
+		assert_eq!(record_list.len(), 3);
+		assert_eq!(record_list[1]["damage"], json!([]));
+		assert_eq!(
+			record_list[1]["step"]["what"],
+			"part/text.sh, line 2: `3` to `4`"
+		);
+	}
+}
+
+#[test]
+fn a_difference_of_several_answers_is_told_once() {
+	let bench = Bench::new("status=passed passed=true");
+	bench.blamed(17, 1, "wrong pass: suite count of all (OK; in 4 answers; ");
+	let last = &bench.record_list("work")[1];
+	assert_eq!(last["difference"].as_array().map(Vec::len), Some(1));
 }
 
 #[test]

@@ -1,9 +1,9 @@
 use std::collections::BTreeSet;
 
 use crate::answer::{Answer, AnsweredCheck, Status};
+use crate::plain_verdict::PlainVerdict;
 use crate::record::StepRecord;
 use crate::step::Disturbance;
-use crate::truth::PlainVerdict;
 
 #[derive(Clone, Copy, Debug, Default)]
 struct HitTotal {

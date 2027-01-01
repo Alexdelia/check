@@ -1,16 +1,25 @@
 use std::collections::BTreeSet;
 
-use crate::difference::Difference;
+use crate::difference::{Difference, LATE};
 use crate::difference_kind::DifferenceKind;
-use crate::truth::{PlainEnd, PlainVerdict};
+use crate::plain_verdict::PlainVerdict;
+use crate::truth::PlainEnd;
+
+pub(crate) fn changing_set(same_list: &[PlainEnd]) -> BTreeSet<String> {
+	let judged_list: Vec<&PlainEnd> = same_list
+		.iter()
+		.filter(|end| end.verdict.is_judged() && end.unread_count == 0)
+		.collect();
+	judged_list
+		.iter()
+		.flat_map(|end| &end.failed)
+		.filter(|test| !judged_list.iter().all(|end| end.failed.contains(test)))
+		.cloned()
+		.collect()
+}
 
 pub(crate) fn judged_beside(difference: Difference, flaky_set: &BTreeSet<String>) -> Difference {
-	let is_stored_blame = difference.is_stored
-		&& matches!(
-			difference.kind,
-			DifferenceKind::FalseFail | DifferenceKind::FalseTest
-		);
-	if !is_stored_blame || difference.test.is_empty() {
+	if !is_stored_blame(&difference) {
 		return difference;
 	}
 	let kept: Vec<String> = difference
@@ -32,6 +41,15 @@ pub(crate) fn judged_beside(difference: Difference, flaky_set: &BTreeSet<String>
 	}
 }
 
+pub(crate) const fn is_stored_blame(difference: &Difference) -> bool {
+	difference.is_stored
+		&& !difference.test.is_empty()
+		&& matches!(
+			difference.kind,
+			DifferenceKind::FalseFail | DifferenceKind::FalseTest
+		)
+}
+
 fn other_kind(difference: Difference, kind: DifferenceKind, reason: &str) -> Difference {
 	Difference {
 		detail: format!(
@@ -44,27 +62,32 @@ fn other_kind(difference: Difference, kind: DifferenceKind, reason: &str) -> Dif
 	}
 }
 
+const fn is_about_ok(kind: DifferenceKind) -> bool {
+	matches!(
+		kind,
+		DifferenceKind::EndlessPass | DifferenceKind::WrongPass
+	)
+}
+
 pub(crate) fn steady(
 	difference: Difference,
 	same_list: &[PlainEnd],
 	fresh: Option<&PlainEnd>,
 ) -> Difference {
 	let every_end = || same_list.iter().chain(fresh);
-	if let Some(reason) = every_end().find_map(|end| match &end.verdict {
-		PlainVerdict::Broken(reason) => Some(reason),
-		PlainVerdict::Failed | PlainVerdict::Passed => None,
-	}) {
+	if let Some(reason) = every_end().find_map(|end| trouble(difference.kind, end)) {
 		return other_kind(difference, DifferenceKind::BrokenTool, reason);
 	}
-	let first = same_list.first().map(|end| &end.verdict);
-	if same_list.iter().any(|end| Some(&end.verdict) != first) {
+	let is_green = |end: &PlainEnd| end.verdict == PlainVerdict::Passed;
+	let first = same_list.first().map(is_green);
+	if same_list.iter().any(|end| Some(is_green(end)) != first) {
 		return other_kind(
 			difference,
 			DifferenceKind::FlakyTruth,
 			"the same command gave 2 verdicts",
 		);
 	}
-	if fresh.is_some_and(|end| Some(&end.verdict) != first) {
+	if fresh.is_some_and(|end| Some(is_green(end)) != first) {
 		return other_kind(
 			difference,
 			DifferenceKind::StaleTruth,
@@ -96,5 +119,13 @@ pub(crate) fn steady(
 	Difference {
 		test: kept,
 		..difference
+	}
+}
+
+fn trouble(kind: DifferenceKind, end: &PlainEnd) -> Option<&str> {
+	match &end.verdict {
+		PlainVerdict::Broken(reason) => Some(reason),
+		PlainVerdict::Late if !is_about_ok(kind) => Some(LATE),
+		PlainVerdict::Failed | PlainVerdict::Late | PlainVerdict::Passed => None,
 	}
 }

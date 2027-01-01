@@ -4,23 +4,13 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::git::Git;
-use crate::machine_trouble::machine_trouble;
 use crate::mirror::Mirror;
+use crate::plain_verdict::PlainVerdict;
 use crate::plan::{PlainCheck, Plan};
 use crate::project::{SETTING_FILE, prepared, refreshed};
-use crate::reader::{Reader, Reading};
+use crate::reader::Reader;
 use crate::tree_state::TreeState;
 use crate::trouble::Attempt;
-
-const NOT_STARTED_LIST: [i32; 2] = [126, 127];
-
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum PlainVerdict {
-	Broken(String),
-	Failed,
-	Passed,
-}
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct PlainEnd {
@@ -29,6 +19,8 @@ pub(crate) struct PlainEnd {
 	#[serde(skip)]
 	pub raw: String,
 	pub test_count: Option<u64>,
+	#[serde(default)]
+	pub unread_count: u64,
 	pub verdict: PlainVerdict,
 	pub wall_ms: u64,
 }
@@ -47,6 +39,21 @@ pub(crate) struct Truth<'run> {
 	pub source: &'run str,
 	pub trouble_list: Vec<String>,
 	pub variant: Option<usize>,
+}
+
+impl PlainEnd {
+	pub(crate) fn beside(self, first: &Self) -> Self {
+		let is_named = !self.failed.is_empty() || self.unread_count > 0;
+		let is_same = (&self.failed, self.unread_count) == (&first.failed, first.unread_count);
+		if self.verdict.is_crowded() && is_named && is_same {
+			Self {
+				verdict: PlainVerdict::Failed,
+				..self
+			}
+		} else {
+			self
+		}
+	}
 }
 
 impl Truth<'_> {
@@ -78,15 +85,10 @@ impl Truth<'_> {
 
 	fn end(&self, git: Git<'_>, name: &str, check: &PlainCheck) -> Attempt<PlainEnd> {
 		let first = self.tried(git, name, check)?;
-		let is_crowded = matches!(
-			&first.verdict,
-			PlainVerdict::Broken(reason) if machine_trouble(reason).is_some()
-		);
-		if is_crowded {
-			self.tried(git, name, check)
-		} else {
-			Ok(first)
+		if !first.verdict.is_crowded() {
+			return Ok(first);
 		}
+		Ok(self.tried(git, name, check)?.beside(&first))
 	}
 
 	fn every_end(&self, git: Git<'_>) -> Attempt<PlainMap> {
@@ -120,48 +122,23 @@ impl Truth<'_> {
 			.runner
 			.run(&git.place.command(self.command(name, check)))?;
 		let raw = ended.text();
-		let Reading {
-			failed,
-			failed_count,
-			test_count,
-		} = check.reader.read(&raw);
-		let named_count = u64::try_from(failed.len()).unwrap_or(u64::MAX);
-		let is_known_to_test = self
-			.base_map
-			.get(name)
-			.is_some_and(|base| base.test_count.unwrap_or(0) > 0);
-		let verdict = match ended.code {
-			None => PlainVerdict::Broken("killed by a signal".to_owned()),
-			Some(_) if ended.is_late => PlainVerdict::Broken("no answer in time".to_owned()),
-			Some(code) if NOT_STARTED_LIST.contains(&code) => {
-				PlainVerdict::Broken(format!("exit {code}: {error}", error = first_error(&raw)))
-			}
-			Some(0_i32) if !failed.is_empty() => {
-				PlainVerdict::Broken("exit 0 and a failing test".to_owned())
-			}
-			Some(0_i32)
-				if check.reader != Reader::Exit
-					&& is_known_to_test
-					&& test_count.unwrap_or(0) == 0 =>
-			{
-				PlainVerdict::Broken("exit 0 and no test".to_owned())
-			}
-			Some(0_i32) => PlainVerdict::Passed,
-			Some(_) if failed_count.is_some_and(|count| count > named_count) => {
-				PlainVerdict::Broken(format!(
-					"{count} failing tests, {named_count} of them can be read",
-					count = failed_count.unwrap_or_default()
-				))
-			}
-			Some(_) => machine_trouble(&raw).map_or(PlainVerdict::Failed, |reason| {
-				PlainVerdict::Broken(reason.to_owned())
-			}),
-		};
+		let reading = check.reader.read(&raw);
+		let has_to_test = check.reader != Reader::Exit
+			&& self
+				.base_map
+				.get(name)
+				.is_some_and(|base| base.test_count.unwrap_or(0) > 0);
+		let verdict = PlainVerdict::of(&ended, &raw, &reading, has_to_test);
+		let named_count = u64::try_from(reading.failed.len()).unwrap_or(u64::MAX);
 		Ok(PlainEnd {
 			cpu_ms: ended.cpu_ms,
-			failed,
+			failed: reading.failed,
 			raw,
-			test_count,
+			test_count: reading.test_count,
+			unread_count: reading
+				.failed_count
+				.unwrap_or(0)
+				.saturating_sub(named_count),
 			verdict,
 			wall_ms: ended.wall_ms,
 		})
@@ -174,12 +151,4 @@ impl Truth<'_> {
 			.iter()
 			.position(|variant| variant.setting.as_bytes() == state.content)
 	}
-}
-
-fn first_error(text: &str) -> String {
-	text.lines()
-		.map(str::trim)
-		.find(|line| !line.is_empty())
-		.unwrap_or("no output")
-		.to_owned()
 }

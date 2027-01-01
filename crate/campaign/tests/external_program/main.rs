@@ -11,6 +11,8 @@ mod harm;
 #[cfg(test)]
 mod honest;
 #[cfg(test)]
+mod plain_command;
+#[cfg(test)]
 mod poison;
 #[cfg(test)]
 mod resume;

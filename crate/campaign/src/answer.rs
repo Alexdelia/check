@@ -1,11 +1,10 @@
 use std::collections::BTreeMap;
-use std::fs;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
+use crate::difference::LATE;
+use crate::document::Document;
 use crate::plan::Plan;
-use crate::reader::{Reader, Reading};
 use crate::runner::Ended;
 
 const PATH_MARK: &str = "::";
@@ -59,31 +58,6 @@ pub(crate) enum NameSource {
 	FindingOrLog,
 }
 
-#[derive(Debug, Deserialize)]
-struct Document {
-	check: Vec<DocumentCheck>,
-	error: Option<Value>,
-	passed: bool,
-}
-
-#[derive(Debug, Deserialize)]
-struct DocumentCheck {
-	cached: bool,
-	finding: Vec<Value>,
-	log: Option<String>,
-	message: Option<String>,
-	name: String,
-	reason: Option<String>,
-	status: Status,
-	unit: DocumentUnit,
-}
-
-#[derive(Debug, Deserialize)]
-struct DocumentUnit {
-	run: u64,
-	total: u64,
-}
-
 impl Answer {
 	pub(crate) fn bare(&self) -> Self {
 		Self {
@@ -110,7 +84,7 @@ impl Answer {
 			..Self::default()
 		};
 		if ended.is_late {
-			return bare.with_trouble("no answer in time".to_owned());
+			return bare.with_trouble(LATE.to_owned());
 		}
 		if ended.code.is_none() {
 			return bare.with_trouble("killed by a signal".to_owned());
@@ -131,39 +105,41 @@ impl Answer {
 			..Self::default()
 		};
 		if commit.is_late {
-			return bare.with_trouble("no answer in time".to_owned());
+			return bare.with_trouble(LATE.to_owned());
 		}
 		if commit.code.is_none() {
 			return bare.with_trouble("killed by a signal".to_owned());
 		}
-		let found = serde_json::from_slice::<Document>(&report.output).ok();
-		Self {
-			check: found.map_or_else(Vec::new, |document| answered_list(document.check, plan)),
-			..bare
+		match serde_json::from_slice::<Document>(&report.output) {
+			Ok(document) if report.passed() => Self {
+				trouble: document.trouble(),
+				check: document.answered_list(plan),
+				..bare
+			},
+			Ok(document) => bare.with_trouble(format!(
+				"`check report` ended with {code}: {reason}",
+				code = code_text(report),
+				reason = document.trouble().unwrap_or_else(|| "no reason".to_owned())
+			)),
+			Err(error) => bare.with_trouble(format!(
+				"no readable document of `check report`, {code}: {error}",
+				code = code_text(report)
+			)),
 		}
 	}
 
 	fn with_document(self, document: Document, plan: &Plan) -> Self {
-		let is_same = document.passed == self.passed;
-		let trouble = if is_same {
-			document
-				.error
-				.filter(|_| document.check.is_empty())
-				.map(|error| {
-					error
-						.get("message")
-						.and_then(Value::as_str)
-						.map_or_else(|| error.to_string(), ToOwned::to_owned)
-				})
+		let passed = document.passed();
+		let trouble = if passed == self.passed {
+			document.trouble()
 		} else {
 			Some(format!(
 				"exit {code} and `passed: {passed}` contradict each other",
-				code = self.code.unwrap_or_default(),
-				passed = document.passed
+				code = self.code.unwrap_or_default()
 			))
 		};
 		Self {
-			check: answered_list(document.check, plan),
+			check: document.answered_list(plan),
 			trouble,
 			..self
 		}
@@ -202,74 +178,14 @@ impl AnsweredCheck {
 	}
 }
 
-impl DocumentCheck {
-	fn answered(self, reader: Reader) -> AnsweredCheck {
-		let log_text = self
-			.log
-			.as_ref()
-			.and_then(|path| fs::read(path).ok())
-			.map(|byte_list| String::from_utf8_lossy(&byte_list).into_owned());
-		let reading = log_text
-			.as_deref()
-			.map_or_else(Reading::default, |text| reader.read_log(text));
-		let finding_text = self
-			.finding
-			.iter()
-			.map(finding_text)
-			.collect::<Vec<_>>()
-			.join("\n");
-		let known = if self.status == Status::Failed {
-			reading.failed
-		} else {
-			Vec::new()
-		};
-		AnsweredCheck {
-			cached: self.cached,
-			log_only: known
-				.iter()
-				.filter(|test| word_count(&finding_text, test) == 0)
-				.cloned()
-				.collect(),
-			failed: known,
-			finding_text,
-			log_text: log_text.unwrap_or_default(),
-			message: self.message,
-			name: self.name,
-			reason: self.reason,
-			run: self.unit.run,
-			status: self.status,
-			test_run: if self.cached {
-				Some(0)
-			} else {
-				reading.test_count
-			},
-			total: self.unit.total,
-		}
-	}
+fn code_text(ended: &Ended) -> String {
+	ended.code.map_or_else(
+		|| "killed by a signal".to_owned(),
+		|code| format!("exit {code}"),
+	)
 }
 
-fn answered_list(check_list: Vec<DocumentCheck>, plan: &Plan) -> Vec<AnsweredCheck> {
-	check_list
-		.into_iter()
-		.map(|found| {
-			let reader = plan
-				.check
-				.get(&found.name)
-				.map_or(Reader::Exit, |check| check.reader);
-			found.answered(reader)
-		})
-		.collect()
-}
-
-fn finding_text(finding: &Value) -> String {
-	["path", "code", "message", "detail"]
-		.iter()
-		.filter_map(|key| finding.get(key).and_then(Value::as_str))
-		.collect::<Vec<_>>()
-		.join("\n")
-}
-
-fn word_count(text: &str, word: &str) -> usize {
+pub(crate) fn word_count(text: &str, word: &str) -> usize {
 	let is_letter = |character: char| character.is_alphanumeric() || character == '_';
 	if word.is_empty() {
 		return 0;

@@ -77,3 +77,25 @@ fn a_name_counts_only_as_a_whole_word() {
 		);
 	}
 }
+
+#[test]
+fn a_report_after_a_commit_that_cannot_be_trusted_is_a_trouble() {
+	let commit = ended(0, "");
+	let of = |report: &Ended| Answer::of_commit(&commit, report, &plan("cargo"));
+	let fine = of(&ended(0, &document(true, "passed", "")));
+	assert_eq!((fine.trouble, fine.check.len()), (None, 1));
+	let refused = "{\"passed\":false,\"check\":[],\"error\":{\"message\":\"no such run\"}}";
+	for (report, wanted) in [
+		(ended(101, ""), "`check report`, exit 101"),
+		(ended(0, "{broken"), "no readable document"),
+		(Ended::default(), "killed by a signal"),
+		(ended(64, refused), "exit 64: no such run"),
+		(ended(0, refused), "no such run"),
+		(ended(1, &document(true, "passed", "")), "exit 1"),
+	] {
+		let answer = of(&report);
+		let trouble = answer.trouble.expect("no trouble");
+		assert!(trouble.contains(wanted), "{wanted}: {trouble}");
+		assert!(answer.passed);
+	}
+}

@@ -108,6 +108,7 @@ fi
 #[test]
 fn a_plain_command_without_room_is_no_verdict() {
 	let bench = Bench::new("status=passed passed=true");
+	bench.changed("plan.toml", "\"bats\"", "\"exit\"");
 	let suite = bench.path("project/suite.sh");
 	let text = fs::read_to_string(&suite).expect("no suite");
 	let crowded = "[[ $red == 0 ]] || echo 'write: No space left on device'\nexit \"$red\"";

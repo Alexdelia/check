@@ -1,4 +1,5 @@
 use std::fs;
+use std::os::unix::fs::PermissionsExt as _;
 
 use assert_cmd::Command;
 use serde_json::{Value, json};
@@ -102,4 +103,20 @@ fn code_of_somebody_else_is_not_started_outside_of_the_sandbox() {
 		"{refused:?}"
 	);
 	assert!(!bench.path("work").exists());
+}
+
+#[test]
+fn a_walk_cut_while_its_files_are_read_only_goes_on() {
+	let bench = Bench::new(":");
+	assert_eq!(bench.walk("work", 0, &["--seed", "14"]).code, Some(0_i32));
+	let folder = bench.path("work/check/repo/part");
+	for (path, mode) in [(folder.join("text.sh"), 0o444), (folder, 0o555)] {
+		fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("not changed");
+	}
+	let resumed = bench.walk("work", 1, &["--resume", "--seed", "14"]);
+	assert_eq!(resumed.code, Some(0_i32), "{resumed:?}");
+	assert!(
+		resumed.output.contains("1 mutant: part/text.sh"),
+		"{resumed:?}"
+	);
 }

@@ -3,13 +3,21 @@ use std::slice::from_ref;
 
 use crate::difference::Difference;
 use crate::difference_kind::DifferenceKind;
-use crate::steady::{judged_beside, steady};
+use crate::plain_verdict::PlainVerdict;
+use crate::steady::{changing_set, judged_beside, steady};
 use crate::test_support::{failed_end, passed_end};
-use crate::truth::{PlainEnd, PlainVerdict};
+use crate::truth::PlainEnd;
 
 fn difference(kind: DifferenceKind, test: &[&str]) -> Difference {
 	Difference::new(kind, Some("suite"), "OK, stored".to_owned())
 		.with_test(test.iter().map(ToString::to_string).collect())
+}
+
+fn late_end() -> PlainEnd {
+	PlainEnd {
+		verdict: PlainVerdict::Late,
+		..passed_end()
+	}
 }
 
 #[test]
@@ -109,4 +117,52 @@ fn a_stored_blame_of_a_random_test_is_not_judged() {
 	] {
 		assert_eq!(of(kind, test, is_stored).kind, kind);
 	}
+}
+
+#[test]
+fn a_plain_command_that_never_ends_is_no_reason_for_ok() {
+	let (late, red, green) = (late_end(), failed_end(&["a"]), passed_end());
+	let endless = difference(DifferenceKind::EndlessPass, &[]);
+	let wrong = difference(DifferenceKind::WrongPass, &["a"]);
+	for (known, first, again, fresh) in [
+		(&endless, &late, &late, &late),
+		(&endless, &late, &red, &late),
+		(&wrong, &red, &late, &red),
+	] {
+		let same_list = [first.clone(), again.clone()];
+		assert_eq!(&steady(known.clone(), &same_list, Some(fresh)), known);
+	}
+	let kind = |again: &PlainEnd, fresh| {
+		let same_list = [late.clone(), again.clone()];
+		steady(endless.clone(), &same_list, Some(fresh)).kind
+	};
+	assert_eq!(kind(&green, &late), DifferenceKind::FlakyTruth);
+	assert_eq!(kind(&late, &green), DifferenceKind::StaleTruth);
+	let missed = difference(DifferenceKind::MissedTest, &["a"]);
+	assert_eq!(
+		steady(missed, &[red.clone(), late.clone()], Some(&red)).kind,
+		DifferenceKind::BrokenTool
+	);
+}
+
+#[test]
+fn only_a_run_that_was_judged_shows_a_test_as_random() {
+	let (red, green) = (failed_end(&["a"]), passed_end());
+	let broken = PlainEnd {
+		verdict: PlainVerdict::Broken("exit 127".to_owned()),
+		..passed_end()
+	};
+	let unread = PlainEnd {
+		unread_count: 1,
+		..failed_end(&["b"])
+	};
+	let none = BTreeSet::new();
+	assert_eq!(
+		changing_set(&[red.clone(), broken, late_end(), unread, red.clone()]),
+		none
+	);
+	assert_eq!(
+		changing_set(&[red, green]),
+		BTreeSet::from(["a".to_owned()])
+	);
 }

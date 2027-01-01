@@ -5,10 +5,13 @@ use serde::{Deserialize, Serialize};
 use crate::answer::{Answer, AnsweredCheck, NameSource, Status};
 use crate::difference_kind::DifferenceKind;
 use crate::machine_trouble::machine_trouble;
+use crate::plain_verdict::PlainVerdict;
 use crate::plan::{PlainCheck, Plan};
 use crate::reader::Reader;
 use crate::step::Question;
-use crate::truth::{PlainEnd, PlainMap, PlainVerdict};
+use crate::truth::{PlainEnd, PlainMap};
+
+pub(crate) const LATE: &str = "no answer in time";
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct Difference {
@@ -64,12 +67,13 @@ pub(crate) fn difference_list(
 	truth: &PlainMap,
 	head_map: &PlainMap,
 ) -> Vec<Difference> {
-	if let Some(trouble) = &answer.trouble {
-		return vec![Difference::new(
-			DifferenceKind::NoAnswer,
-			None,
-			trouble.clone(),
-		)];
+	let trouble = answer
+		.trouble
+		.as_ref()
+		.map(|text| Difference::new(DifferenceKind::NoAnswer, None, text.clone()));
+	let has_passed_commit = question == Question::Commit && answer.passed;
+	if trouble.is_some() && !has_passed_commit {
+		return trouble.into_iter().collect();
 	}
 	let mut found: Vec<Difference> = truth
 		.iter()
@@ -94,6 +98,7 @@ pub(crate) fn difference_list(
 			)
 		})
 		.collect();
+	found.extend(trouble);
 	found.extend(without_plain(answer, truth));
 	found.extend(contradiction(question, answer, truth));
 	found
@@ -116,12 +121,14 @@ fn compared(
 	let told = answered.map_or_else(|| "not in the answer".to_owned(), told);
 	match (&end.verdict, claim) {
 		(PlainVerdict::Broken(reason), _) => one(DifferenceKind::BrokenTool, reason.clone()),
-		(PlainVerdict::Failed, Claim::Fine) => {
-			vec![
-				Difference::new(DifferenceKind::WrongPass, Some(name), told)
-					.with_test(end.failed.clone()),
-			]
+		(PlainVerdict::Late, Claim::Fine) => one(DifferenceKind::EndlessPass, told),
+		(PlainVerdict::Late, Claim::Broken | Claim::Fail | Claim::Nothing) => {
+			one(DifferenceKind::BrokenTool, LATE.to_owned())
 		}
+		(PlainVerdict::Failed, Claim::Fine) => one(DifferenceKind::WrongPass, told)
+			.into_iter()
+			.map(|found| found.with_test(end.failed.clone()))
+			.collect(),
 		(PlainVerdict::Passed, Claim::Broken | Claim::Fail) => {
 			let trouble = answered
 				.filter(|check| !check.cached)
@@ -142,7 +149,11 @@ fn compared(
 			.filter(|known| known.reader != Reader::Exit)
 			.zip(answered)
 			.map_or_else(Vec::new, |(known, check)| {
-				test_difference_list(name, end, check, known.name_source())
+				if end.unread_count == 0 {
+					test_difference_list(name, end, check, known.name_source())
+				} else {
+					one(DifferenceKind::BrokenTool, unread_text(end))
+				}
 			}),
 		(PlainVerdict::Passed, Claim::Fine | Claim::Nothing) => Vec::new(),
 	}
@@ -232,6 +243,14 @@ fn told(check: &AnsweredCheck) -> String {
 	.flatten()
 	.collect::<Vec<_>>()
 	.join(", ")
+}
+
+fn unread_text(end: &PlainEnd) -> String {
+	let named_count = u64::try_from(end.failed.len()).unwrap_or(u64::MAX);
+	format!(
+		"{count} failing tests, {named_count} of them can be read",
+		count = named_count.saturating_add(end.unread_count)
+	)
 }
 
 fn without_plain<'answer>(

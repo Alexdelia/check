@@ -26,64 +26,6 @@ fn a_compile_error_has_no_count() {
 }
 
 #[test]
-fn nextest_names_a_test_once_per_program() {
-	let text = "        FAIL [   0.004s] (1/3) just::bin/just a::two\n     SIGABRT [   0.004s] (2/3) just a::two\n        PASS [   0.004s] (3/3) just a::one\n------------\n     Summary [   0.010s] 3 tests run: 1 passed, 2 failed, 0 skipped\n        FAIL [   0.004s] (1/3) just::bin/just a::two\n";
-	assert_eq!(
-		Reader::Nextest.read(text),
-		Reading {
-			failed_count: Some(2),
-			..reading(&["a::two", "a::two"], Some(3))
-		}
-	);
-}
-
-#[test]
-fn nextest_knows_every_way_a_test_fails() {
-	for status in [
-		"FAIL",
-		"FAIL + LEAK",
-		"LEAK-FAIL",
-		"SIGABRT",
-		"SIGBUS",
-		"SIGILL",
-		"SIGKILL",
-		"SIGTRAP",
-		"TIMEOUT",
-		"XFAIL",
-	] {
-		let text = format!("  {status} [   0.004s] (1/3) just a::two\n");
-		assert_eq!(
-			Reader::Nextest.read(&text),
-			reading(&["a::two"], None),
-			"{status}"
-		);
-	}
-	for status in [
-		"PASS",
-		"LEAK",
-		"SLOW",
-		"START",
-		"SKIP",
-		"TERMINATING",
-		"TRY 1 FAIL",
-		"TRY 2 PASS",
-		"FLAKY 2/3",
-		"    Finished `test` profile",
-	] {
-		let text = format!("  {status} [   0.004s] (1/3) just a::two\n");
-		assert_eq!(Reader::Nextest.read(&text), reading(&[], None), "{status}");
-	}
-}
-
-#[test]
-fn nextest_tells_how_many_failed_in_all() {
-	let text = "     Summary [   0.010s] 9 tests run: 3 passed, 1 failed, 2 exec failed, 3 timed out, 0 skipped\n";
-	assert_eq!(Reader::Nextest.read(text).failed_count, Some(6));
-	let few = "     Summary [   0.010s] 5 tests run: 3 passed, 2 exec failed, 0 skipped\n";
-	assert_eq!(Reader::Nextest.read(few).failed_count, Some(2));
-}
-
-#[test]
 fn pytest_names_failures_and_errors() {
 	let text = "ERROR    app:app.py:12 - in a captured log\n==== short test summary info ====\nFAILED tests/test_a.py::test_x[a-b] - assert 1 == 2\nERROR tests/test_b.py - ImportError\n==== 1 failed, 20 passed, 2 skipped, 1 error in 0.35s ====\nERROR    app:app.py:12 - in the next run\n==== 4 passed in 0.10s ====\n";
 	assert_eq!(

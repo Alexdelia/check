@@ -5,13 +5,14 @@ use crate::change::Change;
 use crate::disturbance_choice::disturbance;
 use crate::git::Git;
 use crate::hand_edit::HandEdit;
+use crate::plain_verdict::PlainVerdict;
 use crate::plan::Plan;
 use crate::random::Random;
 use crate::step::{Disturbance, Question, Step, StepKind};
 use crate::step_choice::{Chosen, StepChoice};
 use crate::tree_state::FileState;
 use crate::trouble::Attempt;
-use crate::truth::{PlainMap, PlainVerdict};
+use crate::truth::PlainMap;
 use crate::undo_stack::{Before, UndoStack, reversed};
 
 pub(crate) struct Walk<'run> {

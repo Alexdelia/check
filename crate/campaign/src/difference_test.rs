@@ -1,9 +1,10 @@
 use crate::answer::{Answer, AnsweredCheck, Status};
 use crate::difference::{Difference, difference_list};
 use crate::difference_kind::DifferenceKind;
+use crate::plain_verdict::PlainVerdict;
 use crate::step::Question;
 use crate::test_support::{answered, failed_end, passed_end, plan};
-use crate::truth::{PlainEnd, PlainMap, PlainVerdict};
+use crate::truth::{PlainEnd, PlainMap};
 
 fn answer(passed: bool, check: Vec<AnsweredCheck>) -> Answer {
 	Answer {
@@ -186,4 +187,60 @@ fn a_test_in_the_log_only_is_missed_where_a_finding_has_to_name_it() {
 	assert_eq!(kind_list("b::a::one: odd"), [DifferenceKind::MissedTest]);
 	assert_eq!(kind_list("a::one::more: odd"), [DifferenceKind::MissedTest]);
 	assert_eq!(kind_list("a::one: Output mismatch."), []);
+}
+
+#[test]
+fn ok_for_a_plain_command_that_never_ends_is_told() {
+	let late = PlainEnd {
+		verdict: PlainVerdict::Late,
+		..passed_end()
+	};
+	let green = answer(true, vec![answered(Status::Passed, &[])]);
+	assert_eq!(kind_list(&green, &late), [DifferenceKind::EndlessPass]);
+	let red = answer(false, vec![answered(Status::Failed, &[])]);
+	assert_eq!(kind_list(&red, &late), [DifferenceKind::BrokenTool]);
+}
+
+#[test]
+fn names_that_cannot_be_read_make_only_the_names_unknown() {
+	let end = PlainEnd {
+		unread_count: 2,
+		..failed_end(&["a::one"])
+	};
+	let green = answer(true, vec![answered(Status::Passed, &[])]);
+	assert_eq!(kind_list(&green, &end), [DifferenceKind::WrongPass]);
+	let red = answer(false, vec![answered(Status::Failed, &["a::two"])]);
+	let found = compared(Question::Full, &red, &end);
+	assert_eq!(found.len(), 1, "{found:?}");
+	assert_eq!(found[0].kind, DifferenceKind::BrokenTool);
+	assert_eq!(found[0].detail, "3 failing tests, 1 of them can be read");
+}
+
+#[test]
+fn a_report_that_cannot_be_read_hides_no_wrong_pass_of_a_commit() {
+	let of = |passed| Answer {
+		trouble: Some("no readable document".to_owned()),
+		..answer(passed, Vec::new())
+	};
+	let kind_list = |question, passed, end: &PlainEnd| -> Vec<DifferenceKind> {
+		compared(question, &of(passed), end)
+			.iter()
+			.map(|found| found.kind)
+			.collect()
+	};
+	let (red, green) = (failed_end(&["a::one"]), passed_end());
+	assert_eq!(
+		kind_list(Question::Commit, true, &red),
+		[DifferenceKind::WrongPass, DifferenceKind::NoAnswer]
+	);
+	for (question, passed) in [
+		(Question::Commit, true),
+		(Question::Commit, false),
+		(Question::Full, true),
+	] {
+		assert_eq!(
+			kind_list(question, passed, &green),
+			[DifferenceKind::NoAnswer]
+		);
+	}
 }

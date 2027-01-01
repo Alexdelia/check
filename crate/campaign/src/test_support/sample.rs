@@ -1,8 +1,9 @@
 use std::path::Path;
 
 use crate::answer::{AnsweredCheck, Status};
+use crate::plain_verdict::PlainVerdict;
 use crate::plan::Plan;
-use crate::truth::{PlainEnd, PlainVerdict};
+use crate::truth::PlainEnd;
 
 pub(crate) fn answered(status: Status, failed: &[&str]) -> AnsweredCheck {
 	AnsweredCheck {
@@ -35,6 +36,7 @@ pub(crate) fn passed_end() -> PlainEnd {
 		failed: Vec::new(),
 		raw: String::new(),
 		test_count: Some(3),
+		unread_count: 0,
 		verdict: PlainVerdict::Passed,
 		wall_ms: 0,
 	}

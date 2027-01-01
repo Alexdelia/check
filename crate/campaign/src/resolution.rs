@@ -1,18 +1,21 @@
 use std::collections::BTreeSet;
+use std::iter;
 
-use crate::answer::{Answer, AnsweredCheck, NameSource};
+use crate::answer::{Answer, AnsweredCheck};
 use crate::asker::Asker;
 use crate::damage::shown;
 use crate::difference::Difference;
 use crate::difference_kind::DifferenceKind;
 use crate::plan::PlainCheck;
-use crate::steady::{judged_beside, steady};
+use crate::random_blame::{answered, excused, is_fresh_blame, unrepeated};
+use crate::steady::{changing_set, is_stored_blame, judged_beside, steady};
 use crate::step::Question;
 use crate::tree_state::TreeState;
 use crate::trouble::Attempt;
 use crate::truth::{PlainEnd, PlainMap, Truth};
 use crate::watch::Watch;
 
+const FORCED_COUNT: usize = 5;
 const MORE_COUNT: usize = 8;
 
 pub(crate) struct Resolution<'step, 'run> {
@@ -27,79 +30,139 @@ pub(crate) struct Resolution<'step, 'run> {
 	pub wanted: &'step TreeState,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Turn {
+	First,
+	Second,
+}
+
+struct Plain<'step, 'run> {
+	check: &'run PlainCheck,
+	first: &'step PlainEnd,
+	name: &'run str,
+}
+
 struct Watched {
 	answer: Answer,
 	found: Vec<Difference>,
 }
 
-impl Resolution<'_, '_> {
-	fn again(&self, name: &str, check: &PlainCheck) -> Attempt<PlainEnd> {
+impl<'step, 'run> Resolution<'step, 'run> {
+	fn again(&self, plain: &Plain<'_, '_>) -> Attempt<PlainEnd> {
 		if self.is_from_nothing {
-			self.truth.once_from_nothing(name, check)
+			self.truth.once_from_nothing(plain.name, plain.check)
 		} else {
-			self.truth.again(name, check)
+			self.truth.again(plain.name, plain.check)
 		}
 	}
 
-	fn asked_from_nothing(&mut self, name: &str, check: &PlainCheck) -> Attempt<PlainEnd> {
+	fn asked_from_nothing(&mut self, plain: &Plain<'_, '_>) -> Attempt<PlainEnd> {
 		if !self.is_fresh_made {
 			self.truth.made_from_nothing(self.wanted)?;
 			self.is_fresh_made = true;
 		}
-		self.truth.once_from_nothing(name, check)
+		self.truth.once_from_nothing(plain.name, plain.check)
 	}
 
-	fn compared(
-		&mut self,
-		difference: Difference,
-		first: &PlainEnd,
-		name: &str,
-		check: &PlainCheck,
-	) -> Attempt<Difference> {
-		let mut same_list = vec![first.clone(), self.again(name, check)?];
-		let third = self.asked_from_nothing(name, check)?;
-		let fresh = (!self.is_from_nothing).then_some(&third);
-		self.note_unsteady(&same_list.iter().chain([&third]));
-		if self.is_from_nothing {
-			same_list.push(third.clone());
-		}
-		let is_doubted = difference
-			.test
-			.iter()
-			.any(|test| self.unsteady_set.contains(test));
+	fn compared(&mut self, difference: Difference, plain: &Plain<'_, '_>) -> Attempt<Difference> {
+		let mut same_list = vec![plain.first.clone(), self.again(plain)?];
+		let from_nothing = self.asked_from_nothing(plain)?;
+		let fresh = if self.is_from_nothing {
+			same_list.push(from_nothing);
+			None
+		} else {
+			Some(from_nothing)
+		};
+		self.note_flaky(&same_list);
+		let is_doubted = is_stored_blame(&difference)
+			|| difference
+				.test
+				.iter()
+				.any(|test| self.unsteady_set.contains(test));
 		if is_doubted {
-			for _ in 0..MORE_COUNT {
-				same_list.push(self.again(name, check)?);
-			}
-			self.note_unsteady(&same_list.iter());
+			same_list.extend(self.more_end_list(plain)?);
+			self.note_flaky(&same_list);
 		}
 		Ok(judged_beside(
-			steady(difference, &same_list, fresh),
+			steady(difference, &same_list, fresh.as_ref()),
 			self.flaky_set,
 		))
 	}
 
-	fn note_unsteady<'end, L>(&mut self, end_list: &L)
-	where
-		L: Iterator<Item = &'end PlainEnd> + Clone,
-	{
-		let is_everywhere = |test: &String| end_list.clone().all(|end| end.failed.contains(test));
-		let changing: Vec<String> = end_list
-			.clone()
-			.flat_map(|end| &end.failed)
-			.filter(|test| !is_everywhere(test))
-			.cloned()
-			.collect();
+	fn doubted(&mut self, blamed: &Difference, gone: &[String]) -> Attempt<()> {
+		if gone.iter().all(|test| self.unsteady_set.contains(test)) {
+			return Ok(());
+		}
+		if let Some(plain) = self.plain(blamed) {
+			let mut same_list = vec![plain.first.clone()];
+			same_list.extend(self.more_end_list(&plain)?);
+			self.note_flaky(&same_list);
+			self.unsteady_set.extend(gone.iter().cloned());
+		}
+		Ok(())
+	}
+
+	fn forced(&mut self, judged: Difference, turn: Turn) -> Attempt<Vec<Difference>> {
+		let name = judged.check.clone();
+		let mut blamed = judged;
+		let mut found_list = Vec::new();
+		let mut text = String::new();
+		for _ in 0..FORCED_COUNT {
+			let Watched { answer, found } = self.watched("with --force", |asker, question| {
+				asker.forced(question, name.as_deref())
+			})?;
+			found_list.extend(found);
+			let gone = unrepeated(&blamed, &answer);
+			text = forced_text(&answer, !gone.is_empty());
+			if turn == Turn::Second {
+				break;
+			}
+			self.doubted(&blamed, &gone)?;
+			blamed = excused(blamed, &gone, self.flaky_set);
+			if !self.is_random_blame(&blamed) {
+				break;
+			}
+		}
+		Ok([vec![told(blamed, &text)], found_list].concat())
+	}
+
+	fn is_random_blame(&self, difference: &Difference) -> bool {
+		is_fresh_blame(difference)
+			&& difference
+				.test
+				.iter()
+				.any(|test| self.flaky_set.contains(test))
+	}
+
+	fn more_end_list(&self, plain: &Plain<'_, '_>) -> Attempt<Vec<PlainEnd>> {
+		iter::repeat_with(|| self.again(plain))
+			.take(MORE_COUNT)
+			.collect()
+	}
+
+	fn note_flaky(&mut self, same_list: &[PlainEnd]) {
+		let changing = changing_set(same_list);
 		self.flaky_set.extend(changing.iter().cloned());
 		self.unsteady_set.extend(changing);
 	}
 
+	fn plain(&self, difference: &Difference) -> Option<Plain<'step, 'run>> {
+		let plan = self.truth.plan;
+		let (name, check) = plan.check.get_key_value(difference.check.as_ref()?)?;
+		Some(Plain {
+			check,
+			first: self.truth_map.get(name)?,
+			name,
+		})
+	}
+
 	pub(crate) fn resolved(&mut self, difference: Difference) -> Attempt<Vec<Difference>> {
 		match difference.kind {
-			DifferenceKind::FalseFail
+			DifferenceKind::EndlessPass
+			| DifferenceKind::FalseFail
 			| DifferenceKind::FalseTest
 			| DifferenceKind::MissedTest
-			| DifferenceKind::WrongPass => self.tried(difference),
+			| DifferenceKind::WrongPass => self.tried(difference, Turn::First),
 			DifferenceKind::NoRoom => self.with_room(difference),
 			DifferenceKind::BrokenTool
 			| DifferenceKind::ChangedDuring
@@ -115,17 +178,13 @@ impl Resolution<'_, '_> {
 		}
 	}
 
-	fn tried(&mut self, difference: Difference) -> Attempt<Vec<Difference>> {
-		let judged = match difference.check.clone() {
-			None => difference,
-			Some(name) => {
-				let plan = self.truth.plan;
-				let (Some(first), Some(check)) = (self.truth_map.get(&name), plan.check.get(&name))
-				else {
-					return Ok(vec![difference]);
-				};
-				self.compared(difference, first, &name, check)?
-			}
+	fn tried(&mut self, difference: Difference, turn: Turn) -> Attempt<Vec<Difference>> {
+		let judged = if difference.check.is_none() {
+			difference
+		} else if let Some(plain) = self.plain(&difference) {
+			self.compared(difference, &plain)?
+		} else {
+			return Ok(vec![difference]);
 		};
 		if judged.kind == DifferenceKind::StaleTruth {
 			self.truth.is_stale = true;
@@ -133,13 +192,7 @@ impl Resolution<'_, '_> {
 		if !judged.kind.is_about_check() {
 			return Ok(vec![judged]);
 		}
-		let name = judged.check.clone();
-		let Watched { answer, found } = self.watched("with --force", |asker, question| {
-			asker.forced(question, name.as_deref())
-		})?;
-		let (kept, gone) = unblamed(judged, &answer);
-		self.unsteady_set.extend(gone);
-		Ok([vec![told(kept, &forced_text(&answer))], found].concat())
+		self.forced(judged, turn)
 	}
 
 	fn watched<F>(&self, label: &str, ask: F) -> Attempt<Watched>
@@ -176,11 +229,12 @@ impl Resolution<'_, '_> {
 		let is_red = answered(&answer, difference.check.as_deref())
 			.map_or(!answer.passed, AnsweredCheck::is_red);
 		let judged = if is_red {
-			self.tried(Difference {
+			let again = Difference {
 				detail: format!("KO twice, {reason}", reason = difference.detail),
 				kind: DifferenceKind::FalseFail,
 				..difference
-			})?
+			};
+			self.tried(again, Turn::Second)?
 		} else {
 			vec![told(difference, "OK when asked again")]
 		};
@@ -188,22 +242,17 @@ impl Resolution<'_, '_> {
 	}
 }
 
-fn answered<'answer>(
-	answer: &'answer Answer,
-	name: Option<&str>,
-) -> Option<&'answer AnsweredCheck> {
-	answer
-		.check
-		.iter()
-		.find(|check| Some(check.name.as_str()) == name)
-}
-
-fn forced_text(forced: &Answer) -> String {
+fn forced_text(forced: &Answer, is_unrepeated: bool) -> String {
+	let head = if is_unrepeated {
+		"not repeated by --force"
+	} else {
+		"with --force"
+	};
 	if let Some(trouble) = &forced.trouble {
-		return format!("with --force: {trouble}");
+		return format!("{head}: {trouble}");
 	}
 	if forced.passed {
-		return "with --force: OK".to_owned();
+		return format!("{head}: OK");
 	}
 	let failed: Vec<&str> = forced
 		.check
@@ -212,9 +261,9 @@ fn forced_text(forced: &Answer) -> String {
 		.map(String::as_str)
 		.collect();
 	if failed.is_empty() {
-		"with --force: KO".to_owned()
+		format!("{head}: KO")
 	} else {
-		format!("with --force: KO, {test}", test = failed.join(", "))
+		format!("{head}: KO, {test}", test = failed.join(", "))
 	}
 }
 
@@ -223,43 +272,4 @@ fn told(difference: Difference, more: &str) -> Difference {
 		detail: format!("{detail}; {more}", detail = difference.detail),
 		..difference
 	}
-}
-
-pub(crate) fn unblamed(difference: Difference, forced: &Answer) -> (Difference, Vec<String>) {
-	let is_blame = matches!(
-		difference.kind,
-		DifferenceKind::FalseFail | DifferenceKind::FalseTest
-	);
-	let found = answered(forced, difference.check.as_deref());
-	let Some(check) = found.filter(|check| is_blame && !difference.is_stored && !check.cached)
-	else {
-		return (difference, Vec::new());
-	};
-	let (kept, gone): (Vec<String>, Vec<String>) = difference
-		.test
-		.iter()
-		.cloned()
-		.partition(|test| check.named_count(test, NameSource::FindingOrLog) > 0);
-	if gone.is_empty() {
-		return (difference, gone);
-	}
-	if kept.is_empty() {
-		let known = difference.kind.text();
-		let judged = Difference {
-			detail: format!(
-				"`check` ran it twice and it failed once; looked like {known}: {detail}",
-				detail = difference.detail
-			),
-			kind: DifferenceKind::Unsteady,
-			..difference
-		};
-		return (judged, gone);
-	}
-	(
-		Difference {
-			test: kept,
-			..difference
-		},
-		gone,
-	)
 }

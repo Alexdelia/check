@@ -18,11 +18,16 @@ mod disturbance_choice;
 mod disturbed_difference;
 #[cfg(test)]
 mod disturbed_difference_test;
+mod document;
 mod evidence;
 mod file_list;
+mod folder_mode;
 mod git;
 mod git_lock;
 mod hand_edit;
+mod joint_difference;
+#[cfg(test)]
+mod joint_difference_test;
 mod judged_program;
 mod machine_trouble;
 mod main_entry;
@@ -32,13 +37,21 @@ mod mirror;
 mod mutant;
 #[cfg(test)]
 mod mutant_test;
+mod nextest;
+#[cfg(test)]
+mod nextest_test;
+mod number_before;
 mod path_choice;
 mod place;
+mod plain_verdict;
 mod plan;
 #[cfg(test)]
 mod plan_test;
 mod project;
 mod random;
+mod random_blame;
+#[cfg(test)]
+mod random_blame_test;
 #[cfg(test)]
 mod random_test;
 mod reader;
@@ -53,8 +66,6 @@ mod report_line;
 #[cfg(test)]
 mod report_line_test;
 mod resolution;
-#[cfg(test)]
-mod resolution_test;
 mod runner;
 mod sandbox;
 #[cfg(test)]
@@ -86,6 +97,8 @@ mod token;
 mod tree_state;
 mod trouble;
 mod truth;
+#[cfg(test)]
+mod truth_test;
 mod undo_choice;
 mod undo_stack;
 #[cfg(test)]
@@ -94,5 +107,6 @@ mod visit;
 mod walk;
 mod walk_run;
 mod watch;
+mod write_access;
 
 pub use main_entry::main_entry;

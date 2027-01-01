@@ -6,6 +6,7 @@ const SHOWN_COUNT: usize = 8;
 pub(crate) fn damage_list(before: &Surroundings, after: &Surroundings) -> Vec<String> {
 	[
 		file_damage(before, after),
+		folder_damage(before, after),
 		git_damage(before, after),
 		home_damage(before, after),
 	]
@@ -42,6 +43,14 @@ fn file_damage(before: &Surroundings, after: &Surroundings) -> Vec<String> {
 		.filter(|path| !before.tree.file_map.contains_key(*path))
 		.map(|path| format!("{path}: new file", path = path.display()));
 	changed.chain(new).collect()
+}
+
+fn folder_damage(before: &Surroundings, after: &Surroundings) -> Vec<String> {
+	before
+		.folder_mode
+		.changed(&after.folder_mode)
+		.map(|(path, _)| format!("folder ./{path}: mode", path = path.display()))
+		.collect()
 }
 
 fn git_damage(before: &Surroundings, after: &Surroundings) -> Vec<String> {

@@ -1,23 +1,11 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-const NEXTEST_FAILED_COUNT_LIST: [&str; 3] = [" failed", " timed out", " exec failed"];
-const NEXTEST_FINE_LIST: [&str; 12] = [
-	"DELAY",
-	"FLAKY",
-	"LEAK",
-	"PASS",
-	"RETRY",
-	"SETUP",
-	"SKIP",
-	"SLOW",
-	"START",
-	"TERMINATING",
-	"TIMEOUT-PASS",
-	"TRY",
-];
+use crate::nextest::nextest;
+use crate::number_before::number_before;
+
 const OWN_REPORT_START: &str = "test binaries to run:";
 
 const LOADING: &str = "loading ";
@@ -64,7 +52,7 @@ impl Reader {
 }
 
 impl Reading {
-	fn new<F>(failed: F, test_count: Option<u64>) -> Self
+	pub(crate) fn new<F>(failed: F, test_count: Option<u64>) -> Self
 	where
 		F: Iterator<Item = String>,
 	{
@@ -166,51 +154,6 @@ fn dart_json(text: &str) -> Reading {
 		}
 	}
 	Reading::new(failed.into_iter(), done_count)
-}
-
-fn is_nextest_failure(status: &str) -> bool {
-	let word = status.split(' ').next().unwrap_or_default();
-	!word.is_empty()
-		&& !word.contains(|letter: char| letter.is_ascii_lowercase())
-		&& !NEXTEST_FINE_LIST.contains(&word)
-}
-
-fn nextest(text: &str) -> Reading {
-	let failed: BTreeSet<(&str, &str)> = text
-		.lines()
-		.filter_map(|line| {
-			let (status, rest) = line.trim_start().split_once(" [")?;
-			let (_, named) = rest.split_once("] ")?;
-			let mut word_list = named.rsplit(' ');
-			let name = word_list.next()?;
-			let binary = word_list.next()?;
-			is_nextest_failure(status).then_some((binary, name))
-		})
-		.collect();
-	let summary = text
-		.lines()
-		.find(|line| line.trim_start().starts_with("Summary ["));
-	let count = summary.and_then(|line| {
-		number_before(line, " tests run").or_else(|| number_before(line, " test run"))
-	});
-	Reading {
-		failed_count: summary.map(|line| {
-			NEXTEST_FAILED_COUNT_LIST
-				.iter()
-				.filter_map(|word| number_before(line, word))
-				.sum()
-		}),
-		..Reading::new(failed.into_iter().map(|(_, name)| name.to_owned()), count)
-	}
-}
-
-fn number_before(line: &str, word: &str) -> Option<u64> {
-	let (before, _) = line.split_once(word)?;
-	before
-		.rsplit(|character: char| !character.is_ascii_digit())
-		.next()?
-		.parse()
-		.ok()
 }
 
 fn own_report(text: &str) -> Reading {

@@ -11,7 +11,6 @@ use crate::runner::Runner;
 use crate::sandbox::refused_outside;
 use crate::site::{Ground, Site};
 use crate::smallest::{REPEAT_FOLDER, Smallest};
-use crate::step::Step;
 use crate::step_search::StepSearch;
 use crate::trouble::{Attempt, OnDisk as _, Trouble};
 use crate::walk_run::{World, locked, start_step};
@@ -25,20 +24,22 @@ pub(crate) struct RepeatOrder {
 
 struct Attempts<'run, 'site> {
 	first_commit: &'run str,
+	number: u64,
 	project: &'run Project,
 	site: &'run Site<'site>,
 	wanted: Difference,
 }
 
 impl Attempts<'_, '_> {
-	fn is_shown(&self, step_list: &[&Step]) -> Attempt<bool> {
+	fn is_shown(&self, record_list: &[&StepRecord]) -> Attempt<bool> {
 		self.site.emptied(self.first_commit)?;
 		let mut bench = self.site.bench(self.project, &[], 0);
 		let start = bench.record(start_step(), false)?;
 		bench.truth.base_map.clone_from(&start.truth);
 		let mut last = Some(start);
-		for step in step_list {
-			last = Some(bench.record((*step).clone(), false)?);
+		for known in record_list {
+			let is_from_nothing = known.is_from_nothing && known.step.number == self.number;
+			last = Some(bench.record(known.step.clone(), is_from_nothing)?);
 		}
 		Ok(last.is_some_and(|record| shows(&record, &self.wanted)))
 	}
@@ -75,10 +76,9 @@ impl RepeatOrder {
 		};
 		let program = self.check.as_ref().unwrap_or(&head.check);
 		let check = JudgedProgram::read(program, &folder.root, &ground)?;
-		let all: Vec<&Step> = record_list
+		let all: Vec<&StepRecord> = record_list
 			.iter()
-			.map(|known| &known.step)
-			.filter(|step| step.number > 0 && step.number <= self.step)
+			.filter(|known| known.step.number > 0 && known.step.number <= self.step)
 			.collect();
 		let smallest = self.searched(
 			&head,
@@ -103,7 +103,7 @@ impl RepeatOrder {
 		check: &Path,
 		ground: &Ground<'_>,
 		root: &Path,
-		all: &[&Step],
+		all: &[&StepRecord],
 		wanted: Difference,
 	) -> Attempt<Smallest> {
 		fs::create_dir_all(root).at("make", root)?;
@@ -116,13 +116,14 @@ impl RepeatOrder {
 				.commit_list
 				.first()
 				.map_or("HEAD", String::as_str),
+			number: self.step,
 			project: &head.project,
 			site: &site,
 			wanted: wanted.clone(),
 		};
 		let mut search = StepSearch {
 			is_cut: false,
-			is_shown: |step_list: &[&Step]| attempts.is_shown(step_list),
+			is_shown: |part: &[&StepRecord]| attempts.is_shown(part),
 			left: self.limit,
 		};
 		let found = search.shortest(all)?;
@@ -131,7 +132,11 @@ impl RepeatOrder {
 			difference: wanted,
 			is_cut: search.is_cut,
 			is_seen: found.is_some(),
-			step_list: found.unwrap_or_default().into_iter().cloned().collect(),
+			step_list: found
+				.unwrap_or_default()
+				.into_iter()
+				.map(|known| known.step.clone())
+				.collect(),
 		};
 		Ok(smallest)
 	}
@@ -164,9 +169,10 @@ fn worst(record: &StepRecord) -> Option<Difference> {
 		.filter(|found| found.kind.is_about_check())
 		.min_by_key(|found| match found.kind {
 			DifferenceKind::WrongPass => 0_u8,
-			DifferenceKind::MissedTest => 1,
-			DifferenceKind::Damage => 2,
-			DifferenceKind::NoAnswer => 3,
+			DifferenceKind::EndlessPass => 1,
+			DifferenceKind::MissedTest => 2,
+			DifferenceKind::Damage => 3,
+			DifferenceKind::NoAnswer => 4,
 			DifferenceKind::BrokenTool
 			| DifferenceKind::ChangedDuring
 			| DifferenceKind::Contradiction
@@ -178,7 +184,7 @@ fn worst(record: &StepRecord) -> Option<Difference> {
 			| DifferenceKind::NoVerdict
 			| DifferenceKind::RedBase
 			| DifferenceKind::StaleTruth
-			| DifferenceKind::Unsteady => 4,
+			| DifferenceKind::Unsteady => 5,
 		})
 		.cloned()
 }

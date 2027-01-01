@@ -10,6 +10,7 @@ use crate::git_lock::unlocked;
 use crate::hand_edit::hand_edit_list;
 use crate::judged_program::JudgedProgram;
 use crate::place::{EnvironmentMap, removed};
+use crate::plain_verdict::PlainVerdict;
 use crate::plan::PlanFile;
 use crate::project::Project;
 use crate::record::{StepRecord, WalkFolder, WalkHead};
@@ -19,7 +20,6 @@ use crate::site::{Ground, Site};
 use crate::step::{Disturbance, Question, Step, StepKind};
 use crate::step_text::step_line;
 use crate::trouble::{Attempt, OnDisk as _, Trouble};
-use crate::truth::PlainVerdict;
 
 const REFUSED_SETTING: i32 = 78;
 const SHOWN_LINE_COUNT: usize = 20;

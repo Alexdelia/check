@@ -55,3 +55,18 @@ fn what_the_forced_run_does_to_a_file_is_damage() {
 	let left = fs::read_to_string(text).unwrap_or_default();
 	assert!(!left.contains("# left"), "{left}");
 }
+
+#[test]
+fn a_report_that_crashes_after_a_commit_is_no_answer() {
+	let bench = Bench::new(":");
+	bench.changed(
+		"check",
+		"\tcat \"$last\"\n\texit 0",
+		"\techo 'thread main panicked' >&2\n\texit 101",
+	);
+	bench.blamed(
+		43,
+		2,
+		"no answer: (no readable document of `check report`, exit 101",
+	);
+}

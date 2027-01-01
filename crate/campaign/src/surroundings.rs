@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use crate::change::Change;
 use crate::file_list::file_list;
+use crate::folder_mode::FolderMode;
 use crate::git::Git;
 use crate::git_lock::lock_set;
 use crate::plan::Plan;
@@ -28,6 +29,7 @@ const LOCK_GRACE: Duration = Duration::from_secs(1);
 pub(crate) struct Surroundings {
 	pub edited_set: BTreeSet<PathBuf>,
 	pub fact_map: BTreeMap<&'static str, Vec<u8>>,
+	pub folder_mode: FolderMode,
 	pub home_set: BTreeSet<PathBuf>,
 	pub hook_map: BTreeMap<PathBuf, FileState>,
 	pub index_file: Vec<u8>,
@@ -101,6 +103,7 @@ impl Surroundings {
 		Ok(Self {
 			edited_set: BTreeSet::new(),
 			fact_map,
+			folder_mode: FolderMode::read(&base, &tree)?,
 			home_set: file_list(&git.place.home(), &state_list)?
 				.into_iter()
 				.collect(),
@@ -122,17 +125,16 @@ impl Surroundings {
 	}
 
 	pub(crate) fn repair(&self, after: &Self, base: &Path) -> Attempt<()> {
+		self.folder_mode.restored(&after.folder_mode, base)?;
 		self.new_lock_list(after)
 			.try_for_each(|path| remove(&base.join(path)))?;
 		for (path, before) in &self.tree.file_map {
-			let is_same = after
-				.tree
-				.file_map
-				.get(path)
-				.is_some_and(|found| found.same_content(before));
-			if !is_same {
-				before.write(&base.join(path))?;
-			}
+			let is_time_known = !self.edited_set.contains(path);
+			before.restored(
+				after.tree.file_map.get(path),
+				is_time_known,
+				&base.join(path),
+			)?;
 		}
 		after
 			.tree

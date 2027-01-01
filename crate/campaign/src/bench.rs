@@ -11,6 +11,7 @@ use crate::difference::{Difference, difference_list};
 use crate::difference_kind::DifferenceKind;
 use crate::disturbed_difference::disturbed_difference_list;
 use crate::evidence::kept;
+use crate::joint_difference::joined;
 use crate::project::refreshed;
 use crate::record::{StepRecord, WalkFolder};
 use crate::resolution::Resolution;
@@ -62,7 +63,7 @@ impl Bench<'_> {
 		};
 		let damage = (!asked.damage.is_empty())
 			.then(|| Difference::new(DifferenceKind::Damage, None, shown(&asked.damage)));
-		let open_list: Vec<Difference> = asked
+		let open_list = asked
 			.disturbed
 			.iter()
 			.flat_map(|answer| {
@@ -83,7 +84,7 @@ impl Bench<'_> {
 			wanted,
 		};
 		let mut found = Vec::new();
-		for difference in open_list {
+		for difference in joined(open_list) {
 			found.extend(resolution.resolved(difference)?);
 		}
 		Ok(found)

@@ -18,6 +18,7 @@ use crate::trouble::{Attempt, OnDisk as _};
 use crate::truth::{PlainMap, Truth};
 use crate::undo_stack::UndoStack;
 use crate::walk::Walk;
+use crate::write_access::writable;
 
 const FIRST_TYPICAL_MS: u64 = 1000;
 
@@ -167,6 +168,7 @@ impl<'run> Site<'run> {
 		let git = self.git(&self.check_place);
 		let base = self.check_place.repository();
 		unlocked(&base)?;
+		writable(&git)?;
 		git.run(&["checkout", "--quiet", "--force", "-B", "work", first_commit])?;
 		git.run(&["clean", "--force", "-d", "--quiet"])?;
 		git.run(&["stash", "clear"])?;

@@ -1,3 +1,5 @@
+use serde_json::{Value, json};
+
 use crate::checker::Bench;
 
 const ALWAYS_OK: &str = "status=passed passed=true";
@@ -22,17 +24,61 @@ fn a_ko_without_room_that_stays_is_a_false_ko() {
 }
 
 #[test]
-fn a_test_that_failed_once_under_check_is_not_steady() {
+fn a_ko_that_force_does_not_repeat_is_blamed_when_the_plain_command_never_fails() {
 	let bench = Bench::new(
 		"if [[ $* != *--force* && ! -e $HOME/.cache/shaky ]]; then touch \"$HOME/.cache/shaky\"; echo 'not ok 8 shaky one' >>\"$log\"; status=failed passed=false; fi",
 	);
-	let walked = bench.walk("work", 0, &[]);
-	assert_eq!(walked.code, Some(0_i32), "{walked:?}");
-	assert!(
-		walked.output.contains("not steady: suite shaky one ("),
-		"{walked:?}"
+	let wanted = "false KO: suite shaky one (KO; not repeated by --force: OK)";
+	bench.blamed(14, 0, wanted);
+	let first = &bench.record_list("work")[0];
+	assert_eq!(first["unsteady"][0], "shaky one");
+	assert_eq!(first["flaky"][0], Value::Null);
+}
+
+#[test]
+fn a_normal_run_that_fails_a_green_test_each_time_is_blamed_each_time() {
+	let bench = Bench::new(
+		"if [[ $* != *--force* && $passed == true ]]; then sed -i 's/^ok 7 sorted/not ok 7 sorted/' \"$log\"; status=failed passed=false; fi",
 	);
-	assert_eq!(bench.record_list("work")[0]["unsteady"][0], "shaky one");
+	let wanted = "false KO: suite sorted (KO; not repeated by --force: OK)";
+	bench.blamed(12, 2, wanted);
+	let walked = bench.campaign(&["report", "work"]);
+	assert!(walked.output.matches(wanted).count() > 1, "{walked:?}");
+	assert!(!walked.output.contains("not steady"), "{walked:?}");
+}
+
+#[test]
+fn a_ko_without_room_twice_is_never_excused_by_force() {
+	let bench = Bench::new(
+		"if [[ $* != *--force* && -e $HOME/.cache/begun ]]; then printf 'not ok 7 sorted\\nToo many open files\\n' >>\"$log\"; status=failed passed=false; fi; touch \"$HOME/.cache/begun\"",
+	);
+	assert_eq!(bench.walk("work", 0, &["--seed", "2"]).code, Some(0_i32));
+	for name in ["flaky", "unsteady"] {
+		bench.change_last_record(name, &json!(["sorted"]));
+	}
+	let walked = bench.walk("work", 1, &["--resume", "--seed", "2"]);
+	assert_eq!(walked.code, Some(1_i32), "{walked:?}");
+	let wanted = "false KO: suite sorted (KO twice, Too many open files";
+	assert!(walked.output.contains(wanted), "{walked:?}");
+}
+
+#[test]
+fn a_known_random_test_is_blamed_only_when_force_names_it_every_time() {
+	for (last, code, wanted) in [
+		(4_i32, 0_i32, "not steady: suite shaky one ("),
+		(99_i32, 1_i32, "test blamed wrongly: suite shaky one ("),
+	] {
+		let bench = Bench::new(&format!(
+			"echo >>\"$HOME/.cache/turn\"; turn=$(wc -l <\"$HOME/.cache/turn\"); if ((turn > 1 && turn <= {last})); then echo 'not ok 8 shaky one' >>\"$log\"; status=failed passed=false; fi"
+		));
+		assert_eq!(bench.walk("work", 0, &["--seed", "14"]).code, Some(0_i32));
+		for name in ["flaky", "unsteady"] {
+			bench.change_last_record(name, &json!(["shaky one"]));
+		}
+		let walked = bench.walk("work", 1, &["--resume", "--seed", "14"]);
+		assert_eq!(walked.code, Some(code), "{walked:?}");
+		assert!(walked.output.contains(wanted), "{wanted}: {walked:?}");
+	}
 }
 
 #[test]
@@ -59,25 +105,9 @@ fn a_step_from_nothing_proves_a_wrong_pass_that_an_old_cache_hides() {
 	for wanted in ["wrong pass: suite ", "plain command stale: suite "] {
 		assert!(walked.output.contains(wanted), "{wanted}: {walked:?}");
 	}
-}
-
-#[test]
-fn fewer_names_than_failing_tests_is_no_verdict() {
-	let bench = Bench::new(ALWAYS_OK);
-	bench.changed("plan.toml", "\"bats\"", "\"nextest\"");
-	bench.changed(
-		"project/suite.sh",
-		"exit \"$red\"",
-		"[[ $red == 0 ]] || echo 'Summary [ 0.1s] 2 tests run: 0 passed, 2 failed'\nexit \"$red\"",
-	);
-	let walked = bench.walk("work", 1, &["--seed", "14"]);
-	assert_eq!(walked.code, Some(0_i32), "{walked:?}");
-	assert!(
-		walked
-			.output
-			.contains("plain command broken: suite (2 failing tests, 0 of them can be read"),
-		"{walked:?}"
-	);
+	let repeated = bench.campaign(&["repeat", "work", "1"]);
+	assert_eq!(repeated.code, Some(0_i32), "{repeated:?}");
+	assert!(repeated.output.starts_with("seen again"), "{repeated:?}");
 }
 
 #[test]
