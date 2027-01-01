@@ -1,5 +1,6 @@
 use std::env;
 use std::fs;
+use std::iter;
 use std::path::Path;
 
 use insta::assert_snapshot;
@@ -7,7 +8,7 @@ use insta::assert_snapshot;
 use crate::project::Project;
 
 const CHECK: &str = "[check.a]\ncommand = [\"judge\"]\ninput = [\"*.txt\"]\n";
-const TOOL: &str = "export MARK=given TOKEN_COPY=\"$SECRET_TOKEN\"\necho \"noise $SECRET_TOKEN\"\nshift 2\nexec \"$@\"";
+const TOOL: &str = "export MARK=given TOKEN_COPY=\"$SECRET_TOKEN\" CALLED=\"$*\" PLACE=\"$TMPDIR\"\necho \"$SECRET_TOKEN\" >\"$(mktemp)\"\necho \"noise $SECRET_TOKEN\"\nshift 2\nexec \"$@\"";
 
 fn files_holding(folder: &Path, wanted: &[u8]) -> Vec<String> {
 	fs::read_dir(folder)
@@ -15,10 +16,9 @@ fn files_holding(folder: &Path, wanted: &[u8]) -> Vec<String> {
 		.map(|entry| entry.unwrap())
 		.flat_map(|entry| {
 			let path = entry.path();
-			let kind = entry.file_type().unwrap();
-			if kind.is_dir() {
+			if entry.file_type().unwrap().is_dir() {
 				files_holding(&path, wanted)
-			} else if kind.is_file()
+			} else if path.is_file()
 				&& fs::read(&path)
 					.unwrap()
 					.windows(wanted.len())
@@ -42,8 +42,7 @@ fn project(shell: &str) -> Project {
 
 fn without_nix(project: &mut Project) {
 	let search_path = env::var_os("PATH").unwrap();
-	let folder_list = [project.path("bin")]
-		.into_iter()
+	let folder_list = iter::once(project.path("bin"))
 		.chain(env::split_paths(&search_path))
 		.filter(|folder| !folder.join("nix").exists());
 	project.set("PATH", env::join_paths(folder_list).unwrap());
@@ -57,7 +56,7 @@ fn check_sees_what_the_command_gives_and_a_secret_stays_in_memory() {
 	project.tool("tool", TOOL);
 
 	for _ in 0_i32..2_i32 {
-		assert_eq!(project.code(&["run", "full"]), 0);
+		assert_eq!(project.code(&["run", "full"]), 0_i32);
 	}
 	drop(project.document(&["run", "full", "json"]));
 
@@ -94,7 +93,7 @@ fn absent_command_is_told_right_above_the_last_line_also_on_stored_results() {
 			.contains("no-such-tool not found")
 	);
 	project.set("CI", "true");
-	assert_eq!(project.code(&["run"]), 69);
+	assert_eq!(project.code(&["run"]), 69_i32);
 }
 
 #[test]
@@ -106,4 +105,27 @@ fn nix_check_without_nix_is_left_out_and_fails_a_strict_run() {
 
 	assert_snapshot!("nix_check_left_out", project.shown(&["run"]));
 	assert_snapshot!("nix_check_full", project.shown(&["run", "full"]));
+}
+
+#[test]
+fn cause_of_a_dev_shell_that_holds_the_setting_is_shown_with_its_log() {
+	let project = Project::new("[shell]\nnix = true\nconfig = true\n");
+	project.write("flake.nix", "{ }\n");
+	project.git(&["add", "--all"]);
+	project.tool(
+		"nix",
+		"printf '%s\\n' \"error: cannot build 'own-tool.drv'\" '       Last 1 log lines:' '       > important cause' >&2\nexit 1",
+	);
+
+	let shown = project.shown(&["run"]);
+	let told = "error: the dev shell with the setting does not build: cannot build 'own-tool.drv'\nLast 1 log lines:\n> important cause\nlog: ";
+	assert!(shown.contains(told), "{shown}");
+	assert!(
+		shown
+			.trim_end()
+			.ends_with("/setting-failure.log\nexit Some(78)"),
+		"{shown}"
+	);
+	let document = project.document(&["run", "json"]).to_string();
+	assert!(document.contains("setting-failure.log"), "{document}");
 }

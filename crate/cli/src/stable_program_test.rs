@@ -11,7 +11,7 @@ fn entry_of_the_path_that_leads_to_the_running_program_is_taken() {
 	let folder = TempDir::new().unwrap();
 	let path = |name: &str| folder.path().join(name);
 	for name in ["first", "profile", "version"] {
-		fs::create_dir(path(name)).unwrap();
+		fs::create_dir_all(path(name)).unwrap();
 	}
 	fs::write(path("version/check"), "").unwrap();
 	fs::write(path("first/check"), "another").unwrap();

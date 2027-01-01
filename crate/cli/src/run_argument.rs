@@ -15,6 +15,8 @@ pub(crate) struct RunArgument {
 	#[command(flatten)]
 	pub config: ConfigArgument,
 	#[command(flatten)]
+	pub format: FormatArgument,
+	#[command(flatten)]
 	pub output: OutputArgument,
 	#[command(flatten)]
 	pub refused: RefusedArgument,
@@ -78,6 +80,12 @@ pub(crate) struct ConfigArgument {
 }
 
 #[derive(Args, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct FormatArgument {
+	#[arg(long = "format", hide = true, help = "only checks that format")]
+	pub is_only: bool,
+}
+
+#[derive(Args, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct OutputArgument {
 	#[arg(
 		long,
@@ -121,8 +129,6 @@ pub(crate) struct SelectionArgument {
 		help = "run again even when the result is stored"
 	)]
 	pub force: bool,
-	#[arg(long = "format", hide = true, help = "only checks that format")]
-	pub formats: bool,
 	#[arg(
 		long,
 		conflicts_with = "base",

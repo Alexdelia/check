@@ -159,8 +159,8 @@ impl RunArgument {
 }
 
 fn main() -> ExitCode {
-	let argument_list: Vec<OsString> = args_os().collect();
-	if let Some(exit) = environment_word(&argument_list, vars_os()) {
+	let word_list: Vec<OsString> = args_os().collect();
+	if let Some(exit) = environment_word(&word_list, vars_os()) {
 		return ExitCode::from(exit);
 	}
 	app::main::<Cli, _>(

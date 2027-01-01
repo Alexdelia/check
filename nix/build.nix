@@ -13,11 +13,9 @@ let
   inherit (pkgs) lib;
   isWritten = setting != null;
   rootFile = src + "/check.toml";
-  main =
-    if isWritten then
-      import ./plain-value.nix { inherit lib src; } setting
-    else
-      builtins.fromTOML (builtins.readFile rootFile);
+  root = builtins.fromTOML (builtins.readFile rootFile);
+  isAsked = builtins.pathExists rootFile && root.shell.config or false;
+  main = if isWritten then import ./plain-value.nix { inherit lib src; } setting else root;
   config = if isWritten then (pkgs.formats.toml { }).generate "check.toml" main else null;
   check = checkFor pkgs.stdenv.hostPlatform.system;
   runtime = [
@@ -29,7 +27,6 @@ let
       inherit lib main;
       root = src;
     };
-    place = if isWritten then "setting of check.lib.build" else toString rootFile;
   };
   ownShell = pkgs.mkShellNoCC {
     packages = runtime;
@@ -53,7 +50,13 @@ let
     };
   };
 in
-if !isWritten && main.shell.config or false then
+if isWritten && !isAsked then
+  throw ''
+    check.lib.build got a setting, and check.toml in the root does not ask for it: nothing would be judged. Write these 3 lines in check.toml, then git add check.toml:
+    [shell]
+    nix = true
+    config = true''
+else if !isWritten && isAsked then
   throw "check.toml has config = true below [shell], and check.lib.build got no setting: give setting = { .. }, or take config = true out"
 else if check == null then
   import ./absent-check.nix { inherit config pkgs; }

@@ -6,8 +6,11 @@ use std::path::{Path, PathBuf};
 use setting::SettingError;
 use tree::{GitError, GitErrorKind};
 
+use crate::OpenCause;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OpenError {
+	pub cause: Option<Box<OpenCause>>,
 	pub column: Option<u32>,
 	pub help: Option<String>,
 	pub kind: OpenErrorKind,
@@ -21,7 +24,6 @@ pub enum OpenErrorKind {
 	Missing,
 	Program,
 	Setting,
-	Shell,
 	System,
 	Usage,
 }
@@ -44,6 +46,7 @@ impl OpenError {
 
 	pub(crate) const fn new(kind: OpenErrorKind, message: String) -> Self {
 		Self {
+			cause: None,
 			column: None,
 			help: None,
 			kind,
@@ -99,10 +102,9 @@ impl From<SettingError> for OpenError {
 		Self {
 			column: error.column,
 			help: error.help,
-			kind: OpenErrorKind::Setting,
 			line: error.line,
-			message: error.message,
 			path: Some(error.path),
+			..Self::new(OpenErrorKind::Setting, error.message)
 		}
 	}
 }

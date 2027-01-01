@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use app::Exit;
-use hook::{HookAction, HookChange, HookDirectory, HookState};
+use hook::{HookAction, HookChange, HookDirectory, HookState, HookStatus};
 use ui::prose;
 use ui::resource::{diagnostic, hinted_command, path, value};
 use workspace::{ProjectPlace, TerminalFile, repository_error};
@@ -96,17 +96,7 @@ pub(crate) fn hook_status(host: &ProcessHost, screen: &mut Screen<'_>) -> Result
 		&host.installed_program(directory.program())?,
 		given.as_deref(),
 	)?;
-	let row_list: Vec<Vec<Cell>> = status_list
-		.iter()
-		.map(|status| {
-			vec![
-				Cell::new(value(status.event.name())),
-				Cell::new(value(state_name(status.state))),
-				Cell::new(path::file(&status.path)),
-			]
-		})
-		.collect();
-	screen.table(&row_list)?;
+	shown_status(&status_list, screen)?;
 	if let Some(read) = &given {
 		screen.info(&[
 			diagnostic(None, None, "the git hooks read"),
@@ -177,6 +167,20 @@ const fn action_name(action: HookAction) -> &'static str {
 		HookAction::Replaced => "replaced",
 		HookAction::Restored => "restored",
 	}
+}
+
+fn shown_status(status_list: &[HookStatus], screen: &mut Screen<'_>) -> Result<(), Failure> {
+	let row_list: Vec<Vec<Cell>> = status_list
+		.iter()
+		.map(|status| {
+			vec![
+				Cell::new(value(status.event.name())),
+				Cell::new(value(state_name(status.state))),
+				Cell::new(path::file(&status.path)),
+			]
+		})
+		.collect();
+	screen.table(&row_list)
 }
 
 fn shown_change(change_list: &[HookChange], screen: &mut Screen<'_>) -> Result<(), Failure> {

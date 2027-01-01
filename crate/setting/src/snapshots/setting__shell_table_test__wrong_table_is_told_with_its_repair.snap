@@ -14,7 +14,8 @@ attribute = "ci"
 
 command = ["mise"]
 config = true
-=> check.toml:3:1: the setting is written in nix, its dev shell was not asked
+=> check.toml:3:1: config = true needs the dev shell of a flake
+  help: nix = true, or write the checks in this file
 
 command = "mise exec --"
 => check.toml:2:11: key 'command' must be a list of strings, not a string
@@ -27,11 +28,13 @@ command = [" "]
 => check.toml:2:11: key 'command' starts with an empty program name
 
 config = true
-=> check.toml:2:1: the setting is written in nix, its dev shell was not asked
+=> check.toml:2:1: key 'config' of [shell] needs the key 'nix'
+  help: add nix = true
 
 nix = "dx/shell.nix"
 config = true
-=> check.toml:3:1: the setting is written in nix, its dev shell was not asked
+=> check.toml:3:1: config = true needs the dev shell of a flake
+  help: nix = true, or write the checks in this file
 
 nix = "dx/flake.nix"
 => check.toml:2:7: key 'nix' takes only the flake.nix of the root
@@ -56,4 +59,5 @@ pass_env = ["A"]
 
 nix = false
 config = true
-=> check.toml:3:1: the setting is written in nix, its dev shell was not asked
+=> check.toml:3:1: config = true needs the dev shell of a flake
+  help: nix = true, or write the checks in this file

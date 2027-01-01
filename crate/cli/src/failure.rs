@@ -115,14 +115,17 @@ impl From<HookError> for Failure {
 
 impl From<OpenError> for Failure {
 	fn from(error: OpenError) -> Self {
+		let help = error.help.or_else(|| {
+			let log = error.cause?.log?;
+			Some(format!("the whole output: {log}", log = log.display()))
+		});
 		Self {
 			place: error.path.map(|path| Place {
 				column: error.column,
 				line: error.line,
 				path,
 			}),
-			..Self::new(problem_exit(error.kind), error.message)
-				.with_plain_help(error.help.as_deref())
+			..Self::new(problem_exit(error.kind), error.message).with_plain_help(help.as_deref())
 		}
 	}
 }

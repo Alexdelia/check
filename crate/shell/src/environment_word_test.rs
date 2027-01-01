@@ -1,7 +1,7 @@
 use std::ffi::OsString;
-use std::fs;
+use std::fs::{self, File};
+use std::io::{BufReader, Read as _};
 use std::os::unix::ffi::OsStringExt as _;
-use std::os::unix::fs::PermissionsExt as _;
 
 use tempfile::TempDir;
 
@@ -14,10 +14,12 @@ fn told(word_list: &[&str], variable_list: &[(OsString, OsString)]) -> Option<u8
 }
 
 #[test]
-fn every_byte_of_a_variable_comes_back_from_a_private_file() {
+fn every_byte_of_a_variable_comes_back_from_a_file_without_a_name() {
 	let folder = TempDir::new().unwrap();
 	let file = folder.path().join("new line\n").join("environment");
 	fs::create_dir_all(file.parent().unwrap()).unwrap();
+	fs::write(&file, "").unwrap();
+	let known = BufReader::new(File::open(&file).unwrap());
 	let variable_list = [
 		("A", b"line\nline\n=".to_vec()),
 		("B", vec![0xff, b'=', 0xfe]),
@@ -32,12 +34,15 @@ fn every_byte_of_a_variable_comes_back_from_a_private_file() {
 	);
 	assert_eq!(exit, Some(0));
 
+	assert!(!file.exists());
+	let text: Vec<u8> = known.bytes().map(Result::unwrap).collect();
+	assert_eq!(printed_env(&text), variable_list.into_iter().collect());
 	assert_eq!(
-		printed_env(&fs::read(&file).unwrap()),
-		variable_list.into_iter().collect()
+		told(&["check", "_environment", file.to_str().unwrap()], &[]),
+		Some(74),
+		"a file with a name is never made"
 	);
-	let mode = fs::metadata(&file).unwrap().permissions().mode();
-	assert_eq!(mode & 0o777, 0o600);
+	assert!(!file.exists());
 }
 
 #[test]

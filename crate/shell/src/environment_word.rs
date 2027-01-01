@@ -1,5 +1,5 @@
 use std::ffi::OsString;
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::OpenOptionsExt as _;
@@ -12,7 +12,7 @@ pub(crate) const NOT_WRITTEN_EXIT: u8 = 74;
 
 const HERE: &str = ".";
 const NOT_STARTED_EXIT: u8 = 127;
-const PRIVATE_FILE_MODE: u32 = 0o600;
+pub(crate) const PRIVATE_FILE_MODE: u32 = 0o600;
 
 #[must_use]
 pub fn environment_word<VariableList>(
@@ -79,5 +79,7 @@ where
 		text.extend_from_slice(value.as_bytes());
 		text.push(0);
 	}
-	created(path)?.write_all(&text)
+	let mut file = File::options().write(true).open(path)?;
+	fs::remove_file(path)?;
+	file.write_all(&text)
 }

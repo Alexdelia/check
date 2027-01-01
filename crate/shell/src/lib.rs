@@ -103,6 +103,9 @@ mod shell_place;
 #[cfg(test)]
 mod shell_place_test;
 mod shell_request;
+mod shell_slot;
+#[cfg(test)]
+mod shell_slot_test;
 mod spelling;
 #[cfg(test)]
 mod spelling_test;
@@ -121,10 +124,11 @@ mod work_folder;
 #[cfg(test)]
 mod work_folder_test;
 
+pub use bookkeeping::is_bookkeeping;
 pub use build_env::build_env;
 pub use cached_env::cached_env;
 pub use caller_env::has_nix;
-pub use command_error::command_name;
+pub use command_error::{command_name, told_line};
 pub use command_variable::is_of_program;
 pub use environment_word::environment_word;
 pub use inherited_env::inherited_env;

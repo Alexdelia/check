@@ -11,20 +11,31 @@ const TEXT: &str = r#"
 shift
 if [ "$#" -eq 1 ]; then
 	mapfile -d '' -t variable_list </proc/self/environ
-	printf '%s\0' "${variable_list[@]}" >"$1"
+	exec 3<>"$1"
+	"$remove" -- "$1"
+	printf '%s\0' "${variable_list[@]}" >&3
 else
 	exec "${@:3}" >"$1" 2>"$2"
 fi
 "#;
 
 pub fn environment_program(folder: &Path, search_path: &OsStr) -> io::Result<PathBuf> {
-	let bash = env::split_paths(search_path)
-		.map(|directory| directory.join("bash"))
-		.find(|path| path.is_file())
-		.ok_or(io::ErrorKind::NotFound)?;
+	let found = |name: &str| {
+		env::split_paths(search_path)
+			.map(|directory| directory.join(name))
+			.find(|path| path.is_file())
+			.ok_or(io::ErrorKind::NotFound)
+	};
 	let program = folder.join(NAME);
 	fs::create_dir_all(folder)?;
-	fs::write(&program, format!("#!{bash}\n{TEXT}", bash = bash.display()))?;
+	fs::write(
+		&program,
+		format!(
+			"#!{bash}\nremove='{remove}'\n{TEXT}",
+			bash = found("bash")?.display(),
+			remove = found("rm")?.display()
+		),
+	)?;
 	fs::set_permissions(&program, Permissions::from_mode(PROGRAM_MODE))?;
 	Ok(program)
 }

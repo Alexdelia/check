@@ -50,20 +50,13 @@ pub(crate) fn caller_env(
 	caller: &dyn Fn(&str) -> Option<OsString>,
 	store: &Path,
 ) -> BTreeMap<OsString, OsString> {
-	let identity = IDENTITY_LIST
-		.iter()
-		.filter_map(|name| Some((OsString::from(name), caller(name)?)));
-	let setting = SETTING_LIST.iter().filter_map(|name| {
-		let value = caller(name).filter(|value| !value.is_empty() && value != NO_CERTIFICATE)?;
-		Some((OsString::from(name), other_spelling(name, &value)))
-	});
 	let search_path = caller(SEARCH_PATH).map(|path| {
 		(
 			OsString::from(SEARCH_PATH),
 			handed_search_path(&path, store),
 		)
 	});
-	identity.chain(setting).chain(search_path).collect()
+	setting_list(caller).chain(search_path).collect()
 }
 
 pub(crate) fn command_env(
@@ -75,12 +68,20 @@ pub(crate) fn command_env(
 			other_folder_list(entry_list(&path).into_iter()),
 		)
 	});
-	IDENTITY_LIST
+	setting_list(caller).chain(search_path).collect()
+}
+
+fn setting_list(
+	caller: &dyn Fn(&str) -> Option<OsString>,
+) -> impl Iterator<Item = (OsString, OsString)> {
+	let identity = IDENTITY_LIST
 		.iter()
-		.chain(&SETTING_LIST)
-		.filter_map(|name| Some((OsString::from(name), caller(name)?)))
-		.chain(search_path)
-		.collect()
+		.filter_map(|name| Some((OsString::from(name), caller(name)?)));
+	let setting = SETTING_LIST.iter().filter_map(|name| {
+		let value = caller(name).filter(|value| !value.is_empty() && value != NO_CERTIFICATE)?;
+		Some((OsString::from(name), other_spelling(name, &value)))
+	});
+	identity.chain(setting)
 }
 
 fn handed_search_path(search_path: &OsStr, store: &Path) -> OsString {

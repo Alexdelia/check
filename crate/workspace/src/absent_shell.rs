@@ -1,7 +1,6 @@
-use std::env::split_paths;
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use environment::Caller;
 use shell::{ShellError, ShellOrigin, has_nix};
@@ -14,7 +13,6 @@ const HELP: &str = "CHECK_SHELL=off check --full judges with the programs of thi
 const NIX: &str = "nix";
 const NO_LIST: [&str; 3] = ["", "0", "false"];
 const PATH_SEPARATOR: char = '/';
-const SEARCH_PATH: &str = "PATH";
 const SERVER_VARIABLE: &str = "CI";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -63,12 +61,9 @@ fn is_absent_word(word: &str, caller: &Caller) -> bool {
 	if word.contains(PATH_SEPARATOR) {
 		return Path::new(word).is_absolute() && !is_program(Path::new(word));
 	}
-	let folder_list: Vec<PathBuf> = caller
-		.searched(SEARCH_PATH)
-		.map_or_default(|value| split_paths(&value).collect());
-	!folder_list
+	!caller
+		.known_folder_list()
 		.iter()
-		.filter(|folder| folder.is_absolute())
 		.any(|folder| is_program(&folder.join(word)))
 }
 

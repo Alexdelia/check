@@ -6,6 +6,7 @@ use setting::{ShellSetting, ShellSource};
 
 use crate::View;
 use crate::definition_file::is_definition;
+use crate::shell_source::command_file_set;
 
 pub(crate) fn edited_definition_warning(view: &View<'_>, setting: &ShellSetting) -> Option<String> {
 	let Some(ShellSource::Command(word_list)) = &setting.source else {
@@ -29,16 +30,17 @@ pub(crate) fn edited_definition_warning(view: &View<'_>, setting: &ShellSetting)
 }
 
 fn definition_set(view: &View<'_>, word_list: &[String]) -> BTreeSet<PathBuf> {
-	let judged = view.listing.tree.iter().map(|(path, _)| path.to_path_buf());
 	let beside = fs::read_dir(view.worktree)
 		.into_iter()
 		.flatten()
 		.flatten()
 		.filter(|entry| entry.path().is_file())
-		.map(|entry| PathBuf::from(entry.file_name()));
-	judged
+		.map(|entry| PathBuf::from(entry.file_name()))
+		.filter(|path| is_definition(word_list, path));
+	command_file_set(view, word_list)
+		.unwrap_or_default()
+		.into_iter()
 		.chain(beside)
-		.filter(|path| is_definition(word_list, path))
 		.collect()
 }
 

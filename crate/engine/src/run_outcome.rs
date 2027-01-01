@@ -3,6 +3,7 @@ use std::rc::Rc;
 
 use app::Exit;
 use plan::{Scope, SkipReason};
+use shell::ShellError;
 use ui::{Notice, Prose, prose};
 
 use crate::absent_tool::left_out_list;
@@ -34,29 +35,10 @@ impl RunOutcome<'_> {
 		if failed_list.is_empty() && shell_error.is_none() {
 			return Exit::Ok;
 		}
-		let is_only = |is_cause: fn(&CheckEnd) -> bool| {
-			failed_list.iter().all(|end| {
-				is_cause(end)
-					|| matches!(&end.verdict, Verdict::NotRun(reason) if reason.starts_with("after "))
-			}) && failed_list.iter().any(|end| is_cause(end))
-		};
-		if let Some(error) = shell_error {
-			if error.is_absent
-				&& failed_list
-					.iter()
-					.all(|end| matches!(end.verdict, Verdict::NotRun(_)))
-			{
-				Exit::Unavailable
-			} else {
-				FAILED
-			}
-		} else if is_only(CheckEnd::is_missing_program) {
-			Exit::Unavailable
-		} else if is_only(|end| end.is_refused) {
-			Exit::OsError
-		} else {
-			FAILED
-		}
+		shell_error.map_or_else(
+			|| check_exit(&failed_list),
+			|error| shell_exit(error, &failed_list),
+		)
 	}
 
 	fn judged_count(&self) -> usize {
@@ -119,6 +101,33 @@ impl RunOutcome<'_> {
 			let help = prose!("{}", hinted(&self.hint.full()));
 			tell_kept(run, &untouched_text(scope), Some(help));
 		}
+	}
+}
+
+fn check_exit(failed_list: &[&Rc<CheckEnd>]) -> Exit {
+	let is_only = |is_cause: fn(&CheckEnd) -> bool| {
+		failed_list.iter().all(|end| {
+			is_cause(end)
+				|| matches!(&end.verdict, Verdict::NotRun(reason) if reason.starts_with("after "))
+		}) && failed_list.iter().any(|end| is_cause(end))
+	};
+	if is_only(CheckEnd::is_missing_program) {
+		Exit::Unavailable
+	} else if is_only(|end| end.is_refused) {
+		Exit::OsError
+	} else {
+		FAILED
+	}
+}
+
+fn shell_exit(error: &ShellError, failed_list: &[&Rc<CheckEnd>]) -> Exit {
+	let is_judged = failed_list
+		.iter()
+		.any(|end| !matches!(end.verdict, Verdict::NotRun(_)));
+	if error.is_absent && !is_judged {
+		Exit::Unavailable
+	} else {
+		FAILED
 	}
 }
 

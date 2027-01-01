@@ -157,7 +157,7 @@ fn leftover_of_a_killed_process_is_gone_before_nix_starts() {
 		during: Box::new(|| {
 			assert!(!directory.join("key.draft").exists());
 			assert!(!directory.join("key.tmp/old").exists());
-			assert!(!sandbox.work().join("environment").exists());
+			assert_eq!(fs::read(sandbox.work().join("environment")).unwrap(), b"");
 			assert!(
 				!sandbox
 					.name_list()

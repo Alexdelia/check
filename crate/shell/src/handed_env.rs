@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
 use crate::ShellRequest;
@@ -35,8 +35,18 @@ pub(crate) fn handed_env(
 	base.into_iter()
 		.chain(nix_path)
 		.chain(request.given_list.iter().cloned())
-		.filter(|(name, _)| !is_bookkeeping(name))
 		.collect()
+}
+
+pub(crate) fn is_set_by_the_tool(
+	name: &OsStr,
+	value: &OsStr,
+	handed: &BTreeMap<OsString, OsString>,
+	given_list: &[(OsString, OsString)],
+) -> bool {
+	let is_given = given_list.iter().any(|(given, _)| given == name);
+	let is_handed_back = handed.get(name).is_some_and(|known| known == value);
+	is_given || !(is_handed_back || is_bookkeeping(name))
 }
 
 fn nix_env(

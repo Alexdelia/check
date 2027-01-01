@@ -1,19 +1,23 @@
 use std::path::Path;
 
+use crate::mentioned_file::is_word;
 use crate::named_file::is_nix;
 
-const NAME_LIST: [&str; 11] = [
+const NAME_LIST: [&str; 14] = [
 	".envrc",
+	".fvmrc",
 	".miserc.toml",
 	".python-version",
 	".node-version",
 	".tool-versions",
-	"conda-lock.yml",
+	"Pipfile",
 	"environment.yaml",
 	"environment.yml",
-	"flake.lock",
+	"hatch.toml",
+	"pdm.toml",
+	"poetry.toml",
 	"pyproject.toml",
-	"pixi.lock",
+	"uv.toml",
 ];
 const PREFIX_LIST: [&str; 7] = [
 	".env",
@@ -24,6 +28,13 @@ const PREFIX_LIST: [&str; 7] = [
 	"pixi.",
 	"rust-toolchain",
 ];
+const LOCK_ENDING_LIST: [&str; 5] = [
+	".lock",
+	"-lock.json",
+	"-lock.toml",
+	"-lock.yaml",
+	"-lock.yml",
+];
 const TOOL_FOLDER_LIST: [&str; 5] = [".config", ".devenv", ".flox", ".mise", "mise"];
 
 pub(crate) fn is_definition(word_list: &[String], path: &Path) -> bool {
@@ -33,8 +44,17 @@ pub(crate) fn is_definition(word_list: &[String], path: &Path) -> bool {
 		|| TOOL_FOLDER_LIST
 			.iter()
 			.any(|folder| path.starts_with(folder))
+		|| is_lock(&name)
+		|| is_requirement(&name)
 		|| is_nix(path)
-		|| word_list
-			.iter()
-			.any(|word| path == Path::new(word.trim_start_matches("./")))
+		|| is_word(word_list, path)
+}
+
+fn is_lock(name: &str) -> bool {
+	name.contains(".lock.") || LOCK_ENDING_LIST.iter().any(|ending| name.ends_with(ending))
+}
+
+pub(crate) fn is_requirement(name: &str) -> bool {
+	name.strip_suffix(".txt")
+		.is_some_and(|stem| stem.starts_with("requirements"))
 }

@@ -1,15 +1,17 @@
 use std::path::Path;
 
 use app::Exit;
+use finding::plain_text;
 use shell::ShellError;
 use ui::{Notice, Prose, prose, resource};
-use workspace::{OpenError, OpenErrorKind};
+use workspace::{OpenCause, OpenError, OpenErrorKind};
 
 use crate::message::message;
 use crate::problem_exit;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct RunError {
+	pub cause: Option<Box<OpenCause>>,
 	pub column: Option<u32>,
 	pub exit: Exit,
 	pub help: Option<String>,
@@ -20,8 +22,24 @@ pub(crate) struct RunError {
 }
 
 impl RunError {
+	pub(crate) fn detail_text(&self) -> Option<String> {
+		let cause = self.cause.as_ref()?;
+		let log = cause
+			.log
+			.as_ref()
+			.map(|path| format!("log: {path}", path = path.display()));
+		let line_list: Vec<String> = cause.detail_list.iter().cloned().chain(log).collect();
+		(!line_list.is_empty()).then(|| {
+			format!(
+				"{text}\n",
+				text = plain_text(line_list.join("\n").as_bytes())
+			)
+		})
+	}
+
 	pub(crate) const fn new(exit: Exit, message: String) -> Self {
 		Self {
+			cause: None,
 			column: None,
 			exit,
 			help: None,
@@ -84,6 +102,7 @@ impl RunError {
 impl From<OpenError> for RunError {
 	fn from(error: OpenError) -> Self {
 		Self {
+			cause: error.cause,
 			column: error.column,
 			help: error.help,
 			is_missing_setting: error.kind == OpenErrorKind::Missing,

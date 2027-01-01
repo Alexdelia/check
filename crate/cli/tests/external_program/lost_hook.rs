@@ -1,3 +1,4 @@
+use std::env::join_paths;
 use std::fs;
 use std::os::unix::fs::symlink;
 
@@ -13,7 +14,7 @@ fn hook_that_git_does_not_run_is_told_in_a_run_and_can_be_removed() {
 	let project = Project::sample();
 	installed(&project);
 	project.git(&["config", "core.hooksPath", ".husky/_"]);
-	for _ in 0..2 {
+	for _ in 0_i32..2_i32 {
 		let run = project.check(&["--full"]);
 		assert_eq!(run.code, Some(0_i32), "{run:?}");
 		assert!(
@@ -68,7 +69,7 @@ fn hook_names_the_entry_of_the_path_that_leads_to_the_program() {
 		profile.join("check"),
 	)
 	.expect("not linked");
-	let path = std::env::join_paths([
+	let path = join_paths([
 		profile.clone(),
 		program_on_path("git")
 			.parent()

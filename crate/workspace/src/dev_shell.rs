@@ -1,4 +1,5 @@
 use std::cell::{Cell, RefCell};
+use std::env::join_paths;
 use std::io;
 use std::path::Path;
 
@@ -15,10 +16,16 @@ use crate::{AbsentShell, Host, OpenError, ProjectPlace, RepositoryFolder, ShellS
 
 const NOTICE: &str = "building the dev shell";
 const SNAPSHOT_NOTICE: &str = "waiting for a free copy of the files, other runs use them all";
+const SEARCH_PATH: &str = "PATH";
 const SHELL_VARIABLE: &str = "CHECK_SHELL";
 
+struct Answer {
+	built: Result<ShellEnv, ShellError>,
+	key: String,
+}
+
 pub(crate) struct DevShell<'open> {
-	failure: RefCell<Option<(String, ShellError)>>,
+	answer: RefCell<Option<Answer>>,
 	has_built: Cell<bool>,
 	host: &'open Host<'open>,
 	is_announced: Cell<bool>,
@@ -41,7 +48,13 @@ impl<'open> DevShell<'open> {
 			build_env(
 				self.host.capture,
 				request,
-				&|name| self.host.caller.searched(name),
+				&|name| {
+					if wanted.is_command() && name == SEARCH_PATH {
+						join_paths(self.host.caller.known_folder_list()).ok()
+					} else {
+						self.host.caller.searched(name)
+					}
+				},
 				current_key,
 			)
 		})
@@ -93,6 +106,29 @@ impl<'open> DevShell<'open> {
 			.unwrap_or_else(|| env.rebased(root, &self.place.root)))
 	}
 
+	fn built_once(
+		&self,
+		tree_id: Option<&ObjectId>,
+		setting: &ShellSetting,
+		wanted: &WantedShell<'_>,
+	) -> Result<ShellEnv, ShellError> {
+		let known = self
+			.answer
+			.borrow()
+			.as_ref()
+			.filter(|answer| answer.key == wanted.key)
+			.map(|answer| answer.built.clone());
+		known.unwrap_or_else(|| {
+			self.has_built.set(true);
+			let built = self.built(tree_id, setting, wanted);
+			drop(self.answer.replace(Some(Answer {
+				built: built.clone(),
+				key: wanted.key.clone(),
+			})));
+			built
+		})
+	}
+
 	pub(crate) fn cached(&self, wanted: &WantedShell<'_>) -> Option<ShellEnv> {
 		self.with_request(wanted, &self.place.root, cached_env)
 	}
@@ -116,7 +152,7 @@ impl<'open> DevShell<'open> {
 		is_full: bool,
 	) -> Self {
 		Self {
-			failure: RefCell::new(None),
+			answer: RefCell::new(None),
 			has_built: Cell::new(false),
 			host,
 			is_announced: Cell::new(false),
@@ -165,24 +201,9 @@ impl<'open> DevShell<'open> {
 				ShellState::Absent(absent)
 			});
 		}
-		let known = self
-			.failure
-			.take()
-			.filter(|(failed, _)| *failed == wanted.key && !wanted.is_command());
-		let built = known.map_or_else(
-			|| {
-				self.has_built.set(true);
-				self.built(tree_id, setting, &wanted)
-			},
-			|(_, error)| Err(error),
-		);
-		Ok(match built {
-			Ok(env) => ShellState::Ready(env),
-			Err(error) => {
-				drop(self.failure.replace(Some((wanted.key, error.clone()))));
-				ShellState::Failed(error)
-			}
-		})
+		Ok(self
+			.built_once(tree_id, setting, &wanted)
+			.map_or_else(ShellState::Failed, ShellState::Ready))
 	}
 
 	pub(crate) fn state(

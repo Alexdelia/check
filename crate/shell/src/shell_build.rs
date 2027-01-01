@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use capture::{Capture, Captured};
+use finding::plain_text;
 
 use crate::attempt::{Arrival, Turn};
 use crate::build_failure::BuildFailure;
@@ -19,10 +20,12 @@ use crate::older_key::remove_older_key;
 use crate::printed_env::printed_env;
 use crate::shell_call::ShellCall;
 use crate::shell_change::shell_change;
+use crate::shell_slot::ShellSlot;
 use crate::stored_env::StoredEnv;
 use crate::work_folder::WorkFolder;
 use crate::{ShellEnv, ShellError, ShellOrigin, ShellRequest};
 
+const COMMAND_SLOT: &str = "command";
 const FLAKE_FILE: &str = "flake.nix";
 
 #[derive(Clone, Copy)]
@@ -37,6 +40,7 @@ pub(crate) struct ShellBuild<'build> {
 struct Answer {
 	said: String,
 	stored: StoredEnv,
+	tool_folder_list: Option<Vec<PathBuf>>,
 }
 
 impl ShellBuild<'_> {
@@ -46,7 +50,7 @@ impl ShellBuild<'_> {
 			.map_err(|error| ShellError::at(&KeyFile::of(request).temporary(), error))?;
 		let handed = handed_env(request, &work, self.caller, self.store);
 		let captured = self.captured(&work, &handed)?;
-		if !self.is_current() {
+		if !request.origin.is_command() && !self.is_current() {
 			return Err(ShellError::new(
 				"the definition of the dev shell changed while the shell was built",
 			)
@@ -54,7 +58,7 @@ impl ShellBuild<'_> {
 		}
 		let shell = captured
 			.passed()
-			.then(|| fs::read(work.environment()).ok())
+			.then(|| work.printed())
 			.flatten()
 			.map(|printed| printed_env(&printed))
 			.ok_or_else(|| BuildFailure {
@@ -69,29 +73,51 @@ impl ShellBuild<'_> {
 			&work.temporary_list(&shell),
 		);
 		let change = if request.origin.is_command() {
-			command_change(&shell, &handed, request.root)
+			command_change(&shell, &handed, request.given_list, request.root)
 		} else {
-			shell_change(&shell, &handed)
+			shell_change(&shell, &handed, request.given_list)
 		};
 		Ok(Answer {
-			said: captured.output_text(),
+			said: plain_text(captured.output_text().as_bytes()),
 			stored: StoredEnv::of(&change, request, &git, &known_list, self.store),
+			tool_folder_list: change.tool_folder_list,
 		})
 	}
 
-	fn asked_env(&self) -> Result<ShellEnv, ShellError> {
-		let turn = self.turn()?;
+	fn answer_with_profile(&self) -> Result<Answer, BuildFailure> {
 		let file = KeyFile::of(self.request);
-		file.remove_temporary();
+		file.remove_profile_name();
 		let answer = self.answer();
-		file.remove_unfinished();
-		file.remove_temporary();
-		turn.end(None);
-		let known = answer.map_err(|failure| failure.error)?;
-		Ok(ShellEnv {
-			said: known.said,
-			..known.stored.env(self.request)
-		})
+		if answer.is_ok() {
+			file.keep_profile();
+		}
+		if !file.is_kept() {
+			file.remove_unfinished();
+		}
+		answer
+	}
+
+	fn asked_env(&self, slot_name: &str) -> Result<ShellEnv, ShellError> {
+		let directory = self.request.directory;
+		let slot = ShellSlot::free(directory, slot_name)
+			.map_err(|error| ShellError::at(directory, error))?;
+		let request = ShellRequest {
+			key: slot.key(),
+			..*self.request
+		};
+		let build = ShellBuild {
+			current_key: &|_| self.is_current().then(|| slot.key().to_owned()),
+			request: &request,
+			..*self
+		};
+		let answer = if request.origin.is_command() {
+			build.answer()
+		} else {
+			build.answer_with_profile()
+		};
+		remove_older_key(&request);
+		slot.end();
+		Ok(self.given(answer.map_err(|failure| failure.error)?))
 	}
 
 	fn captured(
@@ -140,8 +166,10 @@ impl ShellBuild<'_> {
 			.map_err(|error| ShellError::at(request.directory, error))?;
 		if is_flake {
 			self.flake_env()
+		} else if request.origin.is_command() {
+			self.asked_env(COMMAND_SLOT)
 		} else {
-			self.asked_env()
+			self.asked_env(request.key)
 		}
 	}
 
@@ -183,6 +211,14 @@ impl ShellBuild<'_> {
 			file.remove_unfinished();
 		}
 		kept
+	}
+
+	fn given(&self, answer: Answer) -> ShellEnv {
+		ShellEnv {
+			said: answer.said,
+			tool_folder_list: answer.tool_folder_list,
+			..answer.stored.env(self.request)
+		}
 	}
 
 	fn is_absent_in(&self, captured: &Captured, is_old_name: bool) -> bool {

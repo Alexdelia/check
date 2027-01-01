@@ -4,7 +4,6 @@ expression: "project.shown(&[\"run\", \"full\"])"
 ---
 KO shell TIME
 error: tool: error .envrc is blocked. Run tool allow
-tool: error TOP/work/.envrc is blocked. Run tool allow
 log: TOP/tmp/check-1000/log/RUN/shell.log
 warning: not run: a (after shell)
 KO 0|1/1 SKIP 1 TIME shell

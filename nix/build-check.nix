@@ -7,7 +7,7 @@ let
   inherit (pkgs) lib;
   inherit (pkgs.stdenv.hostPlatform) system;
   setting = {
-    extend = [ ./build-check/base.toml ];
+    extend = [ ./build-check/asked/base.toml ];
     preset = [ "typos" ];
     check = {
       own = {
@@ -21,7 +21,8 @@ let
       shellcheck.enable = false;
     };
   };
-  src = ./build-check;
+  src = ./build-check/asked;
+  formerLine = import ./former-line.nix { inherit lib; };
   byFunction = build { inherit pkgs setting src; };
   byModule = import ./eval-module.nix { inherit build; } pkgs { inherit setting src; };
   mkPerSystemOption =
@@ -52,6 +53,17 @@ let
         self.outPath = src;
       };
     }).config.perSystem;
+  expected = pkgs.writeText "expected.toml" ''
+    extend = ["base.toml"]
+    preset = ["typos"]
+
+    [check.own]
+    command = ["${lib.getExe pkgs.jq}", "--version"]
+    input = ["check.toml"]
+
+    [check.shellcheck]
+    enable = false
+  '';
   nameList = gate: lib.sort lib.lessThan (map lib.getName gate.shell.nativeBuildInputs);
   fromFile = build {
     inherit pkgs;
@@ -83,6 +95,19 @@ let
         "typos"
       ];
     "the same programs from a file" = nameList fromFile == nameList byFunction;
+    "check tells what is wrong in a setting, not nix" =
+      nameList (build {
+        inherit pkgs src;
+        setting = {
+          extend = [ "gone.toml" ];
+          preset = 3;
+          check = {
+            own = 1;
+            typo.enable = "no";
+            other.preset = [ ];
+          };
+        };
+      }) == [ "check" ];
     "no setting, no variable" =
       fromFile.config == null
       && !(lib.hasInfix "CHECK_SHELL_CONFIG" fromFile.shell.shellHook)
@@ -90,9 +115,23 @@ let
         builtins.unsafeDiscardStringContext byFunction.shell.shellHook
       );
     "config = true needs a setting" = isRefused (build {
-      inherit pkgs;
-      src = ./build-check/asked;
+      inherit pkgs src;
     });
+    "a setting needs config = true" = isRefused (build {
+      inherit pkgs setting;
+      src = ./build-check/plain;
+    });
+    "a setting needs a check.toml" = isRefused (build {
+      inherit pkgs setting;
+      src = ./build-check;
+    });
+    "the new line of lib.check keeps every argument" =
+      formerLine { } == "(check.lib.build { inherit pkgs src shell; }).sandbox"
+      &&
+        formerLine {
+          vendor = src;
+          argumentList = [ "--skip" ];
+        } == "(check.lib.build { inherit pkgs src shell vendor argumentList; }).sandbox";
     "a system without check has a shell and no gate" =
       lib.hasInfix "no package for aarch64-darwin" absent.shell.shellHook
       && isRefused absent.sandbox
@@ -104,7 +143,7 @@ if failed != [ ] then
   throw "nix/build.nix on ${system}: ${lib.concatStringsSep "; " failed}"
 else
   pkgs.runCommand "build-check" { } ''
-    cmp ${byFunction.config} ${./build-check/expected.toml}
+    cmp ${byFunction.config} ${expected}
     test -x ${byFunction.formatter}/bin/check-format
     touch "$out"
   ''

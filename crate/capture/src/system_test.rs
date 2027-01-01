@@ -1,6 +1,6 @@
 use std::env;
 use std::fs::{self, File};
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 
 use tempfile::TempDir;
 
@@ -124,9 +124,13 @@ fn environment_program_writes_what_it_was_given() {
 		.env_clear()
 		.env("ONE", "a\nb");
 
+	fs::write(path("environment"), "").unwrap();
+	let written = File::open(path("environment")).unwrap();
+
 	assert!(System.run(&call).unwrap().passed());
 
-	let text = fs::read_to_string(path("environment")).unwrap();
+	assert!(!path("environment").exists());
+	let text = io::read_to_string(written).unwrap();
 	assert!(text.split('\0').any(|line| line == "ONE=a\nb"), "{text:?}");
 	let refused = environment_program(folder.path(), "".as_ref()).unwrap_err();
 	assert_eq!(refused.kind(), ErrorKind::NotFound);

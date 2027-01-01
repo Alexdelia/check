@@ -1,9 +1,9 @@
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io;
 
 use environment::{Caller, given_variable_list};
-use setting::ShellSetting;
-use shell::{ShellOrigin, is_of_program};
+use setting::{ShellSetting, ShellSource};
+use shell::{ShellOrigin, is_bookkeeping, is_of_program};
 
 use crate::View;
 use crate::shell_origin::shell_origin;
@@ -29,17 +29,33 @@ impl<'setting> WantedShell<'setting> {
 		let Some(origin) = shell_origin(view, setting) else {
 			return Ok(None);
 		};
-		let program = match origin {
-			ShellOrigin::Command(word_list) => word_list.first(),
-			ShellOrigin::Flake(_) | ShellOrigin::NixFile(..) => None,
-		};
-		let given_list = given_variable_list(caller, &setting.pass_env_list, &|name| {
-			program.is_some_and(|word| is_of_program(word, name))
-		});
+		let given_list = handed_variable_list(setting, caller);
 		Ok(Some(Self {
 			key: shell_key(view, setting, origin, &given_list)?,
 			given_list,
 			origin,
 		}))
 	}
+}
+
+pub(crate) fn handed_variable_list(
+	setting: &ShellSetting,
+	caller: &Caller,
+) -> Vec<(OsString, OsString)> {
+	let program = match &setting.source {
+		Some(ShellSource::Command(word_list)) => word_list.first(),
+		Some(ShellSource::Nix(_)) | None => None,
+	};
+	let is_named = |name: &OsStr| {
+		setting
+			.pass_env_list
+			.iter()
+			.any(|known| name == known.as_str())
+	};
+	given_variable_list(caller, &setting.pass_env_list, &|name| {
+		program.is_some_and(|word| is_of_program(word, name))
+	})
+	.into_iter()
+	.filter(|(name, _)| !is_bookkeeping(name) || is_named(name))
+	.collect()
 }

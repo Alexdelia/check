@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use setting::Check;
 
 use crate::test_support::{Sandbox, command, preset_command};
+use crate::variable_layer::VariableLayer;
 
 fn own(pass_env_list: &[&str], env_list: &[(&str, &str)]) -> Check {
 	Check {
@@ -25,6 +26,16 @@ fn value<'map>(variable_map: &'map BTreeMap<OsString, OsString>, name: &str) -> 
 	variable_map
 		.get(OsStr::new(name))
 		.map_or("absent", |value| value.to_str().unwrap())
+}
+
+#[test]
+fn folder_found_twice_stands_once_in_the_search_path() {
+	let layer = VariableLayer {
+		caller_folder_list: ["/tool", "/usr/bin", "/found"].map(PathBuf::from).to_vec(),
+		found_folder_list: vec!["/found".into()],
+		..VariableLayer::default()
+	};
+	assert_eq!(value(&layer.planned_map(), "PATH"), "/found:/tool:/usr/bin");
 }
 
 #[test]

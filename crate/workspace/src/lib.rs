@@ -33,6 +33,9 @@ mod ignore_rule;
 #[cfg(test)]
 mod ignore_rule_test;
 mod install_help;
+mod mentioned_file;
+#[cfg(test)]
+mod mentioned_file_test;
 mod movable_value;
 mod named_file;
 mod nested_setting;
@@ -53,6 +56,7 @@ mod nix_store;
 #[cfg(test)]
 mod nix_store_test;
 mod open;
+mod open_cause;
 mod open_error;
 mod open_request;
 #[cfg(test)]
@@ -61,7 +65,6 @@ mod opener;
 mod other_worktree;
 #[cfg(test)]
 mod other_worktree_test;
-mod own_folder;
 mod own_link;
 mod own_path;
 #[cfg(test)]
@@ -127,6 +130,7 @@ pub use found_setting::FoundSetting;
 pub use host::Host;
 pub use nix_store::{STORE_FOLDER, is_in_store};
 pub use open::{Opening, PinnedOpening, open};
+pub use open_cause::OpenCause;
 pub use open_error::{OpenError, OpenErrorKind};
 pub use open_request::{BaseRule, OpenRequest, Target};
 pub use own_path::own_path;

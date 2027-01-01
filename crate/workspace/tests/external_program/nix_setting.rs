@@ -52,6 +52,36 @@ fn setting_that_nobody_asks_for_is_told() {
 }
 
 #[test]
+fn setting_of_an_inherited_shell_or_a_command_is_never_passed_over() {
+	let mut inherited = sandbox("", "");
+	inherited.write("check.toml", "minimum_version = \"0.1.0\"\n");
+	inherited.set("CHECK_SHELL", "inherit");
+	drop(inherited.ready(&worktree()));
+	inherited.set("CHECK_SHELL_CONFIG", inherited.path("store/check.toml"));
+	assert_told(
+		&inherited,
+		"Setting the environment holds CHECK_SHELL_CONFIG, and check.toml does not ask for it: write nix = true and config = true below [shell] in check.toml",
+	);
+
+	let extended = sandbox("extend = [\"base.toml\"]\n", FLAKE);
+	extended.write("base.toml", PLAIN_ROOT);
+	assert_told(
+		&extended,
+		"Setting the dev shell sets CHECK_SHELL_CONFIG, and check.toml does not ask for it",
+	);
+
+	extended.write("base.toml", ROOT);
+	assert_told(&extended, "Setting base.toml: ");
+
+	let nix_file = sandbox("[shell]\nnix = \"shell.nix\"\n", FLAKE);
+	nix_file.write("shell.nix", "{ }");
+	assert_told(
+		&nix_file,
+		"Setting [shell] sets CHECK_SHELL_CONFIG, and check.toml does not ask for it",
+	);
+}
+
+#[test]
 fn check_in_both_places_is_told() {
 	assert_told(
 		&sandbox(&format!("{ROOT}[check.typos]\n"), FLAKE),
@@ -79,8 +109,27 @@ fn setting_that_is_gone_is_told() {
 fn flake_that_does_not_build_is_told() {
 	assert_told(
 		&sandbox(ROOT, "echo 'error: undefined variable x' >&2; exit 1"),
-		"Shell the dev shell with the setting does not build: undefined variable x: ",
+		"Setting the dev shell with the setting does not build: undefined variable x: ",
 	);
+}
+
+#[test]
+fn cause_of_a_flake_that_does_not_build_is_shown_and_logged() {
+	let sandbox = sandbox(
+		ROOT,
+		"printf '%s\\n' \"error: cannot build 'own-tool.drv'\" '       Last 1 log lines:' '       > important cause' >&2; exit 1",
+	);
+	let error = sandbox.error(&worktree());
+	let cause = error.cause.as_ref().unwrap();
+	assert!(
+		cause
+			.detail_list
+			.iter()
+			.any(|line| line == "> important cause"),
+		"{error:?}"
+	);
+	let log = fs::read_to_string(cause.log.as_ref().unwrap()).unwrap();
+	assert!(log.contains("important cause"), "{log}");
 }
 
 #[test]
@@ -163,4 +212,20 @@ fn setting_without_a_flake_is_told() {
 		&sandbox,
 		"Setting config = true needs the dev shell of a flake, there is no flake.nix: write flake.nix, or take config = true out",
 	);
+}
+
+#[test]
+fn setting_from_a_source_that_is_no_flake_is_refused() {
+	for source in ["command = [\"true\", \"--\"]", "nix = \"shell.nix\""] {
+		let sandbox = sandbox(ROOT, FLAKE);
+		sandbox.write("shell.nix", "{ }");
+		sandbox.write(
+			"check.toml",
+			&format!("[shell]\n{source}\n\nconfig = true\n"),
+		);
+		assert_told(
+			&sandbox,
+			"Setting check.toml: config = true needs the dev shell of a flake: nix = true, or write the checks in this file",
+		);
+	}
 }

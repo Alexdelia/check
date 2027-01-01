@@ -90,10 +90,11 @@ impl Opener<'_> {
 		let asked = self.asked_shell(&view, &chosen.file)?;
 		let tree_id = target.tree_id.as_ref();
 		let mut shell = self.dev_shell.state(&judged_view, tree_id, &asked)?;
-		if let Some(pinned) = self.pinned(&shell, &asked, &chosen.file) {
+		if let Some(pinned) = self.pinned(&shell, &chosen.file) {
 			return Ok(Opening::Pinned(pinned));
 		}
-		let nix_setting = GivenSetting::of_target(&shell, &asked, self.host.store)?;
+		let nix_setting =
+			GivenSetting::of_target(&shell, &asked, self.host.store, &self.repository.shell())?;
 		let reader = ProjectReader {
 			file: &chosen.file.path,
 			shared: SharedContent::new(self.repository.scan()),
@@ -107,10 +108,11 @@ impl Opener<'_> {
 			shell = self
 				.dev_shell
 				.state(&judged_view, tree_id, &project.shell)?;
-			if let Some(pinned) = self.pinned(&shell, &project.shell, &chosen.file) {
+			if let Some(pinned) = self.pinned(&shell, &chosen.file) {
 				return Ok(Opening::Pinned(pinned));
 			}
 		}
+		GivenSetting::verify_asked(&shell, &project.shell)?;
 		let reading = if guess.configured == project.base {
 			guess.reading
 		} else {
@@ -224,13 +226,8 @@ impl Opener<'_> {
 		self.attempt(&target)
 	}
 
-	fn pinned(
-		&self,
-		shell: &ShellState,
-		setting: &ShellSetting,
-		file: &SettingFile,
-	) -> Option<PinnedOpening> {
-		pinned_opening(self.host, &self.place.root, shell, setting, file)
+	fn pinned(&self, shell: &ShellState, file: &SettingFile) -> Option<PinnedOpening> {
+		pinned_opening(self.host, &self.place.root, shell, file)
 	}
 
 	fn source<'view>(

@@ -150,10 +150,8 @@ impl SessionRun<'_> {
 			}
 			.told()
 			.await;
-			let exit = worse_exit(
-				outcome.exit(),
-				idle.as_ref().map_or(Exit::Ok, |error| error.exit),
-			);
+			let idle_exit = idle.as_ref().map_or(Exit::Ok, |error| error.exit);
+			let exit = worse_exit(outcome.exit(), idle_exit);
 			tell_absent_tool(&run, told);
 			let warning_list = document_warning_list(&run, &end_map);
 			run.finish().await;

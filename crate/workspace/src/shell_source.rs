@@ -5,19 +5,22 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
 use once::KeyEncoder;
-use setting::{FileRule, ShellSetting};
+use setting::{FILE_NAME, FileRule, ProgramChoice, ShellSetting};
 use shell::ShellOrigin;
 use tree::{Entry, EntryKind, Tree};
 
 use crate::View;
 use crate::definition_file::is_definition;
+use crate::mentioned_file::add_mentioned_file;
 use crate::named_file::{add_named_file, is_nix};
+use crate::project_path::project_path;
+use crate::project_reader::setting_text;
 use crate::shell_origin::FLAKE_FILE;
 
 pub(crate) const FLAKE_FILE_LIST: [&str; 2] = [FLAKE_FILE, "flake.lock"];
 
 const KEY_DOMAIN: &str = "shell";
-const KEY_VERSION: u32 = 2;
+const KEY_VERSION: u32 = 3;
 const TOOLCHAIN_PREFIX: &[u8] = b"rust-toolchain";
 
 pub(crate) fn shell_key(
@@ -34,8 +37,13 @@ pub(crate) fn shell_key(
 		encoder.push_byte_list(value.as_bytes());
 	}
 	let mut file_set = file_set(view, setting, origin)?;
-	file_set.retain(|path| !view.listing.untracked_set.contains(path));
+	if matches!(origin, ShellOrigin::Flake(_)) {
+		file_set.retain(|path| !view.listing.untracked_set.contains(path));
+	}
 	push_file_set(&mut encoder, &view.listing.tree, &file_set);
+	if file_set.iter().any(|path| is_nix(path)) {
+		push_program_choice(&mut encoder, view, origin)?;
+	}
 	Ok(encoder.key().to_string())
 }
 
@@ -45,7 +53,7 @@ fn file_set(
 	origin: ShellOrigin<'_>,
 ) -> io::Result<BTreeSet<PathBuf>> {
 	if let ShellOrigin::Command(word_list) = origin {
-		return Ok(command_file_set(view, word_list));
+		return command_file_set(view, word_list);
 	}
 	let chosen = given_rule(setting).filter(|_| matches!(origin, ShellOrigin::Flake(_)));
 	let mut file_set: BTreeSet<PathBuf> = view
@@ -67,14 +75,21 @@ fn file_set(
 	Ok(file_set)
 }
 
-fn command_file_set(view: &View<'_>, word_list: &[String]) -> BTreeSet<PathBuf> {
-	view.listing
+pub(crate) fn command_file_set(
+	view: &View<'_>,
+	word_list: &[String],
+) -> io::Result<BTreeSet<PathBuf>> {
+	let mut file_set: BTreeSet<PathBuf> = view
+		.listing
 		.tree
 		.iter()
 		.map(|located| located.0)
 		.filter(|path| is_definition(word_list, path))
 		.map(Path::to_path_buf)
-		.collect()
+		.collect();
+	add_mentioned_file(view, word_list, &mut file_set)?;
+	add_named_file(view, &mut file_set)?;
+	Ok(file_set)
 }
 
 fn given_rule(setting: &ShellSetting) -> Option<FileRule> {
@@ -122,6 +137,34 @@ fn push_origin(encoder: &mut KeyEncoder, origin: ShellOrigin<'_>) {
 			encoder.push_byte_list(file.as_os_str().as_bytes());
 		}
 	}
+}
+
+fn push_program_choice(
+	encoder: &mut KeyEncoder,
+	view: &View<'_>,
+	origin: ShellOrigin<'_>,
+) -> io::Result<()> {
+	let text = |path: &Path| {
+		let is_unseen =
+			matches!(origin, ShellOrigin::Flake(_)) && view.listing.untracked_set.contains(path);
+		let is_there = view.listing.tree.contains(path) && !is_unseen;
+		if is_there {
+			setting_text(view, path)
+		} else {
+			Ok(None)
+		}
+	};
+	let main = ProgramChoice::read(&text(Path::new(FILE_NAME))?.unwrap_or_default());
+	encoder.push_text(&main.text);
+	for path in main
+		.extend_list
+		.iter()
+		.filter_map(|name| project_path(Path::new(""), Path::new(name)))
+	{
+		let extended = text(&path)?.map(|known| ProgramChoice::read(&known).text);
+		encoder.push_optional_text(extended.as_deref());
+	}
+	Ok(())
 }
 
 const fn kind_name(entry: &Entry) -> &'static str {

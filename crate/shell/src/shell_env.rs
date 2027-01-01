@@ -9,6 +9,7 @@ pub struct ShellEnv {
 	pub config: Option<PathBuf>,
 	pub path_list: Vec<PathBuf>,
 	pub said: String,
+	pub tool_folder_list: Option<Vec<PathBuf>>,
 	pub variable_map: BTreeMap<OsString, OsString>,
 }
 

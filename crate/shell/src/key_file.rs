@@ -7,6 +7,7 @@ use lockfile::LockFile;
 use crate::ShellRequest;
 
 pub(crate) const ENVIRONMENT: &str = "json";
+pub(crate) const KEPT: &str = "kept";
 pub(crate) const LOCK: &str = "lock";
 
 #[derive(Clone, Copy, Debug)]
@@ -24,8 +25,34 @@ impl<'request> KeyFile<'request> {
 		self.path(ENVIRONMENT)
 	}
 
+	fn generation_list(&self) -> Vec<PathBuf> {
+		let generation = format!("{key}.profile-", key = self.key);
+		name_list(self.directory)
+			.iter()
+			.filter(|name| name.starts_with(&generation) && name.ends_with("-link"))
+			.map(|name| self.directory.join(name))
+			.collect()
+	}
+
 	pub(crate) fn has_profile(&self) -> bool {
 		fs::symlink_metadata(self.profile()).is_ok()
+	}
+
+	pub(crate) fn is_kept(&self) -> bool {
+		self.kept().exists()
+	}
+
+	pub(crate) fn keep_profile(&self) {
+		let current = fs::read_link(self.profile()).ok();
+		self.generation_list()
+			.iter()
+			.filter(|link| link.file_name() != current.as_ref().and_then(|name| name.file_name()))
+			.for_each(|link| removed(fs::remove_file(link)));
+		removed(fs::write(self.kept(), ""));
+	}
+
+	pub(crate) fn kept(&self) -> PathBuf {
+		self.path(KEPT)
 	}
 
 	pub(crate) fn lock(&self) -> PathBuf {
@@ -50,13 +77,14 @@ impl<'request> KeyFile<'request> {
 	}
 
 	pub(crate) fn remove_profile(&self) {
-		let generation = format!("{key}.profile-", key = self.key);
-		name_list(self.directory)
+		self.generation_list()
 			.iter()
-			.filter(|name| name.starts_with(&generation) && name.ends_with("-link"))
-			.map(|name| self.directory.join(name))
-			.chain([self.profile()])
+			.chain([&self.profile()])
 			.for_each(|link| removed(fs::remove_file(link)));
+	}
+
+	pub(crate) fn remove_profile_name(&self) {
+		removed(fs::remove_file(self.profile()));
 	}
 
 	pub(crate) fn remove_temporary(&self) {
@@ -72,6 +100,7 @@ impl<'request> KeyFile<'request> {
 		let lock_path = self.lock();
 		if let Ok(Some(lock)) = LockFile::try_exclusive(&lock_path) {
 			removed(fs::remove_file(self.environment()));
+			removed(fs::remove_file(self.kept()));
 			self.remove_unfinished();
 			self.remove_temporary();
 			drop(lock);

@@ -21,6 +21,6 @@ pub fn inherited_env(variable_map: &BTreeMap<OsString, OsString>) -> ShellEnv {
 		.collect();
 	ShellEnv {
 		config: config_path(variable_map),
-		..shell_change(&foreign_map, &BTreeMap::new())
+		..shell_change(&foreign_map, &BTreeMap::new(), &[])
 	}
 }

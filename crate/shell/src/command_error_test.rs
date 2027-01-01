@@ -28,6 +28,12 @@ fn reason_is_the_line_of_the_tool_that_names_the_error() {
 			"mise ERROR Config files are not trusted.",
 		),
 		(Some(2_i32), "first\nno such thing\n\n", "no such thing"),
+		(
+			Some(1_i32),
+			"\x1b[31mdirenv: error /r/.envrc is blocked\x1b[0m\n",
+			"direnv: error .envrc is blocked",
+		),
+		(Some(1_i32), "Error: no such env\n", "no such env"),
 		(Some(3_i32), "", "mise exec failed with code 3"),
 		(None, "error: x", "mise exec was stopped by a signal"),
 		(

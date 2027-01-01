@@ -83,14 +83,15 @@ pub(crate) fn load_with(
 	if given.is_some() {
 		merged.add(&root, &root_table)?;
 	}
-	verify_config_place(&merged, &root, given.is_some())?;
 	let source_list: Vec<_> = extended
 		.iter()
 		.chain([&root])
 		.map(|source| source.path.clone())
 		.collect();
 	let known = view.with_setting_file_list(&source_list);
-	project(&merged, preset_list, known, source_list)
+	let built = project(&merged, preset_list, known, source_list)?;
+	verify_config_place(&merged, &root, given.is_some())?;
+	Ok(built)
 }
 
 fn extend_entry<'text>(

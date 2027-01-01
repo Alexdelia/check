@@ -126,3 +126,57 @@ fn shell_file_without_a_flake_is_the_shell_and_a_command_has_its_own_key() {
 	place.write("flake.nix", "");
 	assert_ne!(alone, key(&place, &flake_setting(None)));
 }
+
+#[test]
+fn program_a_setting_wants_is_a_part_of_the_shell_that_reads_its_root() {
+	let place = PlainFolder::new(&[
+		("flake.nix", "{ src = ./.; }"),
+		("check.toml", "extend = [\"dx/base.toml\"]\n"),
+		("dx/base.toml", "preset = []\n"),
+		("dx/other.toml", ""),
+	]);
+	let flake = flake_setting(None);
+	let changes = |name: &str, text: &str| {
+		let before = key(&place, &flake);
+		place.write(name, text);
+		key(&place, &flake) != before
+	};
+
+	assert!(changes("dx/base.toml", "preset = [\"shfmt\"]\n"));
+	assert!(!changes(
+		"dx/base.toml",
+		"# why\npreset = [\"shfmt\"]\ntimeout = \"3m\"\n"
+	));
+	assert!(!changes("dx/other.toml", "preset = [\"shfmt\"]\n"));
+	assert!(changes(
+		"check.toml",
+		"extend = [\"dx/base.toml\"]\npreset = [\"typos\"]\n"
+	));
+	assert!(changes("check.toml", "preset = [\"typos\"]\n"));
+
+	let command = ShellSetting {
+		source: Some(ShellSource::Command(vec!["direnv".to_owned()])),
+		..ShellSetting::default()
+	};
+	assert_read(&place, &command, "check.toml", true);
+
+	let mut partial = place.listing();
+	assert!(partial.untracked_set.insert("check.toml".into()));
+	let unseen = listed_key(&place, &flake, &partial);
+	place.write("check.toml", "preset = [\"shfmt\"]\n");
+	let mut other = place.listing();
+	assert!(other.untracked_set.insert("check.toml".into()));
+	assert_eq!(listed_key(&place, &flake, &other), unseen);
+}
+
+#[test]
+fn preset_is_no_part_of_the_environment_of_a_tool_without_nix() {
+	let place = PlainFolder::new(&[("mise.toml", ""), ("check.toml", "")]);
+	let command = ShellSetting {
+		source: Some(ShellSource::Command(vec!["mise".to_owned()])),
+		..ShellSetting::default()
+	};
+	let before = key(&place, &command);
+	place.write("check.toml", "preset = [\"shfmt\"]\n");
+	assert_eq!(key(&place, &command), before);
+}

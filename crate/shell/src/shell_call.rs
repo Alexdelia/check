@@ -34,7 +34,7 @@ impl ShellCall<'_> {
 			.argument(ENVIRONMENT_WORD)
 			.argument(work.environment())
 			.env_clear()
-			.env(TEMPORARY_VARIABLE, work.path());
+			.env(TEMPORARY_VARIABLE, work.temporary());
 		self.handed
 			.iter()
 			.fold(call, |extended, (name, value)| extended.env(name, value))

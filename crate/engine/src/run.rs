@@ -193,7 +193,11 @@ impl<'run> Start<'run> {
 			message: self.ref_name.named(&error.message),
 			..error.clone()
 		};
-		fail_with_help(context.stdio, mode, &told.notice(), error.exit)
+		let exit = fail_with_help(context.stdio, mode, &told.notice(), error.exit);
+		if let Some(text) = error.detail_text() {
+			let _: Option<()> = context.stdio.machine().err(&text).ok();
+		}
+		exit
 	}
 
 	pub(crate) fn run(&self, context: &mut Context<'_>) -> Exit {

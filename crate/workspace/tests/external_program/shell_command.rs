@@ -1,8 +1,10 @@
+use std::env;
 use std::fs::{self, Permissions};
+use std::iter;
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use workspace::{OpenRequest, ShellState, Workspace};
+use workspace::{OpenRequest, Opening, ShellState, Workspace};
 
 use crate::sandbox::{Sandbox, staged, variable, worktree};
 
@@ -43,7 +45,9 @@ fn with_tool(behavior: &str) -> Sandbox {
 
 #[test]
 fn command_is_asked_at_every_run_and_leaves_no_value_on_disk() {
-	let mut sandbox = with_tool("export MARK=\"$(<mise.toml)\" TOKEN_COPY=\"$SECRET_TOKEN\"");
+	let mut sandbox = with_tool(
+		"export MARK=\"$(<mise.toml)\" TOKEN_COPY=\"$SECRET_TOKEN\"\necho \"$SECRET_TOKEN\" >\"$TMPDIR/left\"",
+	);
 	sandbox.set("SECRET_TOKEN", "hunter2-of-the-test");
 	sandbox.set("OTHER_TOKEN", "not-given");
 	for expected in ["one", "two"] {
@@ -140,6 +144,111 @@ fn tool_that_adds_nothing_is_told() {
 }
 
 #[test]
+fn tool_that_is_active_already_gives_its_folder_again_and_is_not_idle() {
+	let mut sandbox = with_tool("");
+	let folder = sandbox.path("tool/bin");
+	fs::create_dir_all(&folder).unwrap();
+	let program = sandbox.path("bin/tool");
+	let text = fs::read_to_string(&program).unwrap();
+	let activating = text.replacen(
+		'\n',
+		&format!(
+			"\nexport PATH='{folder}':\"$PATH\"\n",
+			folder = folder.display()
+		),
+		1,
+	);
+	fs::write(&program, activating).unwrap();
+	assert_eq!(sandbox.ready(&worktree()).warning_list, [""; 0]);
+	let search_path = sandbox.caller.variable("PATH").unwrap().to_owned();
+	let active =
+		env::join_paths(iter::once(folder.clone()).chain(env::split_paths(&search_path))).unwrap();
+	sandbox.set("PATH", active);
+	assert_eq!(sandbox.ready(&worktree()).warning_list, [""; 0]);
+
+	let pinned = folder.join("check");
+	let _: u64 = fs::copy(sandbox.path("running/environment-program"), &pinned).unwrap();
+	assert!(matches!(
+		sandbox.open(&worktree()).unwrap(),
+		Opening::Pinned(found) if found.program == pinned
+	));
+}
+
+#[test]
+fn variable_only_handed_through_is_nothing_the_tool_gave() {
+	let mut sandbox = with_tool("");
+	sandbox.set("SECRET_TOKEN", "hunter2");
+	let workspace = sandbox.ready(&worktree());
+	assert_eq!(variable(&workspace, "SECRET_TOKEN").unwrap(), "hunter2");
+	assert_eq!(workspace.warning_list.len(), 1);
+}
+
+#[test]
+fn tool_that_writes_into_the_repository_is_asked_once() {
+	let sandbox = with_tool("echo started >>tool.log");
+	drop(sandbox.ready(&worktree()));
+	assert_eq!(sandbox.nix_folder_list().len(), 1);
+	let failing = with_tool("echo started >>tool.log\nexit 1");
+	assert_eq!(
+		failure(&failing.ready(&worktree())),
+		"tool exec failed with code 1"
+	);
+	assert_eq!(failing.nix_folder_list().len(), 1);
+}
+
+#[test]
+fn file_the_definition_sources_changes_the_shell_and_is_told_when_it_is_edited() {
+	let sandbox = with_tool("export MARK=one");
+	sandbox.write("mise.toml", "[env]\n_.source = './dev/env.sh'\n");
+	sandbox.write("dev/env.sh", "export MODE=lenient\n");
+	sandbox.commit("source");
+	sandbox.run(&["switch", "--quiet", "--create", "topic"]);
+	assert!(!sandbox.ready(&worktree()).shell_changed);
+
+	sandbox.write("dev/env.sh", "export MODE=strict\n");
+	sandbox.run(&["add", "dev/env.sh"]);
+	sandbox.write("dev/env.sh", "export MODE=lenient\n");
+	assert_eq!(
+		sandbox.ready(&staged()).warning_list,
+		["dev/env.sh is edited: judged with the environment of the worktree"]
+	);
+	sandbox.write("dev/env.sh", "export MODE=strict\n");
+	sandbox.commit("strict");
+	assert!(sandbox.ready(&worktree()).shell_changed);
+}
+
+#[test]
+fn new_definition_git_does_not_know_yet_changes_the_shell() {
+	let sandbox = with_tool("export MARK=one");
+	assert!(!sandbox.ready(&worktree()).shell_changed);
+	sandbox.write("sub/.envrc", "export MODE=strict");
+	assert!(sandbox.ready(&worktree()).shell_changed);
+}
+
+#[test]
+fn folder_the_package_of_check_adds_is_no_folder_of_the_tool() {
+	let mut sandbox = with_tool("");
+	let folder = sandbox.path("bin");
+	let search_path = env::var("PATH").unwrap();
+	sandbox.set("CHECK_WRAPPER_PATH", "/own/git/bin");
+	sandbox.set(
+		"PATH",
+		format!(
+			"{folder}:{search_path}:/own/git/bin",
+			folder = folder.display()
+		),
+	);
+	let ready = sandbox.ready(&worktree());
+	let ShellState::Ready(env) = &ready.shell else {
+		panic!("{shell:?}", shell = ready.shell);
+	};
+	assert!(
+		!env.path_list.contains(&PathBuf::from("/own/git/bin")),
+		"{env:?}"
+	);
+}
+
+#[test]
 fn touched_definition_changes_the_shell_and_another_file_does_not() {
 	let sandbox = with_tool("export MARK=one");
 	sandbox.write("README.md", "edited");
@@ -167,4 +276,43 @@ fn definition_edited_after_the_index_is_told() {
 	sandbox.write(".gitignore", ".envrc\n");
 	sandbox.run(&["add", "mise.toml", ".gitignore"]);
 	assert_eq!(told(staged()), "");
+}
+
+#[test]
+fn branch_that_changes_only_the_lock_file_of_a_tool_changes_the_shell() {
+	let sandbox = with_tool("export MARK=one");
+	sandbox.write("poetry.lock", "one");
+	sandbox.commit("lock");
+	sandbox.run(&["switch", "--quiet", "--create", "topic"]);
+	assert!(!sandbox.ready(&worktree()).shell_changed);
+	sandbox.write("poetry.lock", "two");
+	sandbox.commit("update");
+	assert!(sandbox.ready(&worktree()).shell_changed);
+}
+
+#[test]
+fn variable_of_the_tool_itself_is_nothing_the_tool_gave() {
+	let mut sandbox = with_tool("");
+	sandbox.set("TOOL_ENV", "ci");
+	let workspace = sandbox.ready(&worktree());
+	assert_eq!(variable(&workspace, "TOOL_ENV").unwrap(), "ci");
+	assert_eq!(workspace.warning_list.len(), 1);
+
+	let giving = with_tool("export TOOL_ENV=team");
+	assert_eq!(giving.ready(&worktree()).warning_list, [""; 0]);
+}
+
+#[test]
+fn state_of_another_tool_reaches_the_command_only_when_it_is_named() {
+	let mut sandbox = with_tool("export SEEN=\"${DIRENV_DIFF-none} ${DIRENV_CONFIG-none}\"");
+	sandbox.set("DIRENV_CONFIG", "/etc/direnv");
+	sandbox.set("DIRENV_DIFF", "state");
+	for (pattern, expected) in [
+		("DIRENV_*", "none /etc/direnv"),
+		("DIRENV_DIFF", "state none"),
+	] {
+		sandbox.write("check.toml", &COMMAND.replace("SECRET_*", pattern));
+		let workspace = sandbox.ready(&worktree());
+		assert_eq!(variable(&workspace, "SEEN").unwrap(), expected);
+	}
 }

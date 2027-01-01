@@ -2,7 +2,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use shell::ShellError;
+use shell::{ShellError, told_line};
 use ui::{ReportDetailBlock, ReportOutcome};
 use workspace::{ShellState, Workspace};
 
@@ -43,7 +43,8 @@ pub(crate) fn tell_shell(run: &CheckRun<'_>) -> Option<PathBuf> {
 	let line_list = [error.excerpt(), error.detail_list()].concat();
 	if line_list.is_empty() {
 		let rest = without_line(&error.output, |line| {
-			line.trim_end_matches('.')
+			told_line(line.trim(), &run.opened.workspace.root)
+				.trim_end_matches('.')
 				.eq_ignore_ascii_case(&error.message)
 		});
 		tell_tail(&row, head, &rest, known.help.as_deref());

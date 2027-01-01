@@ -68,7 +68,7 @@ pub(crate) fn request(
 		fix: run.action.fix,
 		open: opened(run, setting),
 		option: PlanOption {
-			choice: if run.selection.formats {
+			choice: if run.format.is_only {
 				CheckChoice::Format
 			} else {
 				CheckChoice::Every

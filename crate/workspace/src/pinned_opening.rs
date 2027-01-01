@@ -1,9 +1,7 @@
 use std::path::Path;
 
 use environment::Caller;
-use setting::ShellSetting;
 
-use crate::own_folder::own_folder_list;
 use crate::pinned_program::pinned_program;
 use crate::{Host, PinnedOpening, SettingFile, SettingOrigin, ShellState};
 
@@ -13,7 +11,6 @@ pub(crate) fn pinned_opening(
 	host: &Host<'_>,
 	root: &Path,
 	shell: &ShellState,
-	setting: &ShellSetting,
 	file: &SettingFile,
 ) -> Option<PinnedOpening> {
 	let running = host.running.as_ref()?;
@@ -25,7 +22,7 @@ pub(crate) fn pinned_opening(
 	}
 	Some(PinnedOpening {
 		named_by_variable: (file.origin == SettingOrigin::Variable).then(|| root.join(&file.path)),
-		program: pinned_program(running, &own_folder_list(env, setting, host.caller))?,
+		program: pinned_program(running, env.own_folder_list())?,
 	})
 }
 

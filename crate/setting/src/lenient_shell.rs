@@ -18,14 +18,17 @@ pub fn lenient_shell(
 		.and_then(|text| text.parse::<Table>().ok())
 		.and_then(|document| document.get("shell").and_then(Value::as_table).cloned())
 		.unwrap_or_default();
+	let source = source(&table);
+	let is_of_flake = matches!(&source, Some(ShellSource::Nix(nix)) if nix.file.is_none());
 	ShellSetting {
-		has_config: table
-			.get("config")
-			.and_then(Value::as_bool)
-			.unwrap_or_default(),
+		has_config: is_of_flake
+			&& table
+				.get("config")
+				.and_then(Value::as_bool)
+				.unwrap_or_default(),
 		input_list: text_list(&table, "input"),
 		pass_env_list: text_list(&table, "pass_env"),
-		source: source(&table),
+		source,
 	}
 }
 

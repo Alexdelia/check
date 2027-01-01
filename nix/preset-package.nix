@@ -4,7 +4,8 @@ let
 in
 import ./program-list.nix {
   inherit pkgs;
-  place = toString file;
+  programOfUnknown =
+    name: preset: throw "${toString file}: unknown preset '${preset}' of check '${name}'";
   checkMap = import ./check-map.nix {
     inherit lib;
     main = builtins.fromTOML (builtins.readFile file);

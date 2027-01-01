@@ -106,6 +106,9 @@ mod preset_kind;
 #[cfg(test)]
 mod preset_kind_test;
 mod preset_scope;
+mod program_choice;
+#[cfg(test)]
+mod program_choice_test;
 mod project;
 mod project_builder;
 mod project_view;
@@ -155,6 +158,9 @@ mod source_test;
 mod stage;
 mod subject;
 mod target_kind;
+mod taskless_text;
+#[cfg(test)]
+mod taskless_text_test;
 #[cfg(test)]
 mod test_support;
 mod tool_kind;
@@ -182,9 +188,11 @@ pub use preset::{
 	FILE_PLACEHOLDER, Preset, PresetFile, PresetInput, PresetReach, PresetUnit, ROOT_PLACEHOLDER,
 	VARIANT_PLACEHOLDER, cargo_code, preset, preset_list,
 };
+pub use program_choice::ProgramChoice;
 pub use project::{HookSetting, Project};
 pub use project_view::ProjectView;
 pub use scan_memory::{ScanMemory, ScanQuestion, SourceQuestion};
 pub use setting_error::SettingError;
 pub use shell_setting::{NixSource, ShellSetting, ShellSource};
 pub use stage::Stage;
+pub use taskless_text::taskless_text;

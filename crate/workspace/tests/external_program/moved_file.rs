@@ -36,12 +36,16 @@ fn flake_that_never_stops_changing_ends_as_a_failed_shell() {
 #[test]
 fn file_edited_during_the_build_is_seen() {
 	let sandbox = Sandbox::with_shell(&format!(
-		"{MOVE_ONCE} sed -i 's/check.a/check.b/' check.toml; echo new >new.txt; }}"
+		"{MOVE_ONCE} sed -i 's/\"true\"/\"false\"/' check.toml; echo new >new.txt; }}"
 	));
 
 	let workspace = sandbox.ready(&worktree());
 
-	assert_eq!(workspace.project.check_list[0].name, "b");
+	assert!(
+		workspace.project.check_list[0]
+			.definition()
+			.contains("false")
+	);
 	assert_eq!(workspace.listing, workspace.disk().unwrap());
 	assert_eq!(sandbox.nix_folder_list().len(), 1);
 }
