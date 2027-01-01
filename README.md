@@ -53,12 +53,13 @@ After that, `check` is enough.
 `check init` writes every hook that `.pre-commit-config.yaml` chose:
 
 - its program is missing: the check is written all the same, and fails with the way to get the program
-- it cannot be translated (docker, `fail`, a pattern over several lines, a script that reads `PRE_COMMIT_*`, a hook of another repository whose command is not known here): 1 warning, and its name in a comment of `check.toml`
+- it cannot be translated (docker, `fail`, `pygrep` over several lines, a script that reads `PRE_COMMIT_*`, a hook of another repository whose command is not known here): 1 warning, and its name in a comment of `check.toml`
 - a hook of a wrong shape (`args` is a map): the same, the other hooks are written, exit `1`
 - a file that is no YAML: nothing is written, its line and column are told, exit `78`
 - its command writes files (`dart format`, `uv run black`, `sed -i`, `bash -c 'black .'`, codespell with `write-changes` in its configuration, ..): a `format` when it is given files, otherwise the same command that only judges; without one, 1 warning. A script that writes is not recognized
 - its `additional_dependencies` (plugins of flake8, types for mypy, ..): not installed, named in 1 warning and in a comment of `check.toml`; without them the tool judges less
-- its file type, `types: [shell]`: the names pre-commit knows for it; scripts without extension are named in 1 warning
+- its `files` and `exclude`: `{ regex = ".." }`, word for word, those for every hook too; one Python cannot read: as a hook of a wrong shape. Dropped with `pass_filenames: false`, where they only say when the hook runs: the `exclude` of the whole file then stands in each other check, no more at the top, when such a hook becomes a check file by file. `files: ^$`: the hook is off, 1 warning and its name in a comment
+- its file type, `types: [shell]`: the names pre-commit knows for it, those of the preset when they hold every file here; scripts without extension, files a preset cannot judge, those it leaves out by itself (`*.csv`, `*.snap`, ..) and those it judges only when `file` names them (`*.md` for `ruff-format` and `biome`) are named in 1 warning each
 - its own command: `input = ["**"]`, every file counts; name the files it reads to run it less often
 - other presets that fit the repository are told, not written
 - without nix on the machine: no `[shell]`, the programs of the terminal, and 1 warning
@@ -86,7 +87,7 @@ Exit: `0` passed, `1` a check failed or `check init` did not understand a hook, 
 
 ```toml
 preset = ["nixfmt", "rustfmt", "typos"]  # presets used as they are
-exclude = ["vendor/"]                    # files no check sees
+exclude = ["vendor/"]                    # files no check is given
 
 [shell]
 nix = true                               # run in the dev shell of flake.nix
@@ -125,12 +126,12 @@ Top level: `base`, `check`, `exclude`, `extend`, `hook.fix`, `minimum_version`, 
 | `command` | program and arguments; `{file}`, `{root}`, `{variant}` are replaced |
 | `format` | formatter that rewrites the files it is given |
 | `fix` | command that repairs what `command` reports |
-| `file` | files given to the command, 1 result each |
-| `input` | files the command reads; `"recorded"`: traced instead of listed; needed with `file` or `format`, `[]` for none |
+| `file` | files given to the command, 1 result each. On a preset: these names instead of its own; scripts it finds by their first line stay, below the folders named. `{ regex = ".." }` keeps of them only what matches |
+| `input` | files the command reads; `"recorded"`: traced instead of listed; needed with `file` or `format`, `[]` for none. `"!log/"` never counts, even when read, except the configuration of a preset and a file the command names; alone: every other file counts, a preset keeps its own |
 | `marker` | 1 run per folder holding a file of this name |
 | `variant` | 1 run per list of arguments |
 | `batch` | several files per process |
-| `exclude` | files taken away from `file` and `input` |
+| `exclude` | files the command is not given, by pattern or `{ regex = ".." }`. One it reads all the same still counts, `input = ["!.."]` ends that |
 | `argument`, `config` | arguments and configuration file of a preset |
 | `limit`, `pattern`, `lint`, `profile`, .. | options of 1 preset, named in `check list --preset` |
 | `directory` | where the command runs |
@@ -144,6 +145,18 @@ Top level: `base`, `check`, `exclude`, `extend`, `hook.fix`, `minimum_version`, 
 | `pass_exit`, `finding_exit`, `warning_fails` | what counts as passed and as found |
 | `program` | other programs whose version matters |
 | `description`, `hint`, `enable` | text, text under a failure, on or off |
+
+```toml
+[check.spelling]
+preset = "typos"
+file = ["*.md", { regex = '^doc/' }]          # *.md, and below doc/
+
+[check.ruff]
+file = [{ regex = '^src/' }]                  # the files of the preset (of a command: all), only below src/
+exclude = ["old/", { regex = '_pb2\.pyi?$' }]  # each entry takes away alone
+```
+
+`regex` is Python's syntax, searched in the path from the root, as pre-commit does. Every regex of `file` must match. One that takes too long on a path: the file is judged, never repaired, 1 warning.
 
 Without `file` and `input` the whole repository is the input: slower, never wrong. An unknown key is an error with the closest name.
 

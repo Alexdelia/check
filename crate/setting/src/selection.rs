@@ -7,11 +7,15 @@ use crate::input_key::verify_input;
 use crate::input_value::InputValue;
 use crate::origin::Origin;
 use crate::own_glob::own_glob_list;
-use crate::pattern::is_negated;
+use crate::path_choice::PathChoice;
+use crate::pattern::{is_negated, pattern_list};
 use crate::preset_scope::{include_list, named_glob_list, reads_every_file};
 use crate::project_view::ProjectView;
+use crate::script_glob::script_glob_list;
 use crate::unit_rule::unit_rule;
-use crate::{FileRule, OwnGlob, PartialExclude, Preset, PresetReach, SettingError, UnitRule};
+use crate::{
+	FileRule, OwnGlob, PartialExclude, PatternSet, Preset, PresetReach, SettingError, UnitRule,
+};
 
 const EVERY_FILE: &str = "**";
 const NEGATION: char = '!';
@@ -37,57 +41,74 @@ pub(crate) struct SelectionSource<'text> {
 }
 
 impl SelectionSource<'_> {
+	fn added_list(self) -> Vec<String> {
+		not_negated(self.given())
+	}
+
 	fn exclude_list(self) -> Result<Vec<PartialExclude>, String> {
 		let taken: Vec<String> = self
-			.value
-			.file
+			.named_list()
 			.iter()
-			.flatten()
 			.chain(self.given())
 			.filter_map(|text| text.strip_prefix(NEGATION))
 			.map(str::to_owned)
 			.collect();
 		[
-			taken.as_slice(),
-			self.value.exclude.as_deref().unwrap_or_default(),
+			PathChoice::from(taken),
+			self.value.exclude.clone().unwrap_or_default(),
 		]
-		.into_iter()
-		.filter(|text_list| !text_list.is_empty())
-		.map(|text_list| PartialExclude::build(self.cache, text_list))
+		.iter()
+		.filter(|choice| !choice.is_empty())
+		.map(|choice| PartialExclude::build(self.cache, choice))
 		.collect()
 	}
 
 	fn file(self) -> Result<FileRule, String> {
-		let global_exclude = self.global_exclude;
-		match (self.value.file.as_deref(), self.origin.preset()) {
-			(Some(include), Some(preset)) => Ok(FileRule {
-				text: preset.file.text,
-				..self.rule(include, &owned(preset.file.exclude), global_exclude)?
-			}),
-			(Some(include), None) => self.rule(include, &[], global_exclude),
-			(None, Some(preset)) => Ok(FileRule {
+		let named_list = self.named_list();
+		let keeps_name = named_list.iter().all(|text| is_negated(text));
+		let with_named = |own: &[&str]| [owned(own), named_list.to_vec()].concat();
+		let rule = match (keeps_name, self.origin.preset()) {
+			(true, None) => self.given_rule(&with_named(&[EVERY_FILE]), &[])?,
+			(true, Some(preset)) => FileRule {
 				path_set: self.reach.path_set.clone(),
 				shebang_list: owned(preset.file.shebang),
 				text: preset.file.text,
-				..self.rule(
-					&owned(preset.file.include),
-					&owned(preset.file.exclude),
-					global_exclude,
-				)?
-			}),
-			(None, None) => self.rule(&owned(&[EVERY_FILE]), &[], global_exclude),
-		}
+				..self.given_rule(&with_named(preset.file.include), preset.file.exclude)?
+			},
+			(false, None) => self.given_rule(named_list, &[])?,
+			(false, Some(preset)) => FileRule {
+				script_folder: Some(PatternSet::build(
+					self.cache,
+					&pattern_list(&script_glob_list(named_list)?)?,
+				)?),
+				shebang_list: owned(preset.file.shebang),
+				text: preset.file.text,
+				..self.given_rule(named_list, preset.file.exclude)?
+			},
+		};
+		Ok(FileRule {
+			condition_list: self
+				.value
+				.file
+				.as_ref()
+				.map_or_else(Vec::new, |file| file.regex_list.clone()),
+			..rule
+		})
 	}
 
 	fn file_input(self) -> Result<Option<FileRule>, String> {
-		let given = self.given();
-		let own = (!given.is_empty())
-			.then(|| self.input_rule(given, &[]))
-			.transpose()?;
+		let added_list = self.added_list();
+		let taken_list = self.taken_list();
+		let own = if added_list.is_empty() {
+			None
+		} else {
+			Some(self.input_rule(&[added_list, taken_list.clone()].concat(), &[])?)
+		};
 		match self.origin.preset() {
 			Some(preset) if !self.reach.input_list.is_empty() => {
-				self.reach_rule(preset, own).map(Some)
+				self.reach_rule(preset, own, taken_list).map(Some)
 			}
+			None if own.is_none() && !taken_list.is_empty() => self.other_input().map(Some),
 			_ => Ok(own),
 		}
 	}
@@ -107,7 +128,7 @@ impl SelectionSource<'_> {
 				.exclude_list()
 				.map_err(|cause| table.place.error(cause))?,
 			file,
-			glob_list: own_glob_list(self.cache, table)?,
+			glob_list: own_glob_list(self.cache, table, self.value)?,
 			input,
 			recorded: self.value.input == Some(InputValue::Recorded),
 			unit,
@@ -121,16 +142,38 @@ impl SelectionSource<'_> {
 			.map_or(&[], InputValue::pattern_list)
 	}
 
-	fn input_rule(self, include: &[String], preset_exclude: &[String]) -> Result<FileRule, String> {
-		self.rule(include, preset_exclude, &Arc::default())
+	fn given_rule(self, include: &[String], preset_exclude: &[&str]) -> Result<FileRule, String> {
+		let own = self.value.exclude.clone().unwrap_or_default();
+		FileRule::layered(
+			self.cache,
+			include,
+			&[&PathChoice::from(owned(preset_exclude)), &own],
+			self.global_exclude,
+		)
+	}
+
+	fn input_rule(self, include: &[String], preset_exclude: &[&str]) -> Result<FileRule, String> {
+		FileRule::layered(
+			self.cache,
+			include,
+			&[&PathChoice::from(owned(preset_exclude))],
+			&Arc::default(),
+		)
+	}
+
+	fn named_list(&self) -> &[String] {
+		self.value
+			.file
+			.as_ref()
+			.map_or(&[], |file| file.glob_list.as_slice())
+	}
+
+	fn other_input(self) -> Result<FileRule, String> {
+		self.input_rule(&[owned(&[EVERY_FILE]), self.taken_list()].concat(), &[])
 	}
 
 	fn part_input(self, preset: &Preset) -> Result<FileRule, String> {
-		let (taken, added): (Vec<String>, Vec<String>) = self
-			.given()
-			.iter()
-			.cloned()
-			.partition(|text| is_negated(text));
+		let taken = self.taken_list();
 		let reach = self.reach;
 		let include = [include_list(preset.file, reach), taken.clone()].concat();
 		let exclude = if reach.whole || (reach.named && !self.project.is_listed()) {
@@ -142,10 +185,10 @@ impl SelectionSource<'_> {
 			setting_file_set: self.project.left_out_setting_set(exclude),
 			shebang_list: owned(preset.file.shebang),
 			text: preset.file.text,
-			..self.input_rule(&include, &owned(exclude))?
+			..self.input_rule(&include, exclude)?
 		};
 		let addition = [
-			added,
+			self.added_list(),
 			named_glob_list(preset.file, self.project, reach),
 			reach.input_list.clone(),
 		]
@@ -162,34 +205,46 @@ impl SelectionSource<'_> {
 	fn project_input(self) -> Result<FileRule, String> {
 		match self.origin.preset() {
 			Some(preset) if !reads_every_file(preset.file) => self.part_input(preset),
-			_ if self.given().is_empty() => self.input_rule(&owned(&[EVERY_FILE]), &[]),
+			_ if self.added_list().is_empty() => self.other_input(),
 			_ => self.input_rule(self.given(), &[]),
 		}
 	}
 
-	fn reach_rule(self, preset: &Preset, own: Option<FileRule>) -> Result<FileRule, String> {
+	fn reach_rule(
+		self,
+		preset: &Preset,
+		own: Option<FileRule>,
+		taken_list: Vec<String>,
+	) -> Result<FileRule, String> {
 		let include = [
 			owned(preset.file.include),
-			self.value.file.clone().unwrap_or_default(),
+			not_negated(self.named_list()),
 			self.reach.input_list.clone(),
+			taken_list,
 		]
 		.concat();
 		Ok(FileRule {
 			addition: own.map(Box::new),
 			shebang_list: owned(preset.file.shebang),
-			..FileRule::layered(self.cache, &include, &[], &Arc::default())?
+			..self.input_rule(&include, &[])?
 		})
 	}
 
-	fn rule(
-		self,
-		include: &[String],
-		preset_exclude: &[String],
-		global_exclude: &Arc<PartialExclude>,
-	) -> Result<FileRule, String> {
-		let own = self.value.exclude.as_deref().unwrap_or_default();
-		FileRule::layered(self.cache, include, &[preset_exclude, own], global_exclude)
+	fn taken_list(self) -> Vec<String> {
+		self.given()
+			.iter()
+			.filter(|text| is_negated(text))
+			.cloned()
+			.collect()
 	}
+}
+
+fn not_negated(text_list: &[String]) -> Vec<String> {
+	text_list
+		.iter()
+		.filter(|text| !is_negated(text))
+		.cloned()
+		.collect()
 }
 
 fn owned(text_list: &[&str]) -> Vec<String> {

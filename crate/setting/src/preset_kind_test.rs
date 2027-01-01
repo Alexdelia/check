@@ -70,7 +70,7 @@ fn check_keys_replace_what_the_preset_gives() {
 	assert!(check.file.selects(Path::new("a.zsh")));
 	assert!(!check.file.selects(Path::new("a.bash")));
 	assert!(!check.file.selects(Path::new("a.generated.sh")));
-	assert!(!check.file.needs_shebang(Path::new("a"), true));
+	assert!(check.file.needs_shebang(Path::new("a"), true));
 	let command = command_of(check);
 	assert_eq!(
 		command.argv,

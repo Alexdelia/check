@@ -36,12 +36,35 @@ fn an_edit_during_the_run_excuses_the_content_only() {
 		(DifferenceKind::FalseFail, DifferenceKind::ChangedDuring),
 		(DifferenceKind::MissedTest, DifferenceKind::ChangedDuring),
 	] {
-		let found = disturbed_difference_list(&step, &ended(1, None), |_| {
+		let found = disturbed_difference_list(&step, &ended(1, None), Some(true), |_| {
 			vec![Difference::new(kind, None, "KO".to_owned())]
 		});
 		assert_eq!(found.len(), 1, "{kind:?}");
 		assert_eq!(found[0].kind, wanted, "{kind:?}");
 	}
+}
+
+#[test]
+fn an_edit_after_the_end_of_the_run_tells_nothing_about_the_content() {
+	let step = disturbed(Disturbance::Edit(DuringEdit {
+		change_list: Vec::new(),
+		percent: 50,
+	}));
+	let found = disturbed_difference_list(&step, &ended(1, None), Some(false), |_| {
+		[
+			DifferenceKind::Contradiction,
+			DifferenceKind::FalseFail,
+			DifferenceKind::NoAnswer,
+			DifferenceKind::WrongPass,
+		]
+		.map(|kind| Difference::new(kind, None, String::new()))
+		.into()
+	});
+	let kind_list: Vec<DifferenceKind> = found.iter().map(|difference| difference.kind).collect();
+	assert_eq!(
+		kind_list,
+		[DifferenceKind::Contradiction, DifferenceKind::NoAnswer]
+	);
 }
 
 #[test]
@@ -51,7 +74,7 @@ fn a_stopped_run_ends_by_the_signal_or_answers() {
 			percent: 50,
 			signal,
 		});
-		disturbed_difference_list(&disturbed(stop), answer, |_| {
+		disturbed_difference_list(&disturbed(stop), answer, Some(true), |_| {
 			vec![Difference::new(
 				DifferenceKind::WrongPass,
 				None,
@@ -91,7 +114,10 @@ fn a_crash_after_a_signal_is_told_with_its_code_and_first_line() {
 		percent: 50,
 		signal: StopSignal::Terminate,
 	}));
-	let found = disturbed_difference_list(&step, &ended(101, Some("no document")), |_| Vec::new());
+	let found =
+		disturbed_difference_list(&step, &ended(101, Some("no document")), Some(true), |_| {
+			Vec::new()
+		});
 	assert_eq!(
 		found[0].detail,
 		"exit 101 after SIGTERM: thread main panicked"

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use environment::CheckEnvironment;
 use jiff::Timestamp;
-use setting::{CacheRule, Check, Kind};
+use setting::{CacheRule, Check, Kind, PathRegex};
 use trace::StampTable;
 use verdict::{CheckMemory, JudgedChange, VerdictStore};
 use workspace::{ShellState, Workspace};
@@ -198,6 +198,7 @@ impl<'plan> Planner<'plan> {
 			idle_glob_list(check, &self.survey)?
 		};
 		let survey = CheckSurvey::new(check, &self.survey)?;
+		warning_list.extend(check.file.regex_iter().filter_map(PathRegex::warning));
 		if message.is_none() && survey.holds_nothing() {
 			let state = PlanState::Skipped(SkipReason::NoFile);
 			return Ok((state, Basis::default(), warning_list));

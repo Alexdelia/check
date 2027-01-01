@@ -20,6 +20,8 @@ mod held_file;
 mod identity;
 mod idle_glob;
 #[cfg(test)]
+mod idle_glob_test;
+#[cfg(test)]
 mod key_list_test;
 #[cfg(test)]
 mod key_part_test;

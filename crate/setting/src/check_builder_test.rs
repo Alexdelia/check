@@ -27,7 +27,7 @@ fn command_with_file_judges_each_file_at_commit() {
 	assert!(check.file.selects(Path::new("a/b.scad")));
 	assert!(!check.file.selects(Path::new("own/b.scad")));
 	assert!(reads(&check, "lib/a"));
-	assert!(!reads(&check, "own/a"));
+	assert!(reads(&check, "own/a"));
 	let command = command_of(check);
 	assert_eq!(command.file_argument, FileArgument::Append);
 	assert_eq!(command.file_limit, Some(1));
@@ -40,7 +40,7 @@ fn command_with_file_judges_each_file_at_commit() {
 #[test]
 fn command_without_file_judges_the_project_at_push() {
 	let check =
-		only_check("exclude = [\"vendor\"]\n[check.x]\ncommand = [\"x\"]\nexclude = [\"*.md\"]\n");
+		only_check("exclude = [\"vendor\"]\n[check.x]\ncommand = [\"x\"]\ninput = [\"!*.md\"]\n");
 	assert_eq!(check.unit, UnitRule::Project);
 	assert_eq!(check.stage, Stage::Push);
 	assert!(reads(&check, "a/b"));

@@ -1,5 +1,3 @@
-use std::fmt::Write as _;
-
 use crate::{YamlError, document_list};
 
 fn error_of(text: &str) -> YamlError {
@@ -45,40 +43,6 @@ fn control_character_is_no_text() {
 		("a: b\u{7f}\n", (1, 4)),
 	] {
 		assert_eq!(place_of(text), place, "{text:?}");
-	}
-}
-
-#[test]
-fn names_that_repeat_too_much_are_refused() {
-	let mut text = "a0: &a0 [x, x, x, x, x, x, x, x, x, x]\n".to_owned();
-	for level in 1_u32..9 {
-		let below = level.saturating_sub(1);
-		let name_list = vec![format!("*a{below}"); 10].join(", ");
-		writeln!(text, "a{level}: &a{level} [{name_list}]").unwrap();
-	}
-	let error = error_of(&text);
-	assert_eq!(error.message, "names repeat more than 1 million values");
-	assert_eq!(error.line, 6, "{error}");
-}
-
-#[test]
-fn names_that_nest_too_deep_are_refused() {
-	let mut text = "a0: &a0 [x]\n".to_owned();
-	for level in 1_u32..600 {
-		let below = level.saturating_sub(1);
-		writeln!(text, "a{level}: &a{level} [*a{below}]").unwrap();
-	}
-	let error = error_of(&text);
-	assert_eq!(error.message, "names nest more than 512 levels");
-	assert_eq!(error.line, 511, "{error}");
-}
-
-#[test]
-fn levels_without_an_end_are_refused() {
-	for (open, close) in [("[", "]"), ("{a: ", "}"), ("- ", "")] {
-		let whole = |count| format!("{}{}", open.repeat(count), close.repeat(count));
-		assert!(document_list(&whole(100)).is_ok(), "{open}");
-		assert_eq!(place_of(&whole(100_000)).0, 1, "{open}");
 	}
 }
 

@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use crate::test_support::sample_load::{failure, load_repository, only_check, project};
+use crate::test_support::sample_load::{load_repository, only_check, project};
 use crate::{Check, FILE_NAME, load};
 
 const DOCUMENTED: [(&str, &str); 7] = [
@@ -26,7 +26,11 @@ fn cataloged(text: &str) -> Check {
 }
 
 fn listed(setting: &str) -> Check {
-	let file_list = [DOCUMENTED.as_slice(), &[(FILE_NAME, setting)]].concat();
+	listed_with(setting, &[])
+}
+
+fn listed_with(setting: &str, added_list: &[(&str, &str)]) -> Check {
+	let file_list = [DOCUMENTED.as_slice(), &[(FILE_NAME, setting)], added_list].concat();
 	load_repository(&file_list).unwrap().check_list.remove(0)
 }
 
@@ -91,7 +95,6 @@ fn input_narrows_a_preset_that_reads_every_file() {
 	assert!(!reads(&web, "a.rs"));
 	let flake = cataloged("[check.nix-flake]\ninput = [\"*.nix\"]\n");
 	assert!(!reads(&flake, "a.rs"));
-	assert!(failure("[check.web]\ninput = [\"!a\"]\n").contains("input"));
 }
 
 #[test]
@@ -119,17 +122,50 @@ fn global_exclude_concerns_only_the_files_given_to_a_check() {
 }
 
 #[test]
-fn own_exclude_concerns_the_input_too() {
+fn own_exclude_takes_nothing_away_from_the_input() {
 	let given = only_check(concat!(
 		"[check.x]\ncommand = [\"x\"]\nfile = [\"*.sh\"]\n",
 		"input = [\"lib/**\"]\nexclude = [\"raw\"]\n",
 	));
 	assert!(!given.file.selects(Path::new("raw/a.sh")));
-	assert!(reads(&given, "lib/a"));
-	assert!(!reads(&given, "lib/raw/a"));
+	assert!(reads(&given, "lib/raw/a"));
 	let whole = only_check("[check.x]\ncommand = [\"x\"]\nexclude = [\"raw\"]\n");
-	assert!(reads(&whole, "a"));
-	assert!(!reads(&whole, "raw/a"));
+	assert!(reads(&whole, "raw/a"));
+	let shellcheck = listed("[check.shellcheck]\nexclude = [\"lib/\"]\n");
+	assert!(!shellcheck.file.selects(Path::new("lib/a.sh")));
+	let sourced = listed_with(
+		"[check.shellcheck]\nargument = [\"-x\"]\nexclude = [\"lib/\"]\n",
+		&[("lib/a.sh", "")],
+	);
+	assert!(reads(&sourced, "lib/a.sh"));
+	let negated = listed_with(
+		"[check.shellcheck]\nargument = [\"-x\"]\nfile = [\"*.sh\", \"!lib/\"]\n",
+		&[("lib/a.sh", "")],
+	);
+	assert!(!negated.file.selects(Path::new("lib/a.sh")));
+	assert!(reads(&negated, "lib/a.sh"));
+}
+
+#[test]
+fn negated_input_alone_takes_away_from_everything_that_counts() {
+	let both = only_check(
+		"[check.x]\ncommand = [\"x\"]\nfile = [\"*.sh\"]\ninput = [\"lib/\", \"!lib/log/\"]\n",
+	);
+	assert!(reads(&both, "lib/a") && !reads(&both, "lib/log/a") && !reads(&both, "a"));
+	let by_file =
+		only_check("[check.x]\ncommand = [\"x\"]\nfile = [\"*.sh\"]\ninput = [\"!log/\"]\n");
+	assert!(reads(&by_file, "rule.txt"));
+	assert!(!reads(&by_file, "log/a"));
+	let whole = only_check("[check.x]\ncommand = [\"x\"]\ninput = [\"!log/\"]\n");
+	assert!(reads(&whole, "rule.txt"));
+	assert!(!reads(&whole, "log/a"));
+	assert!(
+		only_check("[check.shell-lint]\ninput = [\"!log/\"]\n")
+			.input
+			.is_none()
+	);
+	let web = only_check("[check.web]\ninput = [\"!a\"]\n");
+	assert!(reads(&web, "b") && !reads(&web, "a"));
 }
 
 #[test]

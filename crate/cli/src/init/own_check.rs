@@ -2,8 +2,9 @@ use std::path::Path;
 
 use toml::{Table, Value};
 
+use super::check_name::check_name;
 use super::command_line::{is_store_path, program_name};
-use super::draft::{DraftCheck, check_name};
+use super::draft::DraftCheck;
 use super::repository_view::RepositoryView;
 use super::tool_use::ToolUse;
 use super::writer::{CAUSE, Writer};
@@ -28,10 +29,11 @@ pub(crate) fn own_check(tool: &ToolUse, view: &RepositoryView) -> Result<DraftCh
 	let mut check = DraftCheck::of(&check_name(&tool.subject));
 	check.set(key, word_list);
 	if tool.takes_file {
-		check.set("file", every_or(&tool.file_list));
-		check.set("input", every_or(&[]));
-		if !tool.exclude_list.is_empty() {
-			check.set("exclude", tool.exclude_list.clone());
+		let every_file = || Value::from(vec![EVERY_FILE]);
+		check.set("file", tool.file().unwrap_or_else(every_file));
+		check.set("input", every_file());
+		if let Some(exclude) = tool.exclude() {
+			check.set("exclude", exclude);
 		}
 	}
 	if !tool.env_list.is_empty() {
@@ -43,14 +45,6 @@ pub(crate) fn own_check(tool: &ToolUse, view: &RepositoryView) -> Result<DraftCh
 		check.set("env", env);
 	}
 	Ok(check)
-}
-
-fn every_or(file_list: &[String]) -> Vec<String> {
-	if file_list.is_empty() {
-		vec![EVERY_FILE.to_owned()]
-	} else {
-		file_list.to_vec()
-	}
 }
 
 pub(crate) fn missing_program(tool: &ToolUse, view: &RepositoryView) -> Option<String> {
