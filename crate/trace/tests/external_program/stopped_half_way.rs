@@ -5,16 +5,17 @@ use crate::project::Project;
 
 const KILL_THE_WATCHER: &str = r#"
 "$1" bash -c '
-	bash -c "echo \$\$ >child; while [ -e input ]; do :; done" &
+	bash -c "echo \$\$ >child; while [ -e input ] && ((SECONDS < 60)); do :; done" &
 	echo $$ >command
-	while [ -e input ]; do :; done
+	while [ -e input ] && ((SECONDS < 60)); do :; done
 ' &
 watcher=$!
-until [ -s child ] && [ -s command ]; do sleep 0.01; done
+until [ -s child ] && [ -s command ] || ((SECONDS >= 30)); do sleep 0.01; done
 kill -9 "$watcher"
 for name in child command; do
 	read -r process <"$name"
 	while [ -e "/proc/$process" ] && [[ $(<"/proc/$process/stat") != *") Z "* ]]; do
+		((SECONDS < 30)) || exit 1
 		sleep 0.01
 	done
 done 2>/dev/null
@@ -38,7 +39,7 @@ fn command_stopped_by_a_signal_has_a_whole_trace() {
 	project.write("input", "good\n");
 	for signal in ["INT", "KILL", "TERM"] {
 		let script = format!(
-			"trap - INT; while read -r line <input; do :; done & read -r line <input; kill -9 $!; kill -{signal} $$; sleep 60"
+			"trap - INT; while read -r line <input && ((SECONDS < 30)); do :; done & read -r line <input; kill -9 $!; kill -{signal} $$; sleep 60"
 		);
 		assert!(!project.watched(&["-c", &script]).passed(), "{signal}");
 		let trace = project.report().trace.unwrap();
