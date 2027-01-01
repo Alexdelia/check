@@ -111,7 +111,7 @@ fn command_by_file_counts_every_file() {
 	assert!(
 		found
 			.text
-			.contains("file = [\"src/**\"]\ninput = [\"**\"]\n"),
+			.contains("file = [{ regex = '^src/' }]\ninput = [\"**\"]\n"),
 		"{found:?}"
 	);
 }
@@ -120,26 +120,24 @@ fn command_by_file_counts_every_file() {
 fn hook_that_cannot_be_kept_is_named_in_the_file_too() {
 	let found = translated(
 		concat!(
-			"  - id: unread\n    language: system\n    entry: lint\n    files: '\\d+'\n",
+			"  - id: unread\n    language: system\n    entry: lint\n    files: 'a(?i)b'\n",
 			"  - id: message\n    language: system\n    entry: lint\n    stages: [commit-msg]\n",
 			"  - id: unknown\n",
 			"  - id: image\n    language: docker_image\n    entry: some/image lint\n",
 			"  - id: writer\n    language: system\n    entry: lint --fix\n    pass_filenames: false\n",
 			"  - id: typed\n    language: system\n    entry: lint\n    types: [cobol]\n",
-			"  - id: both\n    language: system\n    entry: lint\n    files: ^a\\.md$\n    types: [rust]\n",
 			"  - id: late\n    language: system\n    entry: lint\n    stages: [post-commit]\n",
 		),
 		&[("a.txt", "x\n")],
 		&["lint"],
 	);
 	for (id, cause) in [
-		("unread", "is not understood"),
+		("unread", "line 7: `files`: the regex holds the flag"),
 		("message", "the preset commit-message"),
 		("unknown", "write a check with `command`"),
 		("image", "write a check with `command`"),
 		("writer", "it writes files"),
 		("typed", "cobol"),
-		("both", "do not fit in 1 list"),
 		("late", "it runs at post-commit, check has no such stage"),
 	] {
 		assert_left_out(&found, id, cause);

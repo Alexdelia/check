@@ -53,12 +53,13 @@ After that, `check` is enough.
 `check init` writes every hook that `.pre-commit-config.yaml` chose:
 
 - its program is missing: the check is written all the same, and fails with the way to get the program
-- it cannot be translated (docker, `fail`, a pattern over several lines, a script that reads `PRE_COMMIT_*`, a hook of another repository whose command is not known here): 1 warning, and its name in a comment of `check.toml`
+- it cannot be translated (docker, `fail`, `pygrep` over several lines, a script that reads `PRE_COMMIT_*`, a hook of another repository whose command is not known here): 1 warning, and its name in a comment of `check.toml`
 - a hook of a wrong shape (`args` is a map): the same, the other hooks are written, exit `1`
 - a file that is no YAML: nothing is written, its line and column are told, exit `78`
 - its command writes files (`dart format`, `uv run black`, `sed -i`, `bash -c 'black .'`, codespell with `write-changes` in its configuration, ..): a `format` when it is given files, otherwise the same command that only judges; without one, 1 warning. A script that writes is not recognized
 - its `additional_dependencies` (plugins of flake8, types for mypy, ..): not installed, named in 1 warning and in a comment of `check.toml`; without them the tool judges less
-- its file type, `types: [shell]`: the names pre-commit knows for it; scripts without extension are named in 1 warning
+- its `files` and `exclude`: `{ regex = ".." }`, word for word, those for every hook too; one Python cannot read: as a hook of a wrong shape. Dropped with `pass_filenames: false`, where they only say when the hook runs: the `exclude` of the whole file then stands in each other check, no more at the top, when such a hook becomes a check file by file. `files: ^$`: the hook is off, 1 warning and its name in a comment
+- its file type, `types: [shell]`: the names pre-commit knows for it, those of the preset when they hold every file here; scripts without extension, files a preset cannot judge, those it leaves out by itself (`*.csv`, `*.snap`, ..) and those it judges only when `file` names them (`*.md` for `ruff-format` and `biome`) are named in 1 warning each
 - its own command: `input = ["**"]`, every file counts; name the files it reads to run it less often
 - other presets that fit the repository are told, not written
 - without nix on the machine: no `[shell]`, the programs of the terminal, and 1 warning
@@ -86,7 +87,7 @@ Exit: `0` passed, `1` a check failed or `check init` did not understand a hook, 
 
 ```toml
 preset = ["nixfmt", "rustfmt", "typos"]  # presets used as they are
-exclude = ["vendor/"]                    # files no check sees
+exclude = ["vendor/"]                    # files no check is given
 
 [shell]
 nix = true                               # run in the dev shell of flake.nix
@@ -125,12 +126,12 @@ Top level: `base`, `check`, `exclude`, `extend`, `hook.fix`, `minimum_version`, 
 | `command` | program and arguments; `{file}`, `{root}`, `{variant}` are replaced |
 | `format` | formatter that rewrites the files it is given |
 | `fix` | command that repairs what `command` reports |
-| `file` | files given to the command, 1 result each |
-| `input` | files the command reads; `"recorded"`: traced instead of listed; needed with `file` or `format`, `[]` for none |
+| `file` | files given to the command, 1 result each. On a preset: these names instead of its own; scripts it finds by their first line stay, below the folders named. `{ regex = ".." }` keeps of them only what matches |
+| `input` | files the command reads; `"recorded"`: traced instead of listed; needed with `file` or `format`, `[]` for none. `"!log/"` never counts, even when read, except the configuration of a preset and a file the command names; alone: every other file counts, a preset keeps its own |
 | `marker` | 1 run per folder holding a file of this name |
 | `variant` | 1 run per list of arguments |
 | `batch` | several files per process |
-| `exclude` | files taken away from `file` and `input` |
+| `exclude` | files the command is not given, by pattern or `{ regex = ".." }`. One it reads all the same still counts, `input = ["!.."]` ends that |
 | `argument`, `config` | arguments and configuration file of a preset |
 | `limit`, `pattern`, `lint`, `profile`, .. | options of 1 preset, named in `check list --preset` |
 | `directory` | where the command runs |
@@ -140,12 +141,28 @@ Top level: `base`, `check`, `exclude`, `extend`, `hook.fix`, `minimum_version`, 
 | `network` | the result depends on the outside world |
 | `timeout`, `lane`, `after` | time limit, never at the same time, order |
 | `slot` | most processor slots it takes; without it a cargo preset starts with 4 and takes free ones, 1/4 of them stay free |
-| `parser` | how findings are read: a tool, `sarif`, or `{ pattern = ".." }` |
+| `parser` | how findings are read: a tool, `gcc` for `path:line: text`, `github`, `json`, `sarif`, or `{ pattern = ".." }`; `raw` reads none |
 | `pass_exit`, `finding_exit`, `warning_fails` | what counts as passed and as found |
 | `program` | other programs whose version matters |
 | `description`, `hint`, `enable` | text, text under a failure, on or off |
 
+```toml
+[check.spelling]
+preset = "typos"
+file = ["*.md", { regex = '^doc/' }]          # *.md, and below doc/
+
+[check.ruff]
+file = [{ regex = '^src/' }]                  # the files of the preset (of a command: all), only below src/
+exclude = ["old/", { regex = '_pb2\.pyi?$' }]  # each entry takes away alone
+```
+
+`regex` is Python's syntax, searched in the path from the root, as pre-commit does. Every regex of `file` must match. One that takes too long on a path: the file is judged, never repaired, 1 warning.
+
 Without `file` and `input` the whole repository is the input: slower, never wrong. An unknown key is an error with the closest name.
+
+Without `parser` the exit code alone decides. When it is bad, `check` looks in the output for places in files of the repository and shows them like findings. A path that may be two files names both. An error line without a place, or a place without a message, is shown with the end of the output below them. `+3 more in the log` are places it could not match, lines of a log that hold a place, and files only named. A check that passes while its output holds SARIF or GitHub annotations warns and names the `parser` that makes them count.
+
+With `parser = "json"` an object counts when it has a message and a line or a path, or when it says that it failed; one that says it passed does not. A report with findings `check` cannot read is no verdict.
 
 `minimum_version = "0.2.0"`: an older `check` stops there and says so, before it reads anything else. `extend` and `config` take a path relative to the root, or one outside of the repository.
 
@@ -384,6 +401,10 @@ Not seen, so a stored result can be too old. `check audit <name>` finds most of 
 Also:
 
 - `input = "recorded"` costs 80 to 300 ms per traced command, and does not see permission bits other than execute, nor extended attributes
+- `input = "recorded"`: a file counts by its content and its execute bit, also one the command only looked at, never by its time. A folder that was only looked at counts for being there, one that was listed for the names in it. `.git` counts for being there when a command looks at it; one that reads the state in it or lists it is not stored, also when the git folder has another name (`.bare`, `--separate-git-dir`) or is reached through a link
+- `input = "recorded"`: a pass is not stored when a folder the command looked at was made or moved in by another program during the run. A file that cannot be read but was looked at counts by its size, mode and times
+- `input = "recorded"` reads each file it does not know yet whole, whatever its size: a 10 GB disk image that a command only looks at costs about 4 s in every run that finds it with a new time. A file younger than 3 minutes (longer where `dirty_expire_centisecs` or `dirty_writeback_centisecs` of the kernel are set high), on a RAM disk (`tmpfs`) or on a network file system is read in every run
+- `input = "recorded"`: a file that another program changes through a shared memory mapping keeps its time for a while. Such a change is missed while the command runs, and in a container whose layers lie on a RAM disk
 - `input = "recorded"` is a record, no protection: a program that rewrites the text of a path, or changes the working folder, in one thread while another thread opens a file can hide that file
 - `--fix`: an edit made by an editor in the same microseconds can be lost; extended attributes of a repaired file are lost
 - a commit hook lists the index a last time right before it ends, and refuses the commit when it is no longer the judged one; a `git add` in the 2 to 20 ms between that and git reading the index is committed unjudged

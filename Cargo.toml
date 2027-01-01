@@ -19,6 +19,7 @@ cli_core = { package = "cli-core", git = "https://github.com/Alexdelia/cli-core"
 clock = { package = "cli-core-clock", git = "https://github.com/Alexdelia/cli-core", branch = "main", version = "0.1.0" }
 engine = { package = "check-engine", path = "crate/engine", version = "0.1.0" }
 environment = { package = "check-environment", path = "crate/environment", version = "0.1.0" }
+fancy-regex = { version = "0.22", default-features = false, features = ["perf", "std", "unicode"] }
 finding = { package = "check-finding", path = "crate/finding", version = "0.1.0" }
 futures = { version = "0.3", default-features = false, features = ["std"] }
 globset = { version = "0.4", default-features = false }
@@ -33,6 +34,7 @@ libc = { version = "0.2", default-features = false }
 listener = { package = "check-listener", path = "crate/listener", version = "0.1.0" }
 lockfile = { package = "cli-core-lockfile", git = "https://github.com/Alexdelia/cli-core", branch = "main", version = "0.1.0" }
 notification = { package = "cli-core-notification", git = "https://github.com/Alexdelia/cli-core", branch = "main", version = "0.1.0" }
+object = { package = "check-object", path = "crate/object", version = "0.1.0" }
 once = { package = "cli-core-once", git = "https://github.com/Alexdelia/cli-core", branch = "main", version = "0.1.0" }
 pipeline = { package = "cli-core-pipeline", git = "https://github.com/Alexdelia/cli-core", branch = "main", version = "0.1.0" }
 plan = { package = "check-plan", path = "crate/plan", version = "0.1.0" }

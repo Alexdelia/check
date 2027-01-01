@@ -1,4 +1,5 @@
-use std::path::Path;
+use std::iter::once;
+use std::path::{Path, PathBuf};
 
 use setting::FileRule;
 
@@ -6,7 +7,6 @@ use super::repository_view::RepositoryView;
 use super::tag_extension::EXTENSION_LIST;
 use super::tag_name::{INTERPRETER_LIST, NAME_LIST};
 
-const EVERY_FILE: &str = "**";
 const EVERY_TAG_LIST: [&str; 2] = ["file", "text"];
 const GLOB_SIGN_LIST: [char; 9] = ['!', '*', ',', '?', '[', '\\', ']', '{', '}'];
 const OWN_EXTENSION_LIST: [(&str, &str); 2] = [("dockerfile", "dockerfile"), ("sh", "sh")];
@@ -39,7 +39,9 @@ impl FileTag {
 		for name in &self.name_list {
 			glob_list.push((*name).to_owned());
 			if !name.contains('.') {
-				glob_list.push(format!("{name}.*"));
+				if !self.is_start_of_other(name) {
+					glob_list.push(format!("{name}.*"));
+				}
 				glob_list.push(format!("*.{name}"));
 			}
 		}
@@ -62,10 +64,21 @@ impl FileTag {
 			return Some(format!("*.{odd}"));
 		}
 		let name = path.file_name()?.to_str()?;
-		name.split('.')
-			.chain([name])
-			.any(|part| self.name_list.contains(&part))
-			.then(|| escaped(name))
+		once(name)
+			.chain(name.split('.'))
+			.find(|part| known_name_iter().any(|known| known == *part))
+			.filter(|part| self.name_list.contains(part))
+			.map(|_| escaped(name))
+	}
+
+	fn is_start_of_other(&self, name: &str) -> bool {
+		known_name_iter()
+			.filter(|known| !self.name_list.contains(known))
+			.any(|known| {
+				known
+					.strip_prefix(name)
+					.is_some_and(|rest| rest.starts_with('.'))
+			})
 	}
 }
 
@@ -73,7 +86,7 @@ pub(crate) fn script_list(
 	tag_list: &[String],
 	exclude_list: &[String],
 	view: &RepositoryView,
-) -> Vec<String> {
+) -> Vec<PathBuf> {
 	let program_list: Vec<String> = tag_list
 		.iter()
 		.flat_map(|tag| word_list(&INTERPRETER_LIST, tag))
@@ -91,7 +104,7 @@ pub(crate) fn script_list(
 			view.first_line(path)
 				.is_some_and(|line| rule.shebang_selects(&line))
 		})
-		.filter_map(|path| Path::to_str(path).map(str::to_owned))
+		.cloned()
 		.collect()
 }
 
@@ -101,7 +114,8 @@ pub(crate) fn tag_glob_list(
 	view: &RepositoryView,
 ) -> Result<Vec<String>, UnknownTag> {
 	let mut narrowed: Vec<String> = Vec::new();
-	for tag in either_list {
+	let takes_every = either_list.iter().any(|tag| is_every(tag));
+	for tag in either_list.iter().filter(|_| !takes_every) {
 		narrowed.extend(globs(tag, view)?);
 	}
 	for tag in every_list {
@@ -116,9 +130,6 @@ pub(crate) fn tag_glob_list(
 	}
 	narrowed.sort_unstable();
 	narrowed.dedup();
-	if narrowed.iter().any(|glob| glob == EVERY_FILE) {
-		narrowed.clear();
-	}
 	Ok(narrowed)
 }
 
@@ -135,16 +146,17 @@ fn escaped(name: &str) -> String {
 }
 
 fn globs(tag: &str, view: &RepositoryView) -> Result<Vec<String>, UnknownTag> {
-	if is_every(tag) {
-		return Ok(vec![EVERY_FILE.to_owned()]);
-	}
 	FileTag::find(tag)
 		.map(|found| found.glob_list(view))
 		.ok_or_else(|| UnknownTag(tag.to_owned()))
 }
 
-fn is_every(tag: &str) -> bool {
+pub(super) fn is_every(tag: &str) -> bool {
 	EVERY_TAG_LIST.contains(&tag)
+}
+
+fn known_name_iter() -> impl Iterator<Item = &'static str> {
+	NAME_LIST.iter().flat_map(|&(_, text)| text.split(' '))
 }
 
 fn word_list(table: &'static [(&str, &str)], tag: &str) -> impl Iterator<Item = &'static str> {

@@ -1,0 +1,5 @@
+error: `teh` should be `the`
+  ╭▸ t.md:5:1
+  │
+5 │ teh [x](none.md)
+  ╰╴━━━

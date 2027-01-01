@@ -136,7 +136,8 @@ fn build_and_run_of_the_tests_use_every_slot_they_hold() {
 		"tests/sample.rs",
 		"#[test]\nfn writes() {\n\tlet count = std::env::var(\"NEXTEST_TEST_THREADS\").unwrap();\n\tstd::fs::write(\"../thread.log\", count).unwrap();\n}\n",
 	);
-	assert_eq!(project.code(&FULL), 0_i32);
+	let run = project.check(&FULL);
+	assert_eq!(run.code, Some(0_i32), "{text}", text = run.error_text());
 	assert_eq!(job_list(&project), ["6"]);
 	assert_eq!(fs::read_to_string(project.path("thread.log")).unwrap(), "6");
 }

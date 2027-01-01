@@ -225,7 +225,7 @@ fn verify_warning(
 	value: &CheckValue,
 	command: &ToolCommand,
 ) -> Result<(), SettingError> {
-	if value.warning_fails != Some(true) || command.parser != Parser::Raw {
+	if value.warning_fails != Some(true) || !matches!(command.parser, Parser::Guess | Parser::Raw) {
 		return Ok(());
 	}
 	let name_list: Vec<&str> = Parser::name_list()

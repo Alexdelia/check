@@ -14,8 +14,9 @@ fn project(body: &str) -> Project {
 
 #[test]
 fn hanging_tool_that_ignores_the_first_signal_is_stopped_at_its_timeout() {
-	let project =
-		project("trap '' TERM INT\necho started\nwhile :; do read -r -t 1 <>\"$top/never\"; done");
+	let project = project(
+		"trap '' TERM INT\necho started\nwhile ((SECONDS < 30)); do read -r -t 1 <>\"$top/never\"; done",
+	);
 	drop(project.fifo("never"));
 
 	assert_snapshot!(

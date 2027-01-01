@@ -1,6 +1,6 @@
-use crate::plain_text::plain_byte_list;
+use crate::error_line::error_line;
 use crate::tool::{self, Output};
-use crate::{Parsed, ToolOutput};
+use crate::{Parsed, ToolOutput, ToolText};
 
 const NAME_LIST: &[&str] = &[
 	"biome",
@@ -11,8 +11,10 @@ const NAME_LIST: &[&str] = &[
 	"deadnix",
 	"doctest",
 	"gcc",
+	"github",
 	"gitleaks",
 	"hadolint",
+	"json",
 	"path-list",
 	"raw",
 	"ruff",
@@ -33,11 +35,14 @@ pub enum Parser {
 	Deadnix,
 	Doctest,
 	Gcc,
+	Github,
 	Gitleaks,
+	#[default]
+	Guess,
 	Hadolint,
+	Json,
 	PathList,
 	Pattern(String),
-	#[default]
 	Raw,
 	Ruff,
 	Rustfmt,
@@ -59,8 +64,10 @@ impl Parser {
 			"deadnix" => Self::Deadnix,
 			"doctest" => Self::Doctest,
 			"gcc" => Self::Gcc,
+			"github" => Self::Github,
 			"gitleaks" => Self::Gitleaks,
 			"hadolint" => Self::Hadolint,
+			"json" => Self::Json,
 			"path-list" => Self::PathList,
 			"raw" => Self::Raw,
 			"ruff" => Self::Ruff,
@@ -73,6 +80,19 @@ impl Parser {
 		})
 	}
 
+	const fn keeps_text(&self) -> bool {
+		matches!(
+			self,
+			Self::Gcc
+				| Self::Github
+				| Self::Guess
+				| Self::Json
+				| Self::PathList
+				| Self::Pattern(_)
+				| Self::Raw
+		)
+	}
+
 	#[must_use]
 	pub const fn name_list() -> &'static [&'static str] {
 		NAME_LIST
@@ -80,38 +100,55 @@ impl Parser {
 
 	#[must_use]
 	pub fn parse(&self, output: ToolOutput<'_>) -> Parsed {
-		let stderr = plain_byte_list(output.stderr);
-		let stdout = plain_byte_list(output.stdout);
-		let plain = Output {
-			stderr: &stderr,
-			stdout: &stdout,
-		};
-		match self.clone() {
-			Self::Biome => tool::biome::parse(plain),
-			Self::Cargo => tool::cargo::parse(plain),
-			Self::CargoDeny => tool::cargo_deny::parse(plain),
-			Self::CargoMachete => tool::cargo_machete::parse(plain),
-			Self::CargoOutdated => tool::cargo_outdated::parse(plain),
-			Self::Deadnix => tool::deadnix::parse(plain),
-			Self::Doctest => tool::doctest::parse(plain),
-			Self::Gcc => tool::gcc::parse(plain),
-			Self::Gitleaks => tool::gitleaks::parse(plain),
-			Self::Hadolint => tool::hadolint::parse(plain),
-			Self::PathList => tool::path_list::parse(plain),
-			Self::Pattern(pattern) => tool::pattern::parse(&pattern, plain),
-			Self::Raw => tool::raw::parse(plain),
-			Self::Ruff => tool::ruff::parse(plain),
-			Self::Rustfmt => tool::rustfmt::parse(plain),
-			Self::Sarif => tool::sarif::parse(plain),
-			Self::Shellcheck => tool::shellcheck::parse(plain),
-			Self::Statix => tool::statix::parse(plain),
-			Self::Typos => tool::typos::parse(plain),
-		}
+		self.read(output.into())
 	}
 
 	#[must_use]
 	pub fn pattern_error(pattern: &str) -> Option<String> {
 		tool::pattern::error(pattern)
+	}
+
+	#[must_use]
+	pub fn read(&self, text: ToolText) -> Parsed {
+		let parsed = self.read_output(text.output());
+		if self.keeps_text() {
+			let error_line = error_line(text.output().stderr, None);
+			return Parsed {
+				error_line,
+				text: text.into_text(),
+				..parsed
+			};
+		}
+		Parsed {
+			error_line: error_line(text.output().stderr, Some(&parsed.text)),
+			..parsed
+		}
+	}
+
+	fn read_output(&self, output: Output<'_>) -> Parsed {
+		match self {
+			Self::Biome => tool::biome::parse(output),
+			Self::Cargo => tool::cargo::parse(output),
+			Self::CargoDeny => tool::cargo_deny::parse(output),
+			Self::CargoMachete => tool::cargo_machete::parse(output),
+			Self::CargoOutdated => tool::cargo_outdated::parse(output),
+			Self::Deadnix => tool::deadnix::parse(output),
+			Self::Doctest => tool::doctest::parse(output),
+			Self::Gcc => tool::gcc::parse(output),
+			Self::Github => tool::github::parse(output),
+			Self::Gitleaks => tool::gitleaks::parse(output),
+			Self::Guess | Self::Raw => Parsed::default(),
+			Self::Hadolint => tool::hadolint::parse(output),
+			Self::Json => tool::any_json::parse(output),
+			Self::PathList => tool::path_list::parse(output),
+			Self::Pattern(pattern) => tool::pattern::parse(pattern, output),
+			Self::Ruff => tool::ruff::parse(output),
+			Self::Rustfmt => tool::rustfmt::parse(output),
+			Self::Sarif => tool::sarif::parse(output),
+			Self::Shellcheck => tool::shellcheck::parse(output),
+			Self::Statix => tool::statix::parse(output),
+			Self::Typos => tool::typos::parse(output),
+		}
 	}
 
 	#[must_use]

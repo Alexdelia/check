@@ -72,6 +72,7 @@ impl Reader {
 				}
 				Piece::Document(Message::Other) => {}
 				Piece::Line(line) => self.report.line(line),
+				Piece::Unread => self.report.refuse_unread(),
 			}
 		}
 	}

@@ -1,0 +1,26 @@
+pub(crate) const fn basic_type(letter: u8) -> Option<&'static str> {
+	Some(match letter {
+		b'a' => "i8",
+		b'b' => "bool",
+		b'c' => "char",
+		b'd' => "f64",
+		b'e' => "str",
+		b'f' => "f32",
+		b'h' => "u8",
+		b'i' => "isize",
+		b'j' => "usize",
+		b'l' => "i32",
+		b'm' => "u32",
+		b'n' => "i128",
+		b'o' => "u128",
+		b'p' => "_",
+		b's' => "i16",
+		b't' => "u16",
+		b'u' => "()",
+		b'v' => "...",
+		b'x' => "i64",
+		b'y' => "u64",
+		b'z' => "!",
+		_ => return None,
+	})
+}

@@ -43,7 +43,10 @@ pub(crate) enum Command {
 	Core(cli_core::Command),
 	#[command(subcommand, about = "git hooks that run check")]
 	Hook(HookCommand),
-	#[command(about = "write a check.toml for this repository, never over an existing one")]
+	#[command(
+		about = "write a check.toml for this repository, never over an existing one",
+		after_help = "hooks of .pre-commit-config.yaml become checks, their files and exclude stay word for word: { regex = '..' }"
+	)]
 	Init(InitArgument),
 	#[command(about = "checks of check.toml: name, stage, unit, preset or command")]
 	List(ListArgument),

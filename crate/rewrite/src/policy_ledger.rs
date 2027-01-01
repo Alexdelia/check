@@ -55,6 +55,7 @@ impl PolicyLedger {
 					end: JudgeEnd::Judged,
 					note: None,
 					passed_list: self.passed_list,
+					remark_list: Vec::new(),
 					text: self
 						.failed_list
 						.iter()

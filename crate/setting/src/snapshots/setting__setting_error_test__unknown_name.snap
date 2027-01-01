@@ -100,7 +100,7 @@ parser = "shelcheck"
 command = ["x"]
 parser = "zzzzzz"
 => check.toml:3:10: unknown parser 'zzzzzz', check <version> does not know it
-  help: parsers: biome, cargo, cargo-deny, cargo-machete, cargo-outdated, deadnix, doctest, gcc, gitleaks, hadolint, path-list, raw, ruff, rustfmt, sarif, shellcheck, statix, typos
+  help: parsers: biome, cargo, cargo-deny, cargo-machete, cargo-outdated, deadnix, doctest, gcc, github, gitleaks, hadolint, json, path-list, raw, ruff, rustfmt, sarif, shellcheck, statix, typos
 
 [check.x]
 command = ["x"]

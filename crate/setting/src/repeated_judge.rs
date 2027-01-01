@@ -1,4 +1,5 @@
 use crate::Check;
+use crate::definition::rule_text;
 
 const FORMAT_PRESET: &str = "biome-format";
 const WHOLE_PRESET: &str = "biome";
@@ -22,5 +23,5 @@ pub(crate) fn repeated_judge_list(check_list: &[Check]) -> Vec<String> {
 }
 
 fn covers(whole: &Check, format: &Check) -> bool {
-	whole.directory == format.directory && whole.file.pattern_list == format.file.pattern_list
+	whole.directory == format.directory && rule_text(&whole.file) == rule_text(&format.file)
 }

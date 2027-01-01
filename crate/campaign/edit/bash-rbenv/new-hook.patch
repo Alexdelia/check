@@ -1,0 +1,7 @@
+# a hook in a folder that did not exist when the inputs were recorded
+diff --git a/rbenv.d/version-name/zebra.bash b/rbenv.d/version-name/zebra.bash
+new file mode 100644
+--- /dev/null
++++ b/rbenv.d/version-name/zebra.bash
+@@ -0,0 +1 @@
++RBENV_VERSION=zebra

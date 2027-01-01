@@ -259,7 +259,7 @@ fn document_warning_list(
 	let row_warning = end_map.iter().flat_map(|(name, end)| {
 		end.warning_list
 			.iter()
-			.map(move |warning| format!("{name}: {message}", message = warning.message))
+			.map(move |warning| warning.named(name))
 	});
 	run.warning_list
 		.borrow()

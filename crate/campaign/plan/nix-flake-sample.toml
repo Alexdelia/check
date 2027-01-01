@@ -1,0 +1,43 @@
+count = ["nix"]
+folder = "../sample/flake"
+home_state = [".cache", ".local"]
+image = "none"
+source = ["flake.nix", "package/**/*", "host/*.nix"]
+setting = """
+[check.nix-build]
+attribute = ["greeting", "report", "word-count"]
+stage = "commit"
+
+[check.nix-flake]
+stage = "commit"
+
+[check.suite]
+command = ["nix", "build", "--no-link", "--no-update-lock-file", "--print-build-logs", ".#checks.x86_64-linux.suite"]
+stage = "commit"
+"""
+
+[check.nix-build]
+command = ["nix", "build", "--no-link", "--no-update-lock-file", ".#greeting", ".#report", ".#word-count"]
+
+[check.nix-flake]
+command = ["nix", "flake", "check", "--no-build", "--no-update-lock-file"]
+
+[check.suite]
+command = ["nix", "build", "--no-link", "--no-update-lock-file", "--print-build-logs", ".#checks.x86_64-linux.suite"]
+
+[[variant]]
+setting = """
+[check.nix-build]
+attribute = ["greeting", "word-count"]
+stage = "commit"
+
+[check.nix-flake]
+stage = "commit"
+
+[check.suite]
+command = ["nix", "build", "--no-link", "--no-update-lock-file", "--print-build-logs", ".#checks.x86_64-linux.suite"]
+stage = "commit"
+"""
+
+[variant.command]
+nix-build = ["nix", "build", "--no-link", "--no-update-lock-file", ".#greeting", ".#word-count"]

@@ -11,6 +11,12 @@ pub(crate) struct JudgedListing {
 	workspace: Arc<Workspace>,
 }
 
+impl AsRef<WorktreeListing> for JudgedListing {
+	fn as_ref(&self) -> &WorktreeListing {
+		self.get()
+	}
+}
+
 impl JudgedListing {
 	pub(crate) fn get(&self) -> &WorktreeListing {
 		self.renewed.as_deref().unwrap_or(&self.workspace.listing)

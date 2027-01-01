@@ -4,7 +4,7 @@ use once::Key;
 use plan::ReadyCheck;
 use verdict::Failure;
 
-use crate::check_end::{CheckEnd, Verdict, Warning, joined};
+use crate::check_end::{CheckEnd, Verdict, Warning, joined, left_out_of};
 
 pub(crate) fn with_failure_list<'failure, L>(failure_list: L, end: CheckEnd) -> CheckEnd
 where
@@ -24,6 +24,7 @@ where
 			.flat_map(|failure| failure.finding_list.iter().cloned())
 			.chain(end.finding_list)
 			.collect(),
+		left_out: left_out_of(known_list.iter().copied()).with(end.left_out),
 		text: joined(
 			known_list
 				.iter()

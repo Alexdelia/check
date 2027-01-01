@@ -1,4 +1,5 @@
-use super::draft::{DraftCheck, check_name};
+use super::check_name::check_name;
+use super::draft::DraftCheck;
 use super::source_hook::SourceHook;
 use super::tool_use::ToolUse;
 
@@ -33,11 +34,11 @@ pub(super) fn text_pattern_check(hook: &SourceHook, tool: &ToolUse) -> Result<Dr
 	let mut check = DraftCheck::of(&check_name(&hook.id))
 		.with("preset", "pattern")
 		.with("pattern", format!("{flag}{pattern}"));
-	if !tool.file_list.is_empty() {
-		check.set("file", tool.file_list.clone());
+	if let Some(file) = tool.file() {
+		check.set("file", file);
 	}
-	if !tool.exclude_list.is_empty() {
-		check.set("exclude", tool.exclude_list.clone());
+	if let Some(exclude) = tool.exclude() {
+		check.set("exclude", exclude);
 	}
 	Ok(check)
 }

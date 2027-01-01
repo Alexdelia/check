@@ -1,0 +1,19 @@
+# a package in a new file that git does not know yet: nix refuses it
+diff --git a/flake.nix b/flake.nix
+--- a/flake.nix
++++ b/flake.nix
+@@ -25,6 +25,7 @@
+           inherit (self.packages.${system}) greeting word-count;
+         };
+         word-count = pkgs.callPackage ./package/word-count.nix { };
++        extra = pkgs.callPackage ./package/extra.nix { };
+       };
+ 
+       nixosConfigurations = {
+diff --git a/package/extra.nix b/package/extra.nix
+new file mode 100644
+--- /dev/null
++++ b/package/extra.nix
+@@ -0,0 +1,2 @@
++{ writeShellScriptBin }:
++writeShellScriptBin "extra" "true"

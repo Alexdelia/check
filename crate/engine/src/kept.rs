@@ -238,6 +238,7 @@ pub(crate) fn share<'call>(
 		let shared = SharedEnd {
 			ended: job.run.session.clock().now(),
 			finding_list: end.finding_list.clone(),
+			left_out: end.left_out,
 			limit,
 			state,
 			text: end.text.clone(),

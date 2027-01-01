@@ -7,10 +7,14 @@ use std::sync::Mutex;
 
 use capture::{Call, Capture as _, Captured, System};
 use tempfile::TempDir;
-use trace::{Place, RecordedInput, Report, Supervisor, Trace, tracer_argument_list};
+use trace::{
+	Access, Place, ProjectRoot, RecordedInput, Report, Role, StampTable, Supervisor, Trace,
+	tracer_argument_list,
+};
 
 use crate::program::{launcher, program_on_path};
 
+const EXCLUDE_FILE: &str = "info/exclude";
 const IGNORED_LIST: [&str; 3] = [".git", "home", "ignored"];
 const NOTHING: &str = ":";
 
@@ -181,12 +185,24 @@ impl Project {
 				.iter()
 				.any(|name| path.starts_with(self.path(name)))
 		};
-		act(&Place {
-			fixed: &|_| false,
-			ignored: &ignored,
-			root: &self.root,
-			tracked: &|_| None,
-		})
+		let root = ProjectRoot::new(&self.root);
+		let role = |path: &Path, _: Access| {
+			let name = root.name(path);
+			if ignored(path) && !name.ends_with(EXCLUDE_FILE) {
+				Role::Never
+			} else if name.is_relative() {
+				Role::Tree {
+					id: None,
+					path: name,
+				}
+			} else {
+				Role::Environment(name)
+			}
+		};
+		let table = StampTable::default();
+		act(&Place::new(&self.root, &role, &|path, metadata| {
+			table.content(path, metadata)
+		}))
 	}
 
 	pub(crate) fn with_supervisor() -> Self {

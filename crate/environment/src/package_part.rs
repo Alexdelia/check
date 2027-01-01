@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use jiff::Timestamp;
 
 use crate::FoundEnvironment;
-use crate::environment_part::environment_text;
+use crate::environment_text::environment_text;
 use crate::folder_label::folder_label;
 use crate::memo::Memo;
 use crate::python_library::real_list;

@@ -1,4 +1,4 @@
-use finding::Finding;
+use finding::{Finding, LeftOut};
 use once::Key;
 use serde::{Deserialize, Serialize};
 
@@ -7,6 +7,8 @@ pub struct Failure {
 	pub finding_list: Vec<Finding>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub group: Option<Key>,
+	#[serde(default, skip_serializing_if = "LeftOut::is_nothing")]
+	pub left_out: LeftOut,
 	pub text: String,
 }
 

@@ -46,6 +46,7 @@ mod glob_text;
 #[cfg(test)]
 mod glob_text_test;
 mod graph;
+mod idle_exclude;
 mod initial_config;
 mod initial_file;
 #[cfg(test)]
@@ -53,6 +54,9 @@ mod initial_file_test;
 mod input_key;
 #[cfg(test)]
 mod input_key_test;
+mod input_line;
+#[cfg(test)]
+mod input_line_test;
 mod input_value;
 mod key_path;
 #[cfg(test)]
@@ -92,6 +96,14 @@ mod package_target;
 mod package_target_test;
 mod parser_reader;
 mod partial_exclude;
+#[cfg(test)]
+mod partial_exclude_test;
+mod path_choice;
+#[cfg(test)]
+mod path_choice_test;
+mod path_regex;
+#[cfg(test)]
+mod path_regex_test;
 mod path_view;
 mod pattern;
 mod pattern_set;
@@ -112,6 +124,7 @@ mod program_choice_test;
 mod project;
 mod project_builder;
 mod project_view;
+mod python_regex;
 mod reached_package;
 #[cfg(test)]
 mod reached_package_test;
@@ -119,6 +132,12 @@ mod reached_package_test;
 mod readme_test;
 #[cfg(test)]
 mod refused_source_test;
+mod regex_class;
+mod regex_flag;
+mod regex_letter;
+mod regex_reader;
+mod regex_repeat;
+mod regex_search;
 mod relative_path;
 mod repeated_judge;
 #[cfg(test)]
@@ -136,6 +155,7 @@ mod sample_config_test;
 mod scan_memory;
 #[cfg(test)]
 mod scan_memory_test;
+mod script_glob;
 mod selection;
 #[cfg(test)]
 mod selection_test;
@@ -183,6 +203,7 @@ pub use load::{FILE_NAME, load, load_listed, load_view};
 pub use nix_setting::NixSetting;
 pub use own_glob::FILE_KEY;
 pub use partial_exclude::PartialExclude;
+pub use path_regex::PathRegex;
 pub use pattern_set::PatternSet;
 pub use preset::{
 	FILE_PLACEHOLDER, Preset, PresetFile, PresetInput, PresetReach, PresetUnit, ROOT_PLACEHOLDER,

@@ -164,11 +164,7 @@ impl<'run> CheckGraph<'run> {
 		if self.run.option.fail_fast && end.is_failure() {
 			self.run.is_failed_fast.set(true);
 		}
-		let logged = if end.is_failure() && end.log.is_none() && !end.text.is_empty() {
-			written(self.run, name, "stored result\n", end)
-		} else {
-			end
-		};
+		let logged = written(self.run, name, end);
 		let row = self
 			.row_map
 			.borrow_mut()

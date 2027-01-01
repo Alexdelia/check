@@ -4,13 +4,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use capture::{LocalFuture, on_thread};
-use plan::ReadyCheck;
+use plan::{PlannedCheck, ReadyCheck};
 use rewrite::UnsettledCause;
 use tree::ByteRule;
 use verdict::Subject;
 use workspace::Workspace;
 
-use crate::content_fix::unpassed_list;
+use crate::content_fix::repair_subject_list;
 
 pub(crate) fn refusal_list(
 	workspace: &Workspace,
@@ -32,13 +32,15 @@ pub(crate) fn refusal_list(
 
 pub(crate) fn writable_subject_list<'run>(
 	workspace: &Arc<Workspace>,
+	planned: &'run PlannedCheck,
 	ready: &'run ReadyCheck,
 ) -> LocalFuture<'run, io::Result<Vec<Subject>>> {
 	let known = Arc::clone(workspace);
 	Box::pin(async move {
-		let (file_list, whole_list): (Vec<Subject>, Vec<Subject>) = unpassed_list(ready)
-			.into_iter()
-			.partition(|subject| subject.path().is_some());
+		let (file_list, whole_list): (Vec<Subject>, Vec<Subject>) =
+			repair_subject_list(planned, ready)
+				.into_iter()
+				.partition(|subject| subject.path().is_some());
 		let path_list: Vec<PathBuf> = file_list
 			.iter()
 			.filter_map(|subject| subject.path().map(Path::to_path_buf))

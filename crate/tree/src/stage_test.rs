@@ -1,10 +1,13 @@
 use std::ffi::OsStr;
-use std::fs;
+use std::fs::{self, File};
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use crate::test_support::{Repository, file};
 use crate::{EntryKind, StagedFile};
+
+const SPLIT_MARK: &[u8] = b"link";
 
 fn plain(path: impl Into<PathBuf>, content: &str) -> StagedFile {
 	StagedFile {
@@ -12,6 +15,18 @@ fn plain(path: impl Into<PathBuf>, content: &str) -> StagedFile {
 		is_executable: false,
 		path: path.into(),
 	}
+}
+
+fn set_modified(repository: &Repository, path: &str, millisecond: u64) {
+	let moment = SystemTime::UNIX_EPOCH
+		.checked_add(Duration::from_millis(millisecond))
+		.unwrap();
+	File::options()
+		.write(true)
+		.open(repository.path(path))
+		.unwrap()
+		.set_modified(moment)
+		.unwrap();
 }
 
 fn staged_list(repository: &Repository) -> Vec<PathBuf> {
@@ -67,6 +82,61 @@ fn edit_made_after_the_repair_stays_unstaged() {
 	assert_eq!(
 		fs::read_to_string(repository.path("sub/changed")).unwrap(),
 		"repaired"
+	);
+}
+
+#[test]
+fn edit_in_the_second_of_its_entry_is_still_seen_by_git() {
+	let repository = Repository::new();
+	repository.run(&["config", "core.trustCtime", "false"]);
+	repository.write("sub/changed", "1");
+	repository.write("other", "1");
+	set_modified(&repository, "other", 1_000);
+	repository.commit("one");
+	repository.write("other", "2");
+	set_modified(&repository, "other", 1_200);
+	set_modified(&repository, ".git/index", 1_500);
+	repository
+		.git()
+		.stage(None, &[plain("sub/changed", "repaired")])
+		.unwrap();
+
+	assert_eq!(
+		repository.answer(&["diff", "--name-only"]),
+		"other\nsub/changed"
+	);
+}
+
+#[test]
+fn line_end_that_git_keeps_as_it_is_stays() {
+	let repository = Repository::new();
+	repository.write("a.txt", "1\r\n");
+	repository.commit("one");
+	repository.write(".gitattributes", "* text=auto\n");
+	let git = repository.git();
+	git.stage(None, &[plain("a.txt", "2\r\n")]).unwrap();
+
+	assert_eq!(
+		git.index_tree(None).unwrap().get(Path::new("a.txt")),
+		Some(&file("2\r\n"))
+	);
+}
+
+#[test]
+fn index_keeps_the_form_the_user_chose() {
+	let repository = Repository::new();
+	repository.write("a", "1");
+	repository.commit("one");
+	repository.run(&["config", "core.splitIndex", "true"]);
+	repository.run(&["update-index", "--split-index"]);
+	repository.git().stage(None, &[plain("a", "2")]).unwrap();
+
+	assert_eq!(staged_list(&repository), [Path::new("a")]);
+	let index = fs::read(repository.path(".git/index")).unwrap();
+	assert!(
+		index
+			.windows(SPLIT_MARK.len())
+			.any(|part| part == SPLIT_MARK)
 	);
 }
 

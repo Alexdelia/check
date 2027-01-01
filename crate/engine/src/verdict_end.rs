@@ -1,7 +1,7 @@
 use verdict::{Breakage, Failure, JudgeEnd, Judgment};
 use workspace::ShellState;
 
-use crate::check_end::{CheckEnd, Verdict};
+use crate::check_end::{CheckEnd, Verdict, Warning};
 use crate::check_job::CheckJob;
 use crate::execution::Execution;
 use crate::flight_turn::duration_text;
@@ -103,12 +103,13 @@ pub(crate) fn verdict_end(
 		&& judged
 			.finding_list
 			.iter()
-			.all(|finding| finding.line.is_none() && finding.code.is_none());
+			.all(|finding| finding.is_guess || (finding.line.is_none() && finding.code.is_none()));
 	CheckEnd {
 		is_refused: *execution.step.refused.borrow() == Some(Refused::BySystem),
 		note: judgment.note.clone(),
 		text: judgment.text.clone(),
 		verdict,
+		warning_list: judgment.remark_list.iter().map(Warning::from).collect(),
 		withheld_list: if is_unexplained {
 			job.ready.environment.withheld_list(&judgment.text)
 		} else {

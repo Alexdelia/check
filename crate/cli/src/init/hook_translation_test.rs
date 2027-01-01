@@ -30,7 +30,7 @@ fn an_unknown_tool_becomes_a_command_check() {
 	);
 	assert!(
 		text.contains(
-			"[check.my-lint]\ncommand = [\"lint\", \"--strict\"]\nfile = [\"src/**\"]\ninput = [\"**\"]\nstage = \"push\"\n"
+			"[check.my-lint]\ncommand = [\"lint\", \"--strict\"]\nfile = [{ regex = '^src/' }]\ninput = [\"**\"]\nstage = \"push\"\n"
 		),
 		"{text}"
 	);
@@ -70,13 +70,13 @@ fn an_excluded_type_is_an_exclude() {
 		&["lint"],
 	);
 	assert!(
-		text.contains("exclude = [\"vendor/**\", \"*.markdown\", \"*.md\"]"),
+		text.contains("exclude = [\"*.markdown\", \"*.md\", { regex = '^vendor/' }]"),
 		"{text}"
 	);
 }
 
 #[test]
-fn an_exclude_of_the_whole_file_is_kept_once() {
+fn an_exclude_of_the_whole_file_is_at_the_top() {
 	let source = "\
 exclude: |
   (?x)^(
@@ -93,11 +93,16 @@ repos:
 ";
 	let sample = SampleRepository::new(&[(SOURCE, source), ("a.x", "x\n")], &["lint"]);
 	let (draft, _) = sample.drafted();
+	let text = draft.text();
 	assert!(
-		draft
-			.text()
-			.contains("exclude = [\"vendor/**\", \"*.min.js\"]\n"),
-		"{draft:?}"
+		text.starts_with(
+			"preset = []\nexclude = [{ regex = '''\n(?x)^(\n  vendor/.*|\n  .*\\.min\\.js\n)$\n''' }]\n"
+		),
+		"{text}"
+	);
+	assert!(
+		text.contains("\nexclude = [{ regex = '^vendor/' }]\nfile = [\"**\"]\n"),
+		"{text}"
 	);
 }
 
@@ -174,24 +179,54 @@ fn a_hook_of_the_common_repositories_becomes_its_policy() {
 }
 
 #[test]
-fn a_folder_and_a_type_are_1_pattern() {
+fn a_folder_and_a_type_must_both_match() {
 	let text = text_of(
 		"  - id: lint\n    language: system\n    entry: lint\n    files: ^src/\n    types: [rust]\n",
 		&[("src/a.rs", "x\n")],
 		&["lint"],
 	);
-	assert!(text.contains("file = [\"src/**/*.rs\"]"), "{text}");
+	assert!(
+		text.contains("file = [\"*.rs\", { regex = '^src/' }]"),
+		"{text}"
+	);
 }
 
 #[test]
-fn a_pattern_for_every_hook_is_said() {
-	let source = "files: ^src/\nrepos: []\n";
-	let sample = SampleRepository::new(&[(SOURCE, source)], &[]);
-	let (draft, _) = sample.drafted();
-	assert!(
-		draft.note_list.iter().any(|note| note.subject == "files"),
-		"{draft:?}"
+fn a_pattern_for_every_hook_is_a_second_entry_of_each() {
+	let source = "\
+files: ^src/
+exclude: ^$
+repos:
+- repo: local
+  hooks:
+  - id: lint
+    language: system
+    entry: lint
+    files: '\\.x$'
+  - id: whole
+    language: system
+    entry: whole
+    pass_filenames: false
+- repo: x
+  hooks:
+  - id: shellcheck
+";
+	let sample = SampleRepository::new(
+		&[(SOURCE, source), ("src/a.x", "x\n"), ("src/a.sh", "true\n")],
+		&["lint", "shellcheck", "whole"],
 	);
+	let (draft, _) = sample.drafted();
+	let text = draft.text();
+	for wanted in [
+		"command = [\"lint\"]\nfile = [{ regex = '^src/' }, { regex = '\\.x$' }]\ninput",
+		"\n[check.shellcheck]\nfile = [\"*.PKGBUILD\", \"*.bash\", \"*.bats\",",
+		"\"direnvrc.*\", { regex = '^src/' }]\n",
+		"[check.whole]\ncommand = [\"whole\"]\n",
+	] {
+		assert!(text.contains(wanted), "{wanted}: {text}");
+	}
+	assert!(!text.contains("exclude"), "{text}");
+	assert_eq!(text.matches("regex").count(), 3, "{text}");
 }
 
 #[test]

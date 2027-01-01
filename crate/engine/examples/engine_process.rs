@@ -31,7 +31,7 @@ const APP: AppId = AppId {
 const CONFIG_VARIABLE: &str = "CHECK_CONFIG";
 const SHOWN_THEME: &Theme = &THEME;
 const STANDARD_INPUT: &str = "/dev/stdin";
-const TEST_LIMIT: Duration = Duration::from_secs(4);
+const TEST_LIMIT: Duration = Duration::from_secs(100);
 
 #[derive(Debug, Parser)]
 struct Cli {

@@ -1,0 +1,8 @@
+************* Module demo.a
+demo/a.py:1:0: C0114: Missing module docstring (missing-module-docstring)
+demo/a.py:5:0: C0116: Missing function or method docstring (missing-function-docstring)
+demo/a.py:1:0: W0611: Unused import os (unused-import)
+
+-----------------------------------------------------------------------------------------------------
+Your code has been rated at 4.00/10 (previous run: 4.00/10, +0.00) -- below fail-under threshold (10)
+

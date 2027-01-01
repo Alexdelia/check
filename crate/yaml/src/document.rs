@@ -11,6 +11,7 @@ use crate::yaml_error::{YamlError, number};
 
 const COPY_LIMIT: usize = 1_000_000;
 const DEPTH_LIMIT: usize = 512;
+const TEXT_PER_VALUE: usize = 64;
 
 #[derive(Debug)]
 enum Content {
@@ -50,6 +51,7 @@ impl Held {
 	}
 
 	fn scalar(scalar: Scalar<'_>, place: &Marker) -> Self {
+		let size = text_size(&scalar.text);
 		Self {
 			depth: 1,
 			key: Some(if scalar.is_merge {
@@ -57,7 +59,7 @@ impl Held {
 			} else {
 				Key::Name(scalar.text.into_owned())
 			}),
-			size: 1,
+			size,
 			value: Yaml {
 				line: number(place.line()),
 				node: scalar.node,
@@ -67,11 +69,11 @@ impl Held {
 }
 
 impl Loader {
-	fn close(&mut self) -> Result<(), YamlError> {
+	fn close(&mut self, place: &Marker) -> Result<(), YamlError> {
 		if let Some(open) = self.open_list.pop() {
 			let anchor = open.anchor;
 			let held = open.closed()?;
-			self.put(anchor, held);
+			return self.put(anchor, held, place);
 		}
 		Ok(())
 	}
@@ -81,17 +83,22 @@ impl Loader {
 			self.anchor_map.get(&anchor).cloned().ok_or_else(|| {
 				YamlError::at(place, "a name cannot stand inside of what it marks")
 			})?;
-		self.copy_count = self.copy_count.saturating_add(held.size);
-		if self.copy_count > COPY_LIMIT {
-			return Err(YamlError::at(
-				place,
-				"names repeat more than 1 million values",
-			));
-		}
+		self.count(held.size, place)?;
 		if held.depth.saturating_add(self.open_list.len()) > DEPTH_LIMIT {
 			return Err(YamlError::at(place, "names nest more than 512 levels"));
 		}
 		Ok(held)
+	}
+
+	fn count(&mut self, size: usize, place: &Marker) -> Result<(), YamlError> {
+		self.copy_count = self.copy_count.saturating_add(size);
+		if self.copy_count > COPY_LIMIT {
+			return Err(YamlError::at(
+				place,
+				"names and keys repeat more than 1 million values",
+			));
+		}
+		Ok(())
 	}
 
 	fn open(&mut self, anchor: usize, content: Content, place: &Marker) {
@@ -104,33 +111,42 @@ impl Loader {
 		});
 	}
 
-	fn put(&mut self, anchor: usize, held: Held) {
+	fn put(&mut self, anchor: usize, held: Held, place: &Marker) -> Result<(), YamlError> {
 		if anchor > 0 {
+			self.count(held.size, place)?;
 			drop(self.anchor_map.insert(anchor, held.clone()));
+		}
+		if held.key.is_none() && self.open_list.last().is_some_and(Open::awaits_key) {
+			self.count(held.size, place)?;
 		}
 		if let Some(open) = self.open_list.last_mut() {
 			open.take(held);
 		} else {
 			self.document_list.push(held.value);
 		}
+		Ok(())
 	}
 
 	fn take(&mut self, step: Step<'_>, place: &Marker) -> Result<(), YamlError> {
 		match step {
 			Step::Alias(anchor) => {
 				let held = self.copied(anchor, place)?;
-				self.put(0, held);
+				self.put(0, held, place)?;
 			}
-			Step::End => self.close()?,
+			Step::End => self.close(place)?,
 			Step::List(anchor) => self.open(anchor, Content::List(Vec::new()), place),
 			Step::Map(anchor) => self.open(anchor, Content::Map(OpenMap::default()), place),
-			Step::Scalar(anchor, scalar) => self.put(anchor, Held::scalar(scalar, place)),
+			Step::Scalar(anchor, scalar) => self.put(anchor, Held::scalar(scalar, place), place)?,
 		}
 		Ok(())
 	}
 }
 
 impl Open {
+	const fn awaits_key(&self) -> bool {
+		matches!(&self.content, Content::Map(map) if map.awaits_key())
+	}
+
 	fn closed(self) -> Result<Held, YamlError> {
 		Ok(Held {
 			depth: self.depth.saturating_add(1),
@@ -151,7 +167,14 @@ impl Open {
 		self.size = self.size.saturating_add(held.size);
 		match &mut self.content {
 			Content::List(list) => list.push(held.value),
-			Content::Map(map) if map.awaits_key() => map.put_key(held.into_key()),
+			Content::Map(map) if map.awaits_key() => {
+				let is_written = held.key.is_none();
+				let key = held.into_key();
+				if let (true, Key::Name(text)) = (is_written, &key) {
+					self.size = self.size.saturating_add(text.len());
+				}
+				map.put_key(key);
+			}
 			Content::Map(map) => map.put_value(held.value),
 		}
 	}
@@ -164,4 +187,8 @@ pub fn document_list(text: &str) -> Result<Vec<Yaml>, YamlError> {
 		loader.take(step, &place)?;
 	}
 	Ok(loader.document_list)
+}
+
+const fn text_size(text: &str) -> usize {
+	text.len().div_euclid(TEXT_PER_VALUE).saturating_add(1)
 }

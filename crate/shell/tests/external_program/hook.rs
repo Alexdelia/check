@@ -6,6 +6,7 @@ use crate::hook_sandbox::{HookSandbox, value, write_hook};
 
 const BACKGROUND_PROCESS: &str = "
 while [ -e block ]; do
+	((SECONDS < 30)) || rm block
 	echo noise
 	echo noise >&2
 	sleep 0.01

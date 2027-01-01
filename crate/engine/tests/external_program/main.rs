@@ -21,6 +21,10 @@ mod full_disk;
 #[cfg(test)]
 mod gate;
 #[cfg(test)]
+mod given_up_regex;
+#[cfg(test)]
+mod guess;
+#[cfg(test)]
 mod hint;
 #[cfg(test)]
 mod hook;

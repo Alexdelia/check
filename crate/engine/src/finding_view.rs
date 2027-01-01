@@ -52,11 +52,11 @@ impl FindingView {
 	fn sorted<'finding>(
 		&self,
 		name: &str,
-		finding_list: &'finding [Finding],
+		finding_list: &[&'finding Finding],
 		is_touched: &dyn Fn(&Finding) -> bool,
 	) -> Sorted<'finding> {
 		let mut sorted = Sorted::default();
-		for finding in finding_list {
+		for finding in finding_list.iter().copied() {
 			if let Some(teller) = self.teller(name, finding) {
 				if teller != name {
 					let count = sorted.repeated.entry(teller).or_default();
@@ -89,7 +89,7 @@ impl FindingView {
 		&self,
 		row: &ReportRowHandle<'_>,
 		name: &str,
-		finding_list: &[Finding],
+		finding_list: &[&Finding],
 		hint: Option<&str>,
 		is_touched: &dyn Fn(&Finding) -> bool,
 	) {

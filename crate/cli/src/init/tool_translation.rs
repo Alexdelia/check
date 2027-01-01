@@ -7,10 +7,12 @@ use super::command_line::program_name;
 use super::config_file::config_file;
 use super::draft::{Draft, DraftCheck};
 use super::own_check::{missing_program, own_check};
+use super::preset_file::preset_file;
 use super::repository_view::RepositoryView;
 use super::tool_key::tool_key;
 use super::tool_rule::ToolRule;
 use super::tool_use::ToolUse;
+use super::unjudged_file::note_unjudged;
 
 const COVERAGE: &str = "coverage";
 const COVERAGE_KEY_LIST: [&str; 3] = ["function", "line", "region"];
@@ -151,12 +153,12 @@ pub(super) fn put_preset(
 ) -> Result<(), String> {
 	let mut check = DraftCheck::of(found.name);
 	check.table = table;
-	if found.unit == PresetUnit::File {
-		if !tool.file_list.is_empty() && !is_default(tool, found) {
-			check.set("file", tool.file_list.clone());
+	if found.unit == PresetUnit::File && tool.takes_file {
+		if let Some(file) = preset_file(tool, found) {
+			check.set("file", file);
 		}
-		if !tool.exclude_list.is_empty() {
-			check.set("exclude", tool.exclude_list.clone());
+		if let Some(exclude) = tool.exclude() {
+			check.set("exclude", exclude);
 		}
 	}
 	let program_list = view.missing_program_list(found.program, &check.text());
@@ -187,33 +189,9 @@ pub(super) fn put_valid(
 	if project.check_list.is_empty() {
 		return Err("check has nothing to run for it".to_owned());
 	}
-	if check.table.contains_key("file") && !tool.script_list.is_empty() {
-		draft.note(
-			&tool.subject,
-			format!(
-				"scripts without extension are not judged, add them to its `file`: {list}",
-				list = tool.script_list.join(", ")
-			),
-		);
-	}
+	note_unjudged(tool, found, &check, &project, view, draft);
 	draft.put(&tool.subject, check);
 	Ok(())
-}
-
-fn is_default(tool: &ToolUse, found: &Preset) -> bool {
-	let include_list = found.file.include;
-	let covers = !include_list.is_empty()
-		&& include_list
-			.iter()
-			.all(|glob| tool.file_list.iter().any(|given| given == glob));
-	if tool.is_by_type && covers {
-		return true;
-	}
-	let mut given: Vec<&str> = tool.file_list.iter().map(String::as_str).collect();
-	let mut known = found.file.include.to_vec();
-	given.sort_unstable();
-	known.sort_unstable();
-	given == known
 }
 
 const fn stage_name(stage: Stage) -> &'static str {

@@ -1,9 +1,11 @@
 use std::fmt::{self, Debug, Formatter};
 use std::io;
+use std::sync::Arc;
 
 use environment::CheckEnvironment;
 use jiff::Timestamp;
-use setting::{CacheRule, Check, Kind};
+use setting::{CacheRule, Check, Kind, PathRegex};
+use trace::StampTable;
 use verdict::{CheckMemory, JudgedChange, VerdictStore};
 use workspace::{ShellState, Workspace};
 
@@ -30,6 +32,7 @@ use crate::unit::{Unit, unit_list};
 use crate::unit_key::UnitKey;
 use crate::unread_store::UnreadStore;
 use crate::work::Work;
+use crate::worktree_stamp::worktree_stamp;
 use crate::{Block, Plan, PlanOption, PlanState, PlannedCheck, Scope, SkipReason};
 
 pub(crate) type EnvironmentLookup<'plan> =
@@ -43,6 +46,7 @@ pub(crate) struct Planner<'plan> {
 	pub now: Timestamp,
 	pub option: &'plan PlanOption,
 	pub scope: Scope,
+	pub stamp_table: Arc<StampTable>,
 	pub store: &'plan VerdictStore,
 	pub survey: Survey<'plan>,
 	pub workspace: &'plan Workspace,
@@ -132,6 +136,7 @@ impl<'plan> Planner<'plan> {
 			now,
 			option,
 			scope,
+			stamp_table: Arc::new(worktree_stamp(workspace, now)),
 			store,
 			survey: Survey::new(workspace.view(), &workspace.project.exclude),
 			workspace,
@@ -151,6 +156,7 @@ impl<'plan> Planner<'plan> {
 				}
 			}
 		}
+		let _: Option<()> = self.stamp_table.keep().ok();
 		plan.scope = self.scope;
 		Ok(plan)
 	}
@@ -193,6 +199,7 @@ impl<'plan> Planner<'plan> {
 			idle_glob_list(check, &self.survey)?
 		};
 		let survey = CheckSurvey::new(check, &self.survey)?;
+		warning_list.extend(check.file.regex_iter().filter_map(PathRegex::warning));
 		if message.is_none() && survey.holds_nothing() {
 			let state = PlanState::Skipped(SkipReason::NoFile);
 			return Ok((state, Basis::default(), warning_list));
@@ -205,7 +212,12 @@ impl<'plan> Planner<'plan> {
 		warning_list.extend(environment.warning_list.iter().cloned());
 		let work = Work::of(self.workspace, &check.name);
 		let own_change_set = own_change_set(store, &work.anywhere, check, self.now)?;
-		let basis = Basis::new(self.workspace, &environment, own_change_set);
+		let basis = Basis::new(
+			self.workspace,
+			&environment,
+			own_change_set,
+			&self.stamp_table,
+		);
 		let state = self.surveyed_state(&survey, environment, &basis, store, work)?;
 		Ok((state, basis, warning_list))
 	}
