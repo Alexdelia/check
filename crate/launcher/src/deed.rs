@@ -4,9 +4,11 @@ use crate::handing_over::HANDING_OVER;
 use crate::place::{Follow, Place};
 
 const ADDRESS_OF_SENDTO: usize = 4;
+const DESCRIPTOR_OF_WRITE: usize = 0;
 const FLAG_OF_SENDMSG: usize = 2;
 const OPERATION_OF_PRCTL: usize = 0;
 const PR_SET_SECCOMP: u32 = 22;
+const STANDARD_ERROR: u32 = 2;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Deed {
@@ -36,6 +38,7 @@ pub enum Deed {
 	SocketCall,
 	StrictFilter,
 	SymbolicLink(Place, usize),
+	WriteError,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -79,6 +82,10 @@ impl Deed {
 			Self::StrictFilter => Condition::When {
 				argument: OPERATION_OF_PRCTL,
 				value: PR_SET_SECCOMP,
+			},
+			Self::WriteError => Condition::When {
+				argument: DESCRIPTOR_OF_WRITE,
+				value: STANDARD_ERROR,
 			},
 			Self::AsyncRing
 			| Self::Bind

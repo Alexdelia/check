@@ -1,8 +1,10 @@
-use std::fs;
+use std::fs::File;
+use std::io::Read as _;
 
 const EFFECTIVE: &str = "CapEff:";
 const FILTER: &str = "Seccomp_filters:";
 const HEXADECIMAL: u32 = 16;
+const LONGEST_STATUS: usize = 4096;
 const MODE: &str = "Seccomp:";
 const PROCESS: &str = "Tgid:";
 
@@ -13,9 +15,12 @@ pub(crate) fn has_capability(thread: u32, bit: u32) -> bool {
 }
 
 fn field(thread: u32, name: &str) -> Option<String> {
-	fs::read_to_string(format!("/proc/{thread}/status"))
+	let mut text = String::with_capacity(LONGEST_STATUS);
+	let _length = File::open(format!("/proc/{thread}/status"))
 		.ok()?
-		.lines()
+		.read_to_string(&mut text)
+		.ok()?;
+	text.lines()
 		.find_map(|line| line.strip_prefix(name))
 		.map(|value| value.trim().to_owned())
 }

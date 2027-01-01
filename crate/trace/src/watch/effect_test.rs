@@ -35,10 +35,7 @@ fn change_that_shows_other_content_moves() {
 		before: there(file.path()),
 		path: b"/a".to_vec(),
 	};
-	let made = ActionKind::Note {
-		follows: true,
-		moment: Moment::Write,
-	};
+	let made = ActionKind::Note(Moment::Write, true);
 	for (finding, expected) in [
 		(note(Moment::Read), Effect::Looks),
 		(note(Moment::Mode), Effect::Permits),

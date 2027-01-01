@@ -1,19 +1,30 @@
+use std::sync::Arc;
+
 use listener::Notification;
 
 use crate::first_use::FirstUse;
+use crate::part::Part;
+use crate::part_log::CountWay;
+use crate::trace_text::Trace;
 use crate::unseen::Unseen;
 use crate::watch::changed::Changed;
-use crate::watch::doubt::DoubtList;
+use crate::watch::cut::Division;
+use crate::watch::doubt::{DoubtList, Settled};
 use crate::watch::effect::Effect;
 use crate::watch::ended::{Ended, ended};
 use crate::watch::finding::Finding;
 use crate::watch::journal::{Journal, Page};
 use crate::watch::left::Household;
+use crate::watch::noted_call::NotedCall;
+use crate::watch::part_call::PartCall;
+use crate::watch::partition::Partition;
 use crate::watch::process_state::Underway;
 use crate::watch::session_set::SessionSet;
 use crate::watch::tally::Tally;
 use crate::watch::thread_status::process_of;
 use crate::watch::underway::{Order, UnderwayMap};
+
+const LOST_CALL: &str = "a call was cut by a signal";
 
 #[derive(Debug)]
 pub(crate) struct Book {
@@ -25,19 +36,22 @@ pub(crate) struct Book {
 	is_lost: bool,
 	is_restricted: bool,
 	journal: Journal,
+	partition: Option<Partition>,
 	tally: Tally,
 	underway_map: UnderwayMap,
 }
 
 #[derive(Debug)]
 pub(crate) struct Notes {
+	pub after_mark: Option<Trace>,
 	pub call_count: u64,
 	pub changed_list: Vec<Changed>,
 	pub ended_list: Vec<Ended>,
+	pub part_list: Vec<Part>,
 }
 
 impl Book {
-	fn apply(&mut self, finding: Finding, thread: u32, line: u64, page: &mut Page) {
+	fn apply(&mut self, finding: Finding, one: Underway, line: u64, page: &mut Page) {
 		match finding {
 			Finding::Changed(Changed::AnyPrivilege | Changed::Privilege(_))
 				if self.is_restricted => {}
@@ -47,18 +61,21 @@ impl Book {
 				}
 			}
 			Finding::Done(action) => page.run_log.done(action, line),
-			Finding::Doubt(doubt) => self.doubt_list.add(doubt, thread, line),
+			Finding::Counted(_)
+			| Finding::Document(_)
+			| Finding::HandedOver(..)
+			| Finding::Listed(_) => {}
+			Finding::Doubt(doubt) => self.doubt_list.add(doubt, one, line),
 			Finding::Folder(folder) => page.run_log.know_folder(&folder),
-			Finding::Named(path, first) => page.run_log.first_used(path, first),
+			Finding::Named(path, first) => page.run_log.first_used(path, first, line),
 			Finding::NewSession(session) => self.household.add_session(session),
 			Finding::OtherView(name) => {
 				self.is_lost = true;
-				page.run_log.unseen(Unseen::NotFollowed(format!(
-					"`{name}` changed what a path means"
-				)));
+				page.run_log.unseen(Finding::unseen_behind(name));
 			}
 			Finding::Seen(path, stamp) => {
-				page.run_log.first_used(path, FirstUse::of_file(stamp));
+				page.run_log
+					.first_used(path, FirstUse::of_file(stamp), line);
 			}
 			Finding::Socket { is_own, name } => page.run_log.name_socket(is_own, name),
 			Finding::Unseen(unseen) => page.run_log.unseen(unseen),
@@ -69,10 +86,9 @@ impl Book {
 		self.call_count = self.call_count.saturating_add(1);
 		self.tally.count(found.id);
 		self.underway_map.forget(found.thread);
-		let mut page = self.journal.page();
-		self.doubt_list
-			.close_before(found.thread, &mut page.run_log);
-		page.next_line()
+		let settled_list = self.doubt_list.close_before(found.thread);
+		self.settle(settled_list);
+		self.journal.page().next_line()
 	}
 
 	pub(crate) fn await_others(&mut self, effect: Effect) {
@@ -81,12 +97,11 @@ impl Book {
 			.await_before(effect, |thread| self.doubt_list.has_happened(thread));
 		match order {
 			Order::Kept(thread_list) => {
-				let mut page = self.journal.page();
-				self.doubt_list
-					.close_passed(&thread_list, &mut page.run_log);
+				let settled_list = self.doubt_list.close_passed(&thread_list);
+				self.settle(settled_list);
 			}
 			Order::Lost => {
-				self.journal.page().run_log.unseen(Unseen::NotFollowed(
+				self.tell_everybody(Unseen::NotFollowed(
 					"a path was changed and looked at in the same moment".to_owned(),
 				));
 			}
@@ -95,7 +110,8 @@ impl Book {
 	}
 
 	pub(crate) fn close_every_doubt(&mut self) {
-		self.doubt_list.close_all(&mut self.journal.page().run_log);
+		let settled_list = self.doubt_list.close_all();
+		self.settle(settled_list);
 	}
 
 	pub(crate) fn end(&mut self, process: u32) {
@@ -121,16 +137,26 @@ impl Book {
 		self.close_every_doubt();
 		if !self.tally.is_whole() {
 			self.changed_list.push(Changed::Signal);
+			self.tell_parts(&Unseen::NotFollowed(LOST_CALL.to_owned()));
 		}
+		let (after_mark, part_list) = self
+			.partition
+			.map_or_else(Default::default, Partition::into_list);
 		Notes {
+			after_mark,
 			call_count: self.call_count,
 			changed_list: self.changed_list,
 			ended_list: self.ended_list,
+			part_list,
 		}
 	}
 
 	pub(crate) const fn is_lost(&self) -> bool {
 		self.is_lost
+	}
+
+	pub(crate) fn kin_of(&mut self, thread: u32) -> Option<(u32, u32)> {
+		self.partition.as_mut()?.kin_of(thread)
 	}
 
 	pub(crate) fn line_alone(&mut self, found: &Notification) -> u64 {
@@ -149,24 +175,44 @@ impl Book {
 		Some(line)
 	}
 
-	pub(crate) fn look_again(&mut self, found: &Notification) {
-		let one = Underway {
-			number: found.number,
-			thread: found.thread,
-		};
-		self.underway_map.look(one);
+	pub(crate) fn look_again(
+		&mut self,
+		found: &Notification,
+		seen_list: Option<Arc<[Finding]>>,
+		way: CountWay,
+		line: u64,
+	) {
+		self.underway_map.look(Underway::of(found));
+		if let (Some(known), Some(finding_list)) = (&mut self.partition, seen_list) {
+			let call = PartCall {
+				finding_list,
+				is_repeated: true,
+				line,
+				one: Underway::of(found),
+				start: None,
+				way,
+			};
+			let _home = known.note(call, &self.doubt_list);
+		}
 	}
 
 	pub(crate) fn lose(&mut self, reason: String) {
 		self.is_lost = true;
-		self.journal
-			.page()
-			.run_log
-			.unseen(Unseen::NotFollowed(reason));
+		self.tell_everybody(Unseen::NotFollowed(reason));
 	}
 
 	pub(crate) fn lose_call(&mut self, id: u64) {
 		self.tally.lose(id);
+	}
+
+	pub(crate) fn mark(&mut self, found: &Notification) {
+		let line = self.line_alone(found);
+		let over_list = self.doubt_list.over_list();
+		let settled_list = self.doubt_list.close_passed(&over_list);
+		self.settle(settled_list);
+		if let Some(known) = &mut self.partition {
+			known.mark(line, &self.doubt_list);
+		}
 	}
 
 	pub(crate) fn meet_the_end(&mut self, found: &Notification) {
@@ -178,6 +224,7 @@ impl Book {
 	pub(crate) fn new(
 		command: u32,
 		is_restricted: bool,
+		division: &Division,
 		journal: Journal,
 		session_set: SessionSet,
 	) -> Self {
@@ -190,21 +237,61 @@ impl Book {
 			is_lost: false,
 			is_restricted,
 			journal,
+			partition: Partition::new(command, division),
 			tally: Tally::default(),
 			underway_map: UnderwayMap::default(),
 		}
 	}
 
-	pub(crate) fn note(&mut self, found: &Notification, finding_list: Vec<Finding>, line: u64) {
-		let one = Underway {
-			number: found.number,
-			thread: found.thread,
-		};
-		self.underway_map.add(one, &finding_list);
+	pub(crate) fn note(&mut self, call: NotedCall) {
+		self.underway_map.add(call.one, &call.finding_list);
+		let home = self
+			.partition
+			.as_mut()
+			.map(|known| known.note(PartCall::from(&call), &self.doubt_list));
 		let journal = self.journal.clone();
 		let mut page = journal.page();
-		for finding in finding_list {
-			self.apply(finding, found.thread, line, &mut page);
+		for finding in call.finding_list {
+			self.apply(finding, call.one, call.line, &mut page);
+		}
+		if let Some(known) = home {
+			self.doubt_list
+				.count_for(&known.shared_by, &known.part_list);
+		}
+	}
+
+	pub(crate) fn pass(&mut self, found: &Notification) {
+		let _line = self.arrived(found);
+	}
+
+	pub(crate) fn prepare_a_cut(&mut self, thread: u32) {
+		if let Some(known) = &mut self.partition {
+			known.prepare_a_cut(thread);
+		}
+	}
+
+	fn settle(&mut self, settled_list: Vec<Settled>) {
+		let mut page = self.journal.page();
+		for settled in settled_list {
+			for action in &settled.action_list {
+				let child_list = page.run_log.child_list(action);
+				if let Some(known) = &mut self.partition {
+					known.done(&settled, action, &child_list);
+				}
+				page.run_log
+					.done_with(action.clone(), settled.line, &child_list);
+			}
+		}
+	}
+
+	pub(crate) fn tell_everybody(&mut self, unseen: Unseen) {
+		self.tell_parts(&unseen);
+		self.journal.page().run_log.unseen(unseen);
+	}
+
+	pub(crate) fn tell_parts(&mut self, unseen: &Unseen) {
+		if let Some(known) = &mut self.partition {
+			known.tell_everybody(unseen);
 		}
 	}
 }

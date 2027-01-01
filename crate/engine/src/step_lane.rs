@@ -1,26 +1,24 @@
 use std::cell::RefCell;
 use std::ffi::{OsStr, OsString};
-use std::mem;
 use std::os::unix::ffi::OsStrExt as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use capture::{Call, Captured, LocalFuture, Step, StepEnd, StepRunner};
+use capture::{Call, LocalFuture, Step, StepEnd, StepRunner};
 use pipeline::StopSignal;
-use proc::{BoundedRun, End, Leftover, RunBound, RunHook, RunStop, SpawnErrorKind};
+use proc::{BoundedRun, Leftover, RunStop};
 use rust::BuiltUnitSet;
-use trace::Supervised;
-use ui::{ChildLine, Label};
+use trace::{Cut, PartStep, PartedEnd, Supervised, TracedStep};
+use ui::Label;
 
-use crate::brief_helper::BriefHelper;
-use crate::call_program::call_program;
 use crate::check_job::JOB_VARIABLE;
 use crate::check_run::CheckRun;
 use crate::interpreter::LostInterpreter;
+use crate::lane_run::LaneRun;
+use crate::part_end::part_list_after;
 use crate::program_path::{ProgramFound, ProgramSearch};
-use crate::report_wait::ReportWait;
 use crate::slot_holding::SlotHolding;
-use crate::step_end::{end_text, step_end};
+use crate::step_end::end_text;
 use crate::step_record::StepRecord;
 use crate::stopwatch::Stopwatch;
 use crate::trace_report::TraceReport;
@@ -48,83 +46,13 @@ pub(crate) struct StepLane<'run> {
 }
 
 impl<'run> StepLane<'run> {
-	fn bounded<'step>(
-		&'step self,
-		step: &'step Step<'step>,
-		limit: Duration,
-	) -> LocalFuture<'step, Option<BoundedRun>> {
-		Box::pin(async move {
-			let call = self.widened(step.call.clone());
-			let supervised = self.tracer.map(Tracer::expect);
-			let word_list = self.word_list(supervised.as_ref());
-			let brief_helper = BriefHelper::default();
-			let spawned = |leader| brief_helper.follow(leader);
-			let session_list = || {
-				brief_helper.look();
-				supervised.as_ref().map_or_default(Supervised::session_list)
-			};
-			let line = |line: &ChildLine| {
-				if let Some(told) = step.line {
-					told(&String::from_utf8_lossy(line.as_bytes()));
-				}
-			};
-			let bound = RunBound {
-				ends_leftover: true,
-				hook: RunHook {
-					line: &line,
-					spawned: &spawned,
-					..RunHook::default()
-				},
-				limit: Some(limit),
-				session_list: Some(&session_list),
-				stopped: Some(Box::pin(self.stop.stopped())),
-				..RunBound::default()
-			};
-			let program = call_program(&call).tell_launcher(word_list);
-			let running = self.stopwatch.running();
-			let ended = self
-				.run
-				.session
-				.run_bounded(self.label(step.label), None, program, bound)
-				.await;
-			drop(running);
-			let was_cut = ended.as_ref().map_or(true, |run| run.stop.is_some());
-			if let Some(known) = supervised {
-				self.keep_report(known, was_cut).await;
-			}
-			let mut run = ended.ok()?;
-			let left_list = brief_helper.without(mem::take(&mut run.leftover_list));
-			self.leftover_list.borrow_mut().extend(left_list);
-			Some(run)
-		})
-	}
-
 	pub(crate) fn is_stopped(&self) -> bool {
 		self.stop.is_stopped()
 			|| self.run.is_failed_fast.get()
 			|| self.run.session.proceed().is_err()
 	}
 
-	fn keep_report(&self, supervised: Supervised, was_cut: bool) -> LocalFuture<'_, ()> {
-		Box::pin(async move {
-			let wait = ReportWait {
-				clock: self.run.session.clock(),
-				stop: self.stop,
-				was_cut,
-			};
-			let Ok(mut report) = wait.report(supervised).await else {
-				return self.trace_report.borrow_mut().lose();
-			};
-			let ended_list = report.ended_list.drain(..).map(|ended| Leftover {
-				name: ended.name,
-				pid: ended.process,
-			});
-			self.leftover_list.borrow_mut().extend(ended_list);
-			self.trace_report.borrow_mut().add(report, was_cut);
-		})
-	}
-
-	fn keep_unit_set(&self, run: &BoundedRun) {
+	pub(crate) fn keep_unit_set(&self, run: &BoundedRun) {
 		let Some(found) = BuiltUnitSet::of(&run.finished.stdout) else {
 			return;
 		};
@@ -134,7 +62,7 @@ impl<'run> StepLane<'run> {
 			.add(found);
 	}
 
-	fn label(&self, label: &str) -> Label {
+	pub(crate) fn label(&self, label: &str) -> Label {
 		let is_own = label
 			.strip_prefix(self.name)
 			.is_some_and(|rest| rest.is_empty() || rest.starts_with('.'));
@@ -176,7 +104,7 @@ impl<'run> StepLane<'run> {
 			.any(|record| record.is_over_limit)
 	}
 
-	fn record(&self, call: &Call, duration: Duration, run: &BoundedRun) {
+	pub(crate) fn record(&self, call: &Call, duration: Duration, run: &BoundedRun) {
 		self.record_list.borrow_mut().push(StepRecord {
 			argv: text_of(&call.argv()),
 			duration,
@@ -186,7 +114,7 @@ impl<'run> StepLane<'run> {
 		});
 	}
 
-	fn refusal(&self, call: &Call) -> Option<String> {
+	pub(crate) fn refusal(&self, call: &Call) -> Option<String> {
 		let search_path = search_path(call);
 		let argv = call.argv();
 		let program = ProgramSearch {
@@ -212,40 +140,14 @@ impl<'run> StepLane<'run> {
 		}
 	}
 
-	fn started<'step>(&'step self, step: Step<'step>) -> LocalFuture<'step, StepEnd> {
-		Box::pin(async move {
-			if let Some(cause) = self.refusal(&step.call) {
-				return StepEnd::NotStarted(cause);
-			}
-			let limit = self.stopwatch.remaining();
-			if limit.is_zero() {
-				return StepEnd::TimedOut(Captured::default());
-			}
-			let clock = self.run.session.clock();
-			let begun = clock.elapsed();
-			let Some(run) = self.bounded(&step, limit).await else {
-				return StepEnd::Stopped;
-			};
-			self.record(&step.call, clock.elapsed().saturating_sub(begun), &run);
-			self.keep_unit_set(&run);
-			if self.is_stopped() {
-				return StepEnd::Stopped;
-			}
-			if run.finished.end == End::SpawnFailed(SpawnErrorKind::Other) {
-				drop(self.refused.replace(Some(Refused::BySystem)));
-			}
-			step_end(&run)
-		})
-	}
-
-	fn widened(&self, call: Call) -> Call {
+	pub(crate) fn widened(&self, call: Call) -> Call {
 		match self.slot {
 			Some(holding) => call.env(JOB_VARIABLE, self.run.slot.widened(holding).to_string()),
 			None => call,
 		}
 	}
 
-	fn word_list(&self, supervised: Option<&Supervised>) -> Vec<OsString> {
+	pub(crate) fn word_list(&self, supervised: Option<&Supervised>) -> Vec<OsString> {
 		self.run
 			.host
 			.lowered_limit()
@@ -260,7 +162,28 @@ impl StepRunner for StepLane<'_> {
 		if self.is_stopped() {
 			return Box::pin(async { StepEnd::Stopped });
 		}
-		self.started(step)
+		Box::pin(async { LaneRun::new(self, None).ended(step).await })
+	}
+}
+
+impl TracedStep for StepLane<'_> {
+	fn run_in_parts<'run>(&'run self, step: PartStep<'run>) -> LocalFuture<'run, PartedEnd> {
+		Box::pin(async move {
+			let cut = Cut {
+				document_folder: step.document_folder.map(Path::to_path_buf),
+				start_rule: step.start_rule,
+			};
+			if self.is_stopped() {
+				return PartedEnd {
+					end: StepEnd::Stopped,
+					part_list: Vec::new(),
+				};
+			}
+			let run = LaneRun::new(self, Some(cut));
+			let end = run.ended(step.step).await;
+			let part_list = part_list_after(run.part_list.into_inner(), &end);
+			PartedEnd { end, part_list }
+		})
 	}
 }
 

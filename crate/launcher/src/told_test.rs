@@ -5,10 +5,10 @@ use std::path::Path;
 use crate::order::Order;
 use crate::told::Told;
 
-#[test]
-fn limit_of_open_files_goes_before_the_order() {
+fn assert_limit_goes_before(is_marked: bool) {
 	let order = Order {
 		folder: Path::new("/a b"),
+		is_marked,
 		unit: 3,
 	};
 	let with_limit: Vec<OsString> = iter::once(OsString::from("1024"))
@@ -24,4 +24,10 @@ fn limit_of_open_files_goes_before_the_order() {
 		assert_eq!(told.file_limit, file_limit.map(AsRef::as_ref));
 		assert_eq!(told.order, expected, "{word_list:?}");
 	}
+}
+
+#[test]
+fn limit_of_open_files_goes_before_the_order() {
+	assert_limit_goes_before(false);
+	assert_limit_goes_before(true);
 }

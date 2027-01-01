@@ -1,3 +1,4 @@
+use std::fs;
 use std::io;
 
 use launcher::{Follow, Place};
@@ -9,12 +10,13 @@ use crate::interpreter::interpreter_name;
 use crate::path_use::Moment;
 use crate::watch::caller::Caller;
 use crate::watch::changed::Changed;
-use crate::watch::finding::Finding;
+use crate::watch::finding::{Finding, Listing};
 use crate::watch::target::Target;
 use crate::watch::thing::{Thing, stamp_at};
 
 const CAPABILITY: &str = "security.capability";
 const LONGEST_CHAIN: usize = 6;
+const POSITION: &str = "pos:";
 
 pub(crate) fn entered(caller: &mut Caller<'_>, place: Place) -> io::Result<()> {
 	if let Some(mut target) = caller.target(place, true)? {
@@ -84,9 +86,31 @@ pub(crate) fn listed(caller: &mut Caller<'_>) -> io::Result<()> {
 		if let Some(stamp) = stamp_at(&folder) {
 			caller.tell(Finding::Seen(folder.clone(), stamp));
 		}
+		if caller.part_view.is_some() {
+			let descriptor = caller.descriptor(0);
+			caller.tell(Finding::Listed(Listing {
+				descriptor,
+				folder: folder.clone(),
+				is_begun: is_at_the_start(caller.thread, descriptor),
+			}));
+		}
 		caller.note(folder, Moment::List, true);
 	}
 	Ok(())
+}
+
+fn is_at_the_start(thread: u32, descriptor: i32) -> bool {
+	fs::read_to_string(format!("/proc/{thread}/fdinfo/{descriptor}"))
+		.ok()
+		.and_then(|text| {
+			text.lines()
+				.next()?
+				.strip_prefix(POSITION)?
+				.trim()
+				.parse()
+				.ok()
+		})
+		.is_none_or(|position: u64| position == 0)
 }
 
 pub(crate) fn looked(caller: &mut Caller<'_>, place: Place, follow: Follow) -> io::Result<()> {

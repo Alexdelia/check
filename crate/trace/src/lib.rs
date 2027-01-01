@@ -63,6 +63,10 @@ mod other_root_test;
 mod own_answer_test;
 #[cfg(test)]
 mod parent_step_test;
+mod part;
+mod part_log;
+#[cfg(test)]
+mod part_test;
 mod path_log;
 mod path_use;
 mod place;
@@ -116,6 +120,9 @@ mod test_support;
 #[cfg(test)]
 mod touch_test;
 mod trace_text;
+mod traced_step;
+#[cfg(test)]
+mod traced_step_test;
 mod tracer;
 #[cfg(test)]
 mod tracer_test;
@@ -144,6 +151,7 @@ pub use changed_input::changed_input;
 pub use environment_part::EnvironmentPart;
 pub use launcher::{Reason, probe};
 pub use listing::listing_hash;
+pub use part::{LookCount, Part};
 pub use place::Place;
 pub use project_root::ProjectRoot;
 pub use recorded_input::RecordedInput;
@@ -152,7 +160,11 @@ pub use repository::is_repository_place;
 pub use role::Role;
 pub use stamp_table::StampTable;
 pub use trace_text::Trace;
+pub use traced_step::{PartStep, PartedEnd, TracedStep};
 pub use tracer::tracer_argument_list;
 pub use unseen::Unseen;
 pub use used_path::{UsedPath, used_list};
-pub use watch::{Changed, Ended, Ending, Journal, KEPT_FILE_COUNT, Report, Supervised, Supervisor};
+pub use watch::{
+	Changed, Cut, Ended, Ending, Journal, KEPT_FILE_COUNT, ProgramStart, Report, StartRule,
+	Supervised, Supervisor,
+};

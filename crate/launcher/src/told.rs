@@ -15,14 +15,17 @@ impl<'word> Told<'word> {
 				file_limit: Some(limit),
 				order: None,
 			},
-			[limit, rest @ ..] if rest.len() == Order::LENGTH => Self {
-				file_limit: Some(limit),
-				order: Order::read(rest),
-			},
-			_ => Self {
-				file_limit: None,
-				order: Order::read(word_list),
-			},
+			[limit, rest @ ..] => Order::read(word_list).map_or_else(
+				|| Self {
+					file_limit: Some(limit),
+					order: Order::read(rest),
+				},
+				|order| Self {
+					file_limit: None,
+					order: Some(order),
+				},
+			),
+			[] => Self::default(),
 		}
 	}
 }

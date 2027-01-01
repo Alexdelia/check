@@ -8,11 +8,22 @@ use crate::watch::changed::Changed;
 use crate::watch::doubt::Doubt;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Listing {
+	pub descriptor: i32,
+	pub folder: Vec<u8>,
+	pub is_begun: bool,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Finding {
 	Changed(Changed),
+	Counted(Vec<u8>),
+	Document(Vec<u8>),
 	Done(Action),
 	Doubt(Doubt),
 	Folder(Vec<u8>),
+	HandedOver(Vec<u8>, Stamp),
+	Listed(Listing),
 	Named(Vec<u8>, FirstUse),
 	NewSession(u32),
 	OtherView(&'static str),
@@ -26,8 +37,10 @@ impl Finding {
 		let Self::Done(action) = self else {
 			return false;
 		};
-		[false, true]
-			.map(|follows| ActionKind::Note { follows, moment })
-			.contains(&action.kind)
+		matches!(action.kind, ActionKind::Note(known, _) if known == moment)
+	}
+
+	pub(crate) fn unseen_behind(name: &str) -> Unseen {
+		Unseen::NotFollowed(format!("`{name}` changed what a path means"))
 	}
 }

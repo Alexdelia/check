@@ -8,6 +8,7 @@ use crate::watch::mapping::is_mapped;
 
 const ADDRESS: u64 = 0x00ff_ffff_ffff_ffff;
 const LONGEST_PATH: usize = 4096;
+const LONGEST_WORD: usize = 0x0002_0000;
 pub(crate) const MOST_OPEN: usize = 8;
 const SHORT_PATH: usize = 512;
 
@@ -73,7 +74,16 @@ impl Memory {
 	}
 
 	pub(crate) fn text(&mut self, thread: u32, address: u64) -> io::Result<Option<Vec<u8>>> {
-		for length in [SHORT_PATH, LONGEST_PATH] {
+		self.text_within(thread, address, &[SHORT_PATH, LONGEST_PATH])
+	}
+
+	fn text_within(
+		&mut self,
+		thread: u32,
+		address: u64,
+		length_list: &[usize],
+	) -> io::Result<Option<Vec<u8>>> {
+		for length in length_list.iter().copied() {
 			let mut found = self.read(thread, address, length)?;
 			if let Some(end) = found.iter().position(|byte| *byte == 0) {
 				found.truncate(end);
@@ -97,6 +107,10 @@ impl Memory {
 			refused_after(&found, thread, address)?;
 		}
 		Ok(found)
+	}
+
+	pub(crate) fn word(&mut self, thread: u32, address: u64) -> io::Result<Option<Vec<u8>>> {
+		self.text_within(thread, address, &[SHORT_PATH, LONGEST_PATH, LONGEST_WORD])
 	}
 }
 

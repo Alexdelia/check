@@ -6,18 +6,22 @@ use listener::{MARK, Notification};
 use rustix::fs::OFlags;
 
 use crate::byte_path::{has_parent_step, is_absolute, joined};
+use crate::part_log::CountWay;
 use crate::unseen::Unseen;
 use crate::watch::caller::{Caller, WORKING_FOLDER, descriptor_of, place_link};
+use crate::watch::cut::PartView;
 use crate::watch::door::folder_behind;
 use crate::watch::finding::Finding;
 use crate::watch::known_look::{Look, LookWay};
 use crate::watch::memory::Memory;
+use crate::watch::program::Program;
 use crate::watch::understanding::understood;
 
 const CHANGES: OFlags = OFlags::CREATE
 	.union(OFlags::RDWR)
 	.union(OFlags::TRUNC)
 	.union(OFlags::WRONLY);
+const READS_NO_FILE: OFlags = OFlags::DIRECTORY.union(OFlags::PATH).union(OFlags::WRONLY);
 const OWN_LIST: [&[u8]; 3] = [b"/dev", b"/proc", b"//"];
 
 #[derive(Clone, Copy, Debug)]
@@ -28,19 +32,66 @@ pub(crate) struct Question {
 }
 
 impl Question {
-	fn deed(&self) -> Option<Deed> {
-		self.call.map(Call::deed)
-	}
-
-	pub(crate) fn finding_list(&self, memory: &mut Memory, is_blind: bool) -> Vec<Finding> {
-		let mut caller = Caller {
+	fn caller<'memory>(
+		&self,
+		memory: &'memory mut Memory,
+		part_view: Option<&'memory PartView>,
+		is_blind: bool,
+	) -> Caller<'memory> {
+		Caller {
 			argument_list: self.found.argument_list,
 			finding_list: Vec::new(),
 			is_blind,
 			is_short: self.architecture == Some(Architecture::I386),
 			memory,
+			part_view,
 			thread: self.found.thread,
-		};
+		}
+	}
+
+	pub(crate) fn count_way(&self) -> CountWay {
+		match self.deed() {
+			Some(
+				Deed::Execute(..) | Deed::HardLink(..) | Deed::Open(_, OpenFlag::Structure(_)),
+			) => CountWay::Open,
+			Some(Deed::List) => CountWay::List,
+			Some(Deed::Open(_, OpenFlag::Argument(at))) => {
+				let flag = self
+					.found
+					.argument_list
+					.get(at)
+					.copied()
+					.unwrap_or_default();
+				if flag & u64::from(READS_NO_FILE.bits()) == 0 {
+					CountWay::Open
+				} else {
+					CountWay::Look
+				}
+			}
+			_ => CountWay::Look,
+		}
+	}
+
+	fn deed(&self) -> Option<Deed> {
+		self.call.map(Call::deed)
+	}
+
+	pub(crate) fn error_text(&self, memory: &mut Memory, length: usize) -> Option<Vec<u8>> {
+		if self.deed() != Some(Deed::WriteError) {
+			return None;
+		}
+		let [_, address, given, ..] = self.found.argument_list;
+		let is_long_enough = usize::try_from(given).is_ok_and(|size| size >= length);
+		is_long_enough.then(|| memory.whole(self.found.thread, address, length).ok())?
+	}
+
+	pub(crate) fn finding_list(
+		&self,
+		memory: &mut Memory,
+		part_view: Option<&PartView>,
+		is_blind: bool,
+	) -> Vec<Finding> {
+		let mut caller = self.caller(memory, part_view, is_blind);
 		let answer = self.call.map_or_else(
 			|| Err(ErrorKind::Unsupported.into()),
 			|known| understood(&mut caller, known),
@@ -54,6 +105,10 @@ impl Question {
 
 	pub(crate) const fn found(&self) -> &Notification {
 		&self.found
+	}
+
+	pub(crate) fn is_error_text(&self) -> bool {
+		self.deed() == Some(Deed::WriteError)
 	}
 
 	pub(crate) fn is_execution(&self) -> bool {
@@ -100,6 +155,13 @@ impl Question {
 		let is_same_for_all =
 			!OWN_LIST.iter().any(|own| whole.starts_with(own)) && !has_parent_step(&whole);
 		is_same_for_all.then_some(Look { folder, path, way })
+	}
+
+	pub(crate) fn program(&self, memory: &mut Memory) -> io::Result<Program> {
+		let Some(Deed::Execute(place, _)) = self.deed() else {
+			return Err(ErrorKind::Unsupported.into());
+		};
+		Program::started_by(&mut self.caller(memory, None, false), place)
 	}
 }
 

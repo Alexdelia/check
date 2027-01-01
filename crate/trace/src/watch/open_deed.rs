@@ -103,6 +103,7 @@ fn created(caller: &mut Caller<'_>, target: &Target, wish: Wish) -> io::Result<(
 		return Ok(());
 	};
 	caller.tell(Finding::Folder(parent_folder(&real)));
+	tell_document(caller, &real, wish);
 	let mut name_list = vec![target.name()];
 	let mut done = Vec::new();
 	if real != target.path {
@@ -133,6 +134,7 @@ fn found(caller: &mut Caller<'_>, target: &Target, thing: &Thing, wish: Wish) {
 	}
 	if let Some(real) = &thing.real {
 		caller.tell(Finding::Folder(parent_folder(real)));
+		tell_document(caller, real, wish);
 	}
 	let done = action_list(target, moment_list(wish.flag), wish.follows());
 	if !wish.flag.contains(OFlags::TRUNC) || wish.flag.contains(NOT_OPENED) {
@@ -200,4 +202,14 @@ pub(crate) fn opened(caller: &mut Caller<'_>, place: Place, given: OpenFlag) -> 
 		}
 	}
 	Ok(())
+}
+
+fn tell_document(caller: &mut Caller<'_>, real: &[u8], wish: Wish) {
+	if let Some(name) = caller
+		.part_view
+		.filter(|_| wish.writes() && !wish.flag.contains(NOT_OPENED))
+		.and_then(|view| view.document_name(real))
+	{
+		caller.tell(Finding::Document(name));
+	}
 }

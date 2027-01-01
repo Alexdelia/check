@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use capture::{LocalFuture, on_thread};
 use plan::{PlanState, PlannedCheck};
-use trace::{Journal, Reason, Supervised, Supervisor, Trace, probe};
+use trace::{Cut, Journal, Reason, Supervised, Supervisor, Trace, probe};
 
 use crate::attempt::TraceWish;
 use crate::check_end::Warning;
@@ -38,8 +38,11 @@ pub(crate) enum RunTrace {
 }
 
 impl Tracer {
-	pub(crate) fn expect(&self) -> Supervised {
-		self.supervisor.expect(&self.journal)
+	pub(crate) fn expect(&self, cut: Option<Cut>) -> Supervised {
+		cut.map_or_else(
+			|| self.supervisor.expect(&self.journal),
+			|known| self.supervisor.expect_in_parts(&self.journal, known),
+		)
 	}
 }
 

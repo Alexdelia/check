@@ -16,7 +16,7 @@ fn this_machine_can_trace_and_the_probe_leaves_nothing_behind() {
 #[test]
 fn process_under_a_listener_says_so() {
 	let answer = thread::spawn(|| {
-		let listener = filtered().unwrap();
+		let listener = filtered(false).unwrap();
 		let served = thread::spawn(move || {
 			while let Ok(found) = listener.receive() {
 				listener.go_on(found.id).unwrap();

@@ -13,6 +13,7 @@ use rustix::process::{getpid, set_child_subreaper};
 
 use crate::watch::allowance::Allowance;
 use crate::watch::bell::Bell;
+use crate::watch::cut::{Cut, Division};
 use crate::watch::ending::Ending;
 use crate::watch::guard_post::GuardPost;
 use crate::watch::journal::Journal;
@@ -57,11 +58,17 @@ struct Room {
 impl Supervisor {
 	#[must_use]
 	pub fn expect(&self, journal: &Journal) -> Supervised {
+		self.expect_divided(journal, Division::default())
+	}
+
+	fn expect_divided(&self, journal: &Journal, division: Division) -> Supervised {
 		let unit = self.next_unit.fetch_add(1, Ordering::Relaxed);
 		let (sender, receiver) = channel();
 		let ending = Ending::default();
 		let session_set = SessionSet::guarded_by(Arc::clone(&self.room.guard_post));
+		let is_marked = division.mark.is_some();
 		let expected = Expected {
+			division,
 			ending: ending.clone(),
 			journal: journal.clone(),
 			sender,
@@ -70,6 +77,7 @@ impl Supervisor {
 		drop(self.room.expected().insert(unit, expected));
 		let order = Order {
 			folder: &self.folder,
+			is_marked,
 			unit,
 		};
 		Supervised::new(
@@ -80,6 +88,24 @@ impl Supervisor {
 			unit,
 			order.word_list(),
 		)
+	}
+
+	#[must_use]
+	pub fn expect_in_parts(&self, journal: &Journal, cut: Cut) -> Supervised {
+		let division = Division {
+			cut: Some(cut),
+			mark: None,
+		};
+		self.expect_divided(journal, division)
+	}
+
+	#[must_use]
+	pub fn expect_marked(&self, journal: &Journal, mark: &[u8]) -> Supervised {
+		let division = Division {
+			cut: None,
+			mark: (!mark.is_empty()).then(|| mark.to_vec()),
+		};
+		self.expect_divided(journal, division)
 	}
 
 	pub fn open(folder: &Path, kept_file_count: usize) -> io::Result<Self> {

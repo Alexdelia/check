@@ -1,4 +1,4 @@
-use trace::Changed;
+use trace::{Changed, Cut};
 
 use crate::project::Project;
 use crate::rare_way::project;
@@ -17,6 +17,20 @@ fn look_that_a_signal_took_away_is_told() {
 		assert_eq!(captured.code, Some(HAS_LOST_A_LOOK), "{captured:?}");
 		assert_eq!(project.report().changed_list, [Changed::Signal]);
 	}
+}
+
+#[test]
+fn part_that_lost_a_look_is_not_complete() {
+	let (project, program) = project();
+	let (captured, report) = project.watched_as(
+		|supervisor, journal| supervisor.expect_in_parts(journal, Cut::default()),
+		&program,
+		&["interrupted"],
+	);
+	assert_eq!(captured.code, Some(HAS_LOST_A_LOOK), "{captured:?}");
+	assert_eq!(report.part_list.len(), 1);
+	assert!(!report.part_list[0].is_complete());
+	assert!(report.part_list[0].look_map.is_empty());
 }
 
 #[test]

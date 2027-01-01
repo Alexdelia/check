@@ -3,9 +3,9 @@ use std::mem;
 use tree::Stamp;
 
 use crate::action::Action;
-use crate::run_log::RunLog;
 use crate::watch::listening::Door;
-use crate::watch::process_state::is_alive;
+use crate::watch::part_arena::PartId;
+use crate::watch::process_state::{Underway, is_alive, may_be_under_way};
 use crate::watch::thing::stamp_at;
 
 const FEW: usize = 4;
@@ -22,9 +22,17 @@ pub(crate) struct DoubtList(Vec<Open>);
 
 #[derive(Debug)]
 struct Open {
+	call: Underway,
 	doubt: Doubt,
 	line: u64,
-	thread: u32,
+	part_list: Vec<PartId>,
+}
+
+#[derive(Debug)]
+pub(crate) struct Settled {
+	pub action_list: Vec<Action>,
+	pub line: u64,
+	pub part_list: Vec<PartId>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -37,15 +45,17 @@ pub(crate) enum Sign {
 }
 
 impl DoubtList {
-	pub(crate) fn add(&mut self, doubt: Doubt, thread: u32, line: u64) {
+	pub(crate) fn add(&mut self, doubt: Doubt, call: Underway, line: u64) {
 		self.0.push(Open {
+			call,
 			doubt,
 			line,
-			thread,
+			part_list: Vec::new(),
 		});
 	}
 
-	fn close(&mut self, is_over: impl Fn(&Open) -> bool, run_log: &mut RunLog) {
+	fn close(&mut self, is_over: impl Fn(&Open) -> bool) -> Vec<Settled> {
+		let mut settled_list = Vec::new();
 		for open in mem::take(&mut self.0) {
 			let action_list = if open.doubt.sign.is_seen() {
 				open.doubt.done
@@ -55,32 +65,52 @@ impl DoubtList {
 				self.0.push(open);
 				continue;
 			};
-			for action in action_list {
-				run_log.done(action, open.line);
+			settled_list.push(Settled {
+				action_list,
+				line: open.line,
+				part_list: open.part_list,
+			});
+		}
+		settled_list
+	}
+
+	pub(crate) fn close_all(&mut self) -> Vec<Settled> {
+		self.close(|_| true)
+	}
+
+	pub(crate) fn close_before(&mut self, thread: u32) -> Vec<Settled> {
+		let are_many = self.0.len() > FEW;
+		self.close(|open| open.call.thread == thread || (are_many && !is_alive(open.call.thread)))
+	}
+
+	pub(crate) fn close_passed(&mut self, thread_list: &[u32]) -> Vec<Settled> {
+		self.close(|open| thread_list.contains(&open.call.thread))
+	}
+
+	pub(crate) fn count_for(&mut self, thread_list: &[u32], part_list: &[PartId]) {
+		for open in &mut self.0 {
+			if thread_list.contains(&open.call.thread) {
+				open.part_list.extend(part_list);
 			}
 		}
-	}
-
-	pub(crate) fn close_all(&mut self, run_log: &mut RunLog) {
-		self.close(|_| true, run_log);
-	}
-
-	pub(crate) fn close_before(&mut self, thread: u32, run_log: &mut RunLog) {
-		let are_many = self.0.len() > FEW;
-		self.close(
-			|open| open.thread == thread || (are_many && !is_alive(open.thread)),
-			run_log,
-		);
-	}
-
-	pub(crate) fn close_passed(&mut self, thread_list: &[u32], run_log: &mut RunLog) {
-		self.close(|open| thread_list.contains(&open.thread), run_log);
 	}
 
 	pub(crate) fn has_happened(&self, thread: u32) -> bool {
 		self.0
 			.iter()
-			.any(|open| open.thread == thread && open.doubt.sign.is_seen())
+			.any(|open| open.call.thread == thread && open.doubt.sign.is_seen())
+	}
+
+	pub(crate) fn holds(&self, thread: u32) -> bool {
+		self.0.iter().any(|open| open.call.thread == thread)
+	}
+
+	pub(crate) fn over_list(&self) -> Vec<u32> {
+		self.0
+			.iter()
+			.filter(|open| !may_be_under_way(open.call))
+			.map(|open| open.call.thread)
+			.collect()
 	}
 
 	pub(crate) fn postpone(&mut self, line: u64) {

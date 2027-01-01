@@ -72,6 +72,7 @@ mod judged_listing;
 mod kept;
 mod kept_hook;
 mod known_failure;
+mod lane_run;
 mod leader_start;
 #[cfg(test)]
 mod leader_start_test;
@@ -99,6 +100,9 @@ mod open_file_test;
 mod opened;
 mod outside_start;
 mod package_memory;
+mod part_end;
+#[cfg(test)]
+mod part_end_test;
 mod patience;
 #[cfg(test)]
 mod patience_test;

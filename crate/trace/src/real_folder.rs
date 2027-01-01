@@ -5,7 +5,7 @@ use crate::byte_path::{SEPARATOR, parent};
 
 const PARENT_STEP: &[u8] = b"/..";
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct RealFolderSet {
 	known_set: BTreeSet<Vec<u8>>,
 }
@@ -32,6 +32,10 @@ impl RealFolderSet {
 		if !folder.is_empty() && !self.known_set.contains(folder) {
 			let _: bool = self.known_set.insert(folder.to_vec());
 		}
+	}
+
+	pub(crate) fn merge(&mut self, other: Self) {
+		self.known_set.extend(other.known_set);
 	}
 
 	pub(crate) fn reduced(&self, path: Vec<u8>) -> Vec<u8> {

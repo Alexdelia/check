@@ -5,6 +5,7 @@ use listener::{Machine, Rule};
 use crate::call::Call;
 use crate::change_call::CHANGE_LIST;
 use crate::look_call::LOOK_LIST;
+use crate::mark_call::MARK_LIST;
 use crate::side_call::SIDE_LIST;
 
 const FOREIGN_FROM: u32 = 0x4000_0000;
@@ -19,7 +20,7 @@ pub enum Architecture {
 impl Architecture {
 	#[must_use]
 	pub fn call(self, number: u32) -> Option<&'static Call> {
-		call_list().find(|call| call.number(self) == Some(number))
+		call_list(true).find(|call| call.number(self) == Some(number))
 	}
 
 	const fn code(self) -> u32 {
@@ -43,11 +44,11 @@ impl Architecture {
 		}
 	}
 
-	fn machine(self) -> Machine {
+	fn machine(self, is_marked: bool) -> Machine {
 		Machine {
 			architecture: self.code(),
 			foreign_from: FOREIGN_FROM,
-			rule_list: call_list()
+			rule_list: call_list(is_marked)
 				.filter_map(|call| {
 					call.number(self).map(|number| Rule {
 						condition: call.deed().condition(),
@@ -66,14 +67,19 @@ impl Architecture {
 	}
 }
 
-pub(crate) fn call_list() -> impl Iterator<Item = &'static Call> {
-	LOOK_LIST.iter().chain(&CHANGE_LIST).chain(&SIDE_LIST)
+pub(crate) fn call_list(is_marked: bool) -> impl Iterator<Item = &'static Call> {
+	let mark_list: &[Call] = if is_marked { &MARK_LIST } else { &[] };
+	LOOK_LIST
+		.iter()
+		.chain(&CHANGE_LIST)
+		.chain(&SIDE_LIST)
+		.chain(mark_list)
 }
 
-pub(crate) fn machine_list(architecture_list: &[Architecture]) -> Vec<Machine> {
+pub(crate) fn machine_list(architecture_list: &[Architecture], is_marked: bool) -> Vec<Machine> {
 	architecture_list
 		.iter()
 		.copied()
-		.map(Architecture::machine)
+		.map(|architecture| architecture.machine(is_marked))
 		.collect()
 }

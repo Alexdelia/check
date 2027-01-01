@@ -9,6 +9,7 @@ const KNOWN: KnownSession = KnownSession {
 const fn row(number: u32, session: u32, start: u64) -> ProcessRow {
 	ProcessRow {
 		has_ended: false,
+		image: [0; 3],
 		number,
 		parent: 1,
 		session,

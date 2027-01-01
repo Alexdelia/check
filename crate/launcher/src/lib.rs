@@ -16,6 +16,7 @@ mod known_session;
 mod known_session_test;
 mod letter_box;
 mod look_call;
+mod mark_call;
 mod meeting;
 #[cfg(test)]
 mod meeting_test;
