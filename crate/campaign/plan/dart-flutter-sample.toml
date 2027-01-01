@@ -1,0 +1,27 @@
+folder = "../sample/flutter"
+home_state = [".config", ".dart-tool", ".dartServer", ".flutter", ".pub-cache"]
+image = "flutter"
+prepare = [["flutter", "pub", "get"]]
+refresh = [["flutter", "pub", "get"]]
+source = ["lib/**/*.dart", "test/*.dart"]
+setting = """
+[check.widget]
+command = ["flutter", "test", "--no-pub", "--machine"]
+input = ["lib/", "test/", "pubspec.yaml", "pubspec.lock"]
+stage = "commit"
+"""
+
+[check.widget]
+command = ["flutter", "test", "--no-pub", "--machine"]
+reader = "dart_json"
+
+[[variant]]
+setting = """
+[check.widget]
+command = ["flutter", "test", "--no-pub", "--machine", "--name", "^[a-r]"]
+input = ["lib/", "test/", "pubspec.yaml", "pubspec.lock"]
+stage = "commit"
+"""
+
+[variant.command]
+widget = ["flutter", "test", "--no-pub", "--machine", "--name", "^[a-r]"]

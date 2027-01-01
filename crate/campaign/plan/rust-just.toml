@@ -1,0 +1,28 @@
+commit = "54984023f64b1f35dceb82955ac245233f557ac0"
+count = ["cargo-nextest"]
+image = "rust"
+replay = 5
+source = ["src/**/*.rs", "tests/*.rs", "crates/**/*.rs", "Cargo.toml"]
+url = "https://github.com/casey/just"
+setting = """
+preset = ["test"]
+
+[check.compile]
+command = ["cargo", "check", "--locked", "--all-targets", "--quiet"]
+stage = "commit"
+
+[check.test]
+pass_env = ["XDG_RUNTIME_DIR"]
+stage = "commit"
+"""
+
+[environment]
+XDG_RUNTIME_DIR = "{home}/.cache/runtime"
+
+[check.compile]
+command = ["cargo", "check", "--locked", "--all-targets", "--quiet"]
+
+[check.test]
+command = ["cargo", "nextest", "run", "--locked", "--workspace", "--no-fail-fast"]
+finding = true
+reader = "nextest"
