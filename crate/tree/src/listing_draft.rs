@@ -117,8 +117,12 @@ fn added(
 		return None;
 	}
 	let mut answer = GitAnswer::about(round.git, &path_list).ok()?;
-	let is_ignored_rule = |path: &Vec<u8>| path.ends_with(RULE_NAME);
-	if answer.has_nested || answer.ignored_set.iter().any(is_ignored_rule) {
+	let has_rule = answer
+		.ignored_set
+		.iter()
+		.chain(&answer.untracked_set)
+		.any(|path| path.ends_with(RULE_NAME));
+	if answer.has_nested || has_rule {
 		return None;
 	}
 	memory.ignored_set.append(&mut answer.ignored_set);

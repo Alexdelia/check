@@ -58,6 +58,29 @@ fn rule_of_a_folder_comes_and_goes() {
 }
 
 #[test]
+fn rule_file_that_comes_with_a_new_folder() {
+	let known = worktree();
+	let repository = &known.repository;
+	repository.write("new/a.log", "a");
+	repository.write("new/b.txt", "b");
+	repository.write("new/.gitignore", "!a.log\nb.txt\n");
+	known.agree("new folder");
+	repository.write("new/.gitignore", "nothing\n");
+	known.agree("its rule is edited in place");
+}
+
+#[test]
+fn rule_file_that_comes_deep_in_a_new_folder() {
+	let known = worktree();
+	let repository = &known.repository;
+	repository.write("new/inner/b.txt", "b");
+	repository.write("new/inner/.gitignore", "nothing\n");
+	known.agree("new folder");
+	repository.write("new/inner/.gitignore", "b.txt\n");
+	known.agree("its rule is edited in place");
+}
+
+#[test]
 fn rule_file_that_is_a_link() {
 	let known = worktree();
 	let repository = &known.repository;

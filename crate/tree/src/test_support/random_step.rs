@@ -43,11 +43,13 @@ pub(crate) enum RandomStep {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum DiskStep {
 	Break,
+	EditMovedRule,
 	Exclude,
 	Link,
 	LinkFolder,
 	MakeFolder,
 	Mode,
+	MoveIn,
 	Nest,
 	Remove,
 	RemoveFolder,
@@ -186,9 +188,13 @@ impl DiskStep {
 		let path = repository.path(&place.path());
 		let folder = repository.path(place.folder());
 		let nested = folder.join("n");
+		let moved = folder.join("moved");
 		let is_root = place.folder().is_empty();
 		let outcome = match self {
 			Self::Break => fs::remove_file(nested.join(".git/HEAD")),
+			Self::EditMovedRule if moved.is_dir() => {
+				fs::write(moved.join(".gitignore"), place.rule())
+			}
 			Self::Exclude => fs::write(repository.path(".git/info/exclude"), place.rule()),
 			Self::Link => symlink("../two.md", path),
 			Self::LinkFolder if !is_root => symlink("a", folder),
@@ -199,6 +205,15 @@ impl DiskStep {
 					repository.set_mode(&place.path(), mode);
 				}
 				Ok(())
+			}
+			Self::MoveIn => {
+				let built = repository.outside("built");
+				for name in NAME_LIST {
+					drop(put(built.join(name), name));
+				}
+				fs::write(built.join(".gitignore"), place.rule())
+					.and_then(|()| fs::create_dir_all(folder))
+					.and_then(|()| fs::rename(built, moved))
 			}
 			Self::Nest => fs::create_dir_all(&nested).and_then(|()| {
 				let call = Call::new("git", &nested).argument_list(["init", "--quiet"]);
@@ -215,7 +230,9 @@ impl DiskStep {
 			Self::Unnest => fs::remove_dir_all(nested.join(".git")),
 			Self::UserExclude => put(repository.outside("config/git/ignore"), place.rule()),
 			Self::Write => put(path, &written(place)),
-			Self::LinkFolder | Self::RemoveFolder | Self::RenameFolder => Ok(()),
+			Self::EditMovedRule | Self::LinkFolder | Self::RemoveFolder | Self::RenameFolder => {
+				Ok(())
+			}
 		};
 		drop(outcome);
 	}
