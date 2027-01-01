@@ -16,7 +16,7 @@ use crate::blind_copy::blind_text;
 use crate::cargo_folder::cargo_folder;
 use crate::check_end::CheckEnd;
 use crate::check_job::CheckJob;
-use crate::check_log::{log_head, written};
+use crate::check_log::log_head;
 use crate::folder_watch::FolderWatch;
 use crate::input_stamp::InputStamp;
 use crate::judged::judged;
@@ -189,8 +189,9 @@ fn settled<'call>(
 				again.attempt.log_head = head;
 				AttemptEnd::Again(again)
 			}
-			AttemptEnd::Ended(ended) => {
-				AttemptEnd::ended(written(job.run, &job.planned.check.name, &head, *ended))
+			AttemptEnd::Ended(mut ended) => {
+				ended.log_head = head;
+				AttemptEnd::Ended(ended)
 			}
 		}
 	})

@@ -24,6 +24,7 @@ fn is_duration(word: &str) -> bool {
 	let number = word
 		.strip_suffix("ms")
 		.or_else(|| word.strip_suffix('s'))
+		.or_else(|| word.strip_suffix('m'))
 		.unwrap_or_default();
 	!number.is_empty() && number.chars().all(|letter| letter.is_ascii_digit())
 }
