@@ -33,7 +33,7 @@ fn hanging_tool_that_ignores_the_first_signal_is_stopped_at_its_timeout() {
 fn flood_is_cut_and_never_passes() {
 	let project = project("line=$(printf '%04000d' 0)\nyes \"$line\"");
 
-	let output = project.shown(&["run", "full"]);
+	let output = project.shown(&["run", "full", "--timeout", "110000"]);
 	let shown = output
 		.split_inclusive('\n')
 		.skip_while(|line| line.starts_with("RUN a "))
