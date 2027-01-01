@@ -1,0 +1,12 @@
+/repo/demo/a.py
+  /repo/demo/a.py:7:12 - error: Type "int" is not assignable to return type "str"
+    "int" is not assignable to "str" (reportReturnType)
+/repo/demo/broken.py
+  /repo/demo/broken.py:1:8 - error: "(" was not closed
+  /repo/demo/broken.py:1:9 - error: Expected parameter name
+  /repo/demo/broken.py:1:9 - error: Position-only parameter separator not allowed as first parameter
+  /repo/demo/broken.py:2:5 - error: Expected expression
+  /repo/demo/broken.py:3:1 - error: Expected ":"
+  /repo/demo/broken.py:3:1 - error: Expected expression
+  /repo/demo/broken.py:3:1 - error: Statements must be separated by newlines or semicolons
+8 errors, 0 warnings, 0 informations

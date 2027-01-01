@@ -20,6 +20,7 @@ use crate::message::message;
 use crate::open_file::OpenFileShare;
 use crate::opened::Opened;
 use crate::private_folder::{CheckFolder, PrivateFolder};
+use crate::project_file_share::ProjectFileShare;
 use crate::ref_name::RefName;
 use crate::relisting::{Relisting, Turn};
 use crate::slot_budget::SlotBudget;
@@ -48,6 +49,7 @@ pub(crate) struct CheckRun<'run> {
 	pub permit: Semaphore,
 	pub permit_count: usize,
 	pub place: PlaceChoice,
+	pub project_file: ProjectFileShare,
 	pub ref_name: RefName<'run>,
 	pub runner: Vec<String>,
 	pub session: &'run Session<'run>,
@@ -131,6 +133,7 @@ impl<'run> CheckRun<'run> {
 			permit: Semaphore::new(permit_count),
 			permit_count,
 			place: PlaceChoice::default(),
+			project_file: ProjectFileShare::default(),
 			ref_name,
 			runner: host.running.map_or_default(|program| {
 				vec![program.display().to_string(), TARGET_RUNNER.to_owned()]

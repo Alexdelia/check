@@ -54,6 +54,7 @@ impl TestJudgment {
 				failed_list,
 				note,
 				passed_list,
+				remark_list: Vec::new(),
 				text: report.text,
 			},
 		}
@@ -85,6 +86,7 @@ impl TestJudgment {
 				failed_list: Vec::new(),
 				note: None,
 				passed_list: Vec::new(),
+				remark_list: Vec::new(),
 				text,
 			},
 		}
@@ -100,7 +102,7 @@ fn failed_unit(report: &TestReport) -> FailedUnit {
 			.iter()
 			.any(|finding| is_error(finding) && has_project_path(finding));
 	let finding_list = if report.finding_list.is_empty() {
-		vec![unexplained(&report.text, TEST_FAILED_CODE)]
+		vec![unexplained(&report.text, TEST_FAILED_CODE, &[])]
 	} else {
 		report.finding_list.clone()
 	};

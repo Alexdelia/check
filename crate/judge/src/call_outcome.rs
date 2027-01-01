@@ -1,13 +1,14 @@
 use std::path::Path;
+use std::sync::Arc;
 
 use capture::{Captured, LocalFuture, StepEnd};
-use finding::{Finding, Parsed};
+use finding::{Finding, ProjectFile};
 use setting::ToolCommand;
 
 use crate::answer::{Answer, CallEnd};
 use crate::call_place::CallPlace;
 use crate::finding_rule::FindingRule;
-use crate::reading::read;
+use crate::reading::{Reading, ReadingRequest};
 use crate::{breakage, exit_rule};
 
 #[derive(Debug)]
@@ -22,6 +23,7 @@ pub(crate) struct EndedCall<'call> {
 	pub directory: &'call Path,
 	pub place: &'call CallPlace,
 	pub program: &'call str,
+	pub project_file: &'call ProjectFile,
 }
 
 impl CallOutcome {
@@ -35,11 +37,12 @@ impl CallOutcome {
 }
 
 impl EndedCall<'_> {
-	fn answer(&self, code: i32, has_pass_code: bool, parsed: &Parsed) -> Answer {
+	fn answer(&self, code: i32, has_pass_code: bool, reading: &Reading) -> Answer {
 		let rule = FindingRule {
 			warning_fails: self.command.warning_fails,
 		};
-		let (companion_list, finding_list): (Vec<Finding>, Vec<Finding>) = parsed
+		let (companion_list, finding_list): (Vec<Finding>, Vec<Finding>) = reading
+			.parsed
 			.finding_list
 			.iter()
 			.cloned()
@@ -49,7 +52,9 @@ impl EndedCall<'_> {
 			code,
 			passed: has_pass_code || (finding_list.is_empty() && fails(&companion_list)),
 			finding_list,
-			text: parsed.text.clone(),
+			guess: Arc::clone(&reading.guess),
+			text: reading.parsed.text.clone(),
+			unread: reading.unread,
 		}
 	}
 
@@ -78,33 +83,40 @@ impl EndedCall<'_> {
 
 	fn ran(&self, captured: Captured) -> LocalFuture<'_, CallOutcome> {
 		Box::pin(async move {
-			let place = self.place;
-			let read = read(&self.command.parser, &captured, &place.root, &place.folder).await;
-			let parsed = match read {
-				Ok(parsed) => parsed,
+			let code = captured.code;
+			let passed = exit_rule::passed(self.command, code);
+			let request = ReadingRequest {
+				captured,
+				parser: &self.command.parser,
+				passed,
+				place: self.place,
+				project_file: self.project_file,
+			};
+			let reading = match request.read().await {
+				Ok(reading) => reading,
 				Err(cause) => {
 					let breakage = breakage::unreadable(self.program, &cause.to_string());
 					let remark = breakage.message.clone();
 					return CallOutcome::silent(CallEnd::Broken(breakage), remark);
 				}
 			};
-			let end = match (
-				exit_rule::passed(self.command, captured.code),
-				captured.code,
-				parsed.refusal.as_ref(),
-			) {
+			let end = match (passed, code, reading.parsed.refusal.as_ref()) {
 				(Some(_), _, Some(refusal)) => {
 					CallEnd::Broken(breakage::refused(self.program, refusal))
 				}
-				(Some(has_pass_code), Some(code), None) => {
-					CallEnd::Judged(self.answer(code, has_pass_code, &parsed))
+				(Some(has_pass_code), Some(known), None) => {
+					CallEnd::Judged(self.answer(known, has_pass_code, &reading))
 				}
-				_ => CallEnd::Broken(breakage::unexpected_end(self.program, &captured, &parsed)),
+				_ => CallEnd::Broken(breakage::unexpected_end(
+					self.program,
+					code,
+					&reading.parsed,
+				)),
 			};
 			CallOutcome {
 				end,
-				output: parsed.text,
-				remark: exit_rule::remark(captured.code),
+				output: reading.parsed.text,
+				remark: exit_rule::remark(code),
 			}
 		})
 	}

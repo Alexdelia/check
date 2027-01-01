@@ -15,12 +15,14 @@ where
 		match piece {
 			Piece::Document(document) => read(&mut report, document),
 			Piece::Line(line) => report.report_line(line),
+			Piece::Unread => report.refuse_unread(),
 		}
 	}
 	for piece in piece_list(output.stderr) {
 		match piece {
 			Piece::Document(document) => read(&mut report, document),
 			Piece::Line(line) => report.line(line),
+			Piece::Unread => report.refuse_unread(),
 		}
 	}
 	report.finish()

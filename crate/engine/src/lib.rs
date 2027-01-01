@@ -108,6 +108,9 @@ mod program_path;
 #[cfg(test)]
 mod program_path_test;
 mod progress;
+mod project_file_share;
+#[cfg(test)]
+mod project_file_share_test;
 mod proof;
 mod push_run;
 mod recorded;

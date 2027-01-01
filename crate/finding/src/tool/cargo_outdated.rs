@@ -59,6 +59,7 @@ pub(crate) fn parse(output: Output<'_>) -> Parsed {
 		match piece {
 			Piece::Document(package) => read_package(&package, &mut update_list, &mut report),
 			Piece::Line(line) => report.report_line(line),
+			Piece::Unread => report.refuse_unread(),
 		}
 	}
 	for update in &update_list {

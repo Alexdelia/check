@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use capture::{LocalFuture, StepRunner};
-use finding::Parser;
+use finding::{Parser, ProjectFile};
 use futures::executor::block_on;
 use setting::{Check, ToolCommand};
 use tempfile::TempDir;
@@ -24,6 +24,7 @@ pub(crate) struct Bench {
 	pub folder: TempDir,
 	pub permit_count: usize,
 	pub progress_list: RefCell<Vec<JudgeProgress>>,
+	pub project_list: Vec<PathBuf>,
 	pub subject_list: Vec<Subject>,
 }
 
@@ -53,6 +54,7 @@ impl Bench {
 			folder: TempDir::new().unwrap(),
 			permit_count: 1,
 			progress_list: RefCell::default(),
+			project_list: Vec::new(),
 			subject_list,
 		}
 	}
@@ -91,6 +93,10 @@ impl Bench {
 			permit,
 			permit_count: self.permit_count,
 			progress: &|progress| self.progress_list.borrow_mut().push(progress),
+			project_file: &{
+				let list = self.project_list.clone();
+				ProjectFile::new(move || list.clone())
+			},
 			root: &self.root(),
 			scratch: &self.scratch(),
 			settled: &|_| {},

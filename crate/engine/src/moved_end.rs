@@ -110,6 +110,7 @@ pub(crate) fn unproven_end(check: &Check, end: CheckEnd, path_set: &BTreeSet<Pat
 			"{names} changed during the run, maybe by the check: result not stored",
 			names = named_path_list(path_set, SEPARATOR)
 		),
+		names_check: false,
 	};
 	CheckEnd {
 		warning_list: end.warning_list.into_iter().chain([warning]).collect(),
@@ -120,6 +121,7 @@ pub(crate) fn unproven_end(check: &Check, end: CheckEnd, path_set: &BTreeSet<Pat
 pub(crate) fn unsure_end(end: CheckEnd, error: &io::Error) -> CheckEnd {
 	CheckEnd {
 		finding_list: end.finding_list,
+		left_out: end.left_out,
 		text: end.text,
 		..CheckEnd::broken(format!(
 			"cannot tell whether a file changed during the run: {error}"

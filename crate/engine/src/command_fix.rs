@@ -136,6 +136,7 @@ impl CommandFix<'_> {
 				permit: &self.run.permit,
 				permit_count: self.run.permit_count,
 				progress: &|told| execution.progress.tell(told),
+				project_file: &job.project_file(),
 				root: &admission.place.root,
 				scratch: &prepared.folder.scratch,
 				settled: &|_| {},

@@ -16,6 +16,7 @@ fn judge_fills_path_and_code_with_the_policy_name() {
 			detail: None,
 			is_machine: false,
 			is_repairable: false,
+			is_guess: false,
 			line: Some(2),
 			message: "comment".to_owned(),
 			path: Some("dir/a.rs".into()),

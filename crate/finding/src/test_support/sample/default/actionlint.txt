@@ -1,0 +1,8 @@
+.github/workflows/w.yml:7:23: "github.event.issue.title" is potentially untrusted. avoid using it directly in inline scripts. instead, pass it through an environment variable. see https://docs.github.com/en/actions/reference/security/secure-use#good-practices-for-mitigating-script-injection-attacks for more details [expression]
+  |
+7 |       - run: echo ${{ github.event.issue.title }}
+  |                       ^~~~~~~~~~~~~~~~~~~~~~~~
+.github/workflows/w.yml:8:9: step must run script with "run" section or run action with "uses" section [syntax-check]
+  |
+8 |       - rum: echo
+  |         ^~~~

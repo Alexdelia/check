@@ -13,6 +13,7 @@ use crate::tally::Tally;
 use crate::target::{Target, takes_file};
 use crate::uniform_failure::UniformFailure;
 use crate::unit_failure::UnitFailure;
+use crate::unread_remark::UnreadRemark;
 
 const EXTRA_CALL_LIMIT: usize = 32;
 
@@ -24,6 +25,7 @@ pub(crate) struct JudgeState<'run> {
 	rule: BatchRule,
 	tally: Tally,
 	uniform: UniformFailure,
+	unread: UnreadRemark,
 }
 
 impl<'run> JudgeState<'run> {
@@ -76,11 +78,18 @@ impl<'run> JudgeState<'run> {
 			(self.end, text)
 		};
 		let (failed_list, passed_list) = self.tally.finish(self.rule.finding);
+		let is_passed = end == JudgeEnd::Judged && failed_list.is_empty();
 		Judgment {
 			end,
 			failed_list,
 			note: None,
 			passed_list,
+			remark_list: self
+				.unread
+				.remark(&self.request.check.name)
+				.into_iter()
+				.filter(|_| is_passed)
+				.collect(),
 			text: told,
 		}
 	}
@@ -160,6 +169,7 @@ impl<'run> JudgeState<'run> {
 			},
 			tally: Tally::new(subject_set, variant_count),
 			uniform: UniformFailure::default(),
+			unread: UnreadRemark::default(),
 		}
 	}
 
@@ -173,7 +183,10 @@ impl<'run> JudgeState<'run> {
 			return Vec::new();
 		};
 		let next_list = match ended.halt() {
-			Err(answer) => self.judge(target, &answer),
+			Err(answer) => {
+				self.unread.add(answer.unread);
+				self.judge(target, &answer)
+			}
 			Ok(halt) => {
 				self.end = stronger(self.end.clone(), halt);
 				Vec::new()

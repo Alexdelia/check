@@ -54,6 +54,7 @@ impl Report {
 
 	pub(crate) fn finish(self) -> Parsed {
 		Parsed {
+			error_line: None,
 			finding_list: self
 				.finding_list
 				.into_iter()
@@ -77,10 +78,18 @@ impl Report {
 		}
 	}
 
-	pub(crate) fn report_line(&mut self, line: &str) {
+	pub(crate) fn refuse_broken(&mut self, line: &str) {
 		if JSON_START.capture(line).is_some() {
 			self.refuse(UNREADABLE);
 		}
+	}
+
+	pub(crate) fn refuse_unread(&mut self) {
+		self.refuse(UNREADABLE);
+	}
+
+	pub(crate) fn report_line(&mut self, line: &str) {
+		self.refuse_broken(line);
 		self.line(line);
 	}
 

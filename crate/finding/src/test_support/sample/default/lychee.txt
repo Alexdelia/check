@@ -1,0 +1,7 @@
+Issues found in 1 input. Find details below.
+
+[t.md]:
+[ERROR] file:///repo/none.md (at 5:5) | File not found. Check if file exists and path is correct
+
+🔍 1 Total (in 3ms) 🔗 1 Unique ✅ 0 OK 🚫 1 Error
+

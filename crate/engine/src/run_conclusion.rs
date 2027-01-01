@@ -80,6 +80,7 @@ fn guessed_warning(job: &CheckJob<'_>, end: &CheckEnd) -> Option<Warning> {
 	end.is_failure().then(|| Warning {
 		help: Some("activate the one it needs, or name it .venv".to_owned()),
 		message: format!("ran in {name}, the only environment found"),
+		names_check: false,
 	})
 }
 

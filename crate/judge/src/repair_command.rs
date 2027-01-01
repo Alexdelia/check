@@ -61,6 +61,7 @@ const fn repaired(end: JudgeEnd, text: String) -> Judgment {
 		failed_list: Vec::new(),
 		note: None,
 		passed_list: Vec::new(),
+		remark_list: Vec::new(),
 		text,
 	}
 }
