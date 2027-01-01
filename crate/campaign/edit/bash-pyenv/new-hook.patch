@@ -1,0 +1,7 @@
+# a hook in a folder that did not exist when the inputs were recorded
+diff --git a/pyenv.d/version-name/zebra.bash b/pyenv.d/version-name/zebra.bash
+new file mode 100644
+--- /dev/null
++++ b/pyenv.d/version-name/zebra.bash
+@@ -0,0 +1 @@
++PYENV_VERSION=zebra

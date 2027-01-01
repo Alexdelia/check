@@ -1,0 +1,9 @@
+# a new pytest.ini that wins over pyproject.toml and was looked for in vain before
+diff --git a/pytest.ini b/pytest.ini
+new file mode 100644
+--- /dev/null
++++ b/pytest.ini
+@@ -0,0 +1,3 @@
++[pytest]
++addopts = --strict-config
++odd_key = 1
