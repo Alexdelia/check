@@ -1,24 +1,14 @@
 use std::sync::Arc;
 
-use object::{Atom, AtomTable, Binding, Digest, Target};
+use object::{Atom, AtomTable, Binding, Digest, LinkedProgram, Target};
 
+use crate::Undecided;
 use crate::atom_graph::AtomGraph;
 use crate::fold::Fold;
-use crate::test_support::{Row, archive, digest, table};
+use crate::test_support::{Row, digest, reach_in};
 
 fn reach(row_list: &[Row], name: &str) -> Digest {
-	let table_list: Vec<_> = row_list.iter().map(|row| table(&[*row])).collect();
-	reach_from(&table_list, name)
-}
-
-fn reach_from(table_list: &[Arc<AtomTable>], name: &str) -> Digest {
-	let graph = AtomGraph::new(table_list).unwrap();
-	let start = graph.defined(digest(name)).unwrap();
-	Fold::new(&graph, Vec::new()).unwrap().reach(start).unwrap()
-}
-
-fn reach_of(table_list: &[Arc<AtomTable>]) -> Digest {
-	reach_from(table_list, "start")
+	reach_in(row_list, name, &[]).unwrap()
 }
 
 #[test]
@@ -149,14 +139,15 @@ fn long_chain_and_large_ring_end() {
 			.push(u32::try_from(atom.strict_add(1)).unwrap());
 	}
 	let table_list = [Arc::new(found)];
-	let graph = AtomGraph::new(&table_list).unwrap();
+	let program = LinkedProgram::default();
+	let graph = AtomGraph::new(&table_list, &program).unwrap();
 	let mut fold = Fold::new(&graph, Vec::new()).unwrap();
 
 	assert_eq!(fold.reach(0), fold.reach(7));
 }
 
 #[test]
-fn every_definition_of_a_name_counts() {
+fn every_definition_counts_when_the_program_holds_none() {
 	let start = Row::new("start", "body", &["shared"]);
 	let shared = |content| Row {
 		binding: Binding::Weak,
@@ -176,41 +167,6 @@ fn every_definition_of_a_name_counts() {
 }
 
 #[test]
-fn weak_reference_counts_whether_its_member_is_taken() {
-	let start = |target_list| table(&[Row::new("start", "body", target_list)]);
-	let user = |target_list| table(&[Row::new("user", "user", target_list)]);
-	let extra = Row::new("extra", "extra", &[]);
-	let other = Row::new("other", "other", &[]);
-	let weak = |target_list| {
-		reach_of(&[
-			start(&["?extra"]),
-			user(target_list),
-			archive(&[&[extra, other]]),
-		])
-	};
-
-	assert_ne!(weak(&[]), weak(&["other"]));
-	assert_eq!(weak(&["other"]), weak(&["extra"]));
-	assert_ne!(
-		reach_of(&[start(&["?gone"]), user(&[])]),
-		reach_of(&[start(&["?gone"]), user(&["gone"])])
-	);
-}
-
-#[test]
-fn weak_reference_to_a_function_of_an_object_always_finds_it() {
-	let start = Row::new("start", "body", &["?extra"]);
-	let extra = Row::new("extra", "extra", &[]);
-	let user = Row::new("user", "user", &["extra"]);
-
-	assert_eq!(
-		reach(&[start, extra], "start"),
-		reach(&[start, extra, user], "start")
-	);
-	assert_ne!(reach(&[start], "start"), reach(&[start, extra], "start"));
-}
-
-#[test]
 fn place_in_a_long_ring_counts() {
 	const COUNT: u32 = 300;
 	let mut found = AtomTable::default();
@@ -224,23 +180,52 @@ fn place_in_a_long_ring_counts() {
 		found.target_end_list.push(next);
 	}
 	let table_list = [Arc::new(found)];
-	let graph = AtomGraph::new(&table_list).unwrap();
+	let program = LinkedProgram::default();
+	let graph = AtomGraph::new(&table_list, &program).unwrap();
 	let mut fold = Fold::new(&graph, Vec::new()).unwrap();
 
 	assert_ne!(fold.reach(10), fold.reach(11));
 }
 
 #[test]
-fn strength_of_each_definition_counts() {
+fn definition_that_the_program_holds_is_the_one_that_counts() {
 	let start = Row::new("start", "body", &["shared"]);
-	let strong = |content| Row::new("shared", content, &[]);
-	let weak = |content| Row {
-		binding: Binding::Weak,
-		..strong(content)
-	};
+	let shared = |content| Row::new("shared", content, &[]);
+	let row_list = [start, shared("one"), shared("two")];
+	let held = |content| reach_in(&row_list, "start", &[("shared", content)]);
 
+	assert_eq!(
+		held("one"),
+		reach_in(&row_list[..2], "start", &[("shared", "one")])
+	);
+	assert_ne!(held("one"), held("two"));
+	let longer = [start, shared("one"), shared("one more")];
+	assert_eq!(
+		reach_in(&longer, "start", &[("shared", "one more")]),
+		reach_in(&[start, longer[2]], "start", &[("shared", "one more")])
+	);
+	assert_eq!(
+		held("other"),
+		Err(Undecided::Ambiguous("shared".to_owned()))
+	);
+}
+
+#[test]
+fn equal_definitions_that_reach_different_functions_are_undecided() {
+	let start = Row::new("start", "body", &["shared"]);
+	let shared = |target_list| Row::new("shared", "same", target_list);
+	let near = Row::new("near", "near", &[]);
+	let far = Row::new("far", "far", &["shared"]);
+	let held = |row_list: &[Row]| reach_in(row_list, "start", &[("shared", "same")]);
+	let told = Err(Undecided::Ambiguous("shared".to_owned()));
+
+	assert_eq!(
+		held(&[start, shared(&["near"]), shared(&["far"]), near, far]),
+		told
+	);
+	assert_eq!(held(&[start, shared(&["near"]), shared(&[]), near]), told);
 	assert_ne!(
-		reach(&[start, weak("one"), strong("two")], "start"),
-		reach(&[start, strong("one"), weak("two")], "start")
+		held(&[start, shared(&["near"]), shared(&["near"]), near]),
+		told
 	);
 }

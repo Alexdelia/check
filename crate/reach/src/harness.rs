@@ -119,7 +119,7 @@ impl<'table> Reader<'_, 'table> {
 					.definition_of(atom)
 					.iter()
 					.map(|definition| table.text(definition.name))
-					.find(|name| table.member_list.is_empty() && is_entry(name, true))
+					.find(|name| !table.is_archive && is_entry(name, true))
 			}
 		}
 	}

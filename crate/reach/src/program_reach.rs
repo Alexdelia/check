@@ -1,13 +1,14 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use object::{AtomTable, Digest, Encoder};
+use object::{AtomTable, Digest, Encoder, LinkedProgram};
 use once::{Key, KeyEncoder};
 
 use crate::atom_graph::{AtomGraph, Edge};
 use crate::change::{explain, mark_list};
 use crate::fold::Fold;
 use crate::harness::{Descriptor, Harness, harness_list};
+use crate::held_name::Holding;
 use crate::key::{VERSION, key};
 use crate::label::{LabelMap, label_digest};
 use crate::number::index;
@@ -47,6 +48,7 @@ pub struct ReachGraph<'table> {
 	graph: AtomGraph<'table>,
 	harness_list: Vec<Harness>,
 	link: &'table Link,
+	program: &'table LinkedProgram<'table>,
 	wall_list: Vec<(u32, Digest)>,
 }
 
@@ -80,10 +82,12 @@ impl<'table> ReachGraph<'table> {
 
 	pub fn new(
 		link: &'table Link,
+		program: &'table LinkedProgram<'table>,
 		table_list: &'table [Arc<AtomTable>],
 	) -> Result<Self, Undecided> {
 		link.rewired()?;
-		let graph = AtomGraph::new(table_list)?;
+		let graph = AtomGraph::new(table_list, program)?;
+		own_program(&graph)?;
 		let harness_list = harness_list(&graph, link.descriptor_line.as_ref());
 		let mut leaf_list = vec![None; graph.node_count()];
 		for harness in &harness_list {
@@ -100,13 +104,14 @@ impl<'table> ReachGraph<'table> {
 			graph,
 			harness_list,
 			link,
+			program,
 			wall_list,
 		})
 	}
 
 	pub fn program_reach(&self, flag: Option<&FlagMap>) -> Result<ProgramReach, Undecided> {
 		let mut fold = Fold::new(&self.graph, self.leaf_list())?;
-		let root = root_key(self.link, &self.graph, &mut fold)?;
+		let root = root_key(self.link, self.program, &self.graph, &mut fold)?;
 		let main = key(REACH_DOMAIN, self.main_digest(&mut fold)?);
 		let mut test_map = self.test_map(&mut fold)?;
 		let mut entry_list = Vec::new();
@@ -219,12 +224,24 @@ fn told_entry_list(
 		.collect()
 }
 
+fn own_program(graph: &AtomGraph<'_>) -> Result<(), Undecided> {
+	let name = Digest::of(MAIN);
+	let print_list = graph.print_list(name);
+	match graph.held().holding(name, &print_list) {
+		Holding::Absent | Holding::Foreign if !print_list.is_empty() => {
+			Err(Undecided::OtherProgram)
+		}
+		Holding::Absent | Holding::Foreign | Holding::Held(_) | Holding::Unknown => Ok(()),
+	}
+}
+
 pub fn program_reach(
 	link: &Link,
+	program: &LinkedProgram<'_>,
 	table_list: &[Arc<AtomTable>],
 	flag: Option<&FlagMap>,
 ) -> Result<ProgramReach, Undecided> {
-	ReachGraph::new(link, table_list)?.program_reach(flag)
+	ReachGraph::new(link, program, table_list)?.program_reach(flag)
 }
 
 fn whole(root: &Key, main: &Key, test_map: &BTreeMap<String, TestReach>) -> Key {

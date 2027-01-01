@@ -3,6 +3,7 @@ const FUNCTION_KIND: u8 = 2;
 const INDIRECT_KIND: u8 = 10;
 const LOCAL_BINDING: u8 = 0;
 const SECTION_KIND: u8 = 3;
+const THREAD_KIND: u8 = 6;
 const WEAK_BINDING: u8 = 2;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -42,6 +43,10 @@ impl Symbol<'_> {
 
 	pub(crate) const fn is_local(&self) -> bool {
 		self.binding == LOCAL_BINDING
+	}
+
+	pub(crate) const fn is_of_thread(&self) -> bool {
+		self.kind == THREAD_KIND
 	}
 
 	pub(crate) const fn is_section(&self) -> bool {

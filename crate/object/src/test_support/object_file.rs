@@ -5,6 +5,7 @@ const SYMBOL_TABLE_KIND: u32 = 2;
 
 #[derive(Clone, Default)]
 pub(crate) struct SectionDraft {
+	pub address: u64,
 	pub align: u64,
 	pub content: Vec<u8>,
 	pub entry_size: u64,
@@ -16,6 +17,7 @@ pub(crate) struct SectionDraft {
 
 #[derive(Clone, Default)]
 pub(crate) struct ObjectFile {
+	pub is_program: bool,
 	pub section_list: Vec<SectionDraft>,
 	pub symbol_list: Vec<(&'static str, u8, u16, u64)>,
 }
@@ -51,10 +53,12 @@ impl ObjectFile {
 		writer.add(&text_table(text), [0, 0]);
 		for (at, section) in (1..).zip(&self.section_list) {
 			if !section.relocation_list.is_empty() {
-				writer.add(&relocation_table(section), [symbol_at, at]);
+				let mut table = relocation_table(section);
+				table.flag = u64::from(self.is_program).strict_mul(2);
+				writer.add(&table, [symbol_at, at]);
 			}
 		}
-		writer.end()
+		writer.end(if self.is_program { 2 } else { 1 })
 	}
 
 	fn symbol_table(&self) -> (Vec<u8>, Vec<u8>) {
@@ -80,7 +84,7 @@ impl Writer {
 			.extend(u32::try_from(self.name_table.len()).unwrap().to_le_bytes());
 		self.table.extend(section.kind.to_le_bytes());
 		self.table.extend(section.flag.to_le_bytes());
-		self.table.extend(0_u64.to_le_bytes());
+		self.table.extend(section.address.to_le_bytes());
 		self.table.extend(wide(self.file.len()));
 		self.table.extend(wide(section.content.len()));
 		self.table.extend(link.to_le_bytes());
@@ -92,12 +96,12 @@ impl Writer {
 		self.file.extend(&section.content);
 	}
 
-	fn end(mut self) -> Vec<u8> {
+	fn end(mut self, kind: u8) -> Vec<u8> {
 		let count = u16::try_from(self.table.len().strict_div(HEADER_SIZE)).unwrap();
 		self.add(&text_table(self.name_table.clone()), [0, 0]);
 		let table_at = self.file.len();
 		self.file[..6].copy_from_slice(b"\x7fELF\x02\x01");
-		self.file[0x10..0x14].copy_from_slice(&[1, 0, 0x3e, 0]);
+		self.file[0x10..0x14].copy_from_slice(&[kind, 0, 0x3e, 0]);
 		self.file[0x28..0x30].copy_from_slice(&wide(table_at));
 		self.file[0x3a..0x3c].copy_from_slice(&0x40_u16.to_le_bytes());
 		self.file[0x3c..0x3e].copy_from_slice(&count.saturating_add(1).to_le_bytes());

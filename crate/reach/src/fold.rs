@@ -40,13 +40,15 @@ impl<'graph, 'table> Fold<'graph, 'table> {
 			for (member, digest) in member_list.iter().zip(found) {
 				self.set(*member, digest);
 			}
-		} else {
-			let digest = self
-				.graph
-				.one(node, &self.digest_list)
-				.unwrap_or_else(|| self.digest(node));
-			self.set(node, digest);
+			return member_list.iter().try_for_each(|member| {
+				let one = self.graph.one(*member, &self.digest_list);
+				self.told(*member, one.is_some())
+			});
 		}
+		let one = self.graph.one(node, &self.digest_list);
+		self.told(node, one.is_some())?;
+		let digest = one.unwrap_or_else(|| self.digest(node));
+		self.set(node, digest);
 		Ok(())
 	}
 
@@ -170,6 +172,13 @@ impl<'graph, 'table> Fold<'graph, 'table> {
 			}
 		}
 		Ok(self.digest(node))
+	}
+
+	fn told(&self, node: u32, is_even: bool) -> Result<(), Undecided> {
+		match self.graph.must_be_even(node) {
+			Some(name) if !is_even => Err(Undecided::Ambiguous(self.graph.text_of(name))),
+			Some(_) | None => Ok(()),
+		}
 	}
 }
 

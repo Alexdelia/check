@@ -7,9 +7,12 @@ use crate::section::SectionRole;
 use crate::symbol_atom::is_of_tool;
 
 pub(crate) struct ObjectPart<'content> {
+	pub align: u64,
 	pub atom: usize,
+	pub place: usize,
 	pub role: PartRole,
 	pub section: &'content [u8],
+	pub size: u64,
 }
 
 pub(crate) fn part_list<'content>(
@@ -32,7 +35,6 @@ pub(crate) fn part_list<'content>(
 		.filter_map(|(at, section)| {
 			let role = match section.role() {
 				SectionRole::Listed => PartRole::Listed,
-				SectionRole::Loose => PartRole::Loose,
 				SectionRole::Start => PartRole::Start,
 				SectionRole::Normal
 				| SectionRole::Uncounted
@@ -50,9 +52,12 @@ pub(crate) fn part_list<'content>(
 					.iter()
 					.all(|reference| is_tool_reference(&reference.target));
 			(!is_of_tool).then_some(ObjectPart {
+				align: section.align,
 				atom,
+				place: at,
 				role,
 				section: section.name,
+				size: section.size,
 			})
 		})
 		.collect()

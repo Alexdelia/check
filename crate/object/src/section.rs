@@ -4,7 +4,6 @@ const FIXED_PREFIX: &[u8] = b".data.rel.ro";
 const GROUP_FLAG: u64 = 0x200;
 const MEANING_FLAG_SET: u64 = 0x407;
 const MERGE_FLAG: u64 = 0x10;
-const RETAIN_FLAG: u64 = 0x20_0000;
 const START_KIND_LIST: [u32; 3] = [14, 15, 16];
 const START_NAME_LIST: [&[u8]; 2] = [b".fini", b".init"];
 const START_PREFIX_LIST: [&[u8]; 5] = [
@@ -15,6 +14,7 @@ const START_PREFIX_LIST: [&[u8]; 5] = [
 	b".preinit_array",
 ];
 const STRING_FLAG: u64 = 0x20;
+const THREAD_FLAG: u64 = 0x400;
 const UNCOUNTED_PREFIX_LIST: [&[u8]; 3] = [b".rodata.__llvm_profile_", b"__llvm_", b"__sancov_"];
 const UNWIND_NAME: &[u8] = b".eh_frame";
 const WRITABLE_FLAG: u64 = 0x1;
@@ -22,7 +22,6 @@ const WRITABLE_FLAG: u64 = 0x1;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum SectionRole {
 	Listed,
-	Loose,
 	Normal,
 	Start,
 	Uncounted,
@@ -46,6 +45,10 @@ impl Section<'_> {
 		self.flag_set & STRING_FLAG != 0
 	}
 
+	pub(crate) fn holds_start_pointer(&self) -> bool {
+		self.role() == SectionRole::Start && !START_NAME_LIST.contains(&self.name)
+	}
+
 	pub(crate) const fn is_allocated(&self) -> bool {
 		self.flag_set & ALLOCATED_FLAG != 0
 	}
@@ -60,6 +63,10 @@ impl Section<'_> {
 
 	pub(crate) const fn is_merged(&self) -> bool {
 		self.flag_set & MERGE_FLAG != 0 && self.entry_size > 0
+	}
+
+	pub(crate) const fn is_of_thread(&self) -> bool {
+		self.flag_set & THREAD_FLAG != 0
 	}
 
 	pub(crate) fn is_variable(&self) -> bool {
@@ -85,11 +92,7 @@ impl Section<'_> {
 		{
 			SectionRole::Start
 		} else if is_identifier(self.name) {
-			if self.flag_set & RETAIN_FLAG == 0 {
-				SectionRole::Loose
-			} else {
-				SectionRole::Listed
-			}
+			SectionRole::Listed
 		} else {
 			SectionRole::Normal
 		}

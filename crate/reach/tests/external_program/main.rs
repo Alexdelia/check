@@ -13,11 +13,15 @@ mod joined;
 #[cfg(test)]
 mod linked;
 #[cfg(test)]
+mod linked_file;
+#[cfg(test)]
 mod listed;
 #[cfg(test)]
 mod member;
 #[cfg(test)]
 mod nearest;
+#[cfg(test)]
+mod needed;
 #[cfg(test)]
 mod order;
 #[cfg(test)]
@@ -28,3 +32,5 @@ mod root;
 mod rule;
 #[cfg(test)]
 mod steady;
+#[cfg(test)]
+mod told_apart;

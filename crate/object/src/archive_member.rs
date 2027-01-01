@@ -1,0 +1,101 @@
+use crate::atom_table::{Anchor, AtomTable, Definition, Part, Sample, Target};
+use crate::number::{index, small};
+use crate::table_builder::TableBuilder;
+use crate::{Print, Unreadable};
+
+struct Move {
+	first_atom: u32,
+	first_part: u32,
+	first_print: u32,
+	name_list: Vec<u32>,
+}
+
+impl Move {
+	fn atom(&self, atom: u32) -> Result<u32, Unreadable> {
+		self.first_atom.checked_add(atom).ok_or(Unreadable::Broken)
+	}
+
+	fn name(&self, name: u32) -> Result<u32, Unreadable> {
+		self.name_list
+			.get(index(name))
+			.copied()
+			.ok_or(Unreadable::Broken)
+	}
+
+	fn new(builder: &mut TableBuilder, table: &AtomTable) -> Result<Self, Unreadable> {
+		Ok(Self {
+			first_atom: small(builder.table.atom_list.len())?,
+			first_part: small(builder.table.part_list.len())?,
+			first_print: small(builder.table.print_list.len())?,
+			name_list: (0..small(table.name_list.len())?)
+				.zip(&table.name_list)
+				.map(|(name, id)| builder.add_name(*id, table.text(name)))
+				.collect::<Result<Vec<_>, _>>()?,
+		})
+	}
+
+	fn part(&self, part: u32) -> Result<u32, Unreadable> {
+		self.first_part.checked_add(part).ok_or(Unreadable::Broken)
+	}
+
+	fn print(&self, print: Option<u32>) -> Result<Option<u32>, Unreadable> {
+		print
+			.map(|at| self.first_print.checked_add(at).ok_or(Unreadable::Broken))
+			.transpose()
+	}
+}
+
+fn add_atom_list(
+	builder: &mut TableBuilder,
+	table: &AtomTable,
+	moved: &Move,
+) -> Result<(), Unreadable> {
+	for (index, atom) in (0..small(table.atom_list.len())?).zip(&table.atom_list) {
+		for target in table.target_list(index) {
+			builder.table.target_list.push(match *target {
+				Target::Atom(found) => Target::Atom(moved.atom(found)?),
+				Target::Name(name) => Target::Name(moved.name(name)?),
+				Target::WeakName(name) => Target::WeakName(moved.name(name)?),
+			});
+		}
+		let _: u32 = builder.add_atom(*atom)?;
+	}
+	for sample in &table.sample_list {
+		builder.table.sample_list.push(Sample {
+			atom: moved.atom(sample.atom)?,
+			..sample.clone()
+		});
+	}
+	Ok(())
+}
+
+pub(crate) fn add_member(builder: &mut TableBuilder, table: &AtomTable) -> Result<(), Unreadable> {
+	let moved = Move::new(builder, table)?;
+	add_atom_list(builder, table, &moved)?;
+	for definition in &table.definition_list {
+		builder.table.definition_list.push(Definition {
+			atom: moved.atom(definition.atom)?,
+			name: moved.name(definition.name)?,
+			print: moved.print(definition.print)?,
+			..*definition
+		});
+	}
+	for part in &table.part_list {
+		builder.table.part_list.push(Part {
+			atom: moved.atom(part.atom)?,
+			section: moved.name(part.section)?,
+			..*part
+		});
+	}
+	for anchor in &table.anchor_list {
+		builder.table.anchor_list.push(Anchor {
+			name: anchor.name.map(|name| moved.name(name)).transpose()?,
+			part: moved.part(anchor.part)?,
+			print: moved.print(anchor.print)?,
+			..*anchor
+		});
+	}
+	let print_list = table.print_list.iter().map(Print::clone);
+	builder.table.print_list.extend(print_list);
+	Ok(())
+}

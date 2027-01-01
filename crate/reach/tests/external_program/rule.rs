@@ -1,7 +1,8 @@
 use object::Sample;
-use reach::{Link, line_place, program_reach};
+use reach::{Undecided, line_place};
 
 use crate::compiled::{Workshop, reach};
+use crate::linked_file::{LinkedFile, Linker};
 
 const USER: &str = ".text
 .globl main
@@ -22,7 +23,7 @@ fn root_differs(before: &str, after: &str) -> bool {
 }
 
 #[test]
-fn copy_of_a_shared_definition_in_another_file_counts() {
+fn copy_that_the_program_does_not_hold_leaves_the_start_equal() {
 	for section in [
 		".section .text.target,\"axG\",@progbits,target,comdat\n.globl target",
 		".section .text.target,\"ax\",@progbits\n.weak target",
@@ -33,7 +34,7 @@ fn copy_of_a_shared_definition_in_another_file_counts() {
 		let main =
 			|name: &str, value: u32| reach(&[&user, &workshop.assembled(name, &copy(value))]).main;
 
-		assert_ne!(main("one", 2), main("two", 3), "{section}");
+		assert_eq!(main("one", 2), main("two", 3), "{section}");
 	}
 }
 
@@ -89,8 +90,6 @@ fn function_that_picks_its_code_at_the_start_is_told_apart() {
 #[test]
 fn every_kind_of_start_section_counts() {
 	for section in [
-		".init,\"ax\",@progbits",
-		".fini,\"ax\",@progbits",
 		".ctors.1,\"aw\",@progbits",
 		".dtors,\"aw\",@progbits",
 		".odd,\"aw\",@init_array",
@@ -104,6 +103,20 @@ fn every_kind_of_start_section_counts() {
 	let plain =
 		|value: u32| format!("target: ret\n.section .odd,\"aw\",@progbits\n.quad {value}\n");
 	assert!(!root_differs(&plain(1), &plain(2)));
+}
+
+#[test]
+fn code_in_a_start_section_is_undecided() {
+	let workshop = Workshop::new();
+	for section in [".init", ".fini"] {
+		let part = format!("{USER}target: ret\n.section {section},\"ax\",@progbits\n nop\n");
+		let linked = Linker::Gnu.link(&[&workshop.assembled("part", &part)], &[]);
+
+		assert_eq!(
+			linked.decided(None),
+			Err(Undecided::StartCode(section.to_owned()))
+		);
+	}
 }
 
 #[test]
@@ -134,22 +147,20 @@ fn alignment_of_a_common_variable_counts() {
 fn line_of_a_test_does_not_count_once_its_place_is_known() {
 	let workshop = Workshop::new();
 	let source = "#[test] fn empty() {}\n";
-	let table_list = [workshop.tests(source, &[])];
+	let linked = |text: &str| Linker::Gnu.link(&[&workshop.tests(text, &[])], &[]);
+	let mut before = linked(source);
 	let place = |sample: &Sample| line_place(sample, &[1, 12, 1, 17]);
-	let line = table_list[0].sample_list.iter().find_map(place);
+	let line = before.table_list[0].sample_list.iter().find_map(place);
 	assert!(
 		line.is_some(),
 		"{samples:?}",
-		samples = table_list[0].sample_list
+		samples = before.table_list[0].sample_list
 	);
-	let moved = [workshop.tests(&format!("\n\n{source}"), &[])];
-	let reach = |link: &Link, tables| program_reach(link, tables, None).unwrap().test_map;
-	let unknown = Link::default();
-	let known = Link {
-		descriptor_line: line,
-		..Link::default()
-	};
+	let mut moved = linked(&format!("\n\n{source}"));
+	let test_map = |file: &LinkedFile| file.reach().test_map;
 
-	assert_eq!(reach(&known, &table_list), reach(&known, &moved));
-	assert_ne!(reach(&unknown, &table_list), reach(&unknown, &moved));
+	assert_ne!(test_map(&before), test_map(&moved));
+	before.link.descriptor_line.clone_from(&line);
+	moved.link.descriptor_line = line;
+	assert_eq!(test_map(&before), test_map(&moved));
 }

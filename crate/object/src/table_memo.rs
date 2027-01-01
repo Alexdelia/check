@@ -1,129 +1,31 @@
-use std::iter;
-
-use crate::atom_table::{
-	Atom, AtomKind, AtomTable, Binding, Definition, Member, Part, PartRole, Sample, Target,
+use crate::atom_table::{AtomKind, AtomTable, Binding, PartRole, Target};
+use crate::memo_reader::{
+	CODE_BIT, FLAGGED_BIT, HARNESS_BIT, INDIRECT_BIT, MemoReader, NO_PLACE, UNWIND_BIT,
 };
 use crate::number::index;
 use crate::{Digest, Encoder};
 
-const CODE_BIT: u8 = 1;
-const FLAGGED_BIT: u8 = 2;
-const FORMAT: &[u8] = b"check-object-table-2";
-const HARNESS_BIT: u8 = 4;
-const INDIRECT_BIT: u8 = 4;
-const UNWIND_BIT: u8 = 8;
+const FORMAT: &[u8] = b"check-object-table-3";
 
-struct Reader<'memo> {
-	rest: &'memo [u8],
-}
-
-impl<'memo> Reader<'memo> {
-	fn array<const SIZE: usize>(&mut self) -> Option<[u8; SIZE]> {
-		let (first, rest) = self.rest.split_first_chunk()?;
-		self.rest = rest;
-		Some(*first)
+fn push_anchor_list(body: &mut Encoder, table: &AtomTable) {
+	body.push_count(table.anchor_list.len());
+	for anchor in &table.anchor_list {
+		body.push_digest(anchor.file.unwrap_or_default());
+		body.push_small(anchor.name.unwrap_or(NO_PLACE));
+		body.push_number(anchor.offset);
+		body.push_small(anchor.part);
+		body.push_small(anchor.print.unwrap_or(NO_PLACE));
 	}
-
-	fn atom(&mut self) -> Option<Atom> {
-		let bit_set = self.tag()?;
-		Some(Atom {
-			is_flagged: bit_set & FLAGGED_BIT != 0,
-			is_harness: bit_set & HARNESS_BIT != 0,
-			kind: match bit_set & (CODE_BIT | UNWIND_BIT) {
-				0 => AtomKind::Data,
-				CODE_BIT => AtomKind::Code,
-				UNWIND_BIT => AtomKind::Unwind,
-				_ => return None,
-			},
-			own: self.digest()?,
-		})
-	}
-
-	fn byte_list(&mut self) -> Option<&'memo [u8]> {
-		let size = usize::try_from(self.number()?).ok()?;
-		let (first, rest) = self.rest.split_at_checked(size)?;
-		self.rest = rest;
-		Some(first)
-	}
-
-	fn definition(&mut self) -> Option<Definition> {
-		let tag = self.tag()?;
-		Some(Definition {
-			binding: match tag & !INDIRECT_BIT {
-				0 => Binding::Local,
-				1 => Binding::Strong,
-				2 => Binding::Weak,
-				_ => return None,
-			},
-			is_indirect: tag & INDIRECT_BIT != 0,
-			atom: self.small()?,
-			name: self.small()?,
-			offset: self.number()?,
-		})
-	}
-
-	fn digest(&mut self) -> Option<Digest> {
-		self.array().map(Digest::from_byte_array)
-	}
-
-	fn list<Item>(&mut self, read: impl Fn(&mut Self) -> Option<Item>) -> Option<Vec<Item>> {
-		let count = usize::try_from(self.number()?)
-			.ok()
-			.filter(|count| *count <= self.rest.len())?;
-		iter::repeat_with(|| read(self)).take(count).collect()
-	}
-
-	fn member(&mut self) -> Option<Member> {
-		Some(Member {
-			atom_end: self.small()?,
-			wanted_end: self.small()?,
-		})
-	}
-
-	fn number(&mut self) -> Option<u64> {
-		self.array().map(u64::from_le_bytes)
-	}
-
-	fn part(&mut self) -> Option<Part> {
-		Some(Part {
-			role: match self.tag()? {
-				0 => PartRole::Listed,
-				1 => PartRole::Loose,
-				2 => PartRole::Start,
-				_ => return None,
-			},
-			atom: self.small()?,
-			section: self.small()?,
-		})
-	}
-
-	fn sample(&mut self) -> Option<Sample> {
-		Some(Sample {
-			atom: self.small()?,
-			content: self.byte_list()?.to_vec(),
-			rest: self.digest()?,
-			text_list: self
-				.list(|reader| str::from_utf8(reader.byte_list()?).ok().map(str::to_owned))?,
-		})
-	}
-
-	fn small(&mut self) -> Option<u32> {
-		self.array().map(u32::from_le_bytes)
-	}
-
-	fn tag(&mut self) -> Option<u8> {
-		self.array().map(|[tag]| tag)
-	}
-
-	fn target(&mut self) -> Option<Target> {
-		let tag = self.tag()?;
-		let place = self.small()?;
-		Some(match tag {
-			0 => Target::Atom(place),
-			1 => Target::Name(place),
-			2 => Target::WeakName(place),
-			_ => return None,
-		})
+	body.push_count(table.print_list.len());
+	for print in &table.print_list {
+		body.push_digest(print.content);
+		body.push_count(print.hole_list.len());
+		for hole in &print.hole_list {
+			body.push_small(hole.end);
+			body.push_small(hole.start);
+		}
+		body.push_small(print.length);
+		body.push_number(print.size);
 	}
 }
 
@@ -149,11 +51,7 @@ fn push_atom_list(body: &mut Encoder, table: &AtomTable) {
 		body.push_small(definition.atom);
 		body.push_small(definition.name);
 		body.push_number(definition.offset);
-	}
-	body.push_count(table.member_list.len());
-	for member in &table.member_list {
-		body.push_small(member.atom_end);
-		body.push_small(member.wanted_end);
+		body.push_small(definition.print.unwrap_or(NO_PLACE));
 	}
 	body.push_count(table.name_list.len());
 	for name in &table.name_list {
@@ -166,11 +64,12 @@ fn push_part_list(body: &mut Encoder, table: &AtomTable) {
 	for part in &table.part_list {
 		body.push_tag(match part.role {
 			PartRole::Listed => 0,
-			PartRole::Loose => 1,
-			PartRole::Start => 2,
+			PartRole::Start => 1,
 		});
+		body.push_number(part.align);
 		body.push_small(part.atom);
 		body.push_small(part.section);
+		body.push_number(part.size);
 	}
 	body.push_count(table.sample_list.len());
 	for sample in &table.sample_list {
@@ -198,18 +97,22 @@ const fn bit(is_set: bool, bit: u8) -> u8 {
 fn is_whole(table: &AtomTable) -> bool {
 	let has_atom = |atom: u32| index(atom) < table.atom_list.len();
 	let has_name = |name: u32| index(name) < table.name_list.len();
+	let has_print = |print: Option<u32>| print.is_none_or(|at| index(at) < table.print_list.len());
 	table.target_end_list.len() == table.atom_list.len()
 		&& table.text_end_list.len() == table.name_list.len()
-		&& table
-			.definition_list
-			.iter()
-			.all(|definition| has_atom(definition.atom) && has_name(definition.name))
+		&& table.definition_list.iter().all(|definition| {
+			has_atom(definition.atom) && has_name(definition.name) && has_print(definition.print)
+		})
+		&& table.anchor_list.iter().all(|anchor| {
+			index(anchor.part) < table.part_list.len()
+				&& anchor.name.is_none_or(has_name)
+				&& has_print(anchor.print)
+		})
 		&& table
 			.part_list
 			.iter()
 			.all(|part| has_atom(part.atom) && has_name(part.section))
 		&& table.sample_list.iter().all(|sample| has_atom(sample.atom))
-		&& table.wanted_list.iter().all(|name| has_name(*name))
 		&& table.target_list.iter().all(|target| match *target {
 			Target::Atom(atom) => has_atom(atom),
 			Target::Name(name) | Target::WeakName(name) => has_name(name),
@@ -222,19 +125,21 @@ pub fn table_from_memo(memo: &[u8]) -> Option<AtomTable> {
 	if Digest::from_byte_array(*head) != Digest::of(body) {
 		return None;
 	}
-	let mut reader = Reader { rest: body };
+	let mut reader = MemoReader { rest: body };
+	let is_archive = reader.tag()? != 0;
 	let table = AtomTable {
-		atom_list: reader.list(Reader::atom)?,
-		definition_list: reader.list(Reader::definition)?,
-		member_list: reader.list(Reader::member)?,
-		name_list: reader.list(Reader::digest)?,
-		part_list: reader.list(Reader::part)?,
-		sample_list: reader.list(Reader::sample)?,
-		target_end_list: reader.list(Reader::small)?,
-		target_list: reader.list(Reader::target)?,
+		anchor_list: reader.list(MemoReader::anchor)?,
+		print_list: reader.list(MemoReader::print)?,
+		atom_list: reader.list(MemoReader::atom)?,
+		definition_list: reader.list(MemoReader::definition)?,
+		is_archive,
+		name_list: reader.list(MemoReader::digest)?,
+		part_list: reader.list(MemoReader::part)?,
+		sample_list: reader.list(MemoReader::sample)?,
+		target_end_list: reader.list(MemoReader::small)?,
+		target_list: reader.list(MemoReader::target)?,
 		text: reader.byte_list()?.to_vec(),
-		text_end_list: reader.list(Reader::small)?,
-		wanted_list: reader.list(Reader::small)?,
+		text_end_list: reader.list(MemoReader::small)?,
 	};
 	(reader.rest.is_empty() && is_whole(&table)).then_some(table)
 }
@@ -242,6 +147,8 @@ pub fn table_from_memo(memo: &[u8]) -> Option<AtomTable> {
 #[must_use]
 pub fn table_memo(table: &AtomTable) -> Vec<u8> {
 	let mut body = Encoder::default();
+	body.push_tag(u8::from(table.is_archive));
+	push_anchor_list(&mut body, table);
 	push_atom_list(&mut body, table);
 	push_part_list(&mut body, table);
 	push_small_list(&mut body, &table.target_end_list);
@@ -257,6 +164,5 @@ pub fn table_memo(table: &AtomTable) -> Vec<u8> {
 	}
 	body.push_byte_list(&table.text);
 	push_small_list(&mut body, &table.text_end_list);
-	push_small_list(&mut body, &table.wanted_list);
 	[FORMAT, &body.digest().to_byte_array(), body.content()].concat()
 }

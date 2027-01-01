@@ -1,19 +1,33 @@
-use crate::compiled::{Workshop, reach};
+use std::sync::Arc;
 
-const TEST: &str = "#[test] fn passes() {}";
+use reach::Undecided;
+
+use crate::compiled::{Built, Workshop, reach};
+use crate::linked_file::Linker;
+
+const MAIN: &str = "int main(void) { return 0; }";
 
 fn root_changes(source: &str, from: &str, to: &str) {
-	let workshop = Workshop::new();
-	let test = workshop.tests(TEST, &[]);
-	let before = workshop.compiled_c("part", source);
-	let after = workshop.compiled_c("part", &source.replacen(from, to, 1));
-
 	assert!(source.contains(from));
-	assert_ne!(
-		reach(&[&test, &before]).root,
-		reach(&[&test, &after]).root,
+	assert!(
+		is_root_changed(source, &source.replacen(from, to, 1)),
 		"{from} -> {to}"
 	);
+}
+
+fn is_root_changed(before: &str, after: &str) -> bool {
+	let workshop = Workshop::new();
+	let main = workshop.compiled_c("main", MAIN);
+	let root = |source: &str| reach(&[&main, &workshop.compiled_c("part", source)]).root;
+	root(before) != root(after)
+}
+
+fn constructor(workshop: &Workshop, file: &str, name: &str, value: &str) -> Built {
+	let source = format!(
+		"extern volatile int seen;
+		__attribute__((constructor)) static void {name}(void) {{ seen = {value}; }}"
+	);
+	workshop.compiled_c(file, &source)
 }
 
 #[test]
@@ -48,33 +62,85 @@ fn row_of_a_registered_section_counts() {
 }
 
 #[test]
-fn strength_of_a_symbol_counts() {
-	root_changes(
-		"__attribute__((weak)) int shared(void) { return 1; }",
-		"__attribute__((weak))",
-		"",
-	);
+fn strength_of_the_only_definition_does_not_count() {
+	let source = "__attribute__((weak)) int shared(void) { return 1; }";
+
+	assert!(!is_root_changed(
+		source,
+		&source.replace("__attribute__((weak))", "")
+	));
 }
 
 #[test]
 fn order_of_constructors_counts() {
 	let workshop = Workshop::new();
-	let test = workshop.tests(TEST, &[]);
-	let part = |name: &str, value: &str| {
-		workshop.compiled_c(
-			name,
-			&format!(
-				"extern volatile int seen;
-				__attribute__((constructor)) static void run(void) {{ seen = {value}; }}"
-			),
-		)
+	let main = workshop.compiled_c("main", MAIN);
+	let one = constructor(&workshop, "one", "run", "1");
+	let two = constructor(&workshop, "two", "run", "2");
+
+	for linker in Linker::ALL {
+		for option_list in [
+			&[][..],
+			&["-pie"],
+			&["-pie", "-z", "pack-relative-relocs"],
+			&["-x"],
+		] {
+			let root =
+				|list: [&Built; 2]| linker.link(&[&main, list[0], list[1]], option_list).root();
+
+			assert_eq!(root([&one, &two]), root([&one, &two]));
+			assert_ne!(
+				root([&one, &two]),
+				root([&two, &one]),
+				"{linker:?} {option_list:?}"
+			);
+		}
+	}
+}
+
+#[test]
+fn constructors_that_only_their_place_tells_apart_are_undecided() {
+	let workshop = Workshop::new();
+	let part = |value: u32| {
+		let source = format!(
+			"extern void put(const int *); static const int own[2] = {{{value}, 3}};
+			__attribute__((constructor)) static void run(void) {{ put(own); }}"
+		);
+		workshop.compiled_c("same", &source)
 	};
-	let one = part("one", "1");
-	let two = part("two", "2");
+	let main = workshop.compiled_c("main", MAIN);
+	let linked = |list: [&Built; 2]| {
+		Linker::Gnu
+			.link(&[&main, list[0], list[1]], &[])
+			.decided(None)
+			.map(|found| found.root)
+	};
+	let one = part(1);
+
+	assert_eq!(
+		linked([&one, &part(2)]),
+		Err(Undecided::Ambiguous("run".to_owned()))
+	);
+	assert_eq!(linked([&one, &part(1)]), linked([&part(1), &one]));
+}
+
+#[test]
+fn constructor_without_a_name_is_told_by_its_bytes() {
+	let workshop = Workshop::new();
+	let main = workshop.compiled_c("main", MAIN);
+	let part = |name: &str, value: u32| {
+		let source = format!(
+			".section .text.run,\"ax\",@progbits\n.Lrun: mov ${value}, %eax\n ret
+			.section .init_array,\"aw\",@init_array\n.quad .Lrun\n"
+		);
+		workshop.assembled(name, &source)
+	};
+	let one = part("one", 1);
+	let two = part("two", 2);
 
 	assert_ne!(
-		reach(&[&test, &one, &two]).root,
-		reach(&[&test, &two, &one]).root
+		reach(&[&main, &one, &two]).root,
+		reach(&[&main, &two, &one]).root
 	);
 }
 
@@ -113,12 +179,24 @@ fn string_in_a_merged_section_is_told_by_its_text() {
 			ret"
 		)
 	};
-	let test = workshop.tests(TEST, &[]);
+	let main = workshop.compiled_c("main", MAIN);
 	let root = |first: &str, second: &str| {
 		let part = workshop.assembled("part", &source(first, second));
-		reach(&[&test, &part]).root
+		reach(&[&main, &part]).root
 	};
 
 	assert_eq!(root("a", "text"), root("longer", "text"));
 	assert_ne!(root("a", "text"), root("a", "test"));
+}
+
+#[test]
+fn constructor_of_the_toolchain_without_a_name_is_undecided() {
+	let workshop = Workshop::new();
+	let main = workshop.compiled_c("main", MAIN);
+	let ours = constructor(&workshop, "ours", "run", "1");
+	let mut theirs = constructor(&workshop, "theirs", "other", "2");
+	theirs.table = Arc::default();
+	let linked = Linker::Gnu.link(&[&main, &ours, &theirs], &["-x"]);
+
+	assert_eq!(linked.decided(None), Err(Undecided::NoNameTable));
 }

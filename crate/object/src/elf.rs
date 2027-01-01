@@ -8,7 +8,7 @@ use crate::text_table::TextTable;
 
 pub(crate) const MAGIC: &[u8] = b"\x7fELF";
 const EXTENDED_INDEX: u16 = 0xffff;
-const HEADER_SIZE: usize = 0x40;
+pub(crate) const HEADER_SIZE: usize = 0x40;
 const KIND_AT: usize = 0x10;
 const LITTLE_64_MAGIC: &[u8] = b"\x7fELF\x02\x01";
 const MACHINE: u16 = 0x3e;
@@ -20,8 +20,9 @@ const RELOCATION_KIND: u32 = 4;
 const SECTION_COUNT_AT: usize = 0x3c;
 const SECTION_ENTRY_SIZE: usize = 0x40;
 const SECTION_ENTRY_SIZE_AT: usize = 0x3a;
-const SECTION_TABLE_AT: usize = 0x28;
-const UNKNOWN_RELOCATION_KIND_LIST: [u32; 2] = [9, 0x4000_0014];
+pub(crate) const SECTION_TABLE_AT: usize = 0x28;
+pub(crate) const PROGRAM_KIND_LIST: [u16; 2] = [2, 3];
+pub(crate) const UNKNOWN_RELOCATION_KIND_LIST: [u32; 2] = [9, 0x4000_0014];
 
 pub(crate) struct Elf<'content> {
 	pub relocation_table: Vec<Vec<Relocation>>,
@@ -31,36 +32,24 @@ pub(crate) struct Elf<'content> {
 
 #[derive(Clone, Copy)]
 pub(crate) struct RawSection<'content> {
+	pub address: u64,
 	pub info: usize,
 	pub link: usize,
 	pub name_at: u32,
 	pub section: Section<'content>,
 }
 
-struct SectionTable<'content> {
-	entry_list: &'content [[u8; SECTION_ENTRY_SIZE]],
-	name_table: usize,
+pub(crate) struct SectionTable<'content> {
+	pub entry_list: &'content [[u8; SECTION_ENTRY_SIZE]],
+	pub name_table: usize,
 }
 
 impl<'content> Elf<'content> {
 	pub(crate) fn read(content: &'content [u8]) -> Result<Self, Unreadable> {
-		let table = section_table(content)?;
+		let table = section_table(content, &[OBJECT_KIND])?;
 		let raw_list = raw_section_list(content, table.entry_list)?;
 		let mut text = TextTable::new(content.len());
-		let name_table = raw_list
-			.get(table.name_table)
-			.ok_or(Unreadable::Broken)?
-			.section
-			.content;
-		let section_list = raw_list
-			.iter()
-			.map(|raw| {
-				Ok(Section {
-					name: text.name(name_table, raw.name_at)?,
-					..raw.section
-				})
-			})
-			.collect::<Result<Vec<_>, _>>()?;
+		let section_list = named_list(&raw_list, table.name_table, &mut text)?;
 		let symbol_list = symbol_list(&raw_list, &mut text)?;
 		Ok(Self {
 			relocation_table: relocation_table(&raw_list, symbol_list.len())?,
@@ -78,11 +67,29 @@ fn content_of<'content>(
 	if kind == 0 || kind == NO_BYTE_KIND {
 		return Ok(&[]);
 	}
-	let start = size(u64_at(entry, 0x18)?)?;
-	let end = start
-		.checked_add(size(u64_at(entry, 0x20)?)?)
-		.ok_or(Unreadable::Broken)?;
+	let (start, end) = place_of(entry)?;
 	content.get(start..end).ok_or(Unreadable::Broken)
+}
+
+pub(crate) fn named_list<'content>(
+	raw_list: &[RawSection<'content>],
+	name_table: usize,
+	text: &mut TextTable,
+) -> Result<Vec<Section<'content>>, Unreadable> {
+	let name_list = raw_list
+		.get(name_table)
+		.ok_or(Unreadable::Broken)?
+		.section
+		.content;
+	raw_list
+		.iter()
+		.map(|raw| {
+			Ok(Section {
+				name: text.name(name_list, raw.name_at)?,
+				..raw.section
+			})
+		})
+		.collect()
 }
 
 fn raw_section<'content>(
@@ -91,6 +98,7 @@ fn raw_section<'content>(
 ) -> Result<RawSection<'content>, Unreadable> {
 	let kind = u32_at(entry, 0x04)?;
 	Ok(RawSection {
+		address: u64_at(entry, 0x10)?,
 		info: index(u32_at(entry, 0x2c)?),
 		link: index(u32_at(entry, 0x28)?),
 		name_at: u32_at(entry, 0)?,
@@ -106,7 +114,7 @@ fn raw_section<'content>(
 	})
 }
 
-fn raw_section_list<'content>(
+pub(crate) fn raw_section_list<'content>(
 	content: &'content [u8],
 	entry_list: &[[u8; SECTION_ENTRY_SIZE]],
 ) -> Result<Vec<RawSection<'content>>, Unreadable> {
@@ -121,6 +129,12 @@ fn raw_section_list<'content>(
 			Ok(raw)
 		})
 		.collect()
+}
+
+pub(crate) fn place_of(entry: &[u8]) -> Result<(usize, usize), Unreadable> {
+	let start = size(u64_at(entry, 0x18)?)?;
+	let end = start.checked_add(size(u64_at(entry, 0x20)?)?);
+	end.map(|known| (start, known)).ok_or(Unreadable::Broken)
 }
 
 fn relocation_table(
@@ -159,7 +173,10 @@ fn relocation_table(
 	Ok(found)
 }
 
-fn section_table(content: &[u8]) -> Result<SectionTable<'_>, Unreadable> {
+pub(crate) fn section_table<'content>(
+	content: &'content [u8],
+	kind_list: &[u16],
+) -> Result<SectionTable<'content>, Unreadable> {
 	if !content.starts_with(MAGIC) {
 		return Err(Unreadable::NotElf);
 	}
@@ -173,7 +190,7 @@ fn section_table(content: &[u8]) -> Result<SectionTable<'_>, Unreadable> {
 		.as_chunks::<SECTION_ENTRY_SIZE>()
 		.0;
 	let first = table.first().ok_or(Unreadable::Broken)?;
-	if u16_at(header, KIND_AT)? != OBJECT_KIND
+	if !kind_list.contains(&u16_at(header, KIND_AT)?)
 		|| usize::from(u16_at(header, SECTION_ENTRY_SIZE_AT)?) != SECTION_ENTRY_SIZE
 	{
 		return Err(Unreadable::Broken);

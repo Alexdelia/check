@@ -5,13 +5,29 @@ use std::path::Path;
 const COMPILED_BY_LINKER_PREFIX: &[u8] = b"-flto";
 const DYNAMIC_NAME_LIST: [&[u8]; 3] = [b"Bdynamic", b"call_shared", b"dy"];
 const INTERPRETER_NAME: &[u8] = b"dynamic-linker";
-const NAME_FILE_OPTION_LIST: [&[u8]; 4] = [
+const NAME_FILE_OPTION_LIST: [&[u8]; 3] = [
 	b"dynamic-list",
 	b"export-dynamic-symbol-list",
-	b"retain-symbols-file",
 	b"version-script",
 ];
-const NEEDED_NAME_LIST: [&[u8]; 2] = [b"as-needed", b"no-as-needed"];
+const INPUT_NAME_LIST: [&[u8]; 16] = [
+	b"(",
+	b")",
+	b"Bdynamic",
+	b"Bstatic",
+	b"as-needed",
+	b"call_shared",
+	b"dn",
+	b"dy",
+	b"end-group",
+	b"no-as-needed",
+	b"no-whole-archive",
+	b"non_shared",
+	b"pop-state",
+	b"push-state",
+	b"start-group",
+	b"whole-archive",
+];
 const OUTPUT_NAME_LIST: [&[u8]; 6] = [
 	b"Map",
 	b"dependency-file",
@@ -21,19 +37,23 @@ const OUTPUT_NAME_LIST: [&[u8]; 6] = [
 	b"why-extract",
 ];
 const RESPONSE_PREFIX: &[u8] = b"@";
-const REWIRING_NAME_LIST: [&[u8]; 12] = [
+const LIBRARY_OPTION: &[u8] = b"-l";
+const REWIRING_NAME_LIST: [&[u8]; 15] = [
 	b"dT",
 	b"default-script",
 	b"defsym",
+	b"discard-all",
 	b"just-symbols",
 	b"plugin",
 	b"plugin-opt",
 	b"remap-inputs",
 	b"remap-inputs-file",
+	b"retain-symbols-file",
 	b"script",
 	b"specs",
 	b"start-lib",
 	b"wrap",
+	b"x",
 ];
 const SCRIPT_PREFIX: &[u8] = b"-T";
 const STATIC_NAME_LIST: [&[u8]; 5] = [b"Bstatic", b"dn", b"non_shared", b"static", b"static-pie"];
@@ -46,11 +66,9 @@ pub(crate) enum LibraryState {
 	Static,
 }
 
-pub(crate) fn is_library_switch(argument: &[u8]) -> bool {
-	matches!(
-		library_state(argument),
-		Some(LibraryState::Dynamic | LibraryState::Static)
-	) || named_value(argument).is_some_and(|(name, _)| NEEDED_NAME_LIST.contains(&name))
+pub(crate) fn is_choice_of_input(argument: &[u8]) -> bool {
+	argument.starts_with(LIBRARY_OPTION)
+		|| named_value(argument).is_some_and(|(name, _)| INPUT_NAME_LIST.contains(&name))
 }
 
 pub(crate) fn is_rewiring(argument: &[u8]) -> bool {

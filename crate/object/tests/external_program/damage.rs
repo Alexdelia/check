@@ -1,4 +1,4 @@
-use object::{archive_table, object_table};
+use object::{archive_table, linked_program, object_table};
 
 use crate::workshop::Workshop;
 
@@ -53,4 +53,12 @@ fn damaged_archive_is_read_without_a_panic() {
 	let content = Workshop::new().output("case.rs", SMALL_SOURCE, "rustc", &["--crate-type=rlib"]);
 	drop(archive_table(&content).unwrap());
 	survives(&content, |bytes| drop(archive_table(bytes)));
+}
+
+#[test]
+fn damaged_program_is_read_without_a_panic() {
+	let content =
+		Workshop::new().output("case.rs", "fn main() {}", "rustc", &["-Cstrip=debuginfo"]);
+	drop(linked_program(&content).unwrap());
+	survives(&content, |bytes| drop(linked_program(bytes)));
 }

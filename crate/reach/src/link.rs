@@ -24,8 +24,6 @@ pub struct Link {
 	pub descriptor_line: Option<Range<usize>>,
 	pub input_list: Vec<LinkInput>,
 	pub output: Option<PathBuf>,
-	pub place_list: Vec<usize>,
-	pub unfound_list: Vec<OsString>,
 }
 
 impl Link {

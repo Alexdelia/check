@@ -1,4 +1,13 @@
-use crate::Digest;
+use crate::{Digest, Print};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Anchor {
+	pub file: Option<Digest>,
+	pub name: Option<u32>,
+	pub offset: u64,
+	pub part: u32,
+	pub print: Option<u32>,
+}
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Atom {
@@ -30,26 +39,22 @@ pub struct Definition {
 	pub is_indirect: bool,
 	pub name: u32,
 	pub offset: u64,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Member {
-	pub atom_end: u32,
-	pub wanted_end: u32,
+	pub print: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PartRole {
 	Listed,
-	Loose,
 	Start,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Part {
+	pub align: u64,
 	pub atom: u32,
 	pub role: PartRole,
 	pub section: u32,
+	pub size: u64,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -69,40 +74,21 @@ pub enum Target {
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct AtomTable {
+	pub anchor_list: Vec<Anchor>,
 	pub atom_list: Vec<Atom>,
 	pub definition_list: Vec<Definition>,
-	pub member_list: Vec<Member>,
+	pub is_archive: bool,
 	pub name_list: Vec<Digest>,
 	pub part_list: Vec<Part>,
+	pub print_list: Vec<Print>,
 	pub sample_list: Vec<Sample>,
 	pub target_end_list: Vec<u32>,
 	pub target_list: Vec<Target>,
 	pub text: Vec<u8>,
 	pub text_end_list: Vec<u32>,
-	pub wanted_list: Vec<u32>,
 }
 
 impl AtomTable {
-	#[must_use]
-	pub fn defined_by(&self, member: usize) -> &[Definition] {
-		let end = |at: usize| self.member_list.get(at).map(|found| found.atom_end);
-		let Some(last) = end(member) else {
-			return if self.member_list.is_empty() {
-				&self.definition_list
-			} else {
-				&[]
-			};
-		};
-		let first = member.checked_sub(1).and_then(end).unwrap_or(0);
-		let place = |atom: u32| {
-			self.definition_list
-				.partition_point(|definition| definition.atom < atom)
-		};
-		self.definition_list
-			.get(place(first)..place(last))
-			.unwrap_or(&[])
-	}
-
 	#[must_use]
 	pub fn definition_of(&self, atom: u32) -> &[Definition] {
 		let list = &self.definition_list;
@@ -112,14 +98,13 @@ impl AtomTable {
 	}
 
 	#[must_use]
-	pub fn member_of(&self, atom: u32) -> usize {
-		self.member_list
-			.partition_point(|member| member.atom_end <= atom)
+	pub fn name(&self, name: u32) -> Option<Digest> {
+		self.name_list.get(usize::try_from(name).ok()?).copied()
 	}
 
 	#[must_use]
-	pub fn name(&self, name: u32) -> Option<Digest> {
-		self.name_list.get(usize::try_from(name).ok()?).copied()
+	pub fn print(&self, print: Option<u32>) -> Option<&Print> {
+		self.print_list.get(usize::try_from(print?).ok()?)
 	}
 
 	#[must_use]
@@ -140,19 +125,6 @@ impl AtomTable {
 	#[must_use]
 	pub fn text(&self, name: u32) -> &[u8] {
 		between(&self.text_end_list, &self.text, name)
-	}
-
-	#[must_use]
-	pub fn wanted_by(&self, member: usize) -> &[u32] {
-		if self.member_list.is_empty() {
-			return &self.wanted_list;
-		}
-		let end = |at: usize| usize::try_from(self.member_list.get(at)?.wanted_end).ok();
-		let start = member.checked_sub(1).map_or(Some(0), end);
-		start
-			.zip(end(member))
-			.and_then(|(first, last)| self.wanted_list.get(first..last))
-			.unwrap_or(&[])
 	}
 }
 

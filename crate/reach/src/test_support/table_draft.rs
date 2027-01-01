@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use object::{Atom, AtomKind, AtomTable, Binding, Definition, Digest, Member, Target};
+use object::{Atom, AtomKind, AtomTable, Binding, Definition, Digest, Print, Target, is_mangled};
 
 #[derive(Clone, Copy)]
 pub(crate) struct Row {
@@ -32,13 +32,12 @@ pub(crate) fn digest(text: &str) -> Digest {
 }
 
 pub(crate) fn archive(member_list: &[&[Row]]) -> Arc<AtomTable> {
-	let mut found = AtomTable::default();
+	let mut found = AtomTable {
+		is_archive: true,
+		..AtomTable::default()
+	};
 	for row_list in member_list {
 		add_row_list(&mut found, row_list);
-		found.member_list.push(Member {
-			atom_end: u32::try_from(found.atom_list.len()).unwrap(),
-			wanted_end: u32::try_from(found.wanted_list.len()).unwrap(),
-		});
 	}
 	Arc::new(found)
 }
@@ -59,20 +58,25 @@ fn add_row_list(found: &mut AtomTable, row_list: &[Row]) {
 			own: digest(row.content),
 		});
 		let name = add_name(found, row.name);
+		let print = (row.binding == Binding::Weak || !is_mangled(row.name.as_bytes())).then(|| {
+			let size = u64::try_from(row.content.len()).unwrap();
+			let print = Print::new(row.content.as_bytes(), Vec::new(), size);
+			found.print_list.push(print);
+			u32::try_from(found.print_list.len().strict_sub(1)).unwrap()
+		});
 		found.definition_list.push(Definition {
 			atom,
 			binding: row.binding,
 			is_indirect: false,
 			name,
 			offset: 0,
+			print,
 		});
 		for target in row.target_list {
 			let next = if let Some(weak) = target.strip_prefix('?') {
 				Target::WeakName(add_name(found, weak))
 			} else {
-				let wanted = add_name(found, target);
-				found.wanted_list.push(wanted);
-				Target::Name(wanted)
+				Target::Name(add_name(found, target))
 			};
 			found.target_list.push(next);
 		}

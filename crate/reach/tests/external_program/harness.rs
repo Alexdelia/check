@@ -1,6 +1,3 @@
-use std::sync::Arc;
-
-use object::AtomTable;
 use reach::ProgramReach;
 
 use crate::compiled::{Workshop, changed, reach, set};
@@ -26,8 +23,7 @@ fn program(source: &str, option_list: &[&str]) -> ProgramReach {
 	workshop.write("test.rs", source);
 	let fixed = ["--edition=2024", "--emit=obj", "test.rs"];
 	workshop.run("rustc", &[&fixed, option_list].concat());
-	let table: Arc<AtomTable> = workshop.object("test.o");
-	reach(&[&table])
+	reach(&[&workshop.built("test.o")])
 }
 
 #[test]
@@ -61,7 +57,7 @@ fn library_with_the_name_of_the_harness_counts_for_main() {
 		workshop.write("case.rs", "fn main() { test::test_main(); }");
 		let fixed = ["--edition=2024", "--emit=obj", "--extern=test=libtest.rlib"];
 		workshop.run("rustc", &[&fixed[..], &["case.rs"]].concat());
-		reach(&[&workshop.object("case.o"), &table]).main
+		reach(&[&workshop.built("case.o"), &table]).main
 	};
 
 	assert_ne!(main(library), main(&library.replace("(1)", "(2)")));

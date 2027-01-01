@@ -1,8 +1,10 @@
-use crate::compiled::{Workshop, reach};
+use crate::compiled::Workshop;
+use crate::linked_file::Linker;
 
+const DROP_UNUSED: [&str; 3] = ["--gc-sections", "-z", "start-stop-gc"];
 const LIST: &str = "
 extern int __start_items[], __stop_items[];
-__attribute__((section(\"items\"), used)) int always = 1;
+__attribute__((section(\"items\"), used, retain)) int always = 1;
 int count(void) { return __stop_items - __start_items; }
 ";
 const TEST: &str = "
@@ -15,7 +17,7 @@ extern int extra; int seen;
 __attribute__((constructor)) static void first(void) { seen = extra; }
 ";
 
-fn root_changes(attribute: &str) -> bool {
+fn root_changes(linker: Linker, attribute: &str) -> bool {
 	let workshop = Workshop::new();
 	let list = workshop.compiled_c("list", LIST);
 	let item = format!("__attribute__((section(\"items\"), {attribute})) int extra = 2;");
@@ -24,7 +26,9 @@ fn root_changes(attribute: &str) -> bool {
 	let unused = workshop.archive("unused", &[("unused", UNUSED)]);
 	let root = |source: &str| {
 		let test = workshop.tests(source, &[]);
-		reach(&[&test, &list, &part, &unused]).root
+		linker
+			.link(&[&test, &list, &part, &unused], &DROP_UNUSED)
+			.root()
 	};
 
 	root(TEST) != root(&edited)
@@ -32,8 +36,10 @@ fn root_changes(attribute: &str) -> bool {
 
 #[test]
 fn row_the_linker_may_drop_counts_with_who_refers_to_it() {
-	assert!(root_changes("used"));
-	assert!(!root_changes("used, retain"));
+	for linker in Linker::ALL {
+		assert!(root_changes(linker, "used"), "{linker:?}");
+		assert!(!root_changes(linker, "used, retain"), "{linker:?}");
+	}
 }
 
 #[test]
@@ -58,7 +64,9 @@ unsafe extern \"C\" { static extra: i32; fn count() -> i32; fn pick() -> i32; }
 	let edited = source.replace("black_box(2)", "black_box(unsafe { extra })");
 	let root = |text: &str| {
 		let test = workshop.tests(text, &[]);
-		reach(&[&test, &list, &part, &weak, &strong]).root
+		Linker::Gnu
+			.link(&[&test, &list, &part, &weak, &strong], &DROP_UNUSED)
+			.root()
 	};
 
 	assert_ne!(root(source), root(&edited));

@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use object::AtomTable;
 
-use crate::test_support::{Row, table};
+use crate::test_support::{Row, program as program_of, table};
 use crate::{
 	EarlierProgram, FlagMap, Link, ProgramReach, ReachGraph, Undecided, line_place, program_reach,
 };
@@ -31,6 +31,7 @@ fn flag_map(name_list: &[&str]) -> FlagMap {
 fn with_flag(row_list: &[Row], name_list: &[&str]) -> Result<ProgramReach, Undecided> {
 	program_reach(
 		&Link::default(),
+		&program_of(&[("main", "main")]),
 		&[table(row_list)],
 		Some(&flag_map(name_list)),
 	)
@@ -92,6 +93,7 @@ fn unknown_entry_missing_start_and_rewiring_are_undecided() {
 		argument_list: vec![OsString::from("--wrap=malloc")],
 		..Link::default()
 	};
+	let program = program_of(&[("main", "main")]);
 	let told = |found: Result<ProgramReach, Undecided>| found.unwrap_err().to_string();
 
 	assert_eq!(
@@ -99,12 +101,21 @@ fn unknown_entry_missing_start_and_rewiring_are_undecided() {
 		"no linked file defines `gone`"
 	);
 	assert_eq!(
-		told(program_reach(&Link::default(), &table_list, None)),
+		told(program_reach(&Link::default(), &program, &table_list, None)),
 		"the program has no `main`"
 	);
 	assert_eq!(
-		told(program_reach(&link, &table_list, None)),
+		told(program_reach(&link, &program, &table_list, None)),
 		"the linker argument `--wrap=malloc` can exchange functions"
+	);
+	assert_eq!(
+		told(program_reach(
+			&Link::default(),
+			&program_of(&[]),
+			&[table(&[MAIN])],
+			None
+		)),
+		"the program is not the one of this link"
 	);
 	assert_eq!(Undecided::TooLarge.to_string(), "the program is too large");
 }
@@ -113,7 +124,8 @@ fn unknown_entry_missing_start_and_rewiring_are_undecided() {
 fn unchanged_program_has_no_cause() {
 	let table_list = [table(&[MAIN])];
 	let link = Link::default();
-	let graph = ReachGraph::new(&link, &table_list).unwrap();
+	let program = program_of(&[("main", "main")]);
+	let graph = ReachGraph::new(&link, &program, &table_list).unwrap();
 	let mut found = graph.program_reach(None).unwrap();
 	let earlier = EarlierProgram {
 		mark_list: graph.mark_list(),

@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use object::{Digest, Encoder, Target};
 
@@ -10,7 +10,7 @@ use crate::number::small;
 pub(crate) type WeakPlace = (u32, u32);
 
 pub(crate) fn weak_group_list(graph: &AtomGraph<'_>) -> Result<Vec<(WeakPlace, Group)>, Undecided> {
-	let mut weak_map = BTreeMap::new();
+	let mut weak_map: BTreeMap<WeakPlace, Digest> = BTreeMap::new();
 	for (at, table) in (0..).zip(graph.table_list()) {
 		for atom in 0..small(table.atom_list.len())? {
 			for target in table.target_list(atom) {
@@ -21,7 +21,10 @@ pub(crate) fn weak_group_list(graph: &AtomGraph<'_>) -> Result<Vec<(WeakPlace, G
 			}
 		}
 	}
-	let wanted_set = wanted_set(graph, &weak_map.values().copied().collect());
+	if !weak_map.is_empty() && !graph.held().has_name_table() {
+		return Err(Undecided::NoNameTable);
+	}
+	let needed = graph.held().needed();
 	Ok(weak_map
 		.into_iter()
 		.map(|((at, name), id)| {
@@ -30,14 +33,17 @@ pub(crate) fn weak_group_list(graph: &AtomGraph<'_>) -> Result<Vec<(WeakPlace, G
 				.and_then(|table| graph.meaning(table, name));
 			let mut encoder = Encoder::default();
 			encoder.restart("weak");
-			encoder.push_byte_list(&node.map_or_else(Vec::new, |known| graph.way_list(known)));
+			let count = graph.held().place_count(id);
+			encoder.push_count(count.local);
+			encoder.push_count(count.shared);
 			if node.is_none() {
 				encoder.push_digest(id);
-				encoder.push_tag(u8::from(wanted_set.contains(&id)));
+				encoder.push_digest(needed);
 			}
 			let group = Group {
 				is_choice: false,
-				is_weak_list: Vec::new(),
+				must_be_even: false,
+				name: id,
 				node_list: node.into_iter().collect(),
 				own: encoder.digest(),
 				shape_list: Vec::new(),
@@ -45,22 +51,4 @@ pub(crate) fn weak_group_list(graph: &AtomGraph<'_>) -> Result<Vec<(WeakPlace, G
 			((at, name), group)
 		})
 		.collect())
-}
-
-fn wanted_set(graph: &AtomGraph<'_>, weak_set: &BTreeSet<Digest>) -> BTreeSet<Digest> {
-	if weak_set.is_empty() {
-		return BTreeSet::new();
-	}
-	graph
-		.table_list()
-		.iter()
-		.enumerate()
-		.flat_map(|(at, table)| {
-			(0..table.member_list.len().max(1))
-				.filter(move |member| graph.has_member(at, *member))
-				.flat_map(|member| table.wanted_by(member))
-				.filter_map(|name| table.name(*name))
-		})
-		.filter(|name| weak_set.contains(name))
-		.collect()
 }

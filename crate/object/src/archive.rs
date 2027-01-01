@@ -1,3 +1,4 @@
+use crate::archive_member::add_member;
 use crate::elf::MAGIC;
 use crate::table_builder::TableBuilder;
 use crate::{AtomTable, Unreadable, object_table};
@@ -20,9 +21,10 @@ struct Member<'content> {
 
 pub fn archive_table(content: &[u8]) -> Result<AtomTable, Unreadable> {
 	let mut builder = TableBuilder::default();
+	builder.table.is_archive = true;
 	for member in member_list(content)? {
 		if member.content.starts_with(MAGIC) {
-			builder.add_member(&object_table(member.content)?)?;
+			add_member(&mut builder, &object_table(member.content)?)?;
 		} else if LINK_TIME_MAGIC_LIST
 			.iter()
 			.any(|magic| member.content.starts_with(magic))

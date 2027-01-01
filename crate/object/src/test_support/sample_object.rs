@@ -7,6 +7,7 @@ const STRING_FLAG: u64 = 0x32;
 
 pub(crate) fn sample_object() -> ObjectFile {
 	let section = |name, content: &[u8], flag, relocation_list: &[_]| SectionDraft {
+		address: 0,
 		align: 1,
 		content: content.to_vec(),
 		entry_size: u64::from(flag == STRING_FLAG),
@@ -19,6 +20,7 @@ pub(crate) fn sample_object() -> ObjectFile {
 	let mut unwind = vec![12, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8];
 	unwind.extend([12, 0, 0, 0, 20, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0]);
 	ObjectFile {
+		is_program: false,
 		section_list: vec![
 			section(".text.caller", &[0xe8; 16], CODE_FLAG, &caller),
 			section(".text.inner", &[0x90; 8], CODE_FLAG, &[]),

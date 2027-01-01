@@ -1,6 +1,7 @@
-use reach::{EarlierProgram, Link, ReachGraph};
+use reach::{EarlierProgram, ReachGraph};
 
 use crate::compiled::Workshop;
+use crate::linked_file::{LinkedFile, Linker};
 
 const SOURCE: &str = "
 #[inline(never)] fn far() -> u32 { std::hint::black_box(1) }
@@ -15,15 +16,18 @@ fn cause_map(edit_list: &[(&str, &str)]) -> [Option<String>; 2] {
 	for (from, to) in edit_list {
 		edited = edited.replace(from, to);
 	}
-	let link = Link::default();
-	let before_list = [workshop.tests(SOURCE, &[])];
-	let before = ReachGraph::new(&link, &before_list).unwrap();
+	let linked = |source: &str| Linker::Gnu.link(&[&workshop.tests(source, &[])], &[]);
+	let before_file: LinkedFile = linked(SOURCE);
+	let before_program = before_file.program();
+	let before =
+		ReachGraph::new(&before_file.link, &before_program, &before_file.table_list).unwrap();
 	let earlier = EarlierProgram {
 		mark_list: before.mark_list(),
 		whole: before.program_reach(None).unwrap().whole,
 	};
-	let after_list = [workshop.tests(&edited, &[])];
-	let after = ReachGraph::new(&link, &after_list).unwrap();
+	let after_file = linked(&edited);
+	let after_program = after_file.program();
+	let after = ReachGraph::new(&after_file.link, &after_program, &after_file.table_list).unwrap();
 	let mut found = after.program_reach(None).unwrap();
 	after.explain(&mut found, &earlier);
 

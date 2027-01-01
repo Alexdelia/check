@@ -1,5 +1,5 @@
-use crate::test_support::{archive_file, sample_object};
-use crate::{Unreadable, archive_table, object_table, table_from_memo, table_memo};
+use crate::test_support::{archive_file, sample_object, sample_program};
+use crate::{Unreadable, archive_table, linked_program, object_table, table_from_memo, table_memo};
 
 const LARGE_LIST: [u64; 6] = [
 	u64::MAX,
@@ -41,6 +41,28 @@ fn any_number_set_to_a_large_one_is_read_without_a_panic() {
 			drop(object_table(&changed));
 			changed[at + 4..at + 8].copy_from_slice(&file[at + 4..at + 8]);
 			drop(object_table(&changed));
+		}
+	}
+}
+
+#[test]
+fn damaged_program_is_read_without_a_panic() {
+	let file = sample_program().bytes();
+	for end in 0..file.len() {
+		assert!(linked_program(&file[..end]).is_err(), "cut at {end}");
+	}
+	for at in 0..file.len() {
+		for value in [0, 1, 0x7f, 0x80, 0xff] {
+			let mut changed = file.clone();
+			changed[at] = value;
+			drop(linked_program(&changed));
+		}
+	}
+	for at in (0..file.len() - 8).step_by(4) {
+		for number in LARGE_LIST {
+			let mut changed = file.clone();
+			changed[at..at + 8].copy_from_slice(&number.to_le_bytes());
+			drop(linked_program(&changed));
 		}
 	}
 }

@@ -4,7 +4,7 @@ use std::path::Path;
 
 use once::Key;
 
-use crate::test_support::{Row, table};
+use crate::test_support::{Row, program, table};
 use crate::{Link, Undecided, program_reach};
 
 const FILE_LIST: [(&str, &str); 8] = [
@@ -34,7 +34,13 @@ fn reached(text: &str, change: Option<(&str, &str)>) -> Result<Key, Undecided> {
 			.map(|(_, content)| content.as_bytes().to_vec())
 			.ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
 	});
-	program_reach(&link, &[table(&[Row::new("main", "main", &[])])], None).map(|found| found.root)
+	program_reach(
+		&link,
+		&program(&[("main", "main")]),
+		&[table(&[Row::new("main", "main", &[])])],
+		None,
+	)
+	.map(|found| found.root)
 }
 
 fn root(text: &str) -> Key {
@@ -42,48 +48,19 @@ fn root(text: &str) -> Key {
 }
 
 #[test]
-fn place_of_an_option_between_the_inputs_counts() {
-	for (before, after) in [
-		(
-			"/n/one.a -Wl,--whole-archive /n/two.a",
-			"-Wl,--whole-archive /n/one.a /n/two.a",
-		),
-		(
-			"/n/x.a -Wl,--whole-archive /n/a.a -Wl,--no-whole-archive /n/b.a",
-			"/n/x.a -Wl,--whole-archive /n/b.a -Wl,--no-whole-archive /n/a.a",
-		),
-		("/n/one.a /n/libssl.so.3", "/n/libssl.so.3 /n/one.a"),
-		(
-			"/n/one-1.rlib /n/libssl.so.3 /n/two-1.rlib",
-			"/n/two-1.rlib /n/libssl.so.3 /n/one-1.rlib",
-		),
-		(
-			"/r/lib/rustlib/x/lib/libstd-1.rlib",
-			"/r/lib/rustlib/x/lib/libstd-2.rlib",
-		),
-	] {
-		assert_ne!(root(before), root(after), "{before}");
-	}
-}
-
-#[test]
-fn number_of_objects_and_of_crates_does_not_count() {
-	let before = root("/t/a.o /t/b.o -Wl,-Bstatic /n/libone-1.rlib -Wl,-Bdynamic -lc");
+fn option_counts_and_the_choice_of_inputs_is_left_to_the_program() {
+	let before = root("-m64 /t/a.o -Wl,-Bstatic /n/libone-1.rlib -Wl,-Bdynamic -lc");
 
 	for text in [
-		"/t/a.o -Wl,-Bstatic /n/libone-1.rlib -Wl,-Bdynamic -lc",
-		"/t/a.o /t/b.o /t/c.o -Wl,-Bstatic /n/libone-2.rlib /n/libtwo-1.rlib -Wl,-Bdynamic -lc",
+		"-m64 /t/a.o /t/b.o -Wl,-Bstatic /n/libone-2.rlib /n/libtwo-1.rlib -Wl,-Bdynamic -lc",
+		"-m64 /n/libtwo.a /t/a.o -Wl,--as-needed -lm -Wl,--push-state,--whole-archive /n/one.a -Wl,--pop-state",
+		"-m64 -Wl,--start-group /n/one.a -Wl,--end-group /r/lib/rustlib/x/lib/libstd-1.rlib",
 	] {
 		assert_eq!(root(text), before, "{text}");
 	}
-	assert_eq!(
-		root("/n/one-1.rlib -Wl,-Bstatic /n/two-1.rlib"),
-		root("/n/one-1.rlib -Wl,-Bstatic /n/other-1.rlib")
-	);
-	assert_eq!(
-		root("/n/one-1.rlib /n/libssl.so.3 /n/two-1.rlib"),
-		root("/n/one-2.rlib /n/libssl.so.3 /n/two-1.rlib")
-	);
+	for text in ["/t/a.o", "-m64 -rdynamic /t/a.o", "-m64 -Wl,-z,now /t/a.o"] {
+		assert_ne!(root(text), before, "{text}");
+	}
 }
 
 #[test]

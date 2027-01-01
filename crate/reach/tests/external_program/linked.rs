@@ -1,10 +1,8 @@
 use std::fs;
-use std::sync::Arc;
 
-use object::{AtomTable, archive_table};
 use reach::{Link, LinkInput, ProgramReach};
 
-use crate::compiled::{Workshop, changed, exists, reach, set};
+use crate::compiled::{Built, Workshop, changed, exists, reach, set};
 use crate::program::program_on_path;
 
 const USER: &str = "
@@ -15,7 +13,7 @@ const USER: &str = "
 ";
 
 struct Twin {
-	table_list: [Arc<AtomTable>; 2],
+	table_list: [Built; 2],
 	workshop: Workshop,
 }
 
@@ -30,8 +28,7 @@ impl Twin {
 			let metadata = format!("-Cmetadata={version}");
 			workshop.write("dep.rs", &source);
 			workshop.run("rustc", &["--crate-type=rlib", "dep.rs", &extra, &metadata]);
-			let file = workshop.path(&format!("libdep-{version}.rlib"));
-			Arc::new(archive_table(&fs::read(file).unwrap()).unwrap())
+			workshop.built(&format!("libdep-{version}.rlib"))
 		});
 		Self {
 			table_list,

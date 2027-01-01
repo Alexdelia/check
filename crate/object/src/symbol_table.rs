@@ -7,13 +7,19 @@ use crate::text_table::TextTable;
 const ABSOLUTE_INDEX: u16 = 0xfff1;
 const BINDING_SHIFT: u32 = 4;
 const COMMON_INDEX: u16 = 0xfff2;
-const ENTRY_SIZE: usize = 24;
+pub(crate) const ENTRY_SIZE: usize = 24;
 const EXTENDED_INDEX: u16 = 0xffff;
 const EXTENDED_KIND: u32 = 18;
 const KIND_MASK: u8 = 0xf;
 const LINK_TIME_CODE_NAME: &[u8] = b"__gnu_lto_slim";
 const RESERVED_INDEX: u16 = 0xff00;
-const SYMBOL_TABLE_KIND: u32 = 2;
+pub(crate) const SYMBOL_TABLE_KIND: u32 = 2;
+
+pub(crate) fn has_symbol_table(raw_list: &[RawSection<'_>]) -> bool {
+	raw_list
+		.iter()
+		.any(|raw| raw.section.kind == SYMBOL_TABLE_KIND)
+}
 
 pub(crate) fn symbol_list<'content>(
 	raw_list: &[RawSection<'content>],

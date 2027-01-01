@@ -2,6 +2,7 @@ use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::test_support::program;
 use crate::{Link, LinkInput, Undecided, expanded, program_reach};
 
 const FILE_LIST: [&str; 9] = [
@@ -45,7 +46,6 @@ fn inputs_are_told_apart_in_order() {
 			LinkInput::Toolchain(PathBuf::from(FILE_LIST[2])),
 		]
 	);
-	assert_eq!(found.unfound_list, ["c"]);
 	assert_eq!(found.output, Some(PathBuf::from("/t/out")));
 	assert_eq!(
 		found.argument_list,
@@ -64,17 +64,28 @@ fn argument_that_exchanges_functions_is_named() {
 		("-Wl,@/t/list", "@/t/list"),
 		("-Wl,--remap-inputs=a.o=b.o", "--remap-inputs=a.o=b.o"),
 		("-specs=/t/list", "-specs=/t/list"),
+		(
+			"-Wl,--retain-symbols-file=/t/list",
+			"--retain-symbols-file=/t/list",
+		),
+		("-Wl,-x", "-x"),
+		("-Wl,--discard-all", "--discard-all"),
 		("-Wl,--start-lib", "--start-lib"),
 		("-Wl,--just-symbols=/t/list", "--just-symbols=/t/list"),
 	] {
 		assert_eq!(
-			program_reach(&link(text), &[], None),
+			program_reach(&link(text), &program(&[]), &[], None),
 			Err(Undecided::Rewired(named.to_owned())),
 			"{text}"
 		);
 	}
 	assert_eq!(
-		program_reach(&link("-Wl,--gc-sections -rdynamic"), &[], None),
+		program_reach(
+			&link("-Wl,--gc-sections -rdynamic"),
+			&program(&[]),
+			&[],
+			None
+		),
 		Err(Undecided::NoStart)
 	);
 }

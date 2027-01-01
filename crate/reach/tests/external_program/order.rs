@@ -1,7 +1,3 @@
-use std::sync::Arc;
-
-use object::AtomTable;
-
 use crate::compiled::{Workshop, changed, reach};
 
 const TEST: &str = "
@@ -14,7 +10,7 @@ fn keep() -> i32 { first() }
 
 fn earlier_member_is_seen(first: &str, second: &str) -> bool {
 	let workshop = Workshop::new();
-	let archive: Arc<AtomTable> = workshop.archive("part", &[("first", first), ("second", second)]);
+	let archive = workshop.archive("part", &[("first", first), ("second", second)]);
 	let edited = TEST.replace("black_box(1)", "black_box(keep())");
 	let before = reach(&[&workshop.tests(TEST, &[]), &archive]);
 	let after = reach(&[&workshop.tests(&edited, &[]), &archive]);

@@ -1,33 +1,34 @@
 use std::collections::BTreeMap;
+use std::slice;
 use std::sync::Arc;
 
-use object::{AtomTable, Binding, Digest, DigestMap};
+use object::{AtomTable, Binding, Digest, DigestMap, Print};
 
 use crate::Undecided;
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct LinkedDefinition {
-	pub binding: Binding,
+pub(crate) struct LinkedDefinition<'table> {
 	pub is_indirect: bool,
 	pub node: u32,
 	pub offset: u64,
+	pub print: Option<&'table Print>,
 }
 
-impl LinkedDefinition {
+impl LinkedDefinition<'_> {
 	pub(crate) const fn is_plain(&self) -> bool {
 		self.offset == 0 && !self.is_indirect
 	}
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct DefinitionMap {
-	pub first_map: DigestMap<LinkedDefinition>,
-	pub several_map: BTreeMap<Digest, Vec<LinkedDefinition>>,
+pub(crate) struct DefinitionMap<'table> {
+	pub first_map: DigestMap<LinkedDefinition<'table>>,
+	pub several_map: BTreeMap<Digest, Vec<LinkedDefinition<'table>>>,
 }
 
-impl DefinitionMap {
+impl<'table> DefinitionMap<'table> {
 	pub(crate) fn new(
-		table_list: &[Arc<AtomTable>],
+		table_list: &'table [Arc<AtomTable>],
 		first_list: &[u32],
 	) -> Result<Self, Undecided> {
 		let mut found = Self::default();
@@ -46,12 +47,12 @@ impl DefinitionMap {
 				found.push(
 					name,
 					LinkedDefinition {
-						binding: definition.binding,
 						is_indirect: definition.is_indirect,
 						node: first
 							.checked_add(definition.atom)
 							.ok_or(Undecided::TooLarge)?,
 						offset: definition.offset,
+						print: table.print(definition.print),
 					},
 				);
 			}
@@ -59,14 +60,21 @@ impl DefinitionMap {
 		Ok(found)
 	}
 
-	fn push(&mut self, name: Digest, definition: LinkedDefinition) {
+	pub(crate) fn of(&self, name: Digest) -> &[LinkedDefinition<'table>] {
+		self.several_map.get(&name).map_or_else(
+			|| self.first_map.get(&name).map_or(&[][..], slice::from_ref),
+			Vec::as_slice,
+		)
+	}
+
+	fn push(&mut self, name: Digest, definition: LinkedDefinition<'table>) {
 		if let Some(first) = self.first_map.get(&name) {
 			self.several_map
 				.entry(name)
 				.or_insert_with(|| vec![*first])
 				.push(definition);
 		} else {
-			let _: Option<LinkedDefinition> = self.first_map.insert(name, definition);
+			let _: Option<LinkedDefinition<'_>> = self.first_map.insert(name, definition);
 		}
 	}
 }

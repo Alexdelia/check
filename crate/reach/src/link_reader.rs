@@ -28,15 +28,7 @@ impl Reader<'_> {
 			.iter()
 			.flat_map(|folder| name_list.iter().map(|file| folder.join(file)))
 			.find(|path| (self.is_file)(path));
-		match path {
-			Some(found) => self.link.input_list.push(input(found)),
-			None => self.link.unfound_list.push(joined(&[name])),
-		}
-	}
-
-	fn push_argument(&mut self, argument: OsString) {
-		self.link.place_list.push(self.link.input_list.len());
-		self.link.argument_list.push(argument);
+		self.link.input_list.extend(path.map(input));
 	}
 
 	fn read(&mut self, argument: OsString, rest: &mut impl Iterator<Item = OsString>) {
@@ -47,20 +39,20 @@ impl Reader<'_> {
 		if text == OUTPUT_OPTION {
 			self.link.output = rest.next().map(PathBuf::from);
 		} else if let Some(name) = text.strip_prefix(LIBRARY_OPTION) {
-			self.push_argument(argument.clone());
+			self.link.argument_list.push(argument.clone());
 			self.library(name);
 		} else if let Some((option, path)) = read_file(text, self.is_file) {
-			self.push_argument(joined(&[b"--", option]));
+			self.link.argument_list.push(joined(&[b"--", option]));
 			self.link
 				.input_list
 				.push(LinkInput::NameFile(path.to_owned()));
 		} else if text.starts_with(b"-") {
 			self.set_state(library_state(text));
-			self.push_argument(argument);
+			self.link.argument_list.push(argument);
 		} else if (self.is_file)(Path::new(&argument)) {
 			self.link.input_list.push(input(PathBuf::from(argument)));
 		} else {
-			self.push_argument(argument);
+			self.link.argument_list.push(argument);
 		}
 	}
 

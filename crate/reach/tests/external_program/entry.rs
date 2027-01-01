@@ -1,9 +1,10 @@
 use std::collections::BTreeSet;
 
 use object::AtomTable;
-use reach::{FlagMap, Link, ProgramReach, program_reach};
+use reach::{FlagMap, ProgramReach};
 
 use crate::compiled::{Workshop, changed, set};
+use crate::linked_file::Linker;
 
 const FLAG_LIST: [&str; 5] = [
 	"-Cpasses=sancov-module",
@@ -30,9 +31,12 @@ fn flag_map(table: &AtomTable) -> FlagMap {
 }
 
 fn reach(source: &str, option_list: &[&str]) -> ProgramReach {
-	let table = Workshop::new().tests(source, option_list);
-	let flag = flag_map(&table);
-	program_reach(&Link::default(), &[table], Some(&flag)).unwrap()
+	let test = Workshop::new().tests(source, option_list);
+	let flag = flag_map(&test.table);
+	Linker::Gnu
+		.link(&[&test], &[])
+		.decided(Some(&flag))
+		.unwrap()
 }
 
 fn entry_changed(before: &ProgramReach, after: &ProgramReach) -> BTreeSet<String> {

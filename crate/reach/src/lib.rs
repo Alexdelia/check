@@ -1,33 +1,32 @@
+mod anchor_map;
 mod atom_graph;
+mod c_library;
+#[cfg(test)]
+mod c_library_test;
 mod change;
 mod definition_map;
-mod doubt;
-#[cfg(test)]
-mod doubt_test;
 mod flag_map;
 mod fold;
 #[cfg(test)]
 mod fold_test;
 mod group;
 mod harness;
+mod held_name;
 mod key;
 mod label;
 mod link;
 mod link_input;
 #[cfg(test)]
 mod link_input_test;
-mod link_order;
+mod link_option;
 #[cfg(test)]
-mod link_order_test;
+mod link_option_test;
 mod link_reader;
 #[cfg(test)]
 mod link_test;
-mod link_walk;
-#[cfg(test)]
-mod link_walk_test;
 mod linker_option;
 mod linker_script;
-mod live;
+mod listed_order;
 mod number;
 mod plain_argument;
 mod program_reach;
@@ -39,13 +38,13 @@ mod root;
 #[cfg(test)]
 mod root_test;
 mod start_name;
-mod taken;
-#[cfg(test)]
-mod taken_test;
+mod start_order;
 #[cfg(test)]
 mod test_support;
 mod undecided;
 mod weak_name;
+#[cfg(test)]
+mod weak_name_test;
 
 pub use change::EarlierProgram;
 pub use flag_map::FlagMap;

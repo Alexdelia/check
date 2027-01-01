@@ -1,20 +1,24 @@
+use crate::anchor::{ObjectAnchor, anchor_list};
 use crate::atom_content::AtomContent;
-use crate::atom_table::{Atom, AtomKind, AtomTable, Binding, Definition, Part, Sample, Target};
+use crate::atom_table::{
+	Anchor, Atom, AtomKind, AtomTable, Binding, Definition, Part, Sample, Target,
+};
 use crate::closed_order::closed_order;
 use crate::elf::Elf;
 use crate::identity::identity_list;
+use crate::kept_atom::{is_kept_list, is_told_list, open_target_list, path_list, place_list};
 use crate::layout::{Extent, Layout};
 use crate::number::{index, small};
 use crate::object_part::{ObjectPart, part_list};
 use crate::open_atom::{OpenAtom, is_code, open_atom};
+use crate::print::symbol_print;
 use crate::reference::{ReferenceTable, ReferenceTarget};
 use crate::sample::{sample_content, text_list};
-use crate::symbol::Symbol;
+use crate::symbol::{Symbol, SymbolPlace};
 use crate::symbol_atom::{SymbolAtom, flag_list, is_told, symbol_atom_list};
 use crate::table_builder::TableBuilder;
-use crate::unwind::{Unwind, unwind_list};
-use crate::wanted_name::add_wanted_list;
-use crate::{Digest, Encoder, Unreadable, is_mangled};
+use crate::unwind::unwind_list;
+use crate::{Digest, Encoder, Print, Unreadable, is_mangled};
 
 struct Writer<'elf> {
 	builder: TableBuilder,
@@ -61,6 +65,25 @@ impl Writer<'_> {
 			.enumerate()
 			.filter(|(_, is_kept)| **is_kept)
 			.try_for_each(|(atom, _)| self.write_atom(atom, has_path(atom)))
+	}
+
+	fn write_anchor(&mut self, anchor: ObjectAnchor<'_>) -> Result<(), Unreadable> {
+		let name = anchor
+			.name
+			.map(|name| self.builder.add_name(Digest::of(name), name))
+			.transpose()?;
+		let print = anchor
+			.print
+			.map(|print| self.builder.add_print(print))
+			.transpose()?;
+		self.builder.table.anchor_list.push(Anchor {
+			file: anchor.file.map(Digest::of),
+			name,
+			offset: anchor.offset,
+			part: small(anchor.part)?,
+			print,
+		});
+		Ok(())
 	}
 
 	fn write_atom(&mut self, atom: usize, has_path: bool) -> Result<(), Unreadable> {
@@ -112,13 +135,34 @@ impl Writer<'_> {
 			.builder
 			.add_name(Digest::of(symbol.name), symbol.name)?;
 		let atom = self.place(index(found.atom))?;
+		let print = definition_print(self.content.elf, &symbol)
+			.map(|print| self.builder.add_print(print))
+			.transpose()?;
 		self.builder.table.definition_list.push(Definition {
 			atom,
 			binding: binding(&symbol),
 			is_indirect: symbol.is_indirect(),
 			name,
 			offset: found.offset,
+			print,
 		});
+		Ok(())
+	}
+
+	fn write_name_list(
+		&mut self,
+		told_list: Vec<SymbolAtom>,
+		part_list: &[ObjectPart<'_>],
+	) -> Result<(), Unreadable> {
+		for found in told_list {
+			self.write_definition(found)?;
+		}
+		for part in part_list {
+			self.write_part(part)?;
+		}
+		for anchor in anchor_list(self.content.elf, part_list) {
+			self.write_anchor(anchor)?;
+		}
 		Ok(())
 	}
 
@@ -128,9 +172,11 @@ impl Writer<'_> {
 			.add_name(Digest::of(part.section), part.section)?;
 		let atom = self.place(part.atom)?;
 		self.builder.table.part_list.push(Part {
+			align: part.align,
 			atom,
 			role: part.role,
 			section,
+			size: part.size,
 		});
 		Ok(())
 	}
@@ -143,6 +189,19 @@ const fn binding(symbol: &Symbol<'_>) -> Binding {
 		Binding::Weak
 	} else {
 		Binding::Strong
+	}
+}
+
+fn definition_print(elf: &Elf<'_>, symbol: &Symbol<'_>) -> Option<Print> {
+	if symbol.is_local() || is_mangled(symbol.name) && !symbol.is_weak() {
+		return None;
+	}
+	match symbol.place {
+		SymbolPlace::Absolute | SymbolPlace::Undefined => None,
+		SymbolPlace::Common => Some(Print::default()),
+		SymbolPlace::Section(section) => {
+			Some(symbol_print(elf, section, symbol.value, symbol.size))
+		}
 	}
 }
 
@@ -202,86 +261,6 @@ pub fn object_table(content: &[u8]) -> Result<AtomTable, Unreadable> {
 	writer.write(&is_kept_list, |atom| {
 		has_harness || path_list.get(atom) == Some(&true)
 	})?;
-	for found in told_list {
-		writer.write_definition(found)?;
-	}
-	part_list
-		.iter()
-		.try_for_each(|part| writer.write_part(part))?;
-	add_wanted_list(&elf, &mut writer.builder)?;
+	writer.write_name_list(told_list, &part_list)?;
 	Ok(writer.builder.table)
-}
-
-fn is_kept_list(
-	known_list: &[Option<Digest>],
-	unwind_list: &[Unwind],
-	wanted_list: impl Iterator<Item = usize>,
-) -> Vec<bool> {
-	let mut found: Vec<bool> = known_list.iter().map(Option::is_none).collect();
-	for unwind in unwind_list {
-		mark(&mut found, index(unwind.record), false);
-	}
-	for atom in wanted_list {
-		mark(&mut found, atom, true);
-	}
-	found
-}
-
-fn is_told_list(layout: &Layout, told_list: &[SymbolAtom]) -> Vec<bool> {
-	let mut found = vec![false; layout.extent_list.len()];
-	for told in told_list {
-		mark(&mut found, index(told.atom), true);
-	}
-	found
-}
-
-fn mark(list: &mut [bool], atom: usize, value: bool) {
-	if let Some(place) = list.get_mut(atom) {
-		*place = value;
-	}
-}
-
-fn open_target_list(open: &OpenAtom, table: &ReferenceTable) -> impl Iterator<Item = usize> {
-	open.open_list
-		.iter()
-		.enumerate()
-		.filter(|(_, is_open)| **is_open)
-		.flat_map(|(atom, _)| table.list(atom))
-		.filter_map(|reference| match reference.target {
-			ReferenceTarget::Atom(target) => Some(index(target)),
-			ReferenceTarget::Absolute(_)
-			| ReferenceTarget::Name(_)
-			| ReferenceTarget::Uncounted
-			| ReferenceTarget::Unread
-			| ReferenceTarget::WeakName(_) => None,
-		})
-}
-
-fn path_list(elf: &Elf<'_>, told_list: &[SymbolAtom], count: usize) -> Vec<bool> {
-	let mut found = vec![false; count];
-	for told in told_list {
-		if elf
-			.symbol_list
-			.get(told.symbol)
-			.is_some_and(|symbol| is_mangled(symbol.name))
-		{
-			mark(&mut found, index(told.atom), true);
-		}
-	}
-	found
-}
-
-fn place_list(is_kept_list: &[bool]) -> Result<Vec<Option<u32>>, Unreadable> {
-	let mut next = 0_usize;
-	is_kept_list
-		.iter()
-		.map(|is_kept| {
-			if !is_kept {
-				return Ok(None);
-			}
-			let place = small(next)?;
-			next = next.saturating_add(1);
-			Ok(Some(place))
-		})
-		.collect()
 }
