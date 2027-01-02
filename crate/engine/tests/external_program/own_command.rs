@@ -143,3 +143,21 @@ fn command_that_chooses_by_its_last_run_is_never_stored() {
 		assert_eq!(project.line_count("tool.log"), turn);
 	}
 }
+
+#[test]
+fn choice_made_inside_a_script_is_never_stored() {
+	for script in ["pytest --lf", "PYTEST_ADDOPTS=--lf pytest"] {
+		let project = project(SETTING, script);
+		project.tool("pytest", "");
+		for turn in 1..=2 {
+			assert_eq!(
+				project.shown(&FULL),
+				format!(
+					"warning: a: --lf chooses by the last run: result not stored\nhelp: without --lf the result is stored\n{GREEN}"
+				),
+				"{script}"
+			);
+			assert_eq!(project.line_count("tool.log"), turn, "{script}");
+		}
+	}
+}

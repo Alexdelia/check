@@ -20,7 +20,7 @@ use crate::promise::promise_text;
 use crate::ready_draft::ReadyDraft;
 use crate::recorded_memory::{RecordedMemory, Validity};
 use crate::renewal_request::RenewalRequest;
-use crate::stored_record::{Known, StoredRecord};
+use crate::stored_record::{KeptPromise, Known, StoredRecord};
 use crate::survey::Survey;
 use crate::unit::{Unit, unit_of, whole_unit_list};
 use crate::unit_key::UnitKey;
@@ -77,6 +77,7 @@ impl PlannedCheck {
 		store: &VerdictStore,
 		outcome: RecordedOutcome,
 		now: Timestamp,
+		was_traced: bool,
 	) -> io::Result<bool> {
 		let PlanState::Ready(ready) = &self.state else {
 			return Ok(false);
@@ -85,7 +86,7 @@ impl PlannedCheck {
 			return Ok(false);
 		};
 		let record = StoredRecord {
-			known: Known::Promise(text),
+			known: Known::Promise(KeptPromise { text, was_traced }),
 			made: now,
 		};
 		RecordedMemory::keep(store, &outcome.key(&ready.identity), record).map(|()| true)
@@ -203,11 +204,13 @@ impl PlannedCheck {
 			let promise = promise_text(
 				&self.check,
 				&ready.environment,
+				&identity.draft.promised_map,
 				answer.run_list.first().map(|unit| &unit.key),
 			);
 			let is_same_tree = *renewal.before == renewal.view.listing.tree;
 			ReadyDraft {
 				answer,
+				changed_source_list: ready.changed_source_list.clone(),
 				environment: ready.environment.clone(),
 				held_map,
 				identity,

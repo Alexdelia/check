@@ -8,7 +8,7 @@ use tree::Stamp;
 
 use crate::file_system::FileSystem;
 use crate::test_support::Sandbox;
-use crate::{Access, StampTable, UsedPath, listing_hash};
+use crate::{Access, FirstListing, NameTable, StampTable, UsedPath};
 
 fn an_hour_later(sandbox: &Sandbox, name: &str) -> SystemTime {
 	let made = fs::symlink_metadata(sandbox.path(name)).unwrap();
@@ -46,7 +46,12 @@ fn stamp(sandbox: &Sandbox, name: &str) -> Option<Stamp> {
 fn used(sandbox: &Sandbox, name: &str, access: Access) -> UsedPath {
 	UsedPath {
 		access,
-		first_listing: listing_hash(&sandbox.path(name)).ok(),
+		first_listing: NameTable::of(&sandbox.path(name))
+			.ok()
+			.map(|table| FirstListing {
+				table,
+				..FirstListing::default()
+			}),
 		first_own: None,
 		first_seen: stamp(sandbox, name),
 		path: sandbox.path(name),

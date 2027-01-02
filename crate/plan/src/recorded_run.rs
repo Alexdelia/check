@@ -15,6 +15,7 @@ use workspace::View;
 use crate::parallel::core_count;
 use crate::recorded_memory::{RecordedMemory, RecordedOutcome, with_place};
 use crate::stored_record::{Known, StoredRecord};
+use crate::traced_choice::traced_choice;
 use crate::used_place::UsedPlace;
 use crate::whole_tree::with_whole_tree;
 
@@ -36,6 +37,7 @@ pub enum RecordEnd {
 	LeftOut(String),
 	Moved(BTreeSet<PathBuf>),
 	OwnChange(PathBuf),
+	RememberedChoice(String),
 }
 
 impl RecordedRun<'_> {
@@ -95,12 +97,20 @@ impl RecordedRun<'_> {
 	}
 
 	fn recorded(&self, used_place: &UsedPlace, promised: bool) -> Result<RecordedInput, RecordEnd> {
+		if let Some(option) = traced_choice(self.trace) {
+			return Err(RecordEnd::RememberedChoice(option));
+		}
 		if let Some(cause) = self.unknown_input(used_place, promised) {
 			return Err(RecordEnd::LeftOut(cause));
 		}
 		with_place(self.view, used_place, |place| {
 			if let Some(path) = changed_input(self.trace, place) {
-				return Err(RecordEnd::OwnChange(self.named(&path)));
+				let named = self.named(&path);
+				return Err(RecordEnd::OwnChange(if path.is_dir() {
+					named.join("")
+				} else {
+					named
+				}));
 			}
 			let whole = self
 				.counts_whole_tree

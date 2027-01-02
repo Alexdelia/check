@@ -1,17 +1,17 @@
 use std::collections::BTreeSet;
-use std::fs;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use environment::{CheckEnvironment, Place};
-use setting::{Check, PartialExclude};
+use setting::PartialExclude;
 use trace::StampTable;
 use workspace::{Target, Workspace};
 
 use crate::PlanOption;
+use crate::check_survey::CheckSurvey;
 use crate::named_file::named_under_root;
-use crate::remembered_choice::{config_path_list, remembered_choice, started_word_list};
+use crate::started_call::StartedCall;
 use crate::used_place::UsedPlace;
 
 const PRIVATE_FOLDER: &str = "/check-private-folder";
@@ -41,7 +41,7 @@ impl Basis {
 	}
 
 	pub(crate) fn new(
-		(workspace, check): (&Workspace, &Check),
+		(workspace, survey): (&Workspace, &CheckSurvey<'_>),
 		environment: &CheckEnvironment,
 		own_change_set: BTreeSet<PathBuf>,
 		stamp_table: &Arc<StampTable>,
@@ -60,15 +60,9 @@ impl Basis {
 			is_narrowed: false,
 			message: message(workspace),
 			own_change_set,
-			remembered_choice: remembered_choice(
-				started_word_list(check),
-				&check.env_map,
-				config_path_list(check)
-					.iter()
-					.filter_map(|path| fs::read_to_string(workspace.root.join(path)).ok()),
-			),
+			remembered_choice: StartedCall::new(survey, &variable_list).remembered_choice(),
 			used_place: UsedPlace::new(workspace, &variable_list, Arc::clone(stamp_table))
-				.leaving_out(&check.left_out),
+				.leaving_out(&survey.check.left_out),
 			variable_set: named
 				.chain(environment.project_program_list.iter().cloned())
 				.collect(),

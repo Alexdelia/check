@@ -7,7 +7,7 @@ use tree::Stamp;
 
 use crate::file_system::FileSystem;
 use crate::test_support::Sandbox;
-use crate::{Access, StampTable, UsedPath, listing_hash};
+use crate::{Access, FirstListing, NameTable, StampTable, UsedPath};
 
 struct Known {
 	own: Stamp,
@@ -51,7 +51,10 @@ fn first_use(sandbox: &Sandbox, name: &str, access: Access) -> UsedPath {
 	let path = sandbox.path(name);
 	UsedPath {
 		access,
-		first_listing: listing_hash(&path).ok(),
+		first_listing: NameTable::of(&path).ok().map(|table| FirstListing {
+			table,
+			..FirstListing::default()
+		}),
 		first_own: fs::symlink_metadata(&path)
 			.ok()
 			.map(|metadata| Stamp::of(&metadata)),

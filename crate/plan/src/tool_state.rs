@@ -3,6 +3,8 @@ use std::path::{Path, PathBuf};
 use trace::is_tool_state;
 use tree::Tree;
 
+use crate::installed_folder::InstalledFolder;
+
 const BUILD: &str = "build";
 const BUILD_STATE_LIST: [&str; 3] = ["native_assets", "test_cache", "unit_test_assets"];
 const DART_BUILD_LIST: [&str; 2] = ["build", "hooks_runner"];
@@ -21,6 +23,7 @@ const USER_FOLDER_LIST: [(&str, &str); 2] = [
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ToolState {
 	home_state_list: Vec<PathBuf>,
+	installed: InstalledFolder,
 	user_folder_list: Vec<PathBuf>,
 }
 
@@ -50,9 +53,17 @@ impl ToolState {
 			|| is_below_one_of(path, DART_TOOL, &DART_BUILD_LIST)
 			|| is_build_state_of_dart(path, tree)
 			|| self.user_folder_list.iter().any(|folder| {
-				path.strip_prefix(folder)
-					.is_ok_and(|rest| !rest.starts_with(NIX))
+				path.strip_prefix(folder).is_ok_and(|rest| {
+					!rest.starts_with(NIX) && !self.installed.is_around(path, folder)
+				})
 			})
+	}
+
+	pub(crate) fn looked_at_again(&self) -> Self {
+		Self {
+			installed: InstalledFolder::default(),
+			..self.clone()
+		}
 	}
 
 	pub(crate) fn new(folder_of: &dyn Fn(&str) -> Option<PathBuf>, home: Option<&Path>) -> Self {
@@ -61,6 +72,7 @@ impl ToolState {
 				.iter()
 				.flat_map(|folder| HOME_STATE_LIST.iter().map(|name| folder.join(name)))
 				.collect(),
+			installed: InstalledFolder::default(),
 			user_folder_list: USER_FOLDER_LIST
 				.iter()
 				.filter_map(|(variable, name)| {

@@ -63,12 +63,16 @@ pub(crate) fn own_change_warning(check: &Check, path: PathBuf) -> Warning {
 	}
 }
 
+pub(crate) fn remembered_choice_warning(option: &str) -> Obstacle {
+	Obstacle::Warning(Warning {
+		help: Some(format!("without {option} the result is stored")),
+		..warning_of(&format!("{option} chooses by the last run"))
+	})
+}
+
 pub(crate) fn standing_obstacle(job: &CheckJob<'_>, execution: &Execution<'_>) -> Option<Obstacle> {
 	if let Some(option) = job.planned.remembered_choice() {
-		return Some(Obstacle::Warning(Warning {
-			help: Some(format!("without {option} the result is stored")),
-			..warning_of(&format!("{option} chooses by the last run"))
-		}));
+		return Some(remembered_choice_warning(option));
 	}
 	if matches!(execution.prepared.tracing, Tracing::Refused) && needs_a_trace(job.planned) {
 		return Some(Obstacle::Told);

@@ -6,6 +6,8 @@ use crate::path_label;
 fn path_is_named_by_its_place_and_a_package_by_its_name() {
 	let label = |path: &str| path_label(Path::new(path), Path::new("/h/p"), Path::new("/h"));
 	for (path, wanted) in [
+		("", "."),
+		("/h/p", "."),
 		("src/a.py", "src/a.py"),
 		("/h/p/src/a.py", "src/a.py"),
 		("/h/.config/app.toml", "~/.config/app.toml"),

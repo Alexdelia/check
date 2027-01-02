@@ -6,10 +6,13 @@ pub enum Reason {
 	FailedBefore,
 	File { more: usize, path: String },
 	Forced,
+	Gone { more: usize, path: String },
 	Input { label: String, more: usize },
 	New,
+	NewFile { more: usize, path: String },
 	NotStored,
 	Part { more: usize, name: String },
+	Repository { cause: Option<String>, more: usize },
 	Unstored(String),
 }
 
@@ -23,14 +26,29 @@ impl Display for Reason {
 				write_more(f, *more)
 			}
 			Self::Forced => f.write_str("forced"),
+			Self::Gone { more, path } => {
+				write!(f, "{path} is gone")?;
+				write_more(f, *more)
+			}
 			Self::Input { label, more } => {
 				write!(f, "{label} changed")?;
 				write_more(f, *more)
 			}
 			Self::New => f.write_str("new"),
+			Self::NewFile { more, path } => {
+				write!(f, "{path} is new")?;
+				write_more(f, *more)
+			}
 			Self::NotStored => f.write_str("no stored result"),
 			Self::Part { more, name } => {
 				write!(f, "{name} changed")?;
+				write_more(f, *more)
+			}
+			Self::Repository { cause, more } => {
+				f.write_str("state of git changed")?;
+				if let Some(path) = cause {
+					write!(f, ": {path}")?;
+				}
 				write_more(f, *more)
 			}
 			Self::Unstored(cause) => f.write_str(cause),

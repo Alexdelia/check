@@ -54,6 +54,7 @@ mod lookup;
 mod lookup_test;
 #[cfg(test)]
 mod moved_change_test;
+mod name_table;
 mod named_flag;
 mod never_input;
 #[cfg(test)]
@@ -114,6 +115,7 @@ mod stored_part_test;
 mod stored_path;
 mod survey;
 mod syscall;
+mod test_call;
 #[cfg(test)]
 mod test_support;
 mod tool_name;
@@ -123,6 +125,9 @@ mod trace_text;
 mod tracer;
 #[cfg(test)]
 mod tracer_test;
+mod type_cache;
+#[cfg(test)]
+mod type_cache_test;
 mod unseen;
 mod unusable_input;
 #[cfg(test)]
@@ -148,7 +153,7 @@ pub use changed_input::changed_input;
 pub use changed_name::ChangedName;
 pub use environment_part::EnvironmentPart;
 pub use launcher::{Reason, probe};
-pub use listing::listing_hash;
+pub use name_table::{FirstListing, NameTable};
 pub use place::Place;
 pub use project_root::ProjectRoot;
 pub use recorded_input::RecordedInput;
@@ -156,9 +161,11 @@ pub use refused::Refused;
 pub use repository::is_repository_place;
 pub use role::Role;
 pub use stamp_table::StampTable;
+pub use test_call::TestCall;
 pub use tool_name::is_tool_state;
 pub use trace_text::Trace;
 pub use tracer::tracer_argument_list;
+pub use type_cache::{is_type_cache, type_cache_around};
 pub use unseen::Unseen;
 pub use used_path::{UsedPath, used_list};
 pub use watch::{

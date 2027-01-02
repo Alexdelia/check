@@ -189,6 +189,10 @@ impl Project {
 		self.outer = Some(Outer::new().unwrap());
 	}
 
+	pub(crate) fn trace_no_run(&mut self) {
+		self.outer = None;
+	}
+
 	pub(crate) fn write(&self, name: &str, text: &str) {
 		let path = self.root.join(name);
 		fs::create_dir_all(path.parent().unwrap()).unwrap();

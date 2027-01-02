@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 use lockfile::LockFile;
 use once::KeyEncoder;
 
-use crate::folder_removal::remove_folder;
 use crate::private_folder::{CREATION_LOCK_NAME, sweep};
 use crate::private_parent::private_parent;
+use crate::real_folder::{empty_real_folder, ensure_real_folder};
 
 const DOMAIN: &str = "check temporary folder";
 const DOMAIN_VERSION: u32 = 1;
@@ -25,22 +25,19 @@ pub(crate) struct LeasedFolder {
 }
 
 impl LeasedFolder {
-	pub(crate) fn empty(&self) -> io::Result<()> {
-		for entry in fs::read_dir(&self.temporary)? {
-			let found = entry?;
-			if found.file_type()?.is_dir() {
-				remove_folder(&found.path())?;
-			} else {
-				fs::remove_file(found.path())?;
-			}
-		}
-		Ok(())
+	fn emptied(&self) -> io::Result<()> {
+		ensure_real_folder(&self.temporary)?;
+		empty_real_folder(&self.temporary)
 	}
 
 	fn of(folder: &Path, root: &Path) -> io::Result<Option<Self>> {
 		let temporary = folder.join(TEMPORARY);
-		fs::create_dir_all(&temporary)?;
-		let Some(lock) = LockFile::try_exclusive(&folder.join(LEASE_NAME))? else {
+		let lease = folder.join(LEASE_NAME);
+		ensure_real_folder(folder)?;
+		if lease.is_symlink() {
+			fs::remove_file(&lease)?;
+		}
+		let Some(lock) = LockFile::try_exclusive(&lease)? else {
 			return Ok(None);
 		};
 		lock.rewrite(root.as_os_str().as_bytes())?;
@@ -48,7 +45,8 @@ impl LeasedFolder {
 			_lock: lock,
 			temporary,
 		};
-		Ok(leased.empty().is_ok().then_some(leased))
+		ensure_real_folder(&leased.temporary)?;
+		Ok(leased.emptied().is_ok().then_some(leased))
 	}
 
 	pub(crate) fn take(parent: &Path, root: &Path, check: &str) -> io::Result<Self> {
@@ -82,7 +80,7 @@ impl LeasedFolder {
 
 impl Drop for LeasedFolder {
 	fn drop(&mut self) {
-		let _: Option<()> = self.empty().ok();
+		let _: Option<()> = self.emptied().ok();
 	}
 }
 

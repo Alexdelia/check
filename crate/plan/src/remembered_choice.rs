@@ -1,13 +1,12 @@
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-
-use setting::{Check, Kind};
+use std::path::Path;
 
 const ADDED_OPTION_KEY: &str = "addopts";
-const ADDED_OPTION_VARIABLE: &str = "PYTEST_ADDOPTS";
+pub(crate) const ADDED_OPTION_VARIABLE: &str = "PYTEST_ADDOPTS";
 const BATS: &str = "bats";
 const BATS_OPTION: &str = "--filter-status";
-const CONFIG_LIST: [&str; 7] = [
+const COMMENT_LIST: [char; 2] = ['#', ';'];
+pub(crate) const CONFIG_LIST: [&str; 7] = [
 	".pytest.ini",
 	".pytest.toml",
 	"pyproject.toml",
@@ -16,8 +15,16 @@ const CONFIG_LIST: [&str; 7] = [
 	"setup.cfg",
 	"tox.ini",
 ];
-const PYTEST_LIST: [&str; 2] = ["py.test", "pytest"];
-const PYTEST_OPTION_LIST: [&str; 4] = ["--last-failed", "--lf", "--stepwise", "--sw"];
+const CONTINUED_LIST: [char; 4] = ['"', '\'', '-', ']'];
+pub(crate) const PYTEST_LIST: [&str; 2] = ["py.test", "pytest"];
+const PYTEST_OPTION_LIST: [&str; 6] = [
+	"--last-failed",
+	"--lf",
+	"--stepwise",
+	"--stepwise-skip",
+	"--sw",
+	"--sw-skip",
+];
 const QUOTE_LIST: [char; 6] = ['"', '\'', ',', '[', ']', '='];
 
 pub fn remembered_choice<ConfigList>(
@@ -43,11 +50,6 @@ where
 	if !PYTEST_LIST.iter().any(|name| starts(name)) {
 		return None;
 	}
-	let chosen = |text: &str| {
-		option_list(text)
-			.find(|word| PYTEST_OPTION_LIST.contains(word))
-			.map(str::to_owned)
-	};
 	word_list
 		.iter()
 		.find_map(|word| chosen(word))
@@ -59,30 +61,17 @@ where
 		})
 }
 
-pub(crate) fn config_path_list(check: &Check) -> Vec<PathBuf> {
-	check
-		.directory
-		.ancestors()
-		.flat_map(|folder| CONFIG_LIST.iter().map(|name| folder.join(name)))
-		.collect()
-}
-
-pub(crate) fn started_word_list(check: &Check) -> &[String] {
-	match &check.kind {
-		Kind::Command(command) => &command.argv,
-		Kind::Format(_) | Kind::Policy(_) | Kind::Test(_) => &[],
-	}
-}
-
 fn added_option(config: &str) -> String {
 	let mut is_inside = false;
 	let mut found = String::new();
 	for line in config.lines() {
-		let is_continued = line.starts_with(char::is_whitespace)
-			|| line.trim_start().starts_with([']', '"', '\'']);
-		if !is_continued && !line.trim().is_empty() {
-			is_inside = line.starts_with(ADDED_OPTION_KEY);
+		let text = line.trim_start();
+		if text.is_empty() || text.starts_with(COMMENT_LIST) {
+			continue;
 		}
+		let is_continued =
+			line.starts_with(char::is_whitespace) || text.starts_with(CONTINUED_LIST);
+		is_inside = text.contains(ADDED_OPTION_KEY) || (is_inside && is_continued);
 		if is_inside {
 			found.push_str(line);
 			found.push('\n');
@@ -91,7 +80,17 @@ fn added_option(config: &str) -> String {
 	found
 }
 
-fn option_list(text: &str) -> impl Iterator<Item = &str> {
+fn chosen(text: &str) -> Option<String> {
+	option_list(text)
+		.find(|word| PYTEST_OPTION_LIST.contains(word))
+		.map(str::to_owned)
+}
+
+pub(crate) fn chosen_in_config(config: &str) -> Option<String> {
+	chosen(&added_option(config))
+}
+
+pub(crate) fn option_list(text: &str) -> impl Iterator<Item = &str> {
 	text.split(|letter: char| letter.is_whitespace() || QUOTE_LIST.contains(&letter))
 		.filter(|word| !word.is_empty())
 }

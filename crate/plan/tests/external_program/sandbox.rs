@@ -77,7 +77,11 @@ impl Sandbox {
 	}
 
 	pub(crate) fn new(setting: &str, file_list: &[(&str, &str)]) -> Self {
-		let sandbox = Self::without_git();
+		Self::new_below("work", setting, file_list)
+	}
+
+	pub(crate) fn new_below(place: &str, setting: &str, file_list: &[(&str, &str)]) -> Self {
+		let sandbox = Self::without_git_in(place);
 		sandbox.git(&["init", "--quiet", "--initial-branch=main"]);
 		sandbox.write("check.toml", setting);
 		for (name, text) in file_list {
@@ -173,9 +177,13 @@ impl Sandbox {
 	}
 
 	pub(crate) fn without_git() -> Self {
+		Self::without_git_in("work")
+	}
+
+	fn without_git_in(place: &str) -> Self {
 		let folder = Arc::new(TempDir::new().unwrap());
 		let real = fs::canonicalize(folder.path()).unwrap();
-		let root = real.join("work");
+		let root = real.join(place);
 		fs::create_dir_all(&root).unwrap();
 		let search_path = env::join_paths(
 			iter::once(real.join("bin")).chain(env::split_paths(&env::var_os("PATH").unwrap())),

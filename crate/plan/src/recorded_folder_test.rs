@@ -88,6 +88,21 @@ fn folder_that_appeared_during_the_run_is_never_stored() {
 }
 
 #[test]
+fn name_somebody_else_adds_to_a_folder_the_run_writes_into_is_never_stored() {
+	assert!(!is_kept_with(
+		"ignored/x",
+		Access::List,
+		&["ignored/x/own"],
+		|bench| make(bench, "ignored/x"),
+		|bench| {
+			for name in ["ignored/x/foreign", "ignored/x/own"] {
+				bench.disk.write(name, "1");
+			}
+		},
+	));
+}
+
+#[test]
 fn old_folder_moved_in_during_the_run_is_never_stored() {
 	assert!(!is_kept(
 		"ignored/x",

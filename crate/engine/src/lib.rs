@@ -71,6 +71,7 @@ mod judged;
 mod judged_listing;
 mod kept;
 mod kept_hook;
+mod kept_record;
 mod known_failure;
 mod leader_start;
 #[cfg(test)]
@@ -125,6 +126,7 @@ mod project_file_share_test;
 mod proof;
 mod push_run;
 mod quiet_start;
+mod real_folder;
 mod recorded;
 mod ref_name;
 #[cfg(test)]
@@ -165,6 +167,9 @@ mod stale_python;
 #[cfg(test)]
 mod stale_python_test;
 mod stale_type_cache;
+mod stale_use;
+#[cfg(test)]
+mod stale_use_test;
 mod start_mark;
 mod step_end;
 mod step_lane;

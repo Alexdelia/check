@@ -16,6 +16,7 @@ const FLIGHT_DOMAIN: &str = "check flight";
 pub struct ReadyCheck {
 	pub age_limit: Option<Duration>,
 	pub binary_list: Vec<Key>,
+	pub changed_source_list: Vec<PathBuf>,
 	pub environment: CheckEnvironment,
 	pub failed_list: Vec<StoredFailure>,
 	pub held_map: BTreeMap<PathBuf, ByteRule>,

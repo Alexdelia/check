@@ -6,12 +6,13 @@ use rustix::process::{getegid, geteuid};
 
 use crate::byte_path::{is_absolute, path_buf};
 use crate::interpreter::interpreter_name;
-use crate::listing::listing_hash;
+use crate::name_table::NameTable;
 use crate::path_use::Moment;
 use crate::watch::caller::Caller;
 use crate::watch::changed::Changed;
 use crate::watch::finding::Finding;
 use crate::watch::target::Target;
+use crate::watch::test_start::tell_test_call;
 use crate::watch::thing::{Thing, stamp_at};
 
 const CAPABILITY: &str = "security.capability";
@@ -39,6 +40,7 @@ pub(crate) fn executed(caller: &mut Caller<'_>, place: Place, follow: Follow) ->
 				target.name(),
 			))));
 		}
+		tell_test_call(caller, &target, place);
 		caller.note_target(&target, Moment::Read, follows);
 		return interpreted(caller, &target);
 	}
@@ -85,7 +87,7 @@ pub(crate) fn listed(caller: &mut Caller<'_>) -> io::Result<()> {
 		if let Some(stamp) = stamp_at(&folder) {
 			caller.tell(Finding::Seen(folder.clone(), stamp));
 		}
-		if let Ok(found) = listing_hash(&path_buf(folder.clone())) {
+		if let Ok(found) = NameTable::of(&path_buf(folder.clone())) {
 			caller.tell(Finding::Listing(folder.clone(), found));
 		}
 		caller.note(folder, Moment::List, true);

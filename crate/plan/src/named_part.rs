@@ -22,6 +22,7 @@ const PLACE_SEPARATOR: &str = ", ";
 pub(crate) struct NamedPart<'plan> {
 	config_set: BTreeSet<PathBuf>,
 	folder_set: BTreeSet<PathBuf>,
+	named_set: BTreeSet<PathBuf>,
 	path_set: BTreeSet<PathBuf>,
 	program_set: BTreeSet<PathBuf>,
 	survey: &'plan CheckSurvey<'plan>,
@@ -46,6 +47,9 @@ impl<'plan> NamedPart<'plan> {
 			}
 			self.path_set.extend(inside_list);
 			let outside_list = self.add_outside(draft, run_folder, name)?;
+			if self.survey.check.recorded {
+				draft.leave_to_the_trace(&part_name(FILE, Path::new(name)));
+			}
 			if outside_list.iter().any(|path| !is_in_store(path)) {
 				draft
 					.outside
@@ -125,6 +129,9 @@ impl<'plan> NamedPart<'plan> {
 			{
 				value.is_outside &= !self.program_set.contains(path);
 				draft.add_value(FILE, path, value);
+				if self.survey.check.recorded && self.named_set.contains(path) {
+					draft.leave_to_the_trace(&part_name(FILE, path));
+				}
 			}
 		}
 		for folder in &self.folder_set {
@@ -171,6 +178,7 @@ impl<'plan> NamedPart<'plan> {
 		let mut named = Self {
 			config_set,
 			folder_set: BTreeSet::new(),
+			named_set: BTreeSet::new(),
 			path_set: variable_set.clone(),
 			program_set: BTreeSet::new(),
 			survey,
@@ -187,6 +195,7 @@ impl<'plan> NamedPart<'plan> {
 		for argument in argument_list {
 			named.add_argument(draft, &run_folder, argument)?;
 		}
+		named.named_set.clone_from(&named.path_set);
 		for program in &tool.program_list {
 			named.add_program(draft, &run_folder, program)?;
 		}

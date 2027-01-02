@@ -151,7 +151,7 @@ impl<'plan> Planner<'plan> {
 		let work = Work::of(self.workspace, &check.name);
 		let own_change_set = own_change_set(store, &work.anywhere, check, self.now)?;
 		let basis = Basis::new(
-			(self.workspace, check),
+			(self.workspace, &survey),
 			&environment,
 			own_change_set,
 			&self.stamp_table,

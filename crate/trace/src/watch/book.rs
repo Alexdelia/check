@@ -62,6 +62,7 @@ impl Book {
 				page.run_log.first_used(path, FirstUse::of_file(stamp));
 			}
 			Finding::Socket { is_own, name } => page.run_log.name_socket(is_own, name),
+			Finding::TestCall(call) => page.run_log.started_test(call),
 			Finding::Unseen(unseen) => page.run_log.unseen(unseen),
 		}
 	}

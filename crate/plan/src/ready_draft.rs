@@ -23,6 +23,7 @@ use crate::{PlannedUnit, ReadyCheck, Reason};
 #[derive(Debug)]
 pub(crate) struct ReadyDraft<'plan> {
 	pub answer: Answer<'plan>,
+	pub changed_source_list: Vec<PathBuf>,
 	pub environment: CheckEnvironment,
 	pub held_map: BTreeMap<PathBuf, ByteRule>,
 	pub identity: &'plan Identity<'plan>,
@@ -36,6 +37,14 @@ pub(crate) struct ReadyDraft<'plan> {
 }
 
 impl ReadyDraft<'_> {
+	fn binary_list(&self) -> Vec<Key> {
+		self.answer
+			.binary_list
+			.iter()
+			.map(|unit| unit.key)
+			.collect()
+	}
+
 	fn failed_path_list(&self) -> impl Iterator<Item = &Path> {
 		self.answer
 			.failed_list
@@ -162,14 +171,11 @@ impl ReadyDraft<'_> {
 		.reason();
 		let ignored_set = self.ignored_set();
 		let unkeyed = self.unkeyed();
+		let binary_list = self.binary_list();
 		Ok(ReadyCheck {
 			age_limit: age_limit(self.survey.check.cache),
-			binary_list: self
-				.answer
-				.binary_list
-				.iter()
-				.map(|unit| unit.key)
-				.collect(),
+			binary_list,
+			changed_source_list: self.changed_source_list,
 			environment: self.environment,
 			failed_list: self.answer.failed_list,
 			held_map: self.held_map,

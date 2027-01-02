@@ -180,3 +180,85 @@ fn program_is_known_by_the_name_path_leads_to() {
 		assert_eq!(role(name, access), Role::Environment(path), "{name}");
 	}
 }
+
+#[test]
+fn environment_below_the_cache_folder_is_no_state_of_a_tool() {
+	let bench = bench();
+	let home = bench.disk.path("../home");
+	for name in ["poetry/one/pyvenv.cfg", "conda/two/conda-meta/history"] {
+		bench.disk.write(&format!("../home/.cache/{name}"), "");
+	}
+	let workspace = bench.workspace();
+	let place = &bench.disk.root;
+	let used_place = UsedPlace::new(
+		&workspace,
+		&[("HOME".into(), home.clone().into())],
+		Arc::default(),
+	);
+	let root = ProjectRoot::new(place);
+	let role = |known: &UsedPlace, name: &str| {
+		known.role(
+			&home.join(".cache").join(name),
+			Access::List,
+			&root,
+			&workspace.listing.tree,
+		)
+	};
+	let path = |name: &str| home.join(".cache").join(name);
+	let own_place = used_place.at(place, &[]);
+	for name in [
+		"poetry/one",
+		"poetry/one/lib/site-packages",
+		"poetry/one/lib/site-packages/a.py",
+		"conda/two/lib",
+	] {
+		assert_eq!(
+			role(&own_place, name),
+			Role::Environment(path(name)),
+			"{name}"
+		);
+	}
+	for name in ["poetry", "poetry/three/lib", "conda"] {
+		assert_eq!(
+			role(&own_place, name),
+			Role::OwnWriteNever(path(name)),
+			"{name}"
+		);
+	}
+	bench
+		.disk
+		.write("../home/.cache/poetry/three/pyvenv.cfg", "");
+	assert_eq!(
+		role(&used_place.at(place, &[]), "poetry/three/lib"),
+		Role::Environment(path("poetry/three/lib"))
+	);
+}
+
+#[test]
+fn type_cache_of_mypy_is_known_wherever_it_lies() {
+	let mut bench = bench();
+	let mark = "# This file is a cache directory tag automatically created by mypy.\n";
+	bench.ignore(".cache/own/CACHEDIR.TAG", mark);
+	bench.disk.write("../own/CACHEDIR.TAG", mark);
+	bench.ignore(".cache/other/CACHEDIR.TAG", "Signature: 1\n");
+	let workspace = bench.workspace();
+	let place = &bench.disk.root;
+	let used_place = UsedPlace::new(&workspace, &[], Arc::default()).at(place, &[]);
+	let root = ProjectRoot::new(place);
+	let role = |name: &str| {
+		used_place.role(
+			&bench.disk.path(name),
+			Access::Read,
+			&root,
+			&workspace.listing.tree,
+		)
+	};
+	for name in [
+		".cache/own",
+		".cache/own/3.13/cache.0.db-shm",
+		".cache/own/CACHEDIR.TAG",
+	] {
+		assert_eq!(role(name), Role::Never, "{name}");
+	}
+	assert_ne!(role(".cache/other/3.13/cache.db"), Role::Never);
+}

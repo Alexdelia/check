@@ -1,14 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use once::ContentHash;
-
 use crate::action::{Action, ActionKind};
 use crate::byte_path::path_buf;
 use crate::first_use::FirstUse;
+use crate::name_table::NameTable;
 use crate::never_input::is_never_input;
 use crate::path_log::PathLog;
 use crate::refused::Refused;
 use crate::socket::is_harmless;
+use crate::test_call::TestCall;
 use crate::trace_text::Trace;
 use crate::unseen::Unseen;
 
@@ -17,11 +17,12 @@ const ABSTRACT: &[u8] = b"@";
 #[derive(Debug, Default)]
 pub(crate) struct RunLog {
 	daemon_set: BTreeSet<Vec<u8>>,
-	first_listing_map: BTreeMap<Vec<u8>, ContentHash>,
+	first_listing_map: BTreeMap<Vec<u8>, NameTable>,
 	first_use_map: BTreeMap<Vec<u8>, FirstUse>,
 	own_socket_set: BTreeSet<Vec<u8>>,
 	path_log: PathLog,
 	refused_set: BTreeSet<Refused>,
+	test_call_set: BTreeSet<TestCall>,
 	unseen_set: BTreeSet<Unseen>,
 }
 
@@ -47,10 +48,10 @@ impl RunLog {
 		}
 	}
 
-	pub(crate) fn first_listed(&mut self, folder: Vec<u8>, found: ContentHash) {
+	pub(crate) fn first_listed(&mut self, folder: Vec<u8>, found: NameTable) {
 		let name = self.path_log.name(folder);
 		if !is_never_input(&name) {
-			let _: &mut ContentHash = self.first_listing_map.entry(name).or_insert(found);
+			let _: &mut NameTable = self.first_listing_map.entry(name).or_insert(found);
 		}
 	}
 
@@ -82,6 +83,7 @@ impl RunLog {
 		unseen_set.extend(trace.unseen_list.drain(..));
 		trace.unseen_list.extend(unseen_set);
 		trace.refused_set = self.refused_set;
+		trace.test_call_list = self.test_call_set.into_iter().collect();
 		trace.first_listing_map = self
 			.first_listing_map
 			.into_iter()
@@ -129,6 +131,10 @@ impl RunLog {
 			Refused::Port(String::from_utf8_lossy(&name).into_owned())
 		};
 		let _: bool = self.refused_set.insert(refused);
+	}
+
+	pub(crate) fn started_test(&mut self, call: TestCall) {
+		let _: bool = self.test_call_set.insert(call);
 	}
 
 	pub(crate) fn unseen(&mut self, unseen: Unseen) {

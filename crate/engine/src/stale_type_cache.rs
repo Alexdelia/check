@@ -1,4 +1,5 @@
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -12,25 +13,32 @@ pub(crate) fn empty_stale_type_cache(source_list: &[PathBuf], folder: &Path) {
 	let Some(written) = newest_write(&cache) else {
 		return;
 	};
-	let is_stale = source_list.iter().any(|source| {
-		let (Some(changed), Some(modified)) = (change_time(source), modification_time(source))
-		else {
-			return false;
-		};
-		written > Duration::from_secs(modified.as_secs()) && written < changed
-	});
-	if !is_stale {
-		return;
+	if source_list
+		.iter()
+		.any(|source| is_written_in_the_second_of_an_edit(written, source))
+	{
+		let _: Option<()> = empty_type_cache(&cache).ok();
 	}
-	for entry in fs::read_dir(&cache).into_iter().flatten().flatten() {
-		let path = entry.path();
-		let is_folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
-		let _: Option<()> = if is_folder {
-			remove_folder(&path).ok()
+}
+
+pub(crate) fn empty_type_cache(cache: &Path) -> io::Result<()> {
+	for found in fs::read_dir(cache)? {
+		let entry = found?;
+		if entry.file_type()?.is_dir() {
+			remove_folder(&entry.path())?;
 		} else {
-			fs::remove_file(&path).ok()
-		};
+			fs::remove_file(entry.path())?;
+		}
 	}
+	Ok(())
+}
+
+pub(crate) fn is_written_in_the_second_of_an_edit(written: Duration, source: &Path) -> bool {
+	change_time(source)
+		.zip(modification_time(source))
+		.is_some_and(|(changed, modified)| {
+			written > Duration::from_secs(modified.as_secs()) && written < changed
+		})
 }
 
 fn newest_write(folder: &Path) -> Option<Duration> {
