@@ -1,5 +1,7 @@
 use std::io;
 
+use launcher::PR_SET_CHILD_SUBREAPER;
+
 use crate::watch::caller::{Caller, number};
 use crate::watch::changed::Changed;
 use crate::watch::finding::Finding;
@@ -28,7 +30,17 @@ pub(crate) fn filtered(caller: &mut Caller<'_>) -> io::Result<()> {
 	told_to_a_tracer(caller)
 }
 
-pub(crate) fn filtered_by_prctl(caller: &mut Caller<'_>) -> io::Result<()> {
+pub(crate) fn asked_with_prctl(caller: &mut Caller<'_>) -> io::Result<()> {
+	if caller.argument(0) != u64::from(PR_SET_CHILD_SUBREAPER) {
+		return filtered_by_prctl(caller);
+	}
+	if caller.argument(1) != 0 {
+		caller.tell(Finding::Adopter);
+	}
+	Ok(())
+}
+
+fn filtered_by_prctl(caller: &mut Caller<'_>) -> io::Result<()> {
 	match caller.argument(1) {
 		FILTER_MODE_OF_PRCTL => return told_to_a_tracer(caller),
 		STRICT_MODE_OF_PRCTL => caller.tell(Finding::Changed(Changed::Strict)),

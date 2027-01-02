@@ -1,9 +1,11 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use std::sync::Arc;
 
-use crate::part::Part;
+use crate::part::{Part, Share, is_followed};
 use crate::unseen::Unseen;
 use crate::watch::image_trail::ImageTrail;
 use crate::watch::orphan_parent::parent_of_orphan;
+use crate::watch::own_socket::tell_own_sockets;
 use crate::watch::part_arena::{PartArena, PartId};
 
 const WITHOUT_A_STARTER: &str = "nobody saw which process started a part of it";
@@ -61,6 +63,7 @@ fn number_list(arena: &PartArena) -> NumberList {
 }
 
 pub(crate) fn part_list(mut arena: PartArena, trail: &ImageTrail) -> Vec<Part> {
+	arena.part_what_was_cut();
 	find_parents(&mut arena, trail);
 	join_the_undivided(&mut arena);
 	let number_list = number_list(&arena);
@@ -70,31 +73,29 @@ pub(crate) fn part_list(mut arena: PartArena, trail: &ImageTrail) -> Vec<Part> {
 		.filter(|id| name_of(*id).is_some())
 		.collect();
 	share_what_nobody_started(&mut arena, &apart_list);
-	let socket_list: Vec<BTreeSet<Vec<u8>>> = apart_list
-		.iter()
-		.map(|id| arena.socket_set_known_to(*id))
-		.collect();
+	tell_own_sockets(&mut arena, &apart_list);
+	let (trace, look_map) = arena.take_log(PartId::OF_EVERYBODY).into_trace();
+	let is_everybody_followed = is_followed(&trace);
+	let shared = Arc::new(Share { look_map, trace });
 	apart_list
 		.into_iter()
-		.zip(socket_list)
-		.filter_map(|(id, socket_set)| {
+		.filter_map(|id| {
 			let parent = arena.entry(id)?.parent.and_then(name_of);
 			let (process, number) = name_of(id)?;
-			let mut log = arena.take_log(id);
-			log.know_own_socket(&socket_set);
-			if arena.everybody.is_used() {
-				log.merge(arena.everybody.clone());
+			let (own_trace, mut own_look_map) = arena.take_log(id).into_trace();
+			if !is_everybody_followed {
+				own_look_map.clear();
 			}
-			let (trace, look_map) = log.into_trace();
 			let program = &arena.entry(id)?.program;
 			Some(Part {
 				argument_list: program.argument_list.clone(),
 				directory: program.directory.clone(),
-				look_map,
+				look_map: own_look_map,
 				number,
 				parent,
 				process,
-				trace,
+				shared: Arc::clone(&shared),
+				trace: own_trace,
 			})
 		})
 		.collect()

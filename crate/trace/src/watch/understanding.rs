@@ -9,7 +9,7 @@ use crate::watch::change_deed::{
 	soft_linked,
 };
 use crate::watch::changed::Changed;
-use crate::watch::filter_deed::{filtered, filtered_by_prctl};
+use crate::watch::filter_deed::{asked_with_prctl, filtered};
 use crate::watch::finding::Finding;
 use crate::watch::look_deed::{entered, executed, listed, looked};
 use crate::watch::open_deed::opened;
@@ -67,7 +67,7 @@ pub(crate) fn understood(caller: &mut Caller<'_>, call: &'static Call) -> io::Re
 		}
 		Deed::Send(post) => sent(caller, post)?,
 		Deed::SocketCall => socket_called(caller)?,
-		Deed::StrictFilter => filtered_by_prctl(caller)?,
+		Deed::ProcessOption => asked_with_prctl(caller)?,
 		Deed::SymbolicLink(place, text) => soft_linked(caller, place, text)?,
 	}
 	Ok(())
@@ -118,8 +118,8 @@ fn understood_without_a_path(caller: &mut Caller<'_>, call: &'static Call) -> io
 	if deed == Deed::Filter {
 		filtered(caller)?;
 	}
-	if deed == Deed::StrictFilter {
-		filtered_by_prctl(caller)?;
+	if deed == Deed::ProcessOption {
+		asked_with_prctl(caller)?;
 	}
 	Ok(())
 }

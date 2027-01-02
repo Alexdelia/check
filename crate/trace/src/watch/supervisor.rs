@@ -66,7 +66,7 @@ impl Supervisor {
 		let (sender, receiver) = channel();
 		let ending = Ending::default();
 		let session_set = SessionSet::guarded_by(Arc::clone(&self.room.guard_post));
-		let is_marked = division.mark.is_some();
+		let extent = division.extent();
 		let expected = Expected {
 			division,
 			ending: ending.clone(),
@@ -76,8 +76,8 @@ impl Supervisor {
 		};
 		drop(self.room.expected().insert(unit, expected));
 		let order = Order {
+			extent,
 			folder: &self.folder,
-			is_marked,
 			unit,
 		};
 		Supervised::new(

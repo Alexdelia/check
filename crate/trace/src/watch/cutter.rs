@@ -9,6 +9,7 @@ use crate::watch::memory::Memory;
 use crate::watch::noted_call::Start;
 use crate::watch::question::Question;
 use crate::watch::rule_desk::{AskedStart, RuleDesk};
+use crate::watch::start_seed::start_seed;
 
 const PATIENCE: Timespec = Timespec {
 	tv_nsec: 0,
@@ -38,6 +39,10 @@ impl Cutter {
 			&& finding_list
 				.iter()
 				.any(|finding| finding.has_moment(Moment::Read))
+	}
+
+	pub(crate) const fn keeps_findings(&self) -> bool {
+		self.mark.is_some() || self.part_view.is_some()
 	}
 
 	pub(crate) fn new(division: &Division) -> Self {
@@ -79,6 +84,10 @@ impl Cutter {
 			}
 			None => false,
 		};
-		Ok(Some(Start { is_apart, program }))
+		Ok(Some(Start {
+			is_apart,
+			program,
+			seed: start_seed(question.found().thread),
+		}))
 	}
 }

@@ -1,5 +1,6 @@
 use listener::Condition;
 
+use crate::extent::Extent;
 use crate::handing_over::HANDING_OVER;
 use crate::place::{Follow, Place};
 
@@ -7,6 +8,7 @@ const ADDRESS_OF_SENDTO: usize = 4;
 const DESCRIPTOR_OF_WRITE: usize = 0;
 const FLAG_OF_SENDMSG: usize = 2;
 const OPERATION_OF_PRCTL: usize = 0;
+pub const PR_SET_CHILD_SUBREAPER: u32 = 36;
 const PR_SET_SECCOMP: u32 = 22;
 const STANDARD_ERROR: u32 = 2;
 
@@ -32,11 +34,11 @@ pub enum Deed {
 	NewRoot,
 	NewSession,
 	Open(Place, OpenFlag),
+	ProcessOption,
 	Remove(Place),
 	Rename(Place, Place),
 	Send(Post),
 	SocketCall,
-	StrictFilter,
 	SymbolicLink(Place, usize),
 	WriteError,
 }
@@ -56,7 +58,7 @@ pub enum OpenFlag {
 }
 
 impl Deed {
-	pub(crate) const fn condition(self) -> Condition {
+	pub(crate) const fn condition(self, extent: Extent) -> Condition {
 		match self {
 			Self::ChangeMode(place, _)
 			| Self::CloneTree(place)
@@ -79,7 +81,11 @@ impl Deed {
 				argument: FLAG_OF_SENDMSG,
 				value: HANDING_OVER.bits(),
 			},
-			Self::StrictFilter => Condition::When {
+			Self::ProcessOption if matches!(extent, Extent::Divided) => Condition::WhenEither {
+				argument: OPERATION_OF_PRCTL,
+				value_list: [PR_SET_SECCOMP, PR_SET_CHILD_SUBREAPER],
+			},
+			Self::ProcessOption => Condition::When {
 				argument: OPERATION_OF_PRCTL,
 				value: PR_SET_SECCOMP,
 			},

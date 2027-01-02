@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use capture::{Captured, LocalFuture, Step, StepEnd};
 use proc::{BoundedRun, End, Leftover, RunBound, RunHook, SpawnErrorKind};
-use trace::{Cut, Part, Supervised};
+use trace::{Changed, Cut, Part, Supervised};
 use ui::ChildLine;
 
 use crate::brief_helper::BriefHelper;
@@ -14,6 +14,7 @@ use crate::step_end::step_end;
 use crate::step_lane::{Refused, StepLane};
 
 pub(crate) struct LaneRun<'lane, 'run> {
+	pub changed_list: RefCell<Vec<Changed>>,
 	pub cut: Option<Cut>,
 	pub lane: &'lane StepLane<'run>,
 	pub part_list: RefCell<Vec<Part>>,
@@ -117,6 +118,9 @@ impl<'lane, 'run> LaneRun<'lane, 'run> {
 				pid: ended.process,
 			});
 			self.lane.leftover_list.borrow_mut().extend(ended_list);
+			self.changed_list
+				.borrow_mut()
+				.extend_from_slice(&report.changed_list);
 			self.part_list.borrow_mut().append(&mut report.part_list);
 			self.lane.trace_report.borrow_mut().add(report, was_cut);
 		})
@@ -124,6 +128,7 @@ impl<'lane, 'run> LaneRun<'lane, 'run> {
 
 	pub(crate) const fn new(lane: &'lane StepLane<'run>, cut: Option<Cut>) -> Self {
 		Self {
+			changed_list: RefCell::new(Vec::new()),
 			cut,
 			lane,
 			part_list: RefCell::new(Vec::new()),

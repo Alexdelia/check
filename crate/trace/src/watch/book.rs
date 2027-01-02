@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use listener::Notification;
 
-use crate::first_use::FirstUse;
 use crate::part::Part;
 use crate::part_log::CountWay;
 use crate::trace_text::Trace;
@@ -15,6 +14,7 @@ use crate::watch::ended::{Ended, ended};
 use crate::watch::finding::Finding;
 use crate::watch::journal::{Journal, Page};
 use crate::watch::left::Household;
+use crate::watch::link_view::{action_seen_through, seen_through};
 use crate::watch::noted_call::NotedCall;
 use crate::watch::part_call::PartCall;
 use crate::watch::partition::Partition;
@@ -52,33 +52,17 @@ pub(crate) struct Notes {
 
 impl Book {
 	fn apply(&mut self, finding: Finding, one: Underway, line: u64, page: &mut Page) {
-		match finding {
-			Finding::Changed(Changed::AnyPrivilege | Changed::Privilege(_))
-				if self.is_restricted => {}
-			Finding::Changed(changed) => {
-				if !self.changed_list.contains(&changed) {
-					self.changed_list.push(changed);
-				}
+		self.is_lost |= matches!(finding, Finding::OtherView(_));
+		if let Finding::Changed(changed) = finding {
+			if !self.changed_list.contains(&changed) {
+				self.changed_list.push(changed);
 			}
-			Finding::Done(action) => page.run_log.done(action, line),
-			Finding::Counted(_)
-			| Finding::Document(_)
-			| Finding::HandedOver(..)
-			| Finding::Listed(_) => {}
-			Finding::Doubt(doubt) => self.doubt_list.add(doubt, one, line),
-			Finding::Folder(folder) => page.run_log.know_folder(&folder),
-			Finding::Named(path, first) => page.run_log.first_used(path, first, line),
-			Finding::NewSession(session) => self.household.add_session(session),
-			Finding::OtherView(name) => {
-				self.is_lost = true;
-				page.run_log.unseen(Finding::unseen_behind(name));
-			}
-			Finding::Seen(path, stamp) => {
-				page.run_log
-					.first_used(path, FirstUse::of_file(stamp), line);
-			}
-			Finding::Socket { is_own, name } => page.run_log.name_socket(is_own, name),
-			Finding::Unseen(unseen) => page.run_log.unseen(unseen),
+		} else if let Finding::Doubt(doubt) = finding {
+			self.doubt_list.add(doubt, one, line);
+		} else if let Finding::NewSession(session) = finding {
+			self.household.add_session(session);
+		} else {
+			page.apply(finding, line);
 		}
 	}
 
@@ -184,11 +168,13 @@ impl Book {
 	) {
 		self.underway_map.look(Underway::of(found));
 		if let (Some(known), Some(finding_list)) = (&mut self.partition, seen_list) {
+			let process = known.process_behind(found.thread);
 			let call = PartCall {
-				finding_list,
+				finding_list: seen_through(finding_list, &self.journal.page().run_log),
 				is_repeated: true,
 				line,
 				one: Underway::of(found),
+				process,
 				start: None,
 				way,
 			};
@@ -243,14 +229,18 @@ impl Book {
 		}
 	}
 
-	pub(crate) fn note(&mut self, call: NotedCall) {
+	pub(crate) fn note(&mut self, mut call: NotedCall) {
+		if self.is_restricted {
+			call.finding_list
+				.retain(|finding| !finding.is_about_privilege());
+		}
 		self.underway_map.add(call.one, &call.finding_list);
+		let journal = self.journal.clone();
+		let mut page = journal.page();
 		let home = self
 			.partition
 			.as_mut()
-			.map(|known| known.note(PartCall::from(&call), &self.doubt_list));
-		let journal = self.journal.clone();
-		let mut page = journal.page();
+			.map(|known| known.note(PartCall::of(&call, &page.run_log), &self.doubt_list));
 		for finding in call.finding_list {
 			self.apply(finding, call.one, call.line, &mut page);
 		}
@@ -266,17 +256,25 @@ impl Book {
 
 	pub(crate) fn prepare_a_cut(&mut self, thread: u32) {
 		if let Some(known) = &mut self.partition {
-			known.prepare_a_cut(thread);
+			known.prepare_a_cut(thread, &self.doubt_list);
 		}
+	}
+
+	pub(crate) fn process_behind(&mut self, thread: u32) -> Option<u32> {
+		self.partition.as_mut()?.process_behind(thread)
 	}
 
 	fn settle(&mut self, settled_list: Vec<Settled>) {
 		let mut page = self.journal.page();
-		for settled in settled_list {
+		for mut settled in settled_list {
+			if let Some(known) = &mut self.partition {
+				known.conclude_document(&mut settled);
+			}
 			for action in &settled.action_list {
 				let child_list = page.run_log.child_list(action);
 				if let Some(known) = &mut self.partition {
-					known.done(&settled, action, &child_list);
+					let finding_list = action_seen_through(action, &page.run_log);
+					known.done(&settled, &finding_list, &child_list);
 				}
 				page.run_log
 					.done_with(action.clone(), settled.line, &child_list);

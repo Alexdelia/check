@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::process;
 use std::sync::Arc;
 
@@ -6,10 +6,14 @@ use launcher::ProcessRow;
 use rustix::fs::{AtFlags, CWD, StatxFlags, statx};
 
 use crate::watch::child_list::child_list;
+use crate::watch::descriptor_table::have_the_same_descriptors;
 use crate::watch::image_trail::{Image, ImageTrail};
 use crate::watch::part_arena::{PartArena, PartId};
+use crate::watch::process_kin::ProcessKin;
 use crate::watch::program::Program;
-use crate::watch::thread_status::process_of;
+use crate::watch::start_seed::start_seed;
+use crate::watch::start_trial::{StartOutcome, StartTrial};
+use crate::watch::thread_status::{is_first_of_a_namespace, process_of};
 
 const LONGEST_LINE: usize = 64;
 const MOST_LOOKS: usize = 8;
@@ -17,19 +21,9 @@ const MOST_LOOKS: usize = 8;
 #[derive(Debug)]
 pub(crate) struct Kinship {
 	decides_later: bool,
-	process_map: BTreeMap<u32, Process>,
+	process_map: BTreeMap<u32, ProcessKin>,
 	thread_map: BTreeMap<u32, Seen>,
 	trail: ImageTrail,
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct Process {
-	pub image: Option<Image>,
-	pub listing_set: BTreeSet<i32>,
-	pub parent: u32,
-	pub part: PartId,
-	pub program: Arc<Program>,
-	pub start: u64,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -39,6 +33,15 @@ struct Seen {
 }
 
 impl Kinship {
+	pub(crate) fn begin_trial(&mut self, number: u32, trial: StartTrial, arena: &mut PartArena) {
+		if let Some(known) = self.process_map.get_mut(&number)
+			&& let Some(other) = known.start_trial.replace(trial)
+		{
+			arena.take_back_start(known.part, number, &other);
+			arena.doubt_start(known.part, known.start_trial.as_ref());
+		}
+	}
+
 	pub(crate) fn enter(&mut self, number: u32, part: PartId) {
 		let Some(known) = self.process_map.get_mut(&number) else {
 			return;
@@ -69,17 +72,6 @@ impl Kinship {
 			.is_some_and(|known| known.start == row.start)
 	}
 
-	fn look_at_image(&mut self, number: u32) {
-		if let Some(known) = self.process_map.get_mut(&number)
-			&& known.image.is_none()
-			&& let Some(row) = ProcessRow::of(number)
-		{
-			let image = Image::of(&row);
-			known.image = Some(image);
-			self.trail.add(image, known.part, &known.program);
-		}
-	}
-
 	fn meet(&mut self, number: u32, arena: &mut PartArena, depth: usize) -> Option<()> {
 		let mut row = ProcessRow::of(number)?;
 		if self.is_known(&row) {
@@ -96,33 +88,15 @@ impl Kinship {
 			}
 			starter = None;
 		}
-		let image = Image::of(&row);
-		let (part, program) = if let Some((above, program)) = starter {
-			self.trail.add(image, above, &program);
-			let part = if self.decides_later {
-				arena.add_child(above, number, Arc::clone(&program))
-			} else {
-				above
-			};
-			(part, program)
-		} else {
-			let trail = self.trail.of(image);
-			let program = trail.map_or_default(|known| Arc::clone(&known.program));
-			let part = arena.add_orphan(image, number, Arc::clone(&program));
-			(part, program)
+		let shares_descriptors =
+			starter.is_some() && self.shares_descriptors_with(row.parent, number);
+		let (part, program) = self.place(&row, starter, arena);
+		self.trail.add(Image::of(&row), part, &program);
+		let kin = ProcessKin {
+			shares_descriptors,
+			..ProcessKin::new(Some(&row), part, program)
 		};
-		self.trail.add(image, part, &program);
-		drop(self.process_map.insert(
-			number,
-			Process {
-				image: Some(image),
-				listing_set: BTreeSet::new(),
-				parent: row.parent,
-				part,
-				program,
-				start: row.start,
-			},
-		));
+		drop(self.process_map.insert(number, kin));
 		Some(())
 	}
 
@@ -133,15 +107,11 @@ impl Kinship {
 	}
 
 	pub(crate) fn new(command: u32, decides_later: bool) -> Self {
-		let row = ProcessRow::of(command);
-		let first = Process {
-			image: None,
-			listing_set: BTreeSet::new(),
-			parent: row.map_or(0, |known| known.parent),
-			part: PartId::OF_THE_COMMAND,
-			program: Arc::default(),
-			start: row.map_or(0, |known| known.start),
-		};
+		let first = ProcessKin::new(
+			ProcessRow::of(command).as_ref(),
+			PartId::OF_THE_COMMAND,
+			Arc::default(),
+		);
 		Self {
 			decides_later,
 			process_map: BTreeMap::from([(command, first)]),
@@ -150,34 +120,108 @@ impl Kinship {
 		}
 	}
 
-	pub(crate) fn of(&mut self, process: u32) -> Option<&mut Process> {
+	pub(crate) fn of(&mut self, process: u32) -> Option<&mut ProcessKin> {
 		self.process_map.get_mut(&process)
+	}
+
+	fn place(
+		&mut self,
+		row: &ProcessRow,
+		starter: Option<(PartId, Arc<Program>)>,
+		arena: &mut PartArena,
+	) -> (PartId, Arc<Program>) {
+		let image = Image::of(row);
+		if let Some((above, program)) = starter {
+			self.trail.add(image, above, &program);
+			let part = if self.decides_later {
+				arena.add_child(above, row.number, Arc::clone(&program))
+			} else {
+				above
+			};
+			return (part, program);
+		}
+		let trail = self.trail.of(image);
+		let program = trail.map_or_default(|known| Arc::clone(&known.program));
+		let part = arena.add_orphan(image, row.number, Arc::clone(&program));
+		(part, program)
 	}
 
 	pub(crate) fn process_behind(&mut self, thread: u32, arena: &mut PartArena) -> Option<u32> {
 		let inode = inode_of(thread);
 		let seen = self.thread_map.get(&thread).copied();
-		if let Some(known) = seen.filter(|known| inode.is_none_or(|now| now == known.inode)) {
-			self.look_at_image(known.process);
-			return Some(known.process);
-		}
-		let process = process_of(thread);
-		self.meet(process, arena, 0)?;
-		self.look_at_image(process);
-		let _: Option<Seen> = self.thread_map.insert(
-			thread,
-			Seen {
-				inode: inode?,
-				process,
-			},
-		);
+		let process = match seen.filter(|known| inode.is_none_or(|now| now == known.inode)) {
+			Some(known) => known.process,
+			None => self.process_met(thread, inode, arena)?,
+		};
+		self.settle_start(process, Some(thread), arena);
 		Some(process)
 	}
 
-	pub(crate) fn start(&mut self, number: u32, program: &Arc<Program>) {
-		if let Some(known) = self.process_map.get_mut(&number) {
-			known.image = None;
-			known.program = Arc::clone(program);
+	fn process_met(
+		&mut self,
+		thread: u32,
+		inode: Option<u64>,
+		arena: &mut PartArena,
+	) -> Option<u32> {
+		let process = process_of(thread);
+		self.meet(process, arena, 0)?;
+		if let Some(known) = inode {
+			let seen = Seen {
+				inode: known,
+				process,
+			};
+			let _: Option<Seen> = self.thread_map.insert(thread, seen);
+		}
+		Some(process)
+	}
+
+	fn settle_start(&mut self, number: u32, caller: Option<u32>, arena: &mut PartArena) {
+		let Some(known) = self.process_map.get_mut(&number) else {
+			return;
+		};
+		let Some(trial) = &known.start_trial else {
+			return;
+		};
+		let Some(now) = ProcessRow::of(number).map(|row| Image::of(&row)) else {
+			return;
+		};
+		match trial.outcome(known.image, now, caller, || start_seed(number)) {
+			StartOutcome::Failed => arena.take_back_start(known.part, number, trial),
+			StartOutcome::Open => return,
+			StartOutcome::Started => self.start(number, now),
+			StartOutcome::Unsure => {
+				arena.doubt_start(known.part, Some(trial));
+				self.start(number, now);
+			}
+		}
+		if let Some(settled) = self.process_map.get_mut(&number) {
+			settled.start_trial = None;
+		}
+	}
+
+	fn shares_descriptors_with(&mut self, parent: u32, child: u32) -> bool {
+		let is_shared = have_the_same_descriptors(parent, child);
+		if is_shared && let Some(known) = self.process_map.get_mut(&parent) {
+			known.shares_descriptors = true;
+		}
+		is_shared
+	}
+
+	fn start(&mut self, number: u32, image: Image) {
+		let Some(known) = self.process_map.get_mut(&number) else {
+			return;
+		};
+		let Some(trial) = known.start_trial.take() else {
+			return;
+		};
+		known.image = Some(image);
+		known.program = trial.program;
+		known.shares_descriptors = false;
+		let part = trial.next.unwrap_or(known.part);
+		if trial.next.is_some() {
+			self.enter(number, part);
+		} else {
+			self.trail.add(image, part, &known.program);
 		}
 	}
 
@@ -191,8 +235,12 @@ impl Kinship {
 			return None;
 		}
 		self.meet(parent, arena, depth.saturating_add(1))?;
-		let known = self.process_map.get(&parent)?;
-		Some((known.part, Arc::clone(&known.program)))
+		self.settle_start(parent, None, arena);
+		let known = self.process_map.get_mut(&parent)?;
+		let adopts_orphans = known
+			.adopts_orphans
+			.get_or_insert_with(|| is_first_of_a_namespace(parent));
+		(!*adopts_orphans).then(|| (known.part, Arc::clone(&known.program)))
 	}
 }
 

@@ -1,10 +1,21 @@
 use capture::Captured;
-use trace::{Access, Trace};
+use trace::{Access, Trace, Unseen};
 
 use crate::project::Project;
+use crate::rare_cut;
 
 const MARK: &str = "begin of it";
 const SOURCE: &str = include_str!("../fixture/tell.c");
+
+fn after_the_mark_of(project: &Project, way: &str) -> Trace {
+	let (captured, report) = project.watched_as(
+		|supervisor, journal| supervisor.expect_marked(journal, MARK.as_bytes()),
+		&project.path("rare-cut"),
+		&[way],
+	);
+	assert!(captured.passed(), "{way}: {captured:?}");
+	report.after_mark.unwrap()
+}
 
 fn marked(mark: &str, script: &str) -> (Project, Captured, Option<Trace>) {
 	let project = Project::with_supervisor();
@@ -91,4 +102,42 @@ fn file_written_before_the_mark_is_read_as_an_input_after_it() {
 		Some(&Access::Read)
 	);
 	assert!(trace.written_set.contains(&project.path("d")));
+}
+
+#[test]
+fn view_that_changed_before_the_mark_is_told_after_it() {
+	let project = rare_cut::project();
+	if !project.passes("unshare -Urm true") {
+		return;
+	}
+	let trace = after_the_mark_of(&project, "mount");
+	assert!(matches!(
+		trace.unseen_list.as_slice(),
+		[Unseen::NotFollowed(_)]
+	));
+}
+
+#[test]
+fn repeated_look_that_is_under_way_at_the_mark_counts_after_it() {
+	let project = rare_cut::project();
+	let trace = after_the_mark_of(&project, "twice");
+	assert_eq!(
+		trace.access_map.get(&project.path("waiting")),
+		Some(&Access::Read)
+	);
+}
+
+#[test]
+fn link_made_before_the_mark_is_an_input_after_it() {
+	let script = "cat a b; ln -s \"$PWD\" link; ./tell 'begin of it'; [ -e link/missing ] || :";
+	let (project, captured, after_mark) = marked(MARK, script);
+	assert!(captured.passed(), "{captured:?}");
+	let trace = after_mark.unwrap();
+	for (name, expected) in [("missing", Access::Absent), ("link", Access::Stat)] {
+		assert_eq!(
+			trace.access_map.get(&project.path(name)),
+			Some(&expected),
+			"{name}"
+		);
+	}
 }

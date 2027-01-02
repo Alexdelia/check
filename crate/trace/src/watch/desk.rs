@@ -98,14 +98,11 @@ impl Desk {
 		} else {
 			unfollowed_list = self.look_first(question, look, line, memory);
 		}
+		let unfollowed = (!unfollowed_list.is_empty())
+			.then(|| self.noted(question, unfollowed_list, line, memory));
 		let answered = self.listener.go_on(question.found().id);
-		if answered.is_ok() && !unfollowed_list.is_empty() {
-			self.book().note(NotedCall::new(
-				question.found(),
-				line,
-				question.count_way(),
-				unfollowed_list,
-			));
+		if let Some(call) = unfollowed.filter(|_| answered.is_ok()) {
+			self.book().note(call);
 		}
 		if answered.is_err() && self.may_go_on(question) {
 			self.book().lose_call(question.found().id);
@@ -162,7 +159,7 @@ impl Desk {
 	pub(crate) fn new(listener: Listener, ending: Ending, book: Book, cutter: Cutter) -> Self {
 		Self {
 			book: Mutex::new(book),
-			known_look_set: KnownLookSet::new(cutter.part_view().is_some()),
+			known_look_set: KnownLookSet::new(cutter.keeps_findings()),
 			cutter,
 			ending,
 			execution_count: AtomicU64::new(0),
@@ -179,6 +176,7 @@ impl Desk {
 		line: u64,
 		memory: &mut Memory,
 	) -> NotedCall {
+		let process = self.book().process_behind(question.found().thread);
 		let start = self
 			.cutter
 			.start(question, &finding_list, memory, |thread| {
@@ -190,10 +188,11 @@ impl Desk {
 				None
 			});
 		let call = NotedCall {
+			process,
 			start,
 			..NotedCall::new(question.found(), line, question.count_way(), finding_list)
 		};
-		if call.may_cut() {
+		if call.needs_known_children() {
 			self.book().prepare_a_cut(question.found().thread);
 		}
 		call

@@ -29,6 +29,8 @@ mod other_view;
 #[cfg(test)]
 mod outside_writer;
 #[cfg(test)]
+mod own_link_cut;
+#[cfg(test)]
 mod part_model;
 #[cfg(test)]
 mod part_shape;
@@ -44,6 +46,8 @@ mod process_attack;
 mod program;
 #[cfg(test)]
 mod project;
+#[cfg(test)]
+mod rare_cut;
 #[cfg(test)]
 mod rare_way;
 #[cfg(test)]

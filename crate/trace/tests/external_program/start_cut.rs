@@ -48,7 +48,7 @@ fn project() -> Project {
 fn read_list(project: &Project, part: &Part) -> Vec<&'static str> {
 	["a", "b", "c"]
 		.into_iter()
-		.filter(|name| part.trace.access_map.get(&project.path(name)) == Some(&Access::Read))
+		.filter(|name| part.access(&project.path(name)) == Some(Access::Read))
 		.collect()
 }
 
@@ -177,10 +177,7 @@ fn file_of_the_started_program_counts_on_both_sides() {
 	let part_list = divided(&project, rule, "./tool; read -r line <a").part_list;
 	assert_eq!(part_list.len(), 2);
 	for part in &part_list {
-		assert_eq!(
-			part.trace.access_map.get(&project.path("tool")),
-			Some(&Access::Read)
-		);
+		assert_eq!(part.access(&project.path("tool")), Some(Access::Read));
 	}
 	assert_eq!(read_list(&project, &part_list[0]), ["a"]);
 	assert_eq!(read_list(&project, &part_list[1]), ["b"]);

@@ -40,7 +40,8 @@ impl<'run> Sum<'run> {
 	{
 		self.part_list
 			.iter()
-			.flat_map(|part| of(&part.trace))
+			.flat_map(Part::trace_list)
+			.flat_map(of)
 			.collect()
 	}
 }
@@ -65,7 +66,7 @@ pub(crate) fn assert_sum(whole: &Trace, part_list: &[Part], document_folder: &Pa
 	for (path, access) in sum.access_list() {
 		let strongest = part_list
 			.iter()
-			.filter_map(|part| part.trace.access_map.get(path).copied())
+			.filter_map(|part| part.access(path))
 			.reduce(Access::stronger);
 		assert!(
 			strongest.is_some_and(|known| known.stronger(access) == known),

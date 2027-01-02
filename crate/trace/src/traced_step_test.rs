@@ -6,7 +6,7 @@ use std::task::{Context, Poll, Waker};
 
 use capture::{Call, LocalFuture, Step, StepEnd};
 
-use crate::{Part, PartStep, PartedEnd, TracedStep};
+use crate::{Changed, Part, PartStep, PartedEnd, TracedStep};
 
 struct Echo;
 
@@ -14,6 +14,7 @@ impl TracedStep for Echo {
 	fn run_in_parts<'run>(&'run self, step: PartStep<'run>) -> LocalFuture<'run, PartedEnd> {
 		let directory = step.document_folder.map(Path::to_path_buf);
 		Box::pin(ready(PartedEnd {
+			changed_list: vec![Changed::Signal],
 			end: StepEnd::Stopped,
 			part_list: vec![Part {
 				directory: directory.unwrap_or_default(),
@@ -39,5 +40,6 @@ fn suite_asks_for_parts_without_the_engine() {
 	};
 	assert_eq!(found.part_list[0].directory, Path::new("/document"));
 	assert_eq!(found.part_list[0].number, 1);
+	assert_eq!(found.changed_list, [Changed::Signal]);
 	assert_eq!(found.end, StepEnd::Stopped);
 }

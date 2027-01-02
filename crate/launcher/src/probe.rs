@@ -9,6 +9,7 @@ use rustix::process::getpid;
 use rustix::thread::{CapabilitySet, capabilities};
 
 use crate::architecture::Architecture;
+use crate::extent::Extent;
 use crate::filtered::filtered;
 use crate::reason::Reason;
 
@@ -56,7 +57,7 @@ fn answered(listener: &Listener) -> io::Result<()> {
 }
 
 fn asked(sender: &Sender<io::Result<Listener>>) -> bool {
-	let installed = filtered(false);
+	let installed = filtered(Extent::Usual);
 	let is_filtered = installed.is_ok();
 	sender.send(installed).is_ok() && is_filtered && fs::symlink_metadata("/").is_ok()
 }

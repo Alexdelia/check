@@ -4,6 +4,7 @@ use listener::{Machine, Rule};
 
 use crate::call::Call;
 use crate::change_call::CHANGE_LIST;
+use crate::extent::Extent;
 use crate::look_call::LOOK_LIST;
 use crate::mark_call::MARK_LIST;
 use crate::side_call::SIDE_LIST;
@@ -20,7 +21,7 @@ pub enum Architecture {
 impl Architecture {
 	#[must_use]
 	pub fn call(self, number: u32) -> Option<&'static Call> {
-		call_list(true).find(|call| call.number(self) == Some(number))
+		call_list(Extent::Marked).find(|call| call.number(self) == Some(number))
 	}
 
 	const fn code(self) -> u32 {
@@ -44,14 +45,14 @@ impl Architecture {
 		}
 	}
 
-	fn machine(self, is_marked: bool) -> Machine {
+	fn machine(self, extent: Extent) -> Machine {
 		Machine {
 			architecture: self.code(),
 			foreign_from: FOREIGN_FROM,
-			rule_list: call_list(is_marked)
+			rule_list: call_list(extent)
 				.filter_map(|call| {
 					call.number(self).map(|number| Rule {
-						condition: call.deed().condition(),
+						condition: call.deed().condition(extent),
 						number,
 					})
 				})
@@ -67,8 +68,12 @@ impl Architecture {
 	}
 }
 
-pub(crate) fn call_list(is_marked: bool) -> impl Iterator<Item = &'static Call> {
-	let mark_list: &[Call] = if is_marked { &MARK_LIST } else { &[] };
+pub(crate) fn call_list(extent: Extent) -> impl Iterator<Item = &'static Call> {
+	let mark_list: &[Call] = if extent == Extent::Marked {
+		&MARK_LIST
+	} else {
+		&[]
+	};
 	LOOK_LIST
 		.iter()
 		.chain(&CHANGE_LIST)
@@ -76,10 +81,10 @@ pub(crate) fn call_list(is_marked: bool) -> impl Iterator<Item = &'static Call> 
 		.chain(mark_list)
 }
 
-pub(crate) fn machine_list(architecture_list: &[Architecture], is_marked: bool) -> Vec<Machine> {
+pub(crate) fn machine_list(architecture_list: &[Architecture], extent: Extent) -> Vec<Machine> {
 	architecture_list
 		.iter()
 		.copied()
-		.map(|architecture| architecture.machine(is_marked))
+		.map(|architecture| architecture.machine(extent))
 		.collect()
 }

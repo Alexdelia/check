@@ -25,6 +25,10 @@ pub(crate) struct Trail {
 }
 
 impl Image {
+	pub(crate) fn is_readable(self) -> bool {
+		self.layout != UNREADABLE
+	}
+
 	pub(crate) const fn of(row: &ProcessRow) -> Self {
 		Self {
 			layout: row.image,
@@ -47,6 +51,6 @@ impl ImageTrail {
 	pub(crate) fn of(&self, image: Image) -> Option<&Trail> {
 		self.0
 			.get(&image)
-			.filter(|trail| image.layout != UNREADABLE && trail.part_set.len() <= MOST_PARTS)
+			.filter(|trail| image.is_readable() && trail.part_set.len() <= MOST_PARTS)
 	}
 }

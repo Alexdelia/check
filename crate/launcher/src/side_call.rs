@@ -10,7 +10,7 @@ pub(crate) static SIDE_LIST: [Call; 18] = [
 	Call::new("mount", [165, 40, 21], Deed::Mount),
 	Call::new("move_mount", [429; 3], Deed::MoveTree),
 	Call::new("pivot_root", [155, 41, 217], Deed::MoveTree),
-	Call::new("prctl", [157, 167, 172], Deed::StrictFilter),
+	Call::new("prctl", [157, 167, 172], Deed::ProcessOption),
 	Call::new("seccomp", [317, 277, 354], Deed::Filter),
 	Call::new(
 		"sendmmsg",

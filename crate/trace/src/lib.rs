@@ -61,6 +61,9 @@ mod other_root;
 mod other_root_test;
 #[cfg(test)]
 mod own_answer_test;
+mod own_link;
+#[cfg(test)]
+mod own_link_test;
 #[cfg(test)]
 mod parent_step_test;
 mod part;
@@ -151,7 +154,7 @@ pub use changed_input::changed_input;
 pub use environment_part::EnvironmentPart;
 pub use launcher::{Reason, probe};
 pub use listing::listing_hash;
-pub use part::{LookCount, Part};
+pub use part::{LookCount, Part, Share};
 pub use place::Place;
 pub use project_root::ProjectRoot;
 pub use recorded_input::RecordedInput;
