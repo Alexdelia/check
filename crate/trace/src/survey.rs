@@ -16,6 +16,8 @@ use crate::used_name::{NameKind, UsedName};
 use crate::way::{Way, WayTable};
 use crate::{Access, Place, Role};
 
+const REPOSITORY: &str = ".git";
+
 #[derive(Debug)]
 pub(crate) struct Survey<'place> {
 	place: &'place Place<'place>,
@@ -153,7 +155,8 @@ impl<'place> Survey<'place> {
 		let real_folder = self.real_folder(absolute);
 		let role = |name: &Path| {
 			let real = real_folder.join(name);
-			if own_set.contains(&self.root.name(&real)) {
+			let known = self.root.name(&real);
+			if own_set.contains(&known) || known == Path::new(REPOSITORY) {
 				NameRole::Never
 			} else if real_folder == absolute {
 				self.name_role(&[real])

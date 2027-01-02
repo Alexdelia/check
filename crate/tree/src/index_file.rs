@@ -3,7 +3,7 @@ use std::io;
 use std::ops::Range;
 use std::path::Path;
 
-use crate::index_reader::IndexReader;
+use crate::index_reader::{ExtensionName, IndexReader};
 use crate::index_stamp::{IndexStamp, IndexTime};
 use crate::{Entry, EntryKind, ObjectFormat, ObjectId, disk};
 
@@ -14,11 +14,13 @@ const LONG_NAME: u16 = 0x0fff;
 const PADDING: usize = 8;
 const PREFIXED_VERSION: u32 = 4;
 const SIGNATURE: &[u8] = b"DIRC";
+pub(crate) const SPLIT: ExtensionName = *b"link";
 const STAGE_MASK: u16 = 0x3000;
 const VERSION_RANGE: Range<u32> = 2..5;
 
 #[derive(Debug, Default)]
 pub(crate) struct IndexFile {
+	extension_list: Vec<ExtensionName>,
 	file_list: Vec<IndexedFile>,
 	name_list: Vec<u8>,
 }
@@ -26,6 +28,7 @@ pub(crate) struct IndexFile {
 #[derive(Debug)]
 pub(crate) struct IndexedFile {
 	pub entry: Entry,
+	pub flag_set: u32,
 	pub is_in_second_of_index: bool,
 	pub is_trusted: bool,
 	pub name: Range<usize>,
@@ -52,6 +55,10 @@ impl IndexFile {
 		self.file_list.as_slice()
 	}
 
+	pub(crate) fn has_extension(&self, name: ExtensionName) -> bool {
+		self.extension_list.contains(&name)
+	}
+
 	pub(crate) fn find(&self, path: &[u8]) -> Option<&IndexedFile> {
 		let position = self
 			.file_list
@@ -65,7 +72,11 @@ impl IndexFile {
 		self.find(path).is_some_and(IndexedFile::is_submodule)
 	}
 
-	pub(crate) fn parse(
+	fn names_each_file(&self) -> bool {
+		self.file_list.iter().all(|file| !file.name.is_empty())
+	}
+
+	pub(crate) fn parse_any(
 		byte_list: &[u8],
 		format: ObjectFormat,
 		written: IndexTime,
@@ -83,6 +94,7 @@ impl IndexFile {
 		let mut parser = Parser {
 			format,
 			index: Self {
+				extension_list: Vec::new(),
 				file_list: Vec::with_capacity(count),
 				name_list: Vec::with_capacity(byte_list.len()),
 			},
@@ -93,10 +105,21 @@ impl IndexFile {
 		for _ in 0..count {
 			parser.file()?;
 		}
-		parser
-			.reader
-			.has_only_known_extension(format.size())
-			.then_some(parser.index)
+		parser.index.extension_list = parser.reader.extension_list(format.size())?;
+		Some(parser.index).filter(|index| index.has_extension(SPLIT) || index.names_each_file())
+	}
+
+	pub(crate) fn parse(
+		byte_list: &[u8],
+		format: ObjectFormat,
+		written: IndexTime,
+	) -> Option<Self> {
+		Self::parse_any(byte_list, format, written).filter(|index| {
+			index
+				.extension_list
+				.iter()
+				.all(|[first, ..]| first.is_ascii_uppercase())
+		})
 	}
 
 	pub(crate) fn path(&self, file: &IndexedFile) -> &[u8] {
@@ -158,6 +181,8 @@ impl Parser<'_> {
 		let name = self.name(flag & LONG_NAME, begin)?;
 		self.index.file_list.push(IndexedFile {
 			entry: Entry { id, kind },
+			flag_set: (u32::from(flag & (ASSUME_UNCHANGED_FLAG | STAGE_MASK)) << u16::BITS)
+				| u32::from(extended),
 			is_in_second_of_index: modified.second.max(changed.second) >= self.written.second,
 			is_trusted: flag & (ASSUME_UNCHANGED_FLAG | STAGE_MASK) == 0
 				&& extended == 0
@@ -196,8 +221,7 @@ impl Parser<'_> {
 			let read = self.reader.position().checked_sub(begin)?;
 			let _: &[u8] = self.reader.take(PADDING.checked_sub(read % PADDING)?)?;
 		}
-		let name = start..self.index.name_list.len();
-		(!name.is_empty()).then_some(name)
+		Some(start..self.index.name_list.len())
 	}
 }
 

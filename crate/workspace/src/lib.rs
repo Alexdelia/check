@@ -33,6 +33,8 @@ mod ignore_rule;
 #[cfg(test)]
 mod ignore_rule_test;
 mod install_help;
+mod judged_repository;
+mod judged_tree;
 mod listing_check;
 #[cfg(test)]
 mod listing_check_test;

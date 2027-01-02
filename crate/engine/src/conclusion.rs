@@ -28,6 +28,7 @@ use crate::workplace::PlaceKind;
 use crate::writer::Writer;
 
 pub(crate) struct Conclusion<'run> {
+	pub asked_another_repository: bool,
 	pub can_prove: bool,
 	pub end: CheckEnd,
 	pub ended: Timestamp,
@@ -192,6 +193,11 @@ impl<'run> Conclusion<'run> {
 	}
 
 	pub(crate) fn ruled(self) -> LocalFuture<'run, AttemptEnd> {
+		if self.asked_another_repository {
+			let whole_set = self.job.subject_set();
+			let next = self.job.attempt.in_snapshot();
+			return self.again(next, &whole_set);
+		}
 		let ready = self.job.ready;
 		let knows_who_wrote =
 			self.job.planned.check.recorded && matches!(self.trace, Ok(RunTrace::Traced(_)));

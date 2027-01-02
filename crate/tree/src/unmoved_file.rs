@@ -15,11 +15,12 @@ impl Candidate {
 		ObjectId::of_blob(self.id.format(), &self.file.content) == self.id
 	}
 
-	fn read(root: &Path, path: &Path, entry: Entry) -> Result<Option<Self>, GitError> {
+	fn read(git: &Git<'_>, root: &Path, path: &Path, entry: Entry) -> Result<Option<Self>, GitError> {
 		let found = GitError::at(path, |own| disk::read(root, own))?;
-		let OnDisk::Content(content, kind) = found else {
+		let OnDisk::Content(content, on_disk) = found else {
 			return Ok(None);
 		};
+		let kind = git.kind_by_mode(on_disk, Some(entry.kind));
 		let is_regular = matches!(kind, EntryKind::Executable | EntryKind::File);
 		Ok((is_regular && kind == entry.kind).then(|| Self {
 			file: StagedFile {
@@ -72,7 +73,7 @@ fn unmoved_list(
 		git_dir: git.git_dir().to_path_buf(),
 	})?;
 	let candidate_list: Vec<Candidate> = parallel::map(path_list, |path| {
-		wanted(path).map_or(Ok(None), |entry| Candidate::read(root, path, entry))
+		wanted(path).map_or(Ok(None), |entry| Candidate::read(git, root, path, entry))
 	})
 	.into_iter()
 	.filter_map(Result::transpose)

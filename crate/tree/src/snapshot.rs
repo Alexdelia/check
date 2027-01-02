@@ -13,6 +13,7 @@ use crate::{Git, GitError, ObjectId, Tree, WorktreeListing, placement, worktree}
 #[derive(Debug)]
 pub struct Snapshot {
 	_lock: LockFile,
+	commit: Option<ObjectId>,
 	directory: PathBuf,
 	link_map: BTreeMap<PathBuf, PathBuf>,
 	root: PathBuf,
@@ -23,7 +24,7 @@ pub struct Snapshot {
 impl Snapshot {
 	pub fn fill(&self, git: &Git<'_>) -> Result<(), GitError> {
 		let filling = GitError::at(&self.directory, |path| Filling::start(path, &self.root))?;
-		SnapshotStore::new(git, self.root.clone(), filling.index())
+		SnapshotStore::new(git, self.root.clone(), filling.index(), self.commit)
 			.hold(&self.tree, &self.tracked)?;
 		GitError::at(&self.directory, |_| filling.keep())?;
 		self.lead()
@@ -69,13 +70,19 @@ impl Snapshot {
 		))
 	}
 
-	pub fn open(git: &Git<'_>, tree: &ObjectId, directory: &Path) -> Result<Self, GitError> {
+	pub fn open(
+		git: &Git<'_>,
+		tree: &ObjectId,
+		commit: Option<&ObjectId>,
+		directory: &Path,
+	) -> Result<Self, GitError> {
 		let tracked = git.commit_tree(tree)?;
 		let place = GitError::at(directory, |path| absolute(path))?;
 		let root = place.join("tree");
 		GitError::at(&root, |path| fs::create_dir_all(path))?;
 		let snapshot = Self {
 			_lock: GitError::at(&place.join("lock"), LockFile::exclusive)?,
+			commit: commit.copied(),
 			directory: place,
 			link_map: BTreeMap::new(),
 			root,

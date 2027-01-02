@@ -54,7 +54,7 @@ fn git_left_behind_by_a_killed_process_never_writes_in_the_next_snapshot() {
 		.into(),
 	};
 	let git = Git::discover(&orphan, repository.root()).unwrap().unwrap();
-	drop(Snapshot::open(&git, &commit, directory.path()).unwrap());
+	drop(Snapshot::open(&git, &commit, None, directory.path()).unwrap());
 	assert_eq!(directory.tree(), git.commit_tree(&commit).unwrap());
 	directory.assert_holds(&repository, &commit);
 }

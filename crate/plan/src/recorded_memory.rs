@@ -8,7 +8,7 @@ use once::{Key, KeyEncoder};
 use setting::Check;
 use trace::{ChangedName, Place, ProjectRoot, probe, refuses};
 use verdict::VerdictStore;
-use workspace::{View, Workspace};
+use workspace::{Target, View, Workspace};
 
 use crate::answer::Trust;
 use crate::repository_state::RepositoryState;
@@ -18,7 +18,7 @@ use crate::used_place::UsedPlace;
 
 const DOMAIN: &str = "check recorded input";
 const FAILURE_DOMAIN: &str = "check recorded input of a failure";
-const FORMAT_VERSION: u32 = 5;
+const FORMAT_VERSION: u32 = 6;
 const KEPT: usize = 8;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -202,9 +202,11 @@ impl RecordedMemory {
 		if workspace.is_worktree() {
 			return self.trust(&workspace.view(), &own_place, validity);
 		}
-		workspace
-			.disk()
-			.ok()
+		let is_at_the_commit =
+			!matches!(workspace.target, Target::Commit(_)) || workspace.shows_judged_repository();
+		is_at_the_commit
+			.then(|| workspace.disk().ok())
+			.flatten()
 			.filter(|disk| disk.tree == workspace.listing.tree)
 			.map_or_else(Trust::default, |disk| {
 				self.trust(
@@ -223,7 +225,7 @@ pub(crate) fn with_place<Output>(
 ) -> Output {
 	let tree = &view.listing.tree;
 	let root = ProjectRoot::new(view.place);
-	let repository = RepositoryState::new(view, used_place.stamp_table());
+	let repository = RepositoryState::new(view, used_place.judged_index());
 	act(&Place {
 		fixed: &|path: &Path| used_place.is_fixed(path),
 		program: &|name| used_place.program_path().path(name),

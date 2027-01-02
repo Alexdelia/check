@@ -7,9 +7,6 @@ use plan::OutwardDifference;
 use crate::check_job::CheckJob;
 use crate::workplace::Workplace;
 
-const HISTORY_MESSAGE: &str =
-	"it reads git history, which its copy of the files does not have: result not stored";
-
 pub(crate) fn blind_text<'call>(
 	job: &'call CheckJob<'call>,
 	place: &'call Workplace,
@@ -17,9 +14,6 @@ pub(crate) fn blind_text<'call>(
 	Box::pin(async move {
 		if !place.is_snapshot() {
 			return None;
-		}
-		if job.ready.reads_history {
-			return Some(HISTORY_MESSAGE.to_owned());
 		}
 		let planned = Arc::clone(job.planned);
 		let worktree: PathBuf = job.run.opened.workspace.root.clone();

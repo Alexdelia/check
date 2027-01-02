@@ -107,7 +107,7 @@ fn bare_repository_and_linked_worktree_share_a_snapshot() {
 	for start in [&bare, &linked] {
 		let git = Git::discover(repository.capture(), start).unwrap().unwrap();
 		let tree = git.tree_id(&commit).unwrap();
-		drop(Snapshot::open(&git, &tree, directory.path()).unwrap());
+		drop(Snapshot::open(&git, &tree, Some(&commit), directory.path()).unwrap());
 		assert_eq!(directory.tree(), git.commit_tree(&commit).unwrap());
 	}
 }

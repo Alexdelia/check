@@ -1,4 +1,5 @@
 #[cfg(test)]
+mod asked_repository;
 mod blind_copy;
 #[cfg(test)]
 mod cargo_project;
@@ -101,6 +102,8 @@ mod repair;
 mod repair_race;
 #[cfg(test)]
 mod repair_state;
+mod repository_change;
+mod repository_walk;
 #[cfg(test)]
 #[cfg(target_arch = "x86_64")]
 mod ring_tool;

@@ -5,6 +5,7 @@ use capture::both;
 use tree::{DraftLedger, Git, GitError, ObjectId, ResolvedTree, Tree, WorktreeListing};
 
 use crate::disk_listing::disk_listing;
+use crate::judged_tree::JudgedTree;
 use crate::repository_error::without_repository;
 use crate::{ListingSource, OpenError, ProjectPlace, Target};
 
@@ -14,7 +15,7 @@ pub(crate) struct TargetTree {
 	pub branch: Option<String>,
 	pub head: Option<ObjectId>,
 	pub listing: WorktreeListing,
-	pub tree_id: Option<ObjectId>,
+	pub judged: Option<JudgedTree>,
 }
 
 struct Listed {
@@ -33,7 +34,10 @@ impl TargetTree {
 			branch: None,
 			head: Some(commit),
 			listing: tracked(tree),
-			tree_id: Some(tree_id?),
+			judged: Some(JudgedTree {
+				commit: Some(commit),
+				id: tree_id?,
+			}),
 		})
 	}
 
@@ -77,7 +81,9 @@ impl TargetTree {
 			branch: branch?,
 			head: head?,
 			listing: known_listing.listing,
-			tree_id: known_listing.tree_id,
+			judged: known_listing
+				.tree_id
+				.map(|id| JudgedTree { commit: None, id }),
 		})
 	}
 }

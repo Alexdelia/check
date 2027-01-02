@@ -16,6 +16,14 @@ mod checkout_form_test;
 mod content;
 #[cfg(test)]
 mod content_test;
+mod copied_config;
+#[cfg(test)]
+mod copied_config_test;
+mod copied_reference;
+#[cfg(test)]
+mod copied_repository_test;
+mod copied_state;
+mod copied_worktree;
 mod default_branch;
 #[cfg(test)]
 mod default_branch_test;
@@ -35,6 +43,10 @@ mod draft_page;
 mod entry;
 #[cfg(test)]
 mod entry_test;
+mod exact_folder;
+mod file_mode;
+#[cfg(test)]
+mod file_mode_test;
 mod folder_content;
 mod folder_memory;
 mod folder_survey;
@@ -62,6 +74,9 @@ mod index_file;
 mod index_file_test;
 mod index_reader;
 mod index_stamp;
+mod index_state;
+#[cfg(test)]
+mod index_state_test;
 mod kept_file;
 #[cfg(test)]
 mod kept_file_test;
@@ -128,7 +143,6 @@ mod sight;
 mod snapshot;
 #[cfg(test)]
 mod snapshot_attribute_test;
-mod snapshot_commit;
 #[cfg(test)]
 mod snapshot_config_test;
 mod snapshot_filling;

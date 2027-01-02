@@ -85,12 +85,12 @@ impl Opener<'_> {
 	}
 
 	fn attempt(&self, target: &TargetTree) -> Result<Opening, OpenError> {
-		let judged_view = View::of(self.place, &target.listing, target.tree_id.is_none());
+		let judged_view = View::of(self.place, &target.listing, target.judged.is_none());
 		let staged = staged_beside_message(judged_view.git, self.host.caller, &self.request.target);
 		let SettingSource { chosen, view } = self.source(judged_view, staged.as_ref())?;
 		let asked = self.asked_shell(&view, &chosen.file)?;
-		let tree_id = target.tree_id.as_ref();
-		let mut shell = self.dev_shell.state(&judged_view, tree_id, &asked)?;
+		let judged_tree = target.judged.as_ref();
+		let mut shell = self.dev_shell.state(&judged_view, judged_tree, &asked)?;
 		if let Some(pinned) = self.pinned(&shell, &chosen.file) {
 			return Ok(Opening::Pinned(pinned));
 		}
@@ -108,7 +108,7 @@ impl Opener<'_> {
 		if project.shell != asked {
 			shell = self
 				.dev_shell
-				.state(&judged_view, tree_id, &project.shell)?;
+				.state(&judged_view, judged_tree, &project.shell)?;
 			if let Some(pinned) = self.pinned(&shell, &chosen.file) {
 				return Ok(Opening::Pinned(pinned));
 			}
@@ -202,7 +202,7 @@ impl Opener<'_> {
 
 	fn moved(&self, target: &TargetTree, has_failed: bool) -> Option<TargetTree> {
 		let has_waited = self.dev_shell.take_has_built();
-		if target.tree_id.is_some() || !(has_failed || has_waited) {
+		if target.judged.is_some() || !(has_failed || has_waited) {
 			return None;
 		}
 		TargetTree::read(
@@ -297,7 +297,7 @@ impl Opener<'_> {
 			shell,
 			shell_changed: judged.shell_changed,
 			target: self.request.target.clone(),
-			tree_id: target.tree_id,
+			tree_id: target.judged.map(|judged| judged.id),
 			warning_list,
 		}
 	}

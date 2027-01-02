@@ -6,15 +6,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use setting::LeftOut;
-use trace::{
-	Access, ProjectRoot, Role, StampTable, is_repository_place, is_type_cache, type_cache_around,
-};
+use trace::{Access, ProjectRoot, Role, StampTable, is_type_cache, type_cache_around};
 use tree::{EntryKind, Git, Tree};
-use workspace::{OWN_TARGET_FOLDER, Workspace};
+use workspace::{OWN_TARGET_FOLDER, Target, Workspace};
 
 use crate::entry_text::entry_text;
 use crate::program_path::ProgramPath;
-use crate::repository_name::is_repository_name;
+use crate::repository_part::RepositoryPart;
 use crate::tool_state::ToolState;
 
 const CARGO_FOLDER: &str = ".cargo";
@@ -31,6 +29,7 @@ pub(crate) struct UsedPlace {
 	fixed_list: Vec<PathBuf>,
 	folder_list: Vec<PathBuf>,
 	home: Option<PathBuf>,
+	judged_index: Option<PathBuf>,
 	left_out: LeftOut,
 	program_path: ProgramPath,
 	repository_list: Vec<PathBuf>,
@@ -49,6 +48,7 @@ impl UsedPlace {
 				.chain(run_folder_list.iter().cloned())
 				.collect(),
 			home: self.home.clone(),
+			judged_index: self.judged_index.clone(),
 			left_out: self.left_out.clone(),
 			program_path: self.program_path.moved(&self.worktree, place),
 			repository_list: iter::once(place.join(REPOSITORY))
@@ -107,14 +107,14 @@ impl UsedPlace {
 			.is_some_and(|below| self.left_out.takes_from_home(below))
 	}
 
-	fn is_repository_state(&self, path: &Path, access: Access, root: &ProjectRoot) -> bool {
-		let is_in_the_place = |found: &Path| root.name(found).is_relative();
-		let is_listed = access == Access::List;
-		self.repository_list.iter().any(|folder| {
-			path.strip_prefix(folder).is_ok_and(is_repository_name)
-				&& (is_listed || path != folder)
-				&& (is_in_the_place(folder) || !is_in_the_place(path))
-		}) && (is_listed || !is_repository_place(path))
+	fn is_object(&self, below: &Path) -> bool {
+		self.repository_list
+			.iter()
+			.any(|folder| folder.join(below).is_file())
+	}
+
+	pub(crate) fn judged_index(&self) -> Option<&Path> {
+		self.judged_index.as_deref()
 	}
 
 	pub(crate) fn leaving_out(self, left_out: &LeftOut) -> Self {
@@ -151,6 +151,10 @@ impl UsedPlace {
 			.collect(),
 			fixed_list: fixed_list(&workspace.root, variable_list),
 			folder_list: vec![workspace.repository.temporary()],
+			judged_index: match &workspace.target {
+				Target::Index(file) => file.clone(),
+				Target::Commit(_) | Target::Message(_) | Target::Worktree => None,
+			},
 			left_out: LeftOut::default(),
 			program_path: ProgramPath::new(
 				folder_of(PATH).map_or_default(|list| env::split_paths(&list).collect()),
@@ -167,6 +171,29 @@ impl UsedPlace {
 		&self.program_path
 	}
 
+	fn repository_role(
+		&self,
+		path: &Path,
+		access: Access,
+		root: &ProjectRoot,
+	) -> Option<Role> {
+		let is_in_the_place = |found: &Path| root.name(found).is_relative();
+		let below = self.repository_list.iter().find_map(|folder| {
+			path.strip_prefix(folder)
+				.ok()
+				.filter(|_| is_in_the_place(folder) || !is_in_the_place(path))
+		})?;
+		match (RepositoryPart::of(below), access) {
+			(RepositoryPart::Index, _) => Some(Role::Repository),
+			(RepositoryPart::LooseObject, Access::Absent) if !self.is_object(below) => {
+				Some(Role::Repository)
+			}
+			(RepositoryPart::LooseObject | RepositoryPart::Object, _)
+			| (RepositoryPart::Passing, Access::List) => Some(Role::Never),
+			(RepositoryPart::Other | RepositoryPart::Passing, _) => None,
+		}
+	}
+
 	pub(crate) fn role(
 		&self,
 		absolute: &Path,
@@ -181,8 +208,8 @@ impl UsedPlace {
 		if self.is_left_out(&path) {
 			return Role::Never;
 		}
-		if self.is_repository_state(absolute, access, root) {
-			return Role::Repository;
+		if let Some(role) = self.repository_role(absolute, access, root) {
+			return role;
 		}
 		if let Some(entry) = tree.get(&path) {
 			let is_file = matches!(entry.kind, EntryKind::Executable | EntryKind::File);

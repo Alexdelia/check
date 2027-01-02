@@ -9,6 +9,7 @@ use tree::{Git, GitError, ObjectId, Snapshot, WorktreeListing};
 use crate::disk_listing::disk_listing;
 use crate::file_failure::at;
 use crate::free_snapshot::free_snapshot;
+use crate::judged_tree::JudgedTree;
 use crate::own_link::led_link_map;
 use crate::project_path::project_path;
 use crate::{
@@ -56,6 +57,14 @@ impl Workspace {
 		matches!(self.target, Target::Message(_) | Target::Worktree)
 	}
 
+	fn judged_tree(&self) -> Option<JudgedTree> {
+		let is_commit = matches!(self.target, Target::Commit(_));
+		self.tree_id.map(|id| JudgedTree {
+			commit: self.head.filter(|_| is_commit),
+			id,
+		})
+	}
+
 	fn place_each(&self, snapshot: &Snapshot, ignored_list: &[PathBuf]) -> Result<(), GitError> {
 		ignored_list
 			.iter()
@@ -87,10 +96,10 @@ impl Workspace {
 	}
 
 	pub fn snapshot(&self, ignored_list: &[PathBuf]) -> Result<Option<Snapshot>, GitError> {
-		let (Some(git), Some(tree_id)) = (&self.git, &self.tree_id) else {
+		let (Some(git), Some(judged)) = (&self.git, self.judged_tree()) else {
 			return at(&self.root, |_| Err(without_tree()));
 		};
-		let Some(found) = free_snapshot(git, tree_id, &self.repository.snapshot())? else {
+		let Some(found) = free_snapshot(git, &judged, &self.repository.snapshot())? else {
 			return Ok(None);
 		};
 		let link_map = at(&self.root, |_| led_link_map(&self.view()))?;

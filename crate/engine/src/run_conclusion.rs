@@ -3,7 +3,9 @@ use std::io;
 use capture::LocalFuture;
 use verdict::JudgeEnd;
 
+use crate::asked_repository::asked_another_repository;
 use crate::attempt::AttemptEnd;
+use crate::blind_question::told_blind;
 use crate::check_end::{CheckEnd, Warning};
 use crate::check_job::CheckJob;
 use crate::conclusion::Conclusion;
@@ -38,15 +40,20 @@ pub(crate) fn concluded<'call>(
 			return AttemptEnd::ended(end);
 		}
 		let ended = job.run.session.clock().now();
-		let end = warned_end(job, execution, &judged);
-		let Some(outcome) = outcome(&judged.judgment, &end) else {
-			return without_outcome(job, execution, &judged.judgment.end, end).await;
+		let warned = warned_end(job, execution, &judged);
+		let Some(outcome) = outcome(&judged.judgment, &warned) else {
+			return without_outcome(job, execution, &judged.judgment.end, warned).await;
 		};
 		let whole_movement = match Watch::of(job, execution).movement().await {
 			Ok(movement) => movement,
-			Err(error) => return AttemptEnd::ended(unsure_end(end, &error)),
+			Err(error) => return AttemptEnd::ended(unsure_end(warned, &error)),
 		};
 		let trace = run_trace(job, execution).await;
+		let end = told_blind(job, execution, &trace, warned);
+		if outcome == Outcome::Passed && end.is_failure() {
+			kept_ended(job, execution).await;
+			return AttemptEnd::ended(end);
+		}
 		let retry = retrial(
 			job,
 			execution,
@@ -62,6 +69,7 @@ pub(crate) fn concluded<'call>(
 			Err(error) => return AttemptEnd::ended(unsure_end(end, &error)),
 		};
 		Conclusion {
+			asked_another_repository: asked_another_repository(job, execution, &trace),
 			can_prove: can_prove(job, execution, &movement).await,
 			end,
 			ended,

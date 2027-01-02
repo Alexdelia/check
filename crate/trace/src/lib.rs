@@ -86,6 +86,9 @@ mod property_test;
 mod real_folder;
 #[cfg(test)]
 mod recorded_change_test;
+mod repository_index;
+#[cfg(test)]
+mod repository_index_test;
 mod recorded_input;
 #[cfg(test)]
 mod recorded_input_test;
@@ -99,9 +102,6 @@ mod recorded_way_test;
 mod recorder;
 mod recording;
 mod refused;
-mod repository;
-#[cfg(test)]
-mod repository_test;
 mod role;
 mod run_log;
 #[cfg(test)]
@@ -169,7 +169,6 @@ pub use place::Place;
 pub use project_root::ProjectRoot;
 pub use recorded_input::RecordedInput;
 pub use refused::Refused;
-pub use repository::is_repository_place;
 pub use role::Role;
 pub use stamp_table::StampTable;
 pub use test_call::TestCall;

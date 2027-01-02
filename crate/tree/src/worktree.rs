@@ -41,16 +41,17 @@ fn entry_on_disk(
 	git: &Git<'_>,
 	root: &Path,
 	path: &Path,
-	submodule: Option<&ObjectId>,
+	tracked: Option<&Entry>,
 ) -> Result<Option<Entry>, GitError> {
 	let found = disk::read(root, path).map_err(|source| GitError::file(path, source))?;
+	let submodule = tracked.filter(|entry| entry.kind == EntryKind::Submodule);
 	match (found, submodule) {
 		(OnDisk::Content(byte_list, kind), _) => Ok(Some(Entry {
 			id: ObjectId::of_blob(git.format(), &byte_list),
-			kind,
+			kind: git.kind_by_mode(kind, tracked.map(|entry| entry.kind)),
 		})),
 		(OnDisk::Directory, Some(recorded)) => {
-			submodule_id(git.capture(), &root.join(path), *recorded).map(|id| {
+			submodule_id(git.capture(), &root.join(path), recorded.id).map(|id| {
 				Some(Entry {
 					id,
 					kind: EntryKind::Submodule,
@@ -81,12 +82,12 @@ pub(crate) fn disk_file(
 	git: &Git<'_>,
 	root: &Path,
 	path: PathBuf,
-	submodule: Option<&ObjectId>,
+	tracked: Option<&Entry>,
 ) -> Result<Option<ListedFile>, GitError> {
 	let sight = fs::symlink_metadata(root.join(&path))
 		.ok()
 		.map(|metadata| Sight::of(&metadata));
-	let found = entry_on_disk(git, root, &path, submodule)?;
+	let found = entry_on_disk(git, root, &path, tracked)?;
 	Ok(found.map(|entry| ListedFile {
 		entry,
 		path,
@@ -109,10 +110,9 @@ pub(crate) fn listed_tree(
 		fs::symlink_metadata(root.join(path_of(file.path()))).ok()
 	});
 	let doubtful_set = doubtful_set(&seen_list, &tracked_list, &status_list);
-	let submodule_map: HashMap<&[u8], ObjectId> = tracked_list
+	let tracked_map: HashMap<&[u8], Entry> = tracked_list
 		.iter()
-		.filter(|file| file.entry().kind == EntryKind::Submodule)
-		.map(|file| (file.path(), file.entry().id))
+		.map(|file| (file.path(), file.entry()))
 		.collect();
 	let mut file_list: Vec<ListedFile> = tracked_list
 		.iter()
@@ -126,7 +126,7 @@ pub(crate) fn listed_tree(
 		.collect();
 	let doubtful_list: Vec<&[u8]> = doubtful_set.into_iter().collect();
 	for found in parallel::map(&doubtful_list, |name| {
-		disk_file(git, root, path_of(name), submodule_map.get(name))
+		disk_file(git, root, path_of(name), tracked_map.get(name))
 	}) {
 		file_list.extend(found?);
 	}

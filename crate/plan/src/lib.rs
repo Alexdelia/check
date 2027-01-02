@@ -100,9 +100,9 @@ mod renewal_request;
 #[cfg(test)]
 mod renewal_test;
 mod repo_path;
-mod repository_name;
+mod repository_part;
 #[cfg(test)]
-mod repository_name_test;
+mod repository_part_test;
 mod repository_state;
 mod run_folder;
 mod scope;

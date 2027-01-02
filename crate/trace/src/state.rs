@@ -46,8 +46,10 @@ impl Fingerprint {
 	}
 
 	pub(crate) fn holds(&self, now: &Self) -> bool {
-		let is_nothing_again =
-			self.access == Access::Absent && now.link.is_none() && now.state == State::Absent;
+		let is_nothing_again = self.access == Access::Absent
+			&& !matches!(self.state, State::Repository(_))
+			&& now.link.is_none()
+			&& now.state == State::Absent;
 		is_nothing_again || now == self || self.lists_the_same(now)
 	}
 

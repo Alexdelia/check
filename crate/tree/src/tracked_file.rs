@@ -39,7 +39,7 @@ fn change_time(stat: &[u8]) -> Option<ChangeTime> {
 	ChangeTime::parse(line.strip_prefix(CHANGE_TIME_PREFIX)?)
 }
 
-fn split_stat(output: &[u8]) -> Option<(&[u8], &[u8])> {
+pub(crate) fn split_stat(output: &[u8]) -> Option<(&[u8], &[u8])> {
 	let end = output
 		.iter()
 		.enumerate()

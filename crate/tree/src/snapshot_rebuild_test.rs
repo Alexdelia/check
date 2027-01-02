@@ -1,14 +1,14 @@
-use std::fs;
+use std::collections::BTreeMap;
+use std::fs::{self, Permissions};
 use std::io;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use capture::{Call, Capture, Captured};
 
-use crate::snapshot_commit::expected_commit;
-use crate::test_support::{IsolatedCapture, Repository, SnapshotDirectory};
-use crate::{Git, ObjectFormat, ObjectId, Snapshot};
+use crate::test_support::{IsolatedCapture, Repository, SnapshotDirectory, folder_content};
+use crate::{Git, ObjectId, Snapshot};
 
 #[derive(Debug)]
 struct KilledAt<'capture> {
@@ -27,24 +27,22 @@ impl Capture for KilledAt<'_> {
 
 fn assert_rebuilt(repository: &Repository, directory: &SnapshotDirectory, commit: &ObjectId) {
 	directory.assert_holds(repository, commit);
-	let tree = repository.git().tree_id(commit).unwrap();
-	let expected = expected_commit(ObjectFormat::Sha1, &tree).to_string();
-	assert_eq!(
-		directory.answer(repository, &["rev-parse", "HEAD"]),
-		expected
-	);
 	assert_eq!(
 		directory.answer(repository, &["status", "--porcelain", "--ignored"]),
 		""
 	);
-	assert_eq!(directory.answer(repository, &["for-each-ref"]), "");
 	assert_eq!(directory.answer(repository, &["show", "HEAD:other"]), "1");
-	let mut name_list: Vec<_> = fs::read_dir(directory.file(".git"))
-		.unwrap()
-		.map(|entry| entry.unwrap().file_name())
-		.collect();
-	name_list.sort();
-	assert_eq!(name_list, ["HEAD", "config", "index", "objects", "refs"]);
+	assert_eq!(
+		state_of(directory),
+		state_of(&first_snapshot(repository, commit))
+	);
+}
+
+fn first_snapshot(repository: &Repository, commit: &ObjectId) -> SnapshotDirectory {
+	let fresh = SnapshotDirectory::named(repository, "fresh");
+	drop(fs::remove_dir_all(fresh.path()));
+	drop(fresh.open(repository, commit));
+	fresh
 }
 
 fn opened() -> (Repository, SnapshotDirectory, ObjectId) {
@@ -58,26 +56,34 @@ fn opened() -> (Repository, SnapshotDirectory, ObjectId) {
 	(repository, directory, commit)
 }
 
+fn state_of(directory: &SnapshotDirectory) -> BTreeMap<PathBuf, Vec<u8>> {
+	let mut content_map = folder_content(&directory.file(".git"));
+	assert!(content_map.remove(Path::new("index")).is_some());
+	content_map
+}
+
 #[test]
 fn broken_repository_is_made_again() {
 	let (repository, directory, commit) = opened();
-	let loose_folder = directory.answer(&repository, &["rev-parse", "HEAD"]);
 	for damage in [
-		|git: &Path, _: &str| fs::remove_dir_all(git).unwrap(),
-		|git: &Path, _: &str| fs::remove_file(git.join("HEAD")).unwrap(),
-		|git: &Path, _: &str| fs::write(git.join("HEAD"), "ref: refs/heads/main\n").unwrap(),
-		|git: &Path, _: &str| fs::write(git.join("config"), "junk").unwrap(),
-		|git: &Path, _: &str| fs::write(git.join("index"), "junk").unwrap(),
-		|git: &Path, _: &str| fs::write(git.join("index.lock"), "junk").unwrap(),
-		|git: &Path, _: &str| fs::create_dir_all(git.join("hooks")).unwrap(),
-		|git: &Path, _: &str| fs::write(git.join("refs/heads/tool"), "junk").unwrap(),
-		|git: &Path, _: &str| fs::remove_dir_all(git.join("refs")).unwrap(),
-		|git: &Path, _: &str| fs::remove_file(git.join("objects/info/alternates")).unwrap(),
-		|git: &Path, head: &str| {
-			fs::remove_dir_all(git.join("objects").join(head.get(..2).unwrap())).unwrap();
+		|git: &Path| fs::remove_dir_all(git).unwrap(),
+		|git: &Path| fs::remove_file(git.join("HEAD")).unwrap(),
+		|git: &Path| fs::write(git.join("HEAD"), "ref: refs/heads/main\n").unwrap(),
+		|git: &Path| fs::write(git.join("config"), "junk").unwrap(),
+		|git: &Path| fs::write(git.join("index"), "junk").unwrap(),
+		|git: &Path| fs::write(git.join("index.lock"), "junk").unwrap(),
+		|git: &Path| fs::create_dir_all(git.join("hooks")).unwrap(),
+		|git: &Path| fs::write(git.join("refs/heads/tool"), "junk").unwrap(),
+		|git: &Path| fs::remove_dir_all(git.join("refs")).unwrap(),
+		|git: &Path| fs::remove_file(git.join("objects/info/alternates")).unwrap(),
+		|git: &Path| fs::write(git.join("packed-refs"), "junk").unwrap(),
+		|git: &Path| fs::create_dir_all(git.join("objects/aa/b")).unwrap(),
+		|git: &Path| fs::write(git.join("shallow"), "junk").unwrap(),
+		|git: &Path| {
+			fs::set_permissions(git.join("config"), Permissions::from_mode(0o644)).unwrap();
 		},
 	] {
-		damage(&directory.file(".git"), &loose_folder);
+		damage(&directory.file(".git"));
 		assert_rebuilt(&repository, &directory, &commit);
 	}
 }
@@ -124,8 +130,8 @@ fn process_killed_at_any_step_leaves_a_usable_directory() {
 		"read-tree",
 		"checkout-index",
 		"clean",
-		"init",
-		"commit-tree",
+		"config",
+		"for-each-ref",
 	] {
 		let killed = KilledAt {
 			capture: repository.capture(),
@@ -133,7 +139,7 @@ fn process_killed_at_any_step_leaves_a_usable_directory() {
 		};
 		let git = Git::discover(&killed, repository.root()).unwrap().unwrap();
 		let tree = git.tree_id(&second).unwrap();
-		let opening = AssertUnwindSafe(|| Snapshot::open(&git, &tree, directory.path()));
+		let opening = AssertUnwindSafe(|| Snapshot::open(&git, &tree, Some(&second), directory.path()));
 		drop(catch_unwind(opening).unwrap_err());
 		assert_rebuilt(&repository, &directory, &first);
 	}

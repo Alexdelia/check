@@ -78,18 +78,33 @@ fn state_of_the_repository_is_told_from_its_place_and_from_the_own_folder() {
 		(".git", Access::Stat),
 		(".git/commondir", Access::Absent),
 		(".git/info/exclude", Access::Read),
-	] {
-		assert_eq!(role(name, access), environment(name), "{name}");
-	}
-	for (name, access) in [
 		(".git", Access::List),
 		(".git/HEAD", Access::Read),
 		(".git/MERGE_HEAD", Access::Absent),
+		(".git/ORIG_HEAD", Access::Read),
 		(".git/info", Access::List),
 		(".git/refs", Access::Stat),
 	] {
+		assert_eq!(role(name, access), environment(name), "{name}");
+	}
+	let loose = format!(".git/objects/ab/{rest}", rest = "1f".repeat(19));
+	for (name, access) in [
+		(".git/index", Access::Read),
+		(".git/index", Access::Absent),
+		(".git/sharedindex.1f", Access::Read),
+		(loose.as_str(), Access::Absent),
+	] {
 		assert_eq!(role(name, access), Role::Repository, "{name}");
 	}
+	for (name, access) in [
+		(".git/ORIG_HEAD", Access::List),
+		(".git/objects/pack", Access::List),
+		(loose.as_str(), Access::Read),
+	] {
+		assert_eq!(role(name, access), Role::Never, "{name}");
+	}
+	bench.disk.write(&loose, "1");
+	assert_eq!(role(&loose, Access::Absent), Role::Never);
 	for access in [Access::Absent, Access::List, Access::Read] {
 		let own = role(".git/check/temporary/x", access);
 		assert_eq!(own, Role::Never, "{access:?}");

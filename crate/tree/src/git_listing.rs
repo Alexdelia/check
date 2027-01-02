@@ -35,8 +35,7 @@ const STATUS_ARGUMENT_LIST: [&str; 7] = [
 	"--ignore-submodules=all",
 	"--no-renames",
 ];
-pub(crate) const STATUS_CONFIG_LIST: [Config; 3] = [
-	("core.fileMode", "true"),
+pub(crate) const STATUS_CONFIG_LIST: [Config; 2] = [
 	("core.symlinks", "true"),
 	("core.untrackedCache", "false"),
 ];

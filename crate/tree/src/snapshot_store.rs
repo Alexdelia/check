@@ -48,7 +48,7 @@ impl<'capture> SnapshotStore<'capture> {
 		self.run(&["checkout-index", "--all", "--force", "--index"])?;
 		self.run(&["clean", "-d", "-x", "--force", "--force", "--quiet"])?;
 		self.fill_submodule_list(expected)?;
-		self.repository.hold(tree, &self.index)
+		self.repository.hold(&self.index)
 	}
 
 	fn fill_submodule_list(&self, expected: &Tree) -> Result<(), GitError> {
@@ -61,7 +61,7 @@ impl<'capture> SnapshotStore<'capture> {
 			let folder = self.root.join(path);
 			GitError::at(&folder, emptied)?;
 			if let Some((git, tree)) = source.find(path, commit) {
-				Self::with_head(&git, folder, self.index_with(&format!(".{number}")), true)
+				Self::new(&git, folder, self.index_with(&format!(".{number}")), Some(*commit))
 					.hold(commit, &tree)?;
 			}
 		}
@@ -94,8 +94,19 @@ impl<'capture> SnapshotStore<'capture> {
 		PathBuf::from(name)
 	}
 
-	pub(crate) fn new(git: &Git<'capture>, root: PathBuf, index: PathBuf) -> Self {
-		Self::with_head(git, root, index, false)
+	pub(crate) fn new(
+		git: &Git<'capture>,
+		root: PathBuf,
+		index: PathBuf,
+		commit: Option<ObjectId>,
+	) -> Self {
+		Self {
+			git: git.with_root(root.clone()),
+			index,
+			repository: SnapshotRepository::new(git, &root, commit),
+			root,
+			source: git.clone(),
+		}
 	}
 
 	fn read_tree(&self, tree: &str) -> Result<(), GitError> {
@@ -114,16 +125,6 @@ impl<'capture> SnapshotStore<'capture> {
 			removed(root)?;
 			fs::create_dir_all(root)
 		})
-	}
-
-	fn with_head(git: &Git<'capture>, root: PathBuf, index: PathBuf, keeps_commit: bool) -> Self {
-		Self {
-			git: git.with_root(root.clone()),
-			index,
-			repository: SnapshotRepository::new(git, &root, keeps_commit),
-			root,
-			source: git.clone(),
-		}
 	}
 }
 

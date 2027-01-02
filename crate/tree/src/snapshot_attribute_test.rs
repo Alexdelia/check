@@ -84,7 +84,7 @@ fn inherited_attribute_source_converts_nothing() {
 		.fresh_capture()
 		.inheriting("GIT_ATTR_SOURCE", converting.to_string());
 	let git = Git::discover(&hostile, repository.root()).unwrap().unwrap();
-	drop(Snapshot::open(&git, &commit, directory.path()).unwrap());
+	drop(Snapshot::open(&git, &commit, None, directory.path()).unwrap());
 	assert_eq!(fs::read(directory.file("a.txt")).unwrap(), b"one\ntwo\n");
 }
 

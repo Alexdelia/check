@@ -114,14 +114,15 @@ fn link_to_a_folder_too_large_to_compare_is_judged_each_time() {
 }
 
 #[test]
-fn history_read_in_a_copy_of_the_files_is_not_stored() {
+fn history_read_in_a_copy_of_the_files_is_stored() {
 	let project = Project::new("[check.a]\ncommand = [\"git\", \"--version\"]\n");
 	project.write("a.txt", "staged");
 	project.git(&["add", "--all"]);
 	project.write("a.txt", "worktree");
-	let text = passed_text(&project, &["run", "full", "staged"]);
-	assert!(text.contains("a: it reads git history"), "{text}");
-	assert!(!passed_text(&project, &FULL).contains("not stored"));
+	for argument_list in [["run", "full", "staged"].as_slice(), &FULL] {
+		let text = passed_text(&project, argument_list);
+		assert!(!text.contains("warning"), "{text}");
+	}
 }
 
 #[test]

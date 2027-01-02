@@ -134,7 +134,7 @@ fn unknown_tree_is_an_error_and_changes_nothing() {
 	fs::write(directory.file("target/object"), "warm").unwrap();
 	let unknown = ObjectId::parse("1".repeat(40).as_bytes()).unwrap();
 	let git = repository.git();
-	let error = Snapshot::open(&git, &unknown, directory.path()).unwrap_err();
+	let error = Snapshot::open(&git, &unknown, None, directory.path()).unwrap_err();
 	assert!(error.to_string().starts_with("`git ls-tree"), "{error}");
 	assert!(directory.file("target/object").exists());
 	directory.assert_holds(&repository, &first);
@@ -145,6 +145,6 @@ fn unusable_directory_is_an_error_naming_it() {
 	let repository = Repository::new();
 	let first = first_commit(&repository);
 	let git = repository.git();
-	let error = Snapshot::open(&git, &first, &repository.path("changed")).unwrap_err();
+	let error = Snapshot::open(&git, &first, None, &repository.path("changed")).unwrap_err();
 	assert!(error.to_string().contains("changed/tree"), "{error}");
 }

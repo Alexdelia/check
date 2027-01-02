@@ -5,11 +5,12 @@ use std::path::Path;
 
 use setting::ShellSetting;
 use shell::{ShellEnv, ShellError, ShellRequest, build_env, cached_env, inherited_env};
-use tree::{GitError, ObjectId, Snapshot};
+use tree::{GitError, Snapshot};
 
 use crate::absent_shell::is_on_a_server;
 use crate::disk_listing::disk_listing;
 use crate::free_snapshot::awaited_snapshot;
+use crate::judged_tree::JudgedTree;
 use crate::open_error::OpenErrorKind;
 use crate::wanted_shell::WantedShell;
 use crate::{
@@ -65,7 +66,7 @@ impl<'open> DevShell<'open> {
 
 	fn built(
 		&self,
-		tree_id: Option<&ObjectId>,
+		judged: Option<&JudgedTree>,
 		setting: &ShellSetting,
 		wanted: &WantedShell<'_>,
 	) -> Result<ShellEnv, ShellError> {
@@ -78,7 +79,7 @@ impl<'open> DevShell<'open> {
 				}
 			})
 		};
-		let Some(tree) = tree_id.filter(|_| !wanted.is_command()) else {
+		let Some(tree) = judged.filter(|_| !wanted.is_command()) else {
 			return from_worktree();
 		};
 		let is_on_disk = || self.disk_key(setting).as_ref() == Some(&wanted.key);
@@ -93,11 +94,11 @@ impl<'open> DevShell<'open> {
 
 	fn built_in_snapshot(
 		&self,
-		tree_id: &ObjectId,
+		judged: &JudgedTree,
 		wanted: &WantedShell<'_>,
 	) -> Result<ShellEnv, ShellError> {
 		let snapshot = self
-			.snapshot(tree_id)
+			.snapshot(judged)
 			.map_err(|error| ShellError::new(&error.to_string()))?;
 		let root = snapshot.root();
 		let env = self.with_request(wanted, root, cached_env).map_or_else(
@@ -111,7 +112,7 @@ impl<'open> DevShell<'open> {
 
 	fn built_once(
 		&self,
-		tree_id: Option<&ObjectId>,
+		judged: Option<&JudgedTree>,
 		setting: &ShellSetting,
 		wanted: &WantedShell<'_>,
 	) -> Result<ShellEnv, ShellError> {
@@ -123,7 +124,7 @@ impl<'open> DevShell<'open> {
 			.map(|answer| answer.built.clone());
 		known.unwrap_or_else(|| {
 			self.has_built.set(true);
-			let built = self.built(tree_id, setting, wanted);
+			let built = self.built(judged, setting, wanted);
 			drop(self.answer.replace(Some(Answer {
 				built: built.clone(),
 				key: wanted.key.clone(),
@@ -171,7 +172,7 @@ impl<'open> DevShell<'open> {
 		}
 	}
 
-	fn snapshot(&self, tree_id: &ObjectId) -> Result<Snapshot, GitError> {
+	fn snapshot(&self, judged: &JudgedTree) -> Result<Snapshot, GitError> {
 		let git = self
 			.place
 			.git
@@ -180,7 +181,7 @@ impl<'open> DevShell<'open> {
 				git_dir: self.place.root.clone(),
 			})?;
 		let is_told = Cell::new(false);
-		awaited_snapshot(git, tree_id, &self.repository.snapshot(), &|| {
+		awaited_snapshot(git, judged, &self.repository.snapshot(), &|| {
 			if !is_told.replace(true) {
 				(self.host.notice)(SNAPSHOT_NOTICE);
 			}
@@ -191,7 +192,7 @@ impl<'open> DevShell<'open> {
 	fn sourced_state(
 		&self,
 		view: &View<'_>,
-		tree_id: Option<&ObjectId>,
+		judged: Option<&JudgedTree>,
 		setting: &ShellSetting,
 	) -> Result<ShellState, OpenError> {
 		let Some(wanted) = self
@@ -211,14 +212,14 @@ impl<'open> DevShell<'open> {
 			});
 		}
 		Ok(self
-			.built_once(tree_id, setting, &wanted)
+			.built_once(judged, setting, &wanted)
 			.map_or_else(ShellState::Failed, ShellState::Ready))
 	}
 
 	pub(crate) fn state(
 		&self,
 		view: &View<'_>,
-		tree_id: Option<&ObjectId>,
+		judged: Option<&JudgedTree>,
 		setting: &ShellSetting,
 	) -> Result<ShellState, OpenError> {
 		let caller = self.host.caller;
@@ -227,7 +228,7 @@ impl<'open> DevShell<'open> {
 			.unwrap_or_default()
 			.to_string_lossy();
 		match &*asked {
-			"" => self.sourced_state(view, tree_id, setting),
+			"" => self.sourced_state(view, judged, setting),
 			"off" => Ok(ShellState::None),
 			"inherit" => Ok(ShellState::Ready(inherited_env(&caller.variable_map))),
 			other => Err(unknown_rule(other)),

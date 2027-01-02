@@ -9,6 +9,8 @@ type Change = fn(&Bench);
 fn reason_after(access_list: &[(&str, Access)], change: Change) -> String {
 	let bench = bench();
 	bench.disk.write(".git/HEAD", "1");
+	bench.disk.write(".git/index", "1");
+	bench.disk.write(".git/sharedindex.1", "1");
 	bench.disk.write("d/one", "1");
 	bench.pass();
 	let trace = trace_of(&bench, access_list);
@@ -36,17 +38,18 @@ fn changed_listing_names_what_is_new_or_gone() {
 #[test]
 fn state_of_git_is_1_cause_and_names_the_file_behind_it() {
 	let git_list = [
-		(".git", Access::List),
-		(".git/HEAD", Access::Read),
-		(".git/index", Access::Absent),
+		(".git/index", Access::Read),
+		(".git/sharedindex.1", Access::Read),
 	];
 	assert_eq!(
 		reason_after(&git_list, |bench| bench.disk.write("d/one", "2")),
 		"a run project: state of git changed: d/one"
 	);
 	assert_eq!(
-		reason_after(&git_list, |bench| bench.disk.write(".git/HEAD", "2")),
-		"a run project: state of git changed"
+		reason_after(&[(".git/HEAD", Access::Read)], |bench| {
+			bench.disk.write(".git/HEAD", "2");
+		}),
+		"a run project: .git/HEAD changed"
 	);
 	let with_a_file = [git_list.as_slice(), &[("a.txt", Access::Read)]].concat();
 	assert_eq!(

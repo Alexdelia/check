@@ -5,7 +5,7 @@ use crate::Access;
 use crate::byte_path::{SEPARATOR, has_parent_step, is_absolute, parent, path_buf};
 use crate::path_use::{Moment, NEVER, PathUse};
 use crate::real_folder::RealFolderSet;
-use crate::repository::is_repository_state;
+use crate::repository_index::is_repository_index;
 use crate::trace_text::Trace;
 use crate::unseen::Unseen;
 
@@ -55,7 +55,7 @@ impl UseMap {
 		let is_written = path_use.is_written();
 		let is_new = path_use.new_since() != NEVER;
 		let is_own_answer = is_written && access == Some(Access::Absent);
-		if !is_own_answer && access.is_some_and(|used| is_repository_state(&path, used)) {
+		if !is_own_answer && access.is_some() && is_repository_index(&path) {
 			trace.unseen_list.push(Unseen::Repository(path.clone()));
 		}
 		if path_use.is_modified_input() {

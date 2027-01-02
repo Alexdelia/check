@@ -108,20 +108,22 @@ fn git_folder_the_user_takes_away_never_counts() {
 }
 
 #[test]
-fn used_state_of_the_repository_is_every_file_and_the_commit() {
-	for (name, access) in [
-		("", Access::List),
-		("MERGE_HEAD", Access::Stat),
-		("config", Access::Read),
-		("index", Access::Read),
-		("refs/heads", Access::List),
-		("refs/heads/main", Access::Read),
+fn each_part_of_the_repository_counts_for_itself() {
+	for (name, access, holds_after_a_commit) in [
+		("", Access::List, true),
+		("MERGE_HEAD", Access::Stat, true),
+		("config", Access::Read, true),
+		("index", Access::Read, false),
+		("logs/HEAD", Access::Read, false),
+		("refs/heads", Access::List, true),
+		("refs/heads/main", Access::Read, true),
+		("refs/heads/topic", Access::Read, false),
 	] {
 		let sandbox = with_git_folder_elsewhere();
 		let path = sandbox.path("store").join(name);
 		assert_eq!(
 			outcome_after_each_change(&sandbox, &path, access),
-			[true, false, false],
+			[true, true, holds_after_a_commit],
 			"{name}"
 		);
 	}
@@ -157,7 +159,7 @@ fn state_seen_through_a_link_is_the_state_of_the_repository() {
 	let index = through.root.join("way/index");
 	assert_eq!(
 		outcome_after_each_change(&through, &index, Access::Read),
-		[true, false, false]
+		[true, true, false]
 	);
 
 	let mut moved = Sandbox::new(SETTING, &[]);
@@ -167,7 +169,7 @@ fn state_seen_through_a_link_is_the_state_of_the_repository() {
 	symlink(&store, moved.root.join(".git")).unwrap();
 	assert_eq!(
 		outcome_after_each_change(&moved, &store.join("index"), Access::Read),
-		[true, false, false]
+		[true, true, false]
 	);
 }
 

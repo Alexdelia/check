@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use capture::{Call, Capture, Captured};
 
@@ -14,7 +15,7 @@ use crate::{
 	StagedFile, Tree, WorktreeListing,
 };
 use crate::{
-	attribute, base, checkout_form, default_branch, discovery, kept_tree, last_change, reference,
+	attribute, base, checkout_form, default_branch, discovery, index_state, kept_tree, last_change, reference,
 	resolved_tree, revision, shown_file, stage, stored_form, stored_tree, submodule_file,
 	unmoved_file, worktree,
 };
@@ -28,6 +29,7 @@ pub struct Git<'capture> {
 	directory: PathBuf,
 	format: ObjectFormat,
 	root: Option<PathBuf>,
+	pub(crate) trusts_file_mode: OnceLock<bool>,
 }
 
 impl<'capture> Git<'capture> {
@@ -139,6 +141,11 @@ impl<'capture> Git<'capture> {
 		reference::history_id(self)
 	}
 
+	#[must_use]
+	pub fn index_state(&self, index_file: &Path) -> Option<ObjectId> {
+		index_state::index_state(self, index_file)
+	}
+
 	pub fn index_tree(&self, index_file: Option<&Path>) -> Result<Tree, GitError> {
 		stored_tree::index_tree(self, index_file)
 	}
@@ -168,6 +175,7 @@ impl<'capture> Git<'capture> {
 			directory: git_dir,
 			format,
 			root,
+			trusts_file_mode: OnceLock::new(),
 		}
 	}
 

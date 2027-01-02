@@ -82,7 +82,7 @@ fn known_content_of_a_worktree_is_kept_beside_it() {
 }
 
 #[test]
-fn names_in_the_repository_are_no_input_and_its_own_name_is_left_out() {
+fn kind_of_the_repository_is_no_input_of_a_listing() {
 	let bench = bench();
 	let repository = bench.disk.path(".git");
 	fs::create_dir_all(&repository).unwrap();
@@ -91,10 +91,21 @@ fn names_in_the_repository_are_no_input_and_its_own_name_is_left_out() {
 	fs::remove_dir_all(&repository).unwrap();
 	fs::write(&repository, "gitdir: elsewhere").unwrap();
 	assert_eq!(bench.outcome(), ["a passed 1"]);
-	fs::remove_file(&repository).unwrap();
+}
+
+#[test]
+fn passing_name_in_the_repository_is_no_input() {
+	let bench = bench();
+	let repository = bench.disk.path(".git");
 	fs::create_dir_all(&repository).unwrap();
 	let listed = trace_of(&bench, &[(".git", Access::List)]);
 	assert_eq!(keep(&bench, &listed, LATER), RecordEnd::Kept);
+	for name in ["COMMIT_EDITMSG", "index", "index.lock"] {
+		fs::write(repository.join(name), "1").unwrap();
+	}
+	assert_eq!(bench.outcome(), ["a passed 1"]);
+	fs::write(repository.join("MERGE_HEAD"), "1").unwrap();
+	assert_ne!(bench.outcome(), ["a passed 1"]);
 }
 
 #[test]

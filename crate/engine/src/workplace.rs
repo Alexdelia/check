@@ -38,6 +38,7 @@ pub(crate) enum PlaceKind {
 
 #[derive(Clone, Debug)]
 pub(crate) struct Workplace {
+	pub has_judged_repository: bool,
 	pub kind: PlaceKind,
 	pub listed: Timestamp,
 	pub listing: JudgedListing,
@@ -48,6 +49,7 @@ pub(crate) struct Workplace {
 #[derive(Debug, Default)]
 pub(crate) struct PlaceChoice {
 	disk: OnceCell<Option<Listed>>,
+	has_judged_repository: OnceCell<bool>,
 	snapshot: OnceCell<Arc<Snapshot>>,
 }
 
@@ -110,6 +112,23 @@ impl PlaceChoice {
 		})
 	}
 
+	fn has_judged_repository<'call>(
+		&'call self,
+		workspace: &'call Arc<Workspace>,
+	) -> LocalFuture<'call, bool> {
+		Box::pin(async move {
+			*self
+				.has_judged_repository
+				.get_or_init(async || {
+					let known = Arc::clone(workspace);
+					on_thread(move || known.shows_judged_repository())
+						.await
+						.unwrap_or(false)
+				})
+				.await
+		})
+	}
+
 	pub(crate) fn known_snapshot(&self, kind: PlaceKind) -> Option<Arc<Snapshot>> {
 		self.snapshot
 			.get()
@@ -144,6 +163,10 @@ impl PlaceChoice {
 	) -> LocalFuture<'call, Option<Workplace>> {
 		Box::pin(async move {
 			let workspace = &job.run.opened.workspace;
+			let has_judged_repository = self.has_judged_repository(workspace).await;
+			if !has_judged_repository && job.ready.reads_history {
+				return None;
+			}
 			let (listed, listing) = self.disk(job).await?;
 			let known = Arc::clone(workspace);
 			let planned = Arc::clone(job.planned);
@@ -152,6 +175,7 @@ impl PlaceChoice {
 				.await
 				.unwrap_or(false);
 			is_target.then(|| Workplace {
+				has_judged_repository,
 				kind: PlaceKind::StandIn,
 				listed,
 				listing: JudgedListing::new(workspace, Some(listing)),
@@ -184,6 +208,7 @@ impl Workplace {
 	fn snapshot(snapshot: &Snapshot, job: &CheckJob<'_>) -> Self {
 		let root = snapshot.root().to_path_buf();
 		Self {
+			has_judged_repository: true,
 			kind: PlaceKind::Snapshot,
 			listed: job.attempt.listed,
 			listing: job.listing(),
@@ -197,6 +222,7 @@ impl Workplace {
 
 	pub(crate) fn worktree(workspace: &Arc<Workspace>, attempt: &Attempt) -> Self {
 		Self {
+			has_judged_repository: true,
 			kind: PlaceKind::Worktree,
 			listed: attempt.listed,
 			listing: JudgedListing::of(workspace, attempt),

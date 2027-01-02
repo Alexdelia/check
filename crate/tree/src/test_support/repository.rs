@@ -68,20 +68,7 @@ impl Repository {
 	}
 
 	pub(crate) fn git_folder_content(&self) -> BTreeMap<PathBuf, Vec<u8>> {
-		let mut content_map = BTreeMap::new();
-		let mut folder_list = vec![self.path(".git")];
-		while let Some(folder) = folder_list.pop() {
-			for entry in fs::read_dir(folder).unwrap() {
-				let path = entry.unwrap().path();
-				if path.is_dir() {
-					folder_list.push(path);
-				} else {
-					let content = fs::read(&path).unwrap();
-					drop(content_map.insert(path, content));
-				}
-			}
-		}
-		content_map
+		folder_content(&self.path(".git"))
 	}
 
 	pub(crate) fn head(&self) -> ObjectId {
@@ -164,6 +151,24 @@ pub(crate) fn file(content: &str) -> Entry {
 		id: ObjectId::of_blob(ObjectFormat::Sha1, content.as_bytes()),
 		kind: EntryKind::File,
 	}
+}
+
+pub(crate) fn folder_content(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+	let mut content_map = BTreeMap::new();
+	let mut folder_list = vec![folder.to_path_buf()];
+	while let Some(known) = folder_list.pop() {
+		for entry in fs::read_dir(known).unwrap() {
+			let path = entry.unwrap().path();
+			if path.is_dir() {
+				folder_list.push(path);
+			} else {
+				let content = fs::read(&path).unwrap();
+				let name = path.strip_prefix(folder).unwrap().to_path_buf();
+				drop(content_map.insert(name, content));
+			}
+		}
+	}
+	content_map
 }
 
 pub(crate) fn tree_of(file_list: &[(&str, Entry)]) -> Tree {

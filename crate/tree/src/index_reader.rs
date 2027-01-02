@@ -4,6 +4,8 @@ const CONTINUED_BIT: u8 = 0x80;
 const EXTENSION_NAME_SIZE: usize = 4;
 const OFFSET_BASE: usize = 0x80;
 
+pub(crate) type ExtensionName = [u8; EXTENSION_NAME_SIZE];
+
 #[derive(Debug)]
 pub(crate) struct IndexReader<'byte> {
 	rest: &'byte [u8],
@@ -11,13 +13,18 @@ pub(crate) struct IndexReader<'byte> {
 }
 
 impl<'byte> IndexReader<'byte> {
-	pub(crate) fn has_only_known_extension(&mut self, trailer: usize) -> bool {
+	fn extension(&mut self) -> Option<ExtensionName> {
+		let name = self.take(EXTENSION_NAME_SIZE)?.try_into().ok()?;
+		let size = usize::try_from(self.number()?).ok()?;
+		self.take(size).map(|_| name)
+	}
+
+	pub(crate) fn extension_list(&mut self, trailer: usize) -> Option<Vec<ExtensionName>> {
+		let mut name_list = Vec::new();
 		while self.rest.len() > trailer {
-			if self.optional_extension().is_none() {
-				return false;
-			}
+			name_list.push(self.extension()?);
 		}
-		self.rest.len() == trailer
+		(self.rest.len() == trailer).then_some(name_list)
 	}
 
 	pub(crate) const fn new(byte_list: &'byte [u8]) -> Self {
@@ -42,13 +49,6 @@ impl<'byte> IndexReader<'byte> {
 				.checked_add(usize::from(byte & !CONTINUED_BIT))?;
 		}
 		Some(offset)
-	}
-
-	fn optional_extension(&mut self) -> Option<&'byte [u8]> {
-		let name = self.take(EXTENSION_NAME_SIZE)?;
-		let is_optional = name.first()?.is_ascii_uppercase();
-		let size = usize::try_from(self.number()?).ok()?;
-		self.take(size).filter(|_| is_optional)
 	}
 
 	pub(crate) const fn position(&self) -> usize {

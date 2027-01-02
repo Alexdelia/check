@@ -12,7 +12,8 @@ use crate::listing_draft::{ListingDraft, RULE_NAME};
 use crate::record::path_of;
 use crate::sight::Sight;
 use crate::worktree::disk_file;
-use crate::{EntryKind, GitError, WorktreeListing, parallel};
+use crate::disk::kind_of;
+use crate::{Entry, EntryKind, GitError, WorktreeListing, parallel};
 
 #[derive(Default)]
 struct Collected {
@@ -27,24 +28,28 @@ fn changed_file(
 	path: &[u8],
 ) -> Result<Option<ListedFile>, GitError> {
 	let name = path_of(path);
+	let tracked = round.index.find(path).map(|file| file.entry);
 	if let Some(known) = draft.memory.file(path).filter(|file| !file.is_from_index)
 		&& let Ok(metadata) = fs::symlink_metadata(round.root.join(&name))
 	{
 		let sight = Sight::of(&metadata);
 		if known.stamp == StampDigest::of(&sight.stamp) {
+			let kind = kind_of(&metadata).map_or(known.entry.kind, |found| {
+				round
+					.git
+					.kind_by_mode(found, tracked.map(|entry| entry.kind))
+			});
 			return Ok(Some(ListedFile {
-				entry: known.entry,
+				entry: Entry {
+					kind,
+					..known.entry
+				},
 				path: name,
 				sight: Some(sight),
 			}));
 		}
 	}
-	let submodule = round
-		.index
-		.find(path)
-		.filter(|file| file.is_submodule())
-		.map(|file| file.entry.id);
-	disk_file(round.git, round.root, name, submodule.as_ref())
+	disk_file(round.git, round.root, name, tracked.as_ref())
 }
 
 fn collected(draft: &ListingDraft, round: &ListingRound<'_>) -> Option<Collected> {

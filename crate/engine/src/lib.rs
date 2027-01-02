@@ -2,7 +2,9 @@ mod absent_tool;
 mod admission;
 mod attempt;
 mod attempt_series;
+mod asked_repository;
 mod blind_copy;
+mod blind_question;
 mod brief_helper;
 #[cfg(test)]
 mod brief_helper_test;

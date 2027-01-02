@@ -25,16 +25,26 @@ impl SnapshotDirectory {
 		self.path.join("tree").join(path)
 	}
 
-	pub(crate) fn new(repository: &Repository) -> Self {
+	pub(crate) fn named(repository: &Repository, name: &str) -> Self {
 		Self {
-			path: repository.outside("snapshot"),
+			path: repository.outside(name),
 		}
+	}
+
+	pub(crate) fn new(repository: &Repository) -> Self {
+		Self::named(repository, "snapshot")
 	}
 
 	pub(crate) fn open(&self, repository: &Repository, commit: &ObjectId) -> Snapshot {
 		let git = repository.git();
 		let tree = git.tree_id(commit).unwrap();
-		Snapshot::open(&git, &tree, &self.path).unwrap()
+		Snapshot::open(&git, &tree, Some(commit), &self.path).unwrap()
+	}
+
+	pub(crate) fn open_staged(&self, repository: &Repository) -> Snapshot {
+		let git = repository.git();
+		let tree = git.write_index(None).unwrap();
+		Snapshot::open(&git, &tree, None, &self.path).unwrap()
 	}
 
 	pub(crate) fn path(&self) -> &Path {

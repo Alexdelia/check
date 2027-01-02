@@ -5,7 +5,6 @@ use std::time::UNIX_EPOCH;
 use sha1::{Digest as _, Sha1};
 
 use crate::test_support::{Repository, file, program_on_path, tree_of};
-use crate::{Entry, EntryKind};
 
 const CHANGE_TIME_POSITION: usize = 12;
 const CHECKSUM_SIZE: usize = 20;
@@ -121,26 +120,6 @@ fn file_that_the_monitor_of_the_user_overlooks_is_seen() {
 	assert_eq!(
 		repository.worktree_tree(),
 		tree_of(&[("file", file("changed"))])
-	);
-}
-
-#[test]
-fn mode_change_is_seen_even_when_git_was_told_to_ignore_it() {
-	let repository = Repository::new();
-	repository.write("run", "1");
-	repository.commit("one");
-	repository.run(&["config", "core.fileMode", "false"]);
-	repository.set_mode("run", 0o755);
-	assert_eq!(repository.answer(&["status", "--porcelain"]), "");
-	assert_eq!(
-		repository.worktree_tree(),
-		tree_of(&[(
-			"run",
-			Entry {
-				kind: EntryKind::Executable,
-				..file("1")
-			}
-		)])
 	);
 }
 
