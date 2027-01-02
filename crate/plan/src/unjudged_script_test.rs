@@ -52,13 +52,19 @@ fn script_whose_shell_hides_behind_a_launcher_is_told() {
 	assert_eq!(
 		warning_list("preset = [\"shellcheck\"]\n", &file_list, true),
 		[
-			"check.shellcheck: 2 scripts with an unknown shell in the first line, not judged: contenv, nix-script; add '# shellcheck shell=bash' below the first line"
+			"check.shellcheck: 2 scripts with an unknown shell in the first line, not judged: contenv, nix-script; add '# shellcheck shell=bash' below the first line, or name them in 'exclude'"
 		]
 	);
 	assert_eq!(
 		warning_list("preset = [\"ruff\"]\n", &file_list, true),
 		[
-			"check.ruff: 1 script with an unknown program in the first line, not judged: python; 'file' can name it"
+			"check.ruff: 1 script with an unknown program in the first line, not judged: python; 'file' or 'exclude' can name it"
+		]
+	);
+	assert_eq!(
+		warning_list("preset = [\"shfmt\"]\n", &file_list, true),
+		[
+			"check.shfmt: 3 scripts with an unknown shell in the first line, not judged: contenv, known, nix-script; 'file' or 'exclude' can name them"
 		]
 	);
 }
@@ -106,8 +112,15 @@ fn zsh_file_with_a_directive_is_judged_by_shellcheck_only() {
 		"preset = [\"shellcheck\", \"shfmt\"]\n",
 		&[
 			(".zshrc", directive),
-			("plain", directive),
+			(".zlogin", directive),
+			(".zlogout", directive),
+			(".zprofile", directive),
+			("tool", "#!/bin/sh\n# shellcheck shell=bash\n"),
+			("dot_zshrc", directive),
+			("zprofile", directive),
 			("zsh-tool", &zsh),
+			("zsh/alias", directive),
+			("zshrc", directive),
 		],
 	);
 	let plan = bench.plan();
@@ -119,7 +132,21 @@ fn zsh_file_with_a_directive_is_judged_by_shellcheck_only() {
 			.collect()
 	};
 
-	assert_eq!(run_list("shellcheck"), [".zshrc", "plain", "zsh-tool"]);
-	assert_eq!(run_list("shfmt"), ["plain"]);
+	assert_eq!(run_list("shellcheck").len(), 10);
+	assert_eq!(run_list("shfmt"), ["tool"]);
 	assert_eq!(plan.warning_list, [""; 0]);
+}
+
+#[test]
+fn script_of_another_language_is_not_told() {
+	let file_list = [
+		("git", "#!/usr/bin/env -S git push\n"),
+		("mongo", "#!/usr/bin/env mongosh\n"),
+		("scheme", "#!/usr/bin/env gosh\n"),
+	];
+
+	assert_eq!(
+		warning_list("preset = [\"shellcheck\"]\n", &file_list, true),
+		[""; 0]
+	);
 }

@@ -3,35 +3,28 @@ use std::path::Path;
 use setting::{Check, UnitRule};
 
 use crate::Scope;
+use crate::judged_script::JudgedScript;
 use crate::named_path::named_path_list;
 use crate::survey::Survey;
 
+const DIRECTIVE_ADVICE: &str = "add '# shellcheck shell=bash' below the first line, or name";
 const SEPARATOR: &str = ", ";
-const SHELL_ADVICE: &str = "add '# shellcheck shell=bash' below the first line";
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct UnjudgedScript<'plan> {
+pub(crate) struct UnjudgedScript<'plan, 'project> {
 	pub check: &'plan Check,
-	pub check_list: &'plan [Check],
+	pub check_list: &'project [Check],
+	pub judged: &'plan JudgedScript<'project>,
 	pub scope: &'plan Scope,
 	pub survey: &'plan Survey<'plan>,
 }
 
-impl UnjudgedScript<'_> {
+impl UnjudgedScript<'_, '_> {
 	fn is_judged_elsewhere(&self, position: usize) -> bool {
-		self.check_list
-			.iter()
-			.filter(|other| {
-				other.preset == self.check.preset
-					&& other.name != self.check.name
-					&& other.unit == UnitRule::File
-			})
-			.any(|other| {
-				self.survey
-					.unit_file_list(&other.file)
-					.binary_search(&position)
-					.is_ok()
-			})
+		self.check.preset.as_ref().is_some_and(|preset| {
+			self.judged
+				.holds(self.survey, self.check_list, preset, position)
+		})
 	}
 
 	fn outside_text(&self) -> Option<String> {
@@ -59,13 +52,17 @@ impl UnjudgedScript<'_> {
 
 	fn unknown_text(&self) -> Option<String> {
 		let (count, shown) = self.shown(self.survey.unknown_script_list(&self.check.file))?;
-		let (kind, advice) = if self.check.file.reads_shell() {
-			("shell", SHELL_ADVICE.to_owned())
+		let rule = &self.check.file;
+		let it = pronoun(count);
+		let kind = if rule.reads_shell() {
+			"shell"
 		} else {
-			(
-				"program",
-				format!("'file' can name {it}", it = pronoun(count)),
-			)
+			"program"
+		};
+		let advice = if rule.takes_directive() {
+			format!("{DIRECTIVE_ADVICE} {it} in 'exclude'")
+		} else {
+			format!("'file' or 'exclude' can name {it}")
 		};
 		Some(format!(
 			"check.{name}: {count} with an unknown {kind} in the first line, not judged: {shown}; {advice}",

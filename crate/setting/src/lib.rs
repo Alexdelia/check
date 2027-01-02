@@ -43,7 +43,6 @@ mod file_rule_test;
 mod folder_choice;
 #[cfg(test)]
 mod folder_choice_test;
-mod foreign_shell;
 mod formatted_source;
 #[cfg(test)]
 mod formatted_source_test;
@@ -93,6 +92,7 @@ mod name_pattern;
 mod named_path;
 #[cfg(test)]
 mod named_path_test;
+mod nix_command;
 mod nix_setting;
 #[cfg(test)]
 mod nix_setting_test;

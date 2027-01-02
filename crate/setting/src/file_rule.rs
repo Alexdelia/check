@@ -5,13 +5,12 @@ use std::sync::Arc;
 use globset::GlobSet;
 
 use crate::common_folder::common_folder;
-use crate::foreign_shell::{has_foreign_name, starts_foreign_shell};
 use crate::glob_cache::GlobCache;
 use crate::partial_exclude::split;
 use crate::path_choice::PathChoice;
 use crate::path_view::PathView;
 use crate::script_head::may_be_script;
-use crate::shebang::{interpreter, is_other_shell, names, passed_on_list, stem};
+use crate::shebang::{interpreter, is_other_shell, names, names_other_shell, passed_on_list, stem};
 use crate::shell_directive::directive_shell;
 use crate::{LetterSet, PartialExclude, PathRegex, PatternSet};
 
@@ -50,8 +49,7 @@ impl FileRule {
 	}
 
 	fn directive_selects(&self, head: &[u8]) -> bool {
-		self.reads_shell()
-			&& !(self.rewrites && starts_foreign_shell(head))
+		self.takes_directive()
 			&& directive_shell(head)
 				.is_some_and(|found| self.starts(found) || names(found, APPLET_SHELL))
 	}
@@ -82,10 +80,7 @@ impl FileRule {
 	}
 
 	fn is_unnamed_script(&self, path: &Path, executable: bool) -> bool {
-		if self.shebang_list.is_empty()
-			|| !may_be_script(path, executable)
-			|| (self.keeps_foreign_shell() && has_foreign_name(path))
-		{
+		if self.shebang_list.is_empty() || !may_be_script(path, executable) {
 			return false;
 		}
 		let view = PathView::new(path);
@@ -107,10 +102,6 @@ impl FileRule {
 				.addition
 				.as_ref()
 				.is_some_and(|addition| addition.is_unsure(path))
-	}
-
-	fn keeps_foreign_shell(&self) -> bool {
-		self.rewrites && self.reads_shell()
 	}
 
 	pub(crate) fn layered(
@@ -161,6 +152,15 @@ impl FileRule {
 		})
 	}
 
+	fn leads_to_script(&self, head: &[u8]) -> bool {
+		let reads_shell = self.reads_shell();
+		interpreter(head).is_some_and(|program| {
+			self.resembles(program) || (reads_shell && is_other_shell(program))
+		}) || passed_on_list(head).into_iter().any(|argument| {
+			self.resembles(argument) || (reads_shell && names_other_shell(argument))
+		})
+	}
+
 	#[must_use]
 	pub fn leaves_out(&self, path: &Path) -> bool {
 		let view = PathView::new(path);
@@ -201,11 +201,7 @@ impl FileRule {
 
 	#[must_use]
 	pub fn passes_on(&self, head: &[u8]) -> bool {
-		!self.shebang_selects(head)
-			&& interpreter(head)
-				.into_iter()
-				.chain(passed_on_list(head))
-				.any(|found| self.resembles(found))
+		!self.shebang_selects(head) && self.leads_to_script(head)
 	}
 
 	#[must_use]
@@ -225,7 +221,6 @@ impl FileRule {
 		self.shebang_list
 			.iter()
 			.any(|known| stem(known.as_bytes()) == stem(program))
-			|| (self.reads_shell() && is_other_shell(program))
 	}
 
 	#[must_use]
@@ -256,5 +251,10 @@ impl FileRule {
 				.partial_exclude_list
 				.iter()
 				.any(|partial| partial.takes(view))
+	}
+
+	#[must_use]
+	pub fn takes_directive(&self) -> bool {
+		self.reads_shell() && !self.rewrites
 	}
 }

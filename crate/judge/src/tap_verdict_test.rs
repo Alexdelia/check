@@ -1,6 +1,7 @@
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
+use capture::{Captured, StepEnd};
 use finding::{Finding, Parser};
 use verdict::{JudgeEnd, Subject};
 
@@ -190,4 +191,52 @@ fn program_that_fails_alike_for_each_file_is_told_by_its_finding() {
 		panic!("{judgment:?}")
 	};
 	assert!(breakage.message.ends_with(": no test"), "{breakage:?}");
+}
+
+#[test]
+fn run_that_broke_off_names_no_good_line_as_its_cause() {
+	let mut bench = tap(Bench::new(&["tool"], vec![Subject::Project]));
+	bench.command.finding_exit_list = vec![1_i32];
+	for (output, cause) in [
+		("1..3\nok 1 a\n", ""),
+		("TAP version 14\n1..3\nok 1 a\n", ""),
+		("1..1\nnot ok 1 a # TODO b\n", ""),
+		("1..3\nok 1 a\nnot ok 2 b\n", ": not ok 2 b"),
+		("1..3\nok 1 a\nno space left\n", ": no space left"),
+		("1..3\nBail out! no database\n", ": Bail out! no database"),
+	] {
+		for (code, end) in [
+			(None, "was killed by a signal"),
+			(Some(3_i32), "ended with exit code 3"),
+		] {
+			let judgment = bench.judge(&FakeTool::new(|_| {
+				StepEnd::Ran(Captured {
+					code,
+					stderr: Vec::new(),
+					stdout: output.as_bytes().to_vec(),
+				})
+			}));
+
+			let JudgeEnd::Broken(breakage) = judgment.end else {
+				panic!("{judgment:?}")
+			};
+			assert_eq!(breakage.message, format!("tool {end}{cause}"), "{output}");
+		}
+	}
+}
+
+#[test]
+fn first_line_of_a_tool_that_tells_no_tap_stays_its_cause() {
+	let mut bench = Bench::new(&["tool"], vec![Subject::Project]);
+	bench.command.finding_exit_list = vec![1_i32];
+
+	let judgment = bench.judge(&FakeTool::new(|_| ran(3, "ok is no key of a.toml\n")));
+
+	let JudgeEnd::Broken(breakage) = judgment.end else {
+		panic!("{judgment:?}")
+	};
+	assert_eq!(
+		breakage.message,
+		"tool ended with exit code 3: ok is no key of a.toml"
+	);
 }

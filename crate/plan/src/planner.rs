@@ -18,6 +18,7 @@ use crate::choice::{chosen_list, early_skip};
 use crate::held_file::HeldFile;
 use crate::identity::Identity;
 use crate::idle_choice::idle_choice_list;
+use crate::judged_script::JudgedScript;
 use crate::message_unit::message_unit;
 use crate::missing_program::missing_program_list;
 use crate::outside_memory::{OutsideMemory, judged_change};
@@ -44,6 +45,7 @@ pub(crate) struct Planner<'plan> {
 	pub change: Option<JudgedChange>,
 	pub environment: &'plan EnvironmentLookup<'plan>,
 	pub held: HeldFile,
+	pub judged_script: JudgedScript<'plan>,
 	pub now: Timestamp,
 	pub option: &'plan PlanOption,
 	pub scope: Scope,
@@ -79,6 +81,7 @@ impl<'plan> Planner<'plan> {
 		let script = UnjudgedScript {
 			check,
 			check_list: &self.workspace.project.check_list,
+			judged: &self.judged_script,
 			scope: &self.scope,
 			survey: &self.survey,
 		};
@@ -104,6 +107,7 @@ impl<'plan> Planner<'plan> {
 			change: judged_change(workspace, &scope),
 			environment,
 			held: HeldFile::default(),
+			judged_script: JudgedScript::default(),
 			now,
 			option,
 			scope,

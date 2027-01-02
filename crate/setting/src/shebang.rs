@@ -1,3 +1,4 @@
+use crate::nix_command::nix_command;
 use crate::unquoted::unquoted;
 
 const APPLET_PROGRAM: &[u8] = b"busybox";
@@ -5,16 +6,22 @@ const ENV_PROGRAM: &[u8] = b"env";
 const ENV_VALUE_OPTION_LIST: [&[u8]; 7] = [
 	b"-u", b"--unset", b"-C", b"--chdir", b"-a", b"--argv0", b"-P",
 ];
+const LONG_SPLIT_OPTION: &[u8] = b"--split-string=";
+const NIX_LIST: [&[u8]; 2] = [b"nix", b"nix-shell"];
+const OTHER_SHELL_LIST: [&[u8]; 12] = [
+	b"brush", b"hush", b"lksh", b"loksh", b"mksh", b"oksh", b"osh", b"pdksh", b"posh", b"rbash",
+	b"rksh", b"yash",
+];
+const PLAIN_ENV_FLAG_LIST: [u8; 3] = *b"0iv";
 const PYTHON: &[u8] = b"python";
 const PYTHON_RUNNER: [&[u8]; 2] = [b"uv", b"run"];
 const SHELL_END: &[u8] = b"sh";
-const SHELL_OF_ANOTHER_LANGUAGE_LIST: [&[u8]; 11] = [
-	b"csh", b"elvish", b"fish", b"jimsh", b"nush", b"pwsh", b"tclsh", b"tcsh", b"wish", b"xonsh",
-	b"zsh",
+const SHELL_OF_ANOTHER_LANGUAGE_LIST: [&[u8]; 15] = [
+	b"csh", b"elvish", b"fish", b"gosh", b"jimsh", b"mongosh", b"nush", b"pwsh", b"scsh", b"ssh",
+	b"tclsh", b"tcsh", b"wish", b"xonsh", b"zsh",
 ];
-const SPLIT_OPTION_LIST: [&[u8]; 2] = [b"--split-string=", b"-S"];
+const SPLIT_FLAG: &[u8] = b"S";
 const START: &[u8] = b"#!";
-const STARTING_OPTION_LIST: [&[u8]; 4] = [b"-i", b"-c", b"--command", b"--run"];
 
 type Word<'line> = &'line [u8];
 
@@ -34,6 +41,10 @@ pub(crate) fn is_other_shell(program: &[u8]) -> bool {
 	name.ends_with(SHELL_END) && !SHELL_OF_ANOTHER_LANGUAGE_LIST.contains(&name)
 }
 
+pub(crate) fn names_other_shell(argument: &[u8]) -> bool {
+	OTHER_SHELL_LIST.contains(&stem(argument))
+}
+
 pub(crate) fn names(interpreter: &[u8], program: &str) -> bool {
 	interpreter
 		.strip_prefix(program.as_bytes())
@@ -44,26 +55,14 @@ pub(crate) fn passed_on_list(head: &[u8]) -> Vec<&[u8]> {
 	if !head.starts_with(START) {
 		return Vec::new();
 	}
-	let line_list: Vec<Vec<Word<'_>>> = line_iter(head)
-		.filter_map(|line| Some(word_iter(line.strip_prefix(START)?).collect()))
+	let mut word_list: Vec<Word<'_>> = line_iter(head)
+		.filter(|line| starts_nix(line))
+		.flat_map(nix_command)
 		.collect();
-	let chosen_list: Vec<Word<'_>> = line_list
-		.iter()
-		.flat_map(|word_list| word_list.iter().zip(word_list.iter().skip(1)))
-		.filter(|(option, _)| STARTING_OPTION_LIST.contains(*option))
-		.map(|(_, program)| file_name(program))
-		.collect();
-	if chosen_list.is_empty() {
-		line_list
-			.first()
-			.into_iter()
-			.flatten()
-			.skip(1)
-			.map(|word| file_name(word))
-			.collect()
-	} else {
-		chosen_list
+	if word_list.is_empty() || !starts_nix(head) {
+		word_list.extend(line_iter(head).take(1).flat_map(word_iter));
 	}
+	word_list.into_iter().map(file_name).collect()
 }
 
 pub(crate) fn stem(program: &[u8]) -> &[u8] {
@@ -76,10 +75,7 @@ pub(crate) fn stem(program: &[u8]) -> &[u8] {
 
 fn env_target<'line>(word_list: &mut impl Iterator<Item = Word<'line>>) -> Option<Word<'line>> {
 	while let Some(word) = word_list.next() {
-		let target = SPLIT_OPTION_LIST
-			.iter()
-			.find_map(|&option| word.strip_prefix(option))
-			.map_or(word, unquoted);
+		let target = split_text(word).map_or(word, unquoted);
 		if is_program(target) {
 			return Some(file_name(target));
 		}
@@ -107,6 +103,17 @@ fn is_version(rest: &[u8]) -> bool {
 		.all(|&byte| byte.is_ascii_digit() || byte == b'.' || byte == b'-')
 }
 
+fn split_text(word: &[u8]) -> Option<&[u8]> {
+	word.strip_prefix(LONG_SPLIT_OPTION).or_else(|| {
+		let flag_list = word.strip_prefix(b"-")?;
+		let plain_count = flag_list
+			.iter()
+			.take_while(|flag| PLAIN_ENV_FLAG_LIST.contains(flag))
+			.count();
+		flag_list.get(plain_count..)?.strip_prefix(SPLIT_FLAG)
+	})
+}
+
 fn started<'line>(
 	program: Word<'line>,
 	mut word_list: impl Iterator<Item = Word<'line>>,
@@ -119,6 +126,10 @@ fn started<'line>(
 		return Some(PYTHON);
 	}
 	Some(program)
+}
+
+fn starts_nix(line: &[u8]) -> bool {
+	interpreter(line).is_some_and(|program| NIX_LIST.contains(&program))
 }
 
 fn word_iter(line: &[u8]) -> impl Iterator<Item = Word<'_>> {

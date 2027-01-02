@@ -233,9 +233,17 @@ fn shebang_selects_by_interpreter() {
 		"# shellcheck shell=busybox",
 		"#!/usr/bin/env -S \"bash\" -e",
 		"#!/usr/bin/env -S'bash' -e",
+		"#!/usr/bin/env -iSbash -e",
+		"#!/usr/bin/env -vSbash",
+		"#!/usr/bin/env -i0vS bash",
 	] {
 		assert!(rule.shebang_selects(line.as_bytes()), "{line}");
 	}
+}
+
+#[test]
+fn shebang_of_another_program_selects_nothing() {
+	let rule = shebang_rule(&["sh", "bash", "python"]);
 	for line in [
 		"",
 		"sh",
@@ -245,6 +253,7 @@ fn shebang_selects_by_interpreter() {
 		"#!/bin/shell",
 		"#!/usr/bin/env",
 		"#!/usr/bin/env -u bash",
+		"#!/usr/bin/env -uSbash",
 		"#!/usr/bin/env fish bash",
 		"echo #!/bin/sh",
 		"\n#!/bin/sh",

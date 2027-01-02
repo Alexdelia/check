@@ -59,10 +59,29 @@ fn shell_behind_a_launcher_is_passed_on() {
 		"#!/bin/pdksh",
 		"#!/bin/posh -e",
 		"#!/usr/bin/with-contenv yash",
+		"#!/usr/bin/env -S docker run -i --rm alpine sh",
+		"#!/usr/bin/env -S docker run -i --rm nixos/nix sh",
+		"#!/usr/bin/env -S kubectl exec -i pod -- bash",
+		"#!/usr/bin/env -S sudo -i -u root bash",
+		"#!/usr/bin/env -S sudo -u root yash",
+		"#!/usr/bin/env -i sudo bash",
+		"#!/usr/bin/env -i A=b sudo bash",
+		"#!/usr/bin/env -S sudo nix shell nixpkgs#jq -c bash",
+		"#!/usr/bin/env -S nix develop --command sudo -u root bash",
+		"#!/usr/bin/env nix-shell\n#!nix-shell -p jq --run \"set -e; bash x\"",
+		"#!/usr/bin/env nix-shell\n#!nix-shell -p jq --run 'cd a;bash x'",
+		"#!/usr/bin/env nix-shell\n#!nix-shell --command \"exec bash x\" -p jq",
+		"#!/usr/bin/env -S ssh host bash",
+		"#!/usr/bin/env -S sudo bash\n#!nix-shell -i python3",
 	] {
 		assert!(shell.passes_on(head.as_bytes()), "{head}");
 		assert!(!shell.shebang_selects(head.as_bytes()), "{head}");
 	}
+}
+
+#[test]
+fn known_shell_and_other_program_are_not_passed_on() {
+	let shell = rule(&["bash", "sh"]);
 	for head in [
 		"#!/bin/bash",
 		"#!/usr/bin/env zsh",
@@ -74,6 +93,16 @@ fn shell_behind_a_launcher_is_passed_on() {
 		"#!/usr/bin/python3",
 		"# a\n#!nix-shell -i bash",
 		"#!/usr/bin/env nix-shell\n#!nix-shell -i python3 -p python3 bash",
+		"#!/usr/bin/env -S nix-shell -p bash\n#!nix-shell -i python3",
+		"#!/usr/bin/env nix-shell\n#!nix-shell --run \"python3 x\" -p bash",
+		"#!/usr/bin/env mongosh",
+		"#!/usr/bin/env gosh",
+		"#!/usr/bin/scsh -s",
+		"#!/usr/bin/env -S git push",
+		"#!/usr/bin/env -S git stash",
+		"#!/usr/bin/env -S cargo publish",
+		"#!/usr/bin/env -S deno run --user josh",
+		"#!/usr/bin/env -S ssh host",
 		"#!/usr/bin/with-contenv bash\n# shellcheck shell=bash",
 		"# bash",
 		"",
@@ -106,13 +135,15 @@ fn script_outside_of_the_folders_is_known_as_left_out() {
 }
 
 #[test]
-fn formatter_takes_no_file_of_zsh_or_fish_for_a_directive() {
+fn directive_never_chooses_a_file_for_a_formatter() {
 	let linter = rule(&["bash", "sh"]);
 	let formatter = FileRule {
 		rewrites: true,
 		..linter.clone()
 	};
 	for head in [
+		"# shellcheck shell=bash\n",
+		"#!/bin/false\n# shellcheck shell=bash\n",
 		"#!/bin/zsh\n# shellcheck shell=bash\n",
 		"#!/usr/bin/env -S zsh -f\n# shellcheck shell=bash\n",
 		"#!/usr/bin/env nix-shell\n#!nix-shell -i fish\n# shellcheck shell=bash\n",
@@ -121,10 +152,8 @@ fn formatter_takes_no_file_of_zsh_or_fish_for_a_directive() {
 		assert!(!formatter.shebang_selects(head.as_bytes()), "{head}");
 		assert!(!formatter.passes_on(head.as_bytes()), "{head}");
 	}
-	assert!(formatter.shebang_selects(b"# shellcheck shell=bash\n"));
-	for name in [".zshrc", ".zsh_plugin", "a.zsh", "bin/a.fish"] {
-		assert!(linter.needs_shebang(Path::new(name), true), "{name}");
-		assert!(!formatter.needs_shebang(Path::new(name), true), "{name}");
-	}
-	assert!(formatter.needs_shebang(Path::new("zsh-tool"), true));
+	let launched = b"#!/usr/bin/with-contenv bash\n# shellcheck shell=bash\n";
+	assert!(linter.shebang_selects(launched) && !linter.passes_on(launched));
+	assert!(!formatter.shebang_selects(launched) && formatter.passes_on(launched));
+	assert!(formatter.shebang_selects(b"#!/bin/sh\n# shellcheck shell=bash\n"));
 }

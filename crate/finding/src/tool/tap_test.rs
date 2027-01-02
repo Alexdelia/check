@@ -1,5 +1,5 @@
 use crate::test_support::{line_text, parse_both, parse_stdout, view};
-use crate::{Parser, is_tap_result};
+use crate::{Parser, is_good_tap_result, is_tap_result};
 
 fn read(text: &str) -> Vec<String> {
 	view(&parse_stdout(&Parser::Tap, text.as_bytes()))
@@ -141,6 +141,18 @@ fn failed_test_of_shellspec_has_its_place_and_its_name() {
 }
 
 #[test]
+fn warned_test_of_shellspec_has_its_name_without_the_mark() {
+	assert_eq!(
+		read(concat!(
+			"1..1\n",
+			"not ok 1 - x warned # WARNED\n",
+			"# (in specfile spec/a_spec.sh, line 10, WARNED)\n",
+		)),
+		["error spec/a_spec.sh:10 x warned [-]\n(in specfile spec/a_spec.sh, line 10, WARNED)"]
+	);
+}
+
+#[test]
 fn place_is_read_in_every_form() {
 	for (text, place) in [
 		("#   at t/a.t line 4.\n", "t/a.t:4"),
@@ -217,5 +229,21 @@ fn result_plan_and_version_are_lines_of_tap() {
 	}
 	for line in ["", "# ok 1", "okay", "error: 1 of 3", "1..x"] {
 		assert!(!is_tap_result(line), "{line}");
+	}
+}
+
+#[test]
+fn good_line_of_tap_tells_no_failure() {
+	for line in [
+		"TAP version 14",
+		"1..3",
+		"1..0 # skip a",
+		"  ok 1 a",
+		"not ok 1 a # TODO b",
+	] {
+		assert!(is_good_tap_result(line), "{line}");
+	}
+	for line in ["not ok 1 a", "Bail out! x", "# a", "disk full"] {
+		assert!(!is_good_tap_result(line), "{line}");
 	}
 }

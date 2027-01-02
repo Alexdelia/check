@@ -25,6 +25,9 @@ mod idle_choice;
 mod idle_glob;
 #[cfg(test)]
 mod idle_glob_test;
+mod judged_script;
+#[cfg(test)]
+mod judged_script_test;
 #[cfg(test)]
 mod key_list_test;
 #[cfg(test)]

@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use finding::{Parsed, bare_message};
+use finding::{Parsed, Parser, bare_message, is_good_tap_result};
 use verdict::Breakage;
 
 pub(crate) fn no_folder(program: &str, directory: &Path) -> Breakage {
@@ -33,7 +33,12 @@ pub(crate) fn too_many_file(folder: &Path, count: usize) -> String {
 	)
 }
 
-pub(crate) fn unexpected_end(program: &str, code: Option<i32>, parsed: &Parsed) -> Breakage {
+pub(crate) fn unexpected_end(
+	program: &str,
+	parser: &Parser,
+	code: Option<i32>,
+	parsed: &Parsed,
+) -> Breakage {
 	let end = code.map_or_else(
 		|| "was killed by a signal".to_owned(),
 		|known| format!("ended with exit code {known}"),
@@ -42,7 +47,7 @@ pub(crate) fn unexpected_end(program: &str, code: Option<i32>, parsed: &Parsed) 
 		.refusal
 		.clone()
 		.or_else(|| parsed.error_line.clone())
-		.or_else(|| first_line(&parsed.text))
+		.or_else(|| first_line(&parsed.text, parser))
 		.map_or_else(String::new, |line| {
 			format!(": {message}", message = bare_message(&line))
 		});
@@ -61,9 +66,10 @@ pub(crate) const fn broken(message: String) -> Breakage {
 	}
 }
 
-fn first_line(text: &str) -> Option<String> {
+fn first_line(text: &str, parser: &Parser) -> Option<String> {
 	text.lines()
 		.map(str::trim)
+		.filter(|line| *parser != Parser::Tap || !is_good_tap_result(line))
 		.find(|line| !line.is_empty())
 		.map(str::to_owned)
 }

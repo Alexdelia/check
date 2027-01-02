@@ -84,6 +84,6 @@ pub use parser::Parser;
 pub use plain_text::plain_text;
 pub use project_file::ProjectFile;
 pub use severity::Severity;
-pub use tool::tap_line::is_tap_result;
+pub use tool::tap_line::{is_good_tap_result, is_tap_result};
 pub use tool_output::ToolOutput;
 pub use tool_text::ToolText;

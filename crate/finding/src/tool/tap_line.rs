@@ -4,8 +4,8 @@ use crate::matcher::{Matcher, group};
 
 const BAIL: &str = "Bail out!";
 const ESCAPE: char = '\\';
-const FAILED_MARK: &str = "# FAILED";
 const MARK: char = '#';
+const MARK_OF_A_FAILURE_LIST: [&str; 2] = ["# FAILED", "# WARNED"];
 const SKIP: &str = "skip";
 const TODO: &str = "todo";
 const VERSION: &str = "TAP version ";
@@ -81,6 +81,11 @@ impl<'text> TapLine<'text> {
 }
 
 #[must_use]
+pub fn is_good_tap_result(line: &str) -> bool {
+	is_tap_result(line) && !tells_failure(line.trim_start())
+}
+
+#[must_use]
 pub fn is_tap_result(line: &str) -> bool {
 	let text = line.trim_start();
 	text.starts_with(VERSION) || TapLine::read(text).is_some()
@@ -115,8 +120,19 @@ fn split_directive(text: &str) -> (&str, bool) {
 	(text, false)
 }
 
+fn tells_failure(line: &str) -> bool {
+	line.starts_with(BAIL)
+		|| TEST.capture(line).is_some_and(|captures| {
+			let (_, is_forgiven) = split_directive(group(&captures, "text").unwrap_or_default());
+			group(&captures, "failed").is_some() && !is_forgiven
+		})
+}
+
 pub(crate) fn without_failed_mark(name: &str) -> &str {
-	name.strip_suffix(FAILED_MARK).map_or(name, str::trim_end)
+	MARK_OF_A_FAILURE_LIST
+		.iter()
+		.find_map(|&mark| name.strip_suffix(mark))
+		.map_or(name, str::trim_end)
 }
 
 fn without_word<'text>(text: &'text str, word: &str) -> Option<&'text str> {

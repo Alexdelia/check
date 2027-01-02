@@ -148,6 +148,7 @@ impl EndedCall<'_> {
 				}
 				_ => CallEnd::Broken(breakage::unexpected_end(
 					self.program,
+					&self.command.parser,
 					code,
 					&reading.parsed,
 				)),
