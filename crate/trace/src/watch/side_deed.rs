@@ -9,6 +9,7 @@ use crate::watch::address::Address;
 use crate::watch::caller::{Caller, number};
 use crate::watch::doubt::{Doubt, Sign};
 use crate::watch::finding::Finding;
+use crate::watch::handed_over::handed_over;
 use crate::watch::listening::{Door, is_in_own_network};
 use crate::watch::look_deed::looked_at;
 use crate::watch::sight::Sight;
@@ -129,5 +130,11 @@ fn with_header(caller: &mut Caller<'_>, at: u64) -> io::Result<()> {
 	let step = if caller.is_short { 4 } else { 8 };
 	let name = caller.word(at)?;
 	let length = caller.word(at.saturating_add(step))? & u64::from(u32::MAX);
-	called(caller, name, length)
+	called(caller, name, length)?;
+	if caller.part_view.is_none() {
+		return Ok(());
+	}
+	let control = caller.word(at.saturating_add(step.saturating_mul(4)))?;
+	let size = caller.word(at.saturating_add(step.saturating_mul(5)))?;
+	handed_over(caller, control, size)
 }

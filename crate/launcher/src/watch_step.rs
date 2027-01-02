@@ -95,7 +95,7 @@ fn watched(letter_box: &LetterBox, order: &Order<'_>) -> Start {
 	if needs_guard {
 		let _: Option<()> = leave_guard(order.folder).ok();
 	}
-	match filtered() {
+	match filtered(order.is_marked) {
 		Ok(listener) => {
 			let start = handed_over(letter_box, &listener);
 			if start == Start::Allowed {

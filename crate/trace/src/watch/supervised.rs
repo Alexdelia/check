@@ -36,7 +36,7 @@ impl Supervised {
 		match self.next() {
 			Some(Tidings::Left(left_list)) => left_list,
 			Some(Tidings::Report(report)) => {
-				self.report = Some(report);
+				self.report = Some(*report);
 				Vec::new()
 			}
 			None => Vec::new(),
@@ -75,7 +75,7 @@ impl Supervised {
 		loop {
 			match self.next() {
 				Some(Tidings::Left(_)) => {}
-				Some(Tidings::Report(report)) => return report,
+				Some(Tidings::Report(report)) => return *report,
 				None => return Report::not_traced(Reason::Gone, None),
 			}
 		}

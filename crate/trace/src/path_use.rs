@@ -158,6 +158,13 @@ impl PathUse {
 }
 
 impl Moment {
+	pub(crate) const fn changes(self) -> bool {
+		match self {
+			Self::Absent | Self::Exist | Self::List | Self::Read | Self::Stat => false,
+			Self::Create | Self::Keep | Self::Mode | Self::Write => true,
+		}
+	}
+
 	const fn order_in_line(self, line: u64) -> u64 {
 		let order = match self {
 			Self::Create => 0,

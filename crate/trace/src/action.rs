@@ -13,13 +13,23 @@ pub(crate) struct Action {
 pub(crate) enum ActionKind {
 	Bind,
 	Connect,
-	Note { follows: bool, moment: Moment },
+	Note(Moment, bool),
 	OpenAs,
 	Reach,
 	Refuse,
 	Remove,
 	Rename(Landing),
 	Symlink,
+}
+
+impl ActionKind {
+	pub(crate) const fn changes(self) -> bool {
+		match self {
+			Self::Bind | Self::Remove | Self::Rename(_) | Self::Symlink => true,
+			Self::Connect | Self::OpenAs | Self::Reach | Self::Refuse => false,
+			Self::Note(moment, _) => moment.changes(),
+		}
+	}
 }
 
 impl Action {
@@ -40,7 +50,7 @@ impl Action {
 	}
 
 	pub(crate) const fn note(path: Vec<u8>, moment: Moment, follows: bool) -> Self {
-		Self::new(ActionKind::Note { follows, moment }, path)
+		Self::new(ActionKind::Note(moment, follows), path)
 	}
 
 	pub(crate) fn with_target(self, target: Vec<u8>) -> Self {

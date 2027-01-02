@@ -135,6 +135,27 @@ impl Project {
 			.unwrap()
 	}
 
+	pub(crate) fn run_supervised(
+		&self,
+		mut supervised: Supervised,
+		outer_list: &[OsString],
+		program: &Path,
+		argument_list: &[&str],
+	) -> Captured {
+		let mut word_list = outer_list.to_vec();
+		word_list.push(launcher().into_os_string());
+		word_list.extend(launcher_argument_list(supervised.word_list()));
+		let call = self
+			.call(Path::new(&word_list[0]))
+			.argument_list(&word_list[1..])
+			.argument(program.as_os_str())
+			.argument_list(argument_list);
+		let captured = System.run(&call).unwrap();
+		let _left: Vec<u32> = supervised.left_after_the_command();
+		*self.report.lock().unwrap() = Some(supervised.report());
+		captured
+	}
+
 	pub(crate) fn shell(&self) -> &Path {
 		&self.shell
 	}
@@ -188,6 +209,22 @@ impl Project {
 		self.watched_program(&self.shell, argument_list)
 	}
 
+	pub(crate) fn watched_as<Expect>(
+		&self,
+		expect: Expect,
+		program: &Path,
+		argument_list: &[&str],
+	) -> (Captured, Report)
+	where
+		Expect: FnOnce(&Supervisor, &Journal) -> Supervised,
+	{
+		let journal = Journal::default();
+		let supervised = expect(self.supervisor(), &journal);
+		*self.journal.lock().unwrap() = journal;
+		let captured = self.run_supervised(supervised, &[], program, argument_list);
+		(captured, self.report())
+	}
+
 	pub(crate) fn watched_program(&self, program: &Path, argument_list: &[&str]) -> Captured {
 		self.watched_under(&[], program, argument_list)
 	}
@@ -202,19 +239,7 @@ impl Project {
 		program: &Path,
 		argument_list: &[&str],
 	) -> Captured {
-		let mut supervised = self.expect();
-		let mut word_list = outer_list.to_vec();
-		word_list.push(launcher().into_os_string());
-		word_list.extend(launcher_argument_list(supervised.word_list()));
-		let call = self
-			.call(Path::new(&word_list[0]))
-			.argument_list(&word_list[1..])
-			.argument(program.as_os_str())
-			.argument_list(argument_list);
-		let captured = System.run(&call).unwrap();
-		let _left: Vec<u32> = supervised.left_after_the_command();
-		*self.report.lock().unwrap() = Some(supervised.report());
-		captured
+		self.run_supervised(self.expect(), outer_list, program, argument_list)
 	}
 
 	pub(crate) fn with_each_tracer() -> [Self; 2] {

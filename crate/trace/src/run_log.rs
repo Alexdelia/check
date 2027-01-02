@@ -12,10 +12,10 @@ use crate::unseen::Unseen;
 
 const ABSTRACT: &[u8] = b"@";
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct RunLog {
 	daemon_set: BTreeSet<Vec<u8>>,
-	first_use_map: BTreeMap<Vec<u8>, FirstUse>,
+	first_use_map: BTreeMap<Vec<u8>, (u64, FirstUse)>,
 	own_socket_set: BTreeSet<Vec<u8>>,
 	path_log: PathLog,
 	refused_set: BTreeSet<Refused>,
@@ -23,7 +23,20 @@ pub(crate) struct RunLog {
 }
 
 impl RunLog {
+	pub(crate) fn child_list(&self, action: &Action) -> Vec<Vec<u8>> {
+		if matches!(action.kind, ActionKind::Rename(_)) {
+			self.path_log.own_child_list(&action.path)
+		} else {
+			Vec::new()
+		}
+	}
+
 	pub(crate) fn done(&mut self, action: Action, line: u64) {
+		let child_list = self.child_list(&action);
+		self.done_with(action, line, &child_list);
+	}
+
+	pub(crate) fn done_with(&mut self, action: Action, line: u64, child_list: &[Vec<u8>]) {
 		let path = action.path;
 		let target = action.target;
 		match action.kind {
@@ -32,23 +45,30 @@ impl RunLog {
 				self.path_log.bind(path, line);
 			}
 			ActionKind::Connect => self.name_socket(false, path),
-			ActionKind::Note { follows, moment } => {
+			ActionKind::Note(moment, follows) => {
 				self.path_log.note(path, moment, follows, line);
 			}
 			ActionKind::OpenAs => self.path_log.open_as(path, target, line),
 			ActionKind::Reach => self.reach(path),
 			ActionKind::Refuse => self.refuse(path),
 			ActionKind::Remove => self.path_log.remove(path, line),
-			ActionKind::Rename(landing) => self.path_log.rename(path, target, landing, line),
+			ActionKind::Rename(landing) => {
+				self.path_log
+					.rename(path, target, landing, line, child_list);
+			}
 			ActionKind::Symlink => self.path_log.symlink(path, target, line),
 		}
 	}
 
-	pub(crate) fn first_used(&mut self, path: Vec<u8>, first: FirstUse) {
+	pub(crate) fn first_used(&mut self, path: Vec<u8>, first: FirstUse, line: u64) {
 		let name = self.path_log.name(path);
 		if !is_never_input(&name) {
-			let _: &mut FirstUse = self.first_use_map.entry(name).or_insert(first);
+			let _: &mut (u64, FirstUse) = self.first_use_map.entry(name).or_insert((line, first));
 		}
+	}
+
+	pub(crate) fn has_daemon(&self) -> bool {
+		!self.daemon_set.is_empty()
 	}
 
 	pub(crate) fn into_trace(self) -> Trace {
@@ -60,7 +80,7 @@ impl RunLog {
 				.map(|name| Unseen::Daemon(path_buf(name))),
 		);
 		let mut first_use_map: BTreeMap<Vec<u8>, FirstUse> = BTreeMap::new();
-		for (name, first) in self.first_use_map {
+		for (name, (_, first)) in self.first_use_map {
 			let known = first_use_map
 				.entry(self.path_log.name(name))
 				.or_insert(first);
@@ -91,12 +111,34 @@ impl RunLog {
 		self.path_log.know_folder(folder);
 	}
 
+	pub(crate) fn merge(&mut self, other: Self) {
+		self.daemon_set.extend(other.daemon_set);
+		self.own_socket_set.extend(other.own_socket_set);
+		self.refused_set.extend(other.refused_set);
+		self.unseen_set.extend(other.unseen_set);
+		for (name, first) in other.first_use_map {
+			let known = self.first_use_map.entry(name).or_insert(first);
+			if first.0 < known.0 {
+				*known = first;
+			}
+		}
+		self.path_log.merge(other.path_log);
+	}
+
+	pub(crate) fn name(&self, path: Vec<u8>) -> Vec<u8> {
+		self.path_log.name(path)
+	}
+
 	pub(crate) fn name_socket(&mut self, is_own: bool, name: Vec<u8>) {
 		let _: bool = if is_own {
 			self.own_socket_set.insert(name)
 		} else {
 			self.daemon_set.insert(name)
 		};
+	}
+
+	pub(crate) const fn own_socket_set(&self) -> &BTreeSet<Vec<u8>> {
+		&self.own_socket_set
 	}
 
 	fn reach(&mut self, name: Vec<u8>) {

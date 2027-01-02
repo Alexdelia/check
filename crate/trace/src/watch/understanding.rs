@@ -42,6 +42,7 @@ pub(crate) fn understood(caller: &mut Caller<'_>, call: &'static Call) -> io::Re
 		Deed::Empty(place) => emptied(caller, place)?,
 		Deed::Enter(place) => entered(caller, place)?,
 		Deed::Execute(place, follow) => executed(caller, place, follow)?,
+		Deed::WriteError => {}
 		Deed::Filter => filtered(caller)?,
 		Deed::HardLink(source, target) => hard_linked(caller, source, target)?,
 		Deed::List => listed(caller)?,

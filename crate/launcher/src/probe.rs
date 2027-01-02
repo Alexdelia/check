@@ -56,7 +56,7 @@ fn answered(listener: &Listener) -> io::Result<()> {
 }
 
 fn asked(sender: &Sender<io::Result<Listener>>) -> bool {
-	let installed = filtered();
+	let installed = filtered(false);
 	let is_filtered = installed.is_ok();
 	sender.send(installed).is_ok() && is_filtered && fs::symlink_metadata("/").is_ok()
 }

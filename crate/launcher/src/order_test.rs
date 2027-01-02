@@ -10,10 +10,12 @@ fn order_comes_back_from_its_own_words() {
 	for order in [
 		Order {
 			folder: strange,
+			is_marked: false,
 			unit: u64::MAX,
 		},
 		Order {
 			folder: Path::new("--"),
+			is_marked: true,
 			unit: 0,
 		},
 	] {

@@ -8,6 +8,7 @@ use crate::byte_path::{is_absolute, joined, lexical, parent, path_buf};
 use crate::first_use::FirstUse;
 use crate::path_use::Moment;
 use crate::unseen::Unseen;
+use crate::watch::cut::PartView;
 use crate::watch::door::{at_door, folder_behind, outside_a_door, through_own_door};
 use crate::watch::finding::Finding;
 use crate::watch::memory::Memory;
@@ -33,6 +34,7 @@ pub(crate) struct Caller<'memory> {
 	pub is_blind: bool,
 	pub is_short: bool,
 	pub memory: &'memory mut Memory,
+	pub part_view: Option<&'memory PartView>,
 	pub thread: u32,
 }
 
@@ -172,11 +174,18 @@ impl Caller<'_> {
 		if let Some((real, stamp)) = sight.thing().and_then(Thing::seen) {
 			self.tell(Finding::Seen(real, stamp));
 		}
-		Ok(Target {
+		let target = Target {
 			path,
 			sight,
 			wants_folder,
-		})
+		};
+		if self.part_view.is_some() {
+			self.tell(Finding::Counted(target.name()));
+			if let Some(real) = target.other_name().filter(|real| *real != target.name()) {
+				self.tell(Finding::Counted(real));
+			}
+		}
+		Ok(target)
 	}
 
 	pub(crate) fn target(&mut self, place: Place, follows: bool) -> io::Result<Option<Target>> {

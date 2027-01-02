@@ -9,6 +9,9 @@ use rustix::process::{Pid, PidfdFlags, pidfd_open};
 
 use crate::watch::allowance::Allowance;
 use crate::watch::book::Book;
+use crate::watch::cut::Division;
+use crate::watch::cutter::Cutter;
+use crate::watch::desk::Desk;
 use crate::watch::ending::Ending;
 use crate::watch::guard_post::GuardPost;
 use crate::watch::journal::Journal;
@@ -24,6 +27,7 @@ const PAUSE: Timespec = Timespec {
 
 #[derive(Debug)]
 pub(crate) struct Expected {
+	pub division: Division,
 	pub ending: Ending,
 	pub journal: Journal,
 	pub sender: Sender<Tidings>,
@@ -33,7 +37,7 @@ pub(crate) struct Expected {
 #[derive(Debug)]
 pub(crate) enum Tidings {
 	Left(Vec<u32>),
-	Report(Report),
+	Report(Box<Report>),
 }
 
 #[derive(Debug)]
@@ -98,7 +102,10 @@ impl Visit<'_> {
 
 	fn not_traced(mut self, reason: Reason) {
 		let not_started = self.not_started();
-		self.tell(Tidings::Report(Report::not_traced(reason, not_started)));
+		self.tell(Tidings::Report(Box::new(Report::not_traced(
+			reason,
+			not_started,
+		))));
 	}
 
 	pub(crate) fn run(mut self) {
@@ -124,11 +131,11 @@ impl Visit<'_> {
 			Ok(News::NotArrived | News::Started) | Err(_) => (Reason::Gone, None),
 		};
 		let report = Report::not_traced(reason, not_started);
-		self.tell(Tidings::Report(if self.hello.is_restricted {
+		self.tell(Tidings::Report(Box::new(if self.hello.is_restricted {
 			report
 		} else {
 			report.without_privilege()
-		}));
+		})));
 	}
 
 	fn tell(&self, tidings: Tidings) {
@@ -139,30 +146,30 @@ impl Visit<'_> {
 		self.guard_post.entrust(&listener);
 		let _: Option<()> = self.guest.thank().ok();
 		let number = self.process.as_raw_pid().cast_unsigned();
+		let division = &self.expected.division;
+		let cutter = Cutter::new(division);
 		let book = Book::new(
 			number,
 			self.hello.is_restricted,
+			division,
 			self.expected.journal.clone(),
 			self.expected.session_set.clone(),
 		);
-		let watcher = Watcher::new(
-			listener,
-			self.stop,
-			self.expected.ending.clone(),
-			book,
-			self.allowance.clone(),
-		);
+		let desk = Desk::new(listener, self.expected.ending.clone(), book, cutter);
+		let watcher = Watcher::new(desk, self.stop, self.allowance.clone());
 		watcher.run(command, &self.guest, |left_list| {
 			self.tell(Tidings::Left(left_list));
 		});
 		let notes = watcher.into_notes();
 		let not_started = self.not_started();
-		self.tell(Tidings::Report(Report {
+		self.tell(Tidings::Report(Box::new(Report {
+			after_mark: notes.after_mark,
 			call_count: notes.call_count,
 			changed_list: notes.changed_list,
 			ended_list: notes.ended_list,
 			not_started,
+			part_list: notes.part_list,
 			trace: Ok(()),
-		}));
+		})));
 	}
 }

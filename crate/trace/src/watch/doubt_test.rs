@@ -8,6 +8,7 @@ use crate::byte_path::path_buf;
 use crate::path_use::Moment;
 use crate::run_log::RunLog;
 use crate::watch::doubt::{Doubt, DoubtList, Sign};
+use crate::watch::process_state::Underway;
 use crate::watch::thing::stamp_at;
 
 const LOOKER_LINE: u64 = 2;
@@ -30,13 +31,21 @@ fn file_seen_before_its_removal_is_an_input() {
 			path: path.clone(),
 		},
 	};
-	doubt_list.add(doubt, REMOVER, REMOVER_LINE);
+	let call = Underway {
+		number: 0,
+		thread: REMOVER,
+	};
+	doubt_list.add(doubt, call, REMOVER_LINE);
 	assert!(!doubt_list.has_happened(REMOVER));
 	doubt_list.postpone(LOOKER_LINE);
 	run_log.done(Action::note(path.clone(), Moment::Read, true), LOOKER_LINE);
 	fs::remove_file(&file).unwrap();
 	assert!(doubt_list.has_happened(REMOVER));
-	doubt_list.close_all(&mut run_log);
+	for settled in doubt_list.close_all() {
+		for action in settled.action_list {
+			run_log.done(action, settled.line);
+		}
+	}
 	let trace = run_log.into_trace();
 	assert_eq!(trace.access_map.get(&path_buf(path)), Some(&Access::Read));
 }

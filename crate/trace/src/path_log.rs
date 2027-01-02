@@ -15,7 +15,7 @@ pub(crate) enum Landing {
 	Replace,
 }
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct PathLog {
 	alias_map: BTreeMap<Vec<u8>, BTreeMap<Vec<u8>, u64>>,
 	own_link_map: BTreeMap<Vec<u8>, Vec<u8>>,
@@ -53,6 +53,21 @@ impl PathLog {
 		self.note(path, Moment::Write, false, line);
 	}
 
+	pub(crate) fn merge(&mut self, other: Self) {
+		for (real, name_map) in other.alias_map {
+			let known_map = self.alias_map.entry(real).or_default();
+			for (name, line) in name_map {
+				let first = known_map.entry(name).or_insert(line);
+				*first = line.min(*first);
+			}
+		}
+		for (name, target) in other.own_link_map {
+			let _: &mut Vec<u8> = self.own_link_map.entry(name).or_insert(target);
+		}
+		self.real_folder_set.merge(other.real_folder_set);
+		self.use_map.merge(other.use_map);
+	}
+
 	pub(crate) fn name(&self, path: Vec<u8>) -> Vec<u8> {
 		self.real_folder_set.reduced(normal(path))
 	}
@@ -78,17 +93,28 @@ impl PathLog {
 		*first = line.min(*first);
 	}
 
+	pub(crate) fn own_child_list(&self, folder: &[u8]) -> Vec<Vec<u8>> {
+		self.use_map.own_child_list(&self.name(folder.to_vec()))
+	}
+
 	pub(crate) fn remove(&mut self, path: Vec<u8>, line: u64) {
 		let name = self.name(path);
 		drop(self.own_link_map.remove(&name));
 		self.leave(name, line);
 	}
 
-	pub(crate) fn rename(&mut self, source: Vec<u8>, target: Vec<u8>, landing: Landing, line: u64) {
+	pub(crate) fn rename(
+		&mut self,
+		source: Vec<u8>,
+		target: Vec<u8>,
+		landing: Landing,
+		line: u64,
+		child_list: &[Vec<u8>],
+	) {
 		let from = self.name(source);
 		let to = self.name(target);
-		for child in self.use_map.own_child_list(&from) {
-			self.arrive(joined(&to, &child), line);
+		for child in child_list {
+			self.arrive(joined(&to, child), line);
 		}
 		drop(self.own_link_map.remove(&to));
 		self.real_folder_set.forget(&from);

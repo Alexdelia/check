@@ -9,7 +9,7 @@ use crate::repository::is_repository_state;
 use crate::trace_text::Trace;
 use crate::unseen::Unseen;
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct UseMap {
 	other_name_set: BTreeSet<Vec<u8>>,
 	used: BTreeMap<Vec<u8>, PathUse>,
@@ -74,6 +74,13 @@ impl UseMap {
 		}
 		if let Some(used) = access {
 			let _: Option<Access> = trace.access_map.insert(path, used);
+		}
+	}
+
+	pub(crate) fn merge(&mut self, other: Self) {
+		self.other_name_set.extend(other.other_name_set);
+		for (name, path_use) in other.used {
+			self.used.entry(name).or_default().merge(&path_use);
 		}
 	}
 

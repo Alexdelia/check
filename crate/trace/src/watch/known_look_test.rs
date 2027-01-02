@@ -21,7 +21,7 @@ fn is_kept(way: LookWay, finding_list: &[Finding]) -> bool {
 	};
 	let known = KnownLookSet::default();
 	known.add(look.clone(), finding_list);
-	known.contains(&look)
+	known.find(&look).is_some()
 }
 
 fn note(moment: Moment) -> Finding {
@@ -61,7 +61,7 @@ fn nothing_is_known_after_a_change() {
 	let known = KnownLookSet::default();
 	known.add(look.clone(), &[note(Moment::Absent)]);
 	known.forget();
-	assert!(!known.contains(&look));
+	assert!(known.find(&look).is_none());
 }
 
 #[test]
@@ -87,10 +87,10 @@ fn file_that_came_since_is_looked_at_again() {
 		.collect();
 	for look in &look_list {
 		known.add(look.clone(), &[note(Moment::Absent)]);
-		assert!(known.contains(look), "{look:?}");
+		assert!(known.find(look).is_some(), "{look:?}");
 	}
 	fs::write(&target, "a").unwrap();
 	for look in &look_list {
-		assert!(!known.contains(look), "{look:?}");
+		assert!(known.find(look).is_none(), "{look:?}");
 	}
 }

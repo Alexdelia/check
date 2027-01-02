@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::Path;
 
+use listener::Notification;
 use rustix::event::{Timespec, poll};
 
 const AT_WORK_LIST: [char; 2] = ['D', 'R'];
@@ -21,6 +22,13 @@ impl Underway {
 	fn has_passed(self) -> bool {
 		!is_at_work(self.thread)
 			|| number_of_call(self.thread).is_some_and(|number| number != self.number)
+	}
+
+	pub(crate) const fn of(found: &Notification) -> Self {
+		Self {
+			number: found.number,
+			thread: found.thread,
+		}
 	}
 }
 
@@ -43,6 +51,10 @@ pub(crate) fn have_passed(awaited_list: &[Underway], has_happened: impl Fn(u32) 
 		}
 	}
 	left_list.is_empty()
+}
+
+pub(crate) fn may_be_under_way(one: Underway) -> bool {
+	is_alive(one.thread) && number_of_call(one.thread).is_none_or(|number| number == one.number)
 }
 
 pub(crate) fn is_alive(thread: u32) -> bool {
