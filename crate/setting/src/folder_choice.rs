@@ -25,6 +25,10 @@ pub(crate) struct FolderSource<'text> {
 
 impl FolderSource<'_> {
 	pub(crate) fn folder_set(self) -> Result<BTreeSet<PathBuf>, String> {
+		self.folder_set_with(&self.own_exclude())
+	}
+
+	pub(crate) fn folder_set_with(self, exclude: &PathChoice) -> Result<BTreeSet<PathBuf>, String> {
 		let unit = self.marked_unit();
 		if let Some(directory) = &self.value.directory {
 			return Ok(unit.map(|_| directory.clone()).into_iter().collect());
@@ -36,7 +40,7 @@ impl FolderSource<'_> {
 		if rule == DirectoryRule::Outermost && self.gives_config() {
 			return Ok(BTreeSet::from([PathBuf::new()]));
 		}
-		let kept = self.kept()?;
+		let kept = self.kept(exclude)?;
 		let taken_set = taken_folder_set(&kept, &unit_folder, self.project);
 		let mut folder_set =
 			config_folder_set(&unit_folder.marker_list, rule, self.project, |folder| {
@@ -54,8 +58,7 @@ impl FolderSource<'_> {
 			.is_some_and(|tool| is_given_config(tool, self.value, self.project))
 	}
 
-	fn kept(self) -> Result<FileRule, String> {
-		let own = self.value.exclude.clone().unwrap_or_default();
+	pub(crate) fn kept(self, exclude: &PathChoice) -> Result<FileRule, String> {
 		let of_preset = self
 			.preset
 			.map_or(&[][..], |preset| preset.file.exclude)
@@ -65,7 +68,7 @@ impl FolderSource<'_> {
 		FileRule::layered(
 			self.cache,
 			&[EVERY_FILE.to_owned()],
-			&[&PathChoice::from(of_preset), &own],
+			&[&PathChoice::from(of_preset), exclude],
 			self.global_exclude,
 		)
 	}
@@ -81,6 +84,10 @@ impl FolderSource<'_> {
 			UnitRule::Directory(folder) => Some(folder),
 			UnitRule::File | UnitRule::Project => None,
 		}
+	}
+
+	pub(crate) fn own_exclude(self) -> PathChoice {
+		self.value.exclude.clone().unwrap_or_default()
 	}
 
 	fn start_folder_set(self) -> BTreeSet<PathBuf> {

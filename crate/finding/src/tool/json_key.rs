@@ -82,7 +82,6 @@ pub(crate) const ROLE_LIST: &[(&str, Role)] = &[
 	("type", Role::Severity),
 	("uri", Role::Name),
 	("url", Role::Link),
-	("useddeprecatedrules", Role::Catalog),
 	("valid", Role::State),
 	("violations", Role::Reported),
 	("vulnerabilities", Role::Reported),

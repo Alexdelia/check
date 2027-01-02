@@ -11,6 +11,7 @@ use crate::check_value::CheckValue;
 use crate::folder_choice::FolderSource;
 use crate::glob_cache::GlobCache;
 use crate::gone_key::shares_free_slot;
+use crate::idle_folder::JudgedFolder;
 use crate::origin::Origin;
 use crate::preset::Catalog;
 use crate::preset_kind::PresetKind;
@@ -93,8 +94,9 @@ impl CheckBuilder<'_> {
 	pub(crate) fn check(&self, table: &CheckTable<'_>) -> Result<Option<Check>, SettingError> {
 		let value = CheckValue::read(table, &self.project)?;
 		let origin = Origin::find(table, &value, self.catalog)?;
-		let folder_set = self
-			.folder_set(&value, &origin)
+		let source = self.folder_source(&value, &origin);
+		let folder_set = source
+			.folder_set()
 			.map_err(|cause| table.place.error(cause))?;
 		let built = self.kind(table, &value, &origin, &folder_set);
 		verify_key(table, &origin, built.is_ok())?;
@@ -102,7 +104,7 @@ impl CheckBuilder<'_> {
 			return Ok(None);
 		}
 		let (judge, reach) = built?;
-		let selection = SelectionSource {
+		let mut selection = SelectionSource {
 			cache: &self.cache,
 			global_exclude: &self.exclude,
 			origin,
@@ -113,6 +115,13 @@ impl CheckBuilder<'_> {
 		.find(table)?;
 		let stage = stage(table, &value, &origin, &judge, &selection.unit)?;
 		let kind = tuned(judge, table, &value, &selection.unit)?;
+		JudgedFolder {
+			folder_set: &folder_set,
+			source,
+			unit: &selection.unit,
+		}
+		.mark_idle(&kind, &mut selection.glob_list)
+		.map_err(|cause| table.place.error(cause))?;
 		Ok(Some(self.assembled(
 			table.name,
 			&value,
@@ -122,11 +131,11 @@ impl CheckBuilder<'_> {
 		)))
 	}
 
-	fn folder_set(
-		&self,
-		value: &CheckValue,
-		origin: &Origin<'_>,
-	) -> Result<BTreeSet<PathBuf>, String> {
+	const fn folder_source<'call>(
+		&'call self,
+		value: &'call CheckValue,
+		origin: &Origin<'call>,
+	) -> FolderSource<'call> {
 		FolderSource {
 			cache: &self.cache,
 			global_exclude: &self.exclude,
@@ -134,7 +143,6 @@ impl CheckBuilder<'_> {
 			project: &self.project,
 			value,
 		}
-		.folder_set()
 	}
 
 	fn kind(

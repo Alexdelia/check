@@ -151,7 +151,7 @@ input = ["treefmt.toml"]
 | `hint` | text below a failure |
 | `input` | needed with `file` or `format`: the files the command reads beside its own, `[]` for none; with `marker`: those it reads. Without these keys what a command reads is traced by itself, and `input` names files that count too. `"!log/"` never counts, even when read, except the configuration of a preset and a file the command names, `"!~/.cache/app/"` the same below the home; alone: every other file counts, a preset keeps its own |
 | `lane` | checks of 1 lane never run at the same time |
-| `marker` | 1 run per folder that holds a file of this name; `exclude` of the same check takes folders away, and with `parser` and `finding_exit` what is found in them |
+| `marker` | 1 run per folder that holds a file of this name; `exclude` of the same check takes whole folders away |
 | `network` | the result depends on the outside world, `--offline` leaves it out |
 | `parser` | how findings are read: a tool, `gcc` for `path:line: text`, `github`, `json`, `sarif`, or `{ pattern = ".." }`; `raw` reads none |
 | `pass_env` | variables let through from the caller, by name or pattern |
@@ -209,7 +209,7 @@ A check with `enable = false` stays in `check list` and counts as `SKIP`; `--ski
 
 `hadolint`, `statix`, `taplo-format`, `yamlfmt` and `yamllint` start in the outermost folder above a file that holds their configuration, `one/.yamllint` for `one/deep/a.yaml`: relative paths in it count from there. Without one, and when `config`, `argument` or `env` names a configuration or another path of the repository, they start in the root. `directory` decides instead.
 
-A check with `marker` passes although its tool failed when each line of the output is a finding in a file its own `exclude` names, or a sum of them, and the exit code is one of `finding_exit`; 1 warning says how many, each time. Any other line, such as `cannot read src/b.py`, fails; so does a JSON document without a finding, one that lists a file as crashed or not read, a SARIF report that says it is not complete, and a file outside of the repository. `exclude` takes a folder away when it names the folder, or all in it, and gives no file of it back with `!`: `["*.lock"]` takes none. A file given back keeps the nearest folder with the marker, not those further out. The presets `test` and `coverage` take no `marker`: write 1 check per folder, with `directory`. One that takes every folder away is a warning.
+`exclude` on a check with `marker` takes whole folders away, nothing else: what lies in a judged folder is judged by the tool, a red tool is red, and `--fix` repairs all of it. Exclude such a file in the configuration of the tool: an entry of `exclude` that takes no folder away is a warning. An entry takes a folder away when it names the folder, or all in it, and gives no file of it back with `!`; `["*.lock"]` takes none. A file given back keeps the nearest folder with the marker, not those further out. The presets `test` and `coverage` take no `marker`: write 1 check per folder, with `directory`. An `exclude` that takes every folder away is a warning.
 
 A warning of `yamllint` passes: `warning_fails = true`, or `argument = ["--strict"]`, makes it fail.
 

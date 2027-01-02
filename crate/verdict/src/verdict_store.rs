@@ -86,14 +86,6 @@ impl VerdictStore {
 			.and_then(|byte_list| serde_json::from_slice(byte_list).ok()))
 	}
 
-	pub fn left_out_set(&self, unit_list: &[Key], now: Timestamp) -> io::Result<BTreeSet<Key>> {
-		let mut finding_set = BTreeSet::new();
-		for unit in unit_list {
-			finding_set.extend(stored_left_out(&self.store, unit, now)?.unwrap_or_default());
-		}
-		Ok(finding_set)
-	}
-
 	pub fn memory(&self, identity: &Key, limit: Option<Duration>) -> io::Result<CheckMemory> {
 		self.store
 			.ledger(identity)
@@ -128,13 +120,4 @@ impl VerdictStore {
 	pub const fn store(&self) -> &Store {
 		&self.store
 	}
-}
-
-pub(crate) fn stored_left_out(
-	store: &Store,
-	unit: &Key,
-	now: Timestamp,
-) -> io::Result<Option<BTreeSet<Key>>> {
-	let found = store.value(&unit_key::left_out(unit), now)?;
-	Ok(found.and_then(|byte_list| serde_json::from_slice(&byte_list).ok()))
 }

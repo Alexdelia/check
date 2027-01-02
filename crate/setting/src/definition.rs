@@ -2,6 +2,8 @@ use std::fmt::{self, Debug, Display, Formatter};
 
 use crate::{Check, DirectoryRule, FileRule, PathRegex, UnitRule};
 
+const TAKES_FOLDER: &str = "takes whole folders away";
+
 #[derive(Clone, Copy)]
 struct Canonical<'value>(&'value dyn Debug);
 
@@ -40,6 +42,9 @@ impl Display for Definition<'_> {
 			if check.unit == UnitRule::File {
 				field_list.push(("folder", &check.folder_set));
 			}
+		}
+		if matches!(check.unit, UnitRule::Directory(_)) && !check.own_exclude.is_empty() {
+			field_list.push(("exclude", &TAKES_FOLDER));
 		}
 		for (key, value) in field_list {
 			writeln!(f, "{key} = {text}", text = Canonical(value))?;

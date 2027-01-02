@@ -9,8 +9,6 @@ mod dev_shell;
 #[cfg(test)]
 mod document;
 #[cfg(test)]
-mod excluded_finding;
-#[cfg(test)]
 mod file_name;
 #[cfg(test)]
 mod finished_unit;
@@ -40,6 +38,8 @@ mod index_change;
 mod interrupt;
 #[cfg(test)]
 mod judged_copy;
+#[cfg(test)]
+mod judged_folder;
 #[cfg(test)]
 mod kept_byte;
 #[cfg(test)]

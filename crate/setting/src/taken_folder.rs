@@ -38,10 +38,12 @@ pub(crate) fn taken_folder_set<'project>(
 	taken_set
 }
 
+pub(crate) fn invented_list(folder: &Path) -> [PathBuf; 2] {
+	INVENTED_NAME_LIST.map(|name| folder.join(name))
+}
+
 pub(crate) fn takes_any_name(folder: &Path, takes: impl Fn(&Path) -> bool) -> bool {
-	INVENTED_NAME_LIST
-		.iter()
-		.all(|name| takes(&folder.join(name)))
+	invented_list(folder).iter().all(|path| takes(path))
 }
 
 fn judging_folder_list<'path>(

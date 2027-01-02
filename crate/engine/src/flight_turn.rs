@@ -4,9 +4,8 @@ use std::time::Duration;
 
 use capture::LocalFuture;
 use once::{Flight, FlightHolder, FlightLead, FlightRun, Key};
-use verdict::Remark;
 
-use crate::check_end::{CheckEnd, Warning};
+use crate::check_end::CheckEnd;
 use crate::check_job::CheckJob;
 use crate::leader_start::LeaderStart;
 use crate::stored::{Recalled, recalled};
@@ -128,19 +127,10 @@ fn stored_end<'call>(job: &'call CheckJob<'call>) -> LocalFuture<'call, Option<C
 		let now = job.run.session.clock().now();
 		match recalled(job.run.opened, job.planned, now).await {
 			Recalled::Failed(failure_list) => Some(CheckEnd::stored(&failure_list)),
-			Recalled::Passed(count) => Some(stored_pass(&job.planned.check.name, count)),
+			Recalled::Passed => Some(CheckEnd::stored(&[])),
 			Recalled::Unknown => None,
 		}
 	})
-}
-
-fn stored_pass(name: &str, left_out: usize) -> CheckEnd {
-	let mut end = CheckEnd::stored(&[]);
-	if left_out > 0 {
-		end.warning_list
-			.push(Warning::from(&Remark::left_out(name, left_out)));
-	}
-	end
 }
 
 fn holder_text(holder: Option<&FlightHolder>) -> String {

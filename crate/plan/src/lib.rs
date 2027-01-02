@@ -111,7 +111,6 @@ mod selection_memory_test;
 mod started_call;
 #[cfg(test)]
 mod started_call_test;
-mod stored_left_out;
 mod stored_record;
 mod submodule_text;
 #[cfg(test)]

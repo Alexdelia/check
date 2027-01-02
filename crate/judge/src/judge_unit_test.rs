@@ -1,8 +1,9 @@
 use std::path::{Path, PathBuf};
 
-use capture::{Call, StepEnd};
+use capture::Call;
+use finding::Parser;
 use setting::CommandGroup;
-use verdict::{JudgeEnd, Judgment, Subject};
+use verdict::{JudgeEnd, Subject};
 
 use crate::test_support::{
 	Bench, FakeTool, check_of, failed_name_list, file_list_of, passed_name_list, ran,
@@ -38,10 +39,6 @@ fn unit(argv: &[&str], folder_list: &[&str]) -> Bench {
 	bench.check = check_of(EXCLUDED);
 	bench.command.finding_exit_list = vec![1_i32];
 	folder_set(bench, folder_list)
-}
-
-fn judged(answer: fn() -> StepEnd) -> Judgment {
-	unit(&["tool"], &["one"]).judge(&FakeTool::new(|_| answer()))
 }
 
 #[test]
@@ -132,70 +129,19 @@ fn names_that_fit_no_command_line_are_never_split() {
 }
 
 #[test]
-fn finding_in_an_excluded_file_is_a_number() {
-	let mut bench = unit(&["tool"], &[""]);
-	for name in ["gen/a", "gen/b"] {
-		bench.write(name, "");
-	}
-	bench.project_list = ["gen/a", "gen/b"].map(PathBuf::from).to_vec();
-	let tool = FakeTool::new(|_| ran(1, "gen/a:1: error: bad\ngen/b:2: error: bad\n"));
-	let judgment = bench.judge(&tool);
-	assert_eq!(failed_name_list(&judgment), [""; 0]);
-	assert_eq!(judgment.end, JudgeEnd::Judged);
-	assert_eq!(
-		judgment.remark_list[0].message,
-		"tool: 2 findings in files that 'exclude' takes away"
-	);
-	bench.check = check_of(&EXCLUDED.replace("gen/", "other/"));
-	bench.check.folder_set = [PathBuf::new()].into();
-	assert_ne!(bench.judge(&tool).failed_list, []);
-}
-
-#[test]
-fn finding_beside_excluded_ones_fails() {
-	let bench = unit(&["tool"], &[""]);
-	bench.write("gen/a", "");
-	for output in [
-		"gen/a:1: error: bad\nsrc/b:2: error: bad\n",
-		"src/b:2: error: bad\n",
-	] {
-		let judgment = bench.judge(&FakeTool::new(|_| ran(1, output)));
-		assert_eq!(judgment.failed_list.len(), 1, "{output}");
-		assert_eq!(judgment.failed_list[0].failure.finding_list.len(), 1);
-	}
-}
-
-#[test]
-fn failure_without_a_finding_stays_a_failure() {
-	assert_eq!(judged(|| ran(1, "")).failed_list.len(), 1);
-	assert_eq!(
-		judged(|| ran(1, "cannot read the plugin\n"))
-			.failed_list
-			.len(),
-		1
-	);
-	assert_eq!(judged(|| ran(0, "")).failed_list.len(), 0);
-}
-
-#[test]
-fn excluded_finding_that_2_units_tell_counts_once() {
-	let bench = unit(&["tool"], &["one", "one/deep"]);
-	for name in ["one/gen/a", "one/deep/gen/b"] {
-		bench.write(name, "");
-	}
-	let judgment = bench.judge(&FakeTool::new(|call| {
-		if call.directory().ends_with("deep") {
-			ran(1, "gen/b:2: error: bad\n")
+fn red_tool_is_red_whatever_exclude_names() {
+	let mut bench = unit(&["tool"], &["one", "two"]);
+	bench.write("one/gen/a", "");
+	bench.command.parser = Parser::Gcc;
+	let tool = FakeTool::new(|call| {
+		if call.directory().ends_with("one") {
+			ran(1, "gen/a:1: error: bad\n")
 		} else {
-			ran(
-				1,
-				"gen/a:1: error: bad\ndeep/gen/b:2: error: bad\ndeep/gen/b:2: error: worse\n",
-			)
+			ran(0, "")
 		}
-	}));
-	assert_eq!(passed_name_list(&judgment), ["one", "one/deep"]);
-	assert_eq!(
-		judgment.remark_list[0].message,
-		"tool: 3 findings in files that 'exclude' takes away"
-	);
+	});
+	let judgment = bench.judge(&tool);
+	assert_eq!(failed_name_list(&judgment), ["one"]);
+	assert_eq!(passed_name_list(&judgment), ["two"]);
+	assert_eq!(judgment.remark_list, []);
 }

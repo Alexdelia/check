@@ -196,6 +196,21 @@ fn list_a_negation_belongs_to_changes_it() {
 }
 
 #[test]
+fn exclude_by_folder_is_part_of_it() {
+	let folder = "[check.x]\ncommand = [\"x\"]\nmarker = \"a\"\n";
+	let line = "exclude = \"takes whole folders away\"\n";
+	for (setting, expected) in [
+		(format!("{folder}exclude = [\"b\"]\n"), true),
+		(format!("{folder}exclude = [{{ regex = 'b' }}]\n"), true),
+		(format!("exclude = [\"b\"]\n{folder}"), false),
+		(format!("{SAMPLE}exclude = [\"b\"]\n"), false),
+	] {
+		let definition = only_check(&setting).definition();
+		assert_eq!(definition.contains(line), expected, "{setting}");
+	}
+}
+
+#[test]
 fn text() {
 	insta::assert_snapshot!(only_check(SAMPLE).definition());
 }

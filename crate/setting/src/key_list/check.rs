@@ -168,7 +168,7 @@ pub(super) const LIST: &[Key] = &[
 			Subject::PresetFolder,
 		]),
 		ValueKind::Marker,
-		"1 run per folder that holds a file of this name; `exclude` of the same check takes folders away, and with `parser` and `finding_exit` what is found in them",
+		"1 run per folder that holds a file of this name; `exclude` of the same check takes whole folders away",
 	),
 	key(
 		"network",

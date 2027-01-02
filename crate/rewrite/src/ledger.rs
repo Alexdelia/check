@@ -1,4 +1,3 @@
-use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -81,7 +80,6 @@ impl Ledger {
 				text: self.text(),
 				end: self.end,
 				failed_list: self.failed_list,
-				left_out_map: BTreeMap::new(),
 				note: None,
 				passed_list: self.passed_list,
 				remark_list: Vec::new(),
@@ -134,10 +132,7 @@ impl Ledger {
 		let untold_list = failed_list
 			.cloned()
 			.map(UnitEnd::Failed)
-			.chain(passed_list.cloned().map(|subject| UnitEnd::Passed {
-				left_out_set: BTreeSet::new(),
-				subject,
-			}))
+			.chain(passed_list.cloned().map(UnitEnd::Passed))
 			.collect();
 		self.told_failed = self.failed_list.len();
 		self.told_passed = self.passed_list.len();

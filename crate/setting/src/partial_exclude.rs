@@ -30,6 +30,10 @@ impl PartialExclude {
 		self.takes(&PathView::new(path))
 	}
 
+	pub(crate) const fn is_empty(&self) -> bool {
+		self.pattern_list.is_empty() && self.regex_list.is_empty()
+	}
+
 	pub(crate) fn is_plain(&self) -> bool {
 		self.regex_list.is_empty() && !self.pattern_list.iter().any(|text| is_negated(text))
 	}

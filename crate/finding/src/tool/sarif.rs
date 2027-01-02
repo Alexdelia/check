@@ -4,13 +4,12 @@ use crate::byte_text;
 use crate::replacement::{self, Replacement};
 use crate::report::Report;
 use crate::tool::sarif_document::{
-	Fix, Invocation, Message, Notification, Region, Rule, Run, Sarif, SarifResult,
+	Fix, Invocation, Message, Region, Rule, Run, Sarif, SarifResult,
 };
 use crate::tool::{Output, json, sarif_location};
 use crate::uri::{decoded, file_path};
 use crate::{Finding, Parsed, Severity};
 
-const HARMLESS_LEVEL_LIST: [&str; 2] = ["none", "note"];
 const INCOMPLETE: &str = "the tool says that it did not complete";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,15 +119,6 @@ impl<'run> Reader<'run> {
 	}
 }
 
-pub(crate) fn incomplete_reason(document: &Sarif) -> Option<&str> {
-	document.runs.iter().find_map(|run| {
-		run.invocations
-			.iter()
-			.find_map(stop_reason)
-			.or_else(|| run.results.is_none().then_some(INCOMPLETE))
-	})
-}
-
 pub(crate) fn parse(output: Output<'_>) -> Parsed {
 	json::parse(output, |report, document: Sarif| {
 		read(&document, Address::Uri, report);
@@ -188,15 +178,12 @@ fn message(message: &Message, rule: Option<&Rule>) -> String {
 	template.map_or_else(String::new, |text| filled(text, &message.arguments))
 }
 
-fn notification_iter(invocation: &Invocation) -> impl Iterator<Item = &Notification> {
-	invocation
+fn read_invocation(invocation: &Invocation, report: &mut Report) {
+	for notification in invocation
 		.tool_configuration_notifications
 		.iter()
 		.chain(&invocation.tool_execution_notifications)
-}
-
-fn read_invocation(invocation: &Invocation, report: &mut Report) {
-	for notification in notification_iter(invocation) {
+	{
 		let content = notification.message.content();
 		if notification.level.as_deref() == Some("error") {
 			report.refuse(content.unwrap_or(INCOMPLETE));
@@ -219,14 +206,4 @@ fn severity(result: &SarifResult, rule: Option<&Rule>) -> Severity {
 fn is_same_file(uri: &str, path: Option<&Path>) -> bool {
 	let fixed = file_path(uri).unwrap_or_else(|| byte_text::path(&decoded(uri)));
 	path.is_some_and(|known| known.ends_with(&fixed))
-}
-
-fn stop_reason(invocation: &Invocation) -> Option<&str> {
-	notification_iter(invocation)
-		.find(|notification| {
-			let level = notification.level.as_deref();
-			!level.is_some_and(|word| HARMLESS_LEVEL_LIST.contains(&word))
-		})
-		.map(|notification| notification.message.content().unwrap_or(INCOMPLETE))
-		.or_else(|| (invocation.execution_successful == Some(false)).then_some(INCOMPLETE))
 }

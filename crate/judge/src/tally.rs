@@ -2,7 +2,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use verdict::{FailedUnit, JudgeProgress, Subject, UnitEnd};
 
-use crate::excluded_finding::ExcludedTally;
 use crate::finding_rule::FindingRule;
 use crate::unit_failure::UnitFailure;
 
@@ -75,20 +74,12 @@ impl Tally {
 		}
 	}
 
-	pub(crate) fn settled(
-		&self,
-		subject: &Subject,
-		rule: FindingRule,
-		left_out: &ExcludedTally,
-	) -> Option<UnitEnd> {
+	pub(crate) fn settled(&self, subject: &Subject, rule: FindingRule) -> Option<UnitEnd> {
 		if self.decided_map.get(subject) != Some(&self.variant_count) {
 			return None;
 		}
 		Some(self.failure_map.get(subject).map_or_else(
-			|| UnitEnd::Passed {
-				left_out_set: left_out.of(subject),
-				subject: subject.clone(),
-			},
+			|| UnitEnd::Passed(subject.clone()),
 			|failure| UnitEnd::Failed(failure.clone().unit(subject.clone(), rule)),
 		))
 	}

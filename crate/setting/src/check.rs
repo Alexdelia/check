@@ -44,6 +44,7 @@ pub struct OwnGlob {
 	pub pattern: String,
 	pub place: String,
 	pub rule: FileRule,
+	pub takes_no_folder: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

@@ -131,10 +131,8 @@ impl<'run> ToolRun<'run> {
 				word.text().to_string_lossy().into_owned()
 			});
 			let outcome = EndedCall {
-				check: self.request.check,
 				command: self.request.command,
 				directory,
-				is_unit: matches!(target, Target::Directory(_)),
 				place: &place,
 				program: &program,
 				project_file: self.request.project_file,

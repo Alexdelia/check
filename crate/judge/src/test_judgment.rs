@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -53,7 +52,6 @@ impl TestJudgment {
 			judgment: Judgment {
 				end: JudgeEnd::Judged,
 				failed_list,
-				left_out_map: BTreeMap::new(),
 				note,
 				passed_list,
 				remark_list: Vec::new(),

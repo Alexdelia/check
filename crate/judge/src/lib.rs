@@ -17,11 +17,6 @@ mod call_place;
 mod call_text;
 mod command_request;
 mod end_rank;
-mod excluded_finding;
-#[cfg(test)]
-mod excluded_finding_test;
-#[cfg(test)]
-mod excluded_report_test;
 mod exit_rule;
 mod file_argument;
 mod finding_rule;
