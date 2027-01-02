@@ -83,7 +83,6 @@ impl PartCall {
 				Finding::Seen(path, stamp) => {
 					log.first_used(path.clone(), FirstUse::of_file(*stamp), self.line);
 				}
-				Finding::Socket { is_own, name } => log.name_socket(*is_own, name.clone()),
 				Finding::Unseen(unseen) => log.unseen(unseen.clone()),
 				Finding::Changed(_)
 				| Finding::Document(_)

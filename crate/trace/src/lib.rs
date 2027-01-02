@@ -103,6 +103,7 @@ mod run_log;
 #[cfg(test)]
 mod side_call_test;
 mod socket;
+mod socket_key;
 #[cfg(test)]
 mod socket_test;
 mod stamp_form;

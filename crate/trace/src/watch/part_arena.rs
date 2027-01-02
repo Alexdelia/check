@@ -4,6 +4,7 @@ use std::mem;
 use std::sync::Arc;
 
 use crate::part_log::PartLog;
+use crate::socket_key::SocketKey;
 use crate::watch::image_trail::Image;
 use crate::watch::program::Program;
 
@@ -156,17 +157,17 @@ impl PartArena {
 		}
 	}
 
-	pub(crate) fn socket_set_known_to(&self, id: PartId) -> BTreeSet<Vec<u8>> {
-		let has_daemon = self
+	pub(crate) fn socket_set_known_to(&self, id: PartId) -> BTreeSet<SocketKey> {
+		let has_visited = self
 			.entry(id)
-			.is_some_and(|entry| entry.log.run_log().has_daemon());
-		if !has_daemon {
+			.is_some_and(|entry| entry.log.run_log().has_visited());
+		if !has_visited {
 			return BTreeSet::new();
 		}
 		iter::successors(self.entry(id), |entry| {
 			self.entry(self.home(entry.before.or(entry.parent)?))
 		})
-		.flat_map(|entry| entry.log.run_log().own_socket_set())
+		.flat_map(|entry| entry.log.run_log().own_key_set())
 		.cloned()
 		.collect()
 	}

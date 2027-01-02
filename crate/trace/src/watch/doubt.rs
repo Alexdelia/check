@@ -3,6 +3,7 @@ use std::mem;
 use tree::Stamp;
 
 use crate::action::Action;
+use crate::socket_key::SocketKey;
 use crate::watch::listening::Door;
 use crate::watch::part_arena::PartId;
 use crate::watch::process_state::{Underway, is_alive, may_be_under_way};
@@ -37,11 +38,33 @@ pub(crate) struct Settled {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Sign {
+	Bound(Vec<u8>),
 	Changed { before: Stamp, path: Vec<u8> },
 	Gone { before: Stamp, path: Vec<u8> },
 	Linked(Vec<u8>),
 	Made(Vec<u8>),
 	Opened(Door),
+}
+
+impl Doubt {
+	fn settled(&self, is_last_look: bool) -> Option<Vec<Action>> {
+		if let Sign::Opened(door) = &self.sign {
+			return is_last_look.then(|| {
+				let mut action_list = door.action_list(&door.behind());
+				action_list.extend(self.otherwise.iter().cloned());
+				action_list
+			});
+		}
+		if !self.sign.is_seen() {
+			return is_last_look.then(|| self.otherwise.clone());
+		}
+		let mut action_list = self.done.clone();
+		if let Sign::Bound(path) = &self.sign {
+			let made = stamp_at(path);
+			action_list.extend(made.map(|stamp| Action::own(SocketKey::of_file(&stamp))));
+		}
+		Some(action_list)
+	}
 }
 
 impl DoubtList {
@@ -57,19 +80,15 @@ impl DoubtList {
 	fn close(&mut self, is_over: impl Fn(&Open) -> bool) -> Vec<Settled> {
 		let mut settled_list = Vec::new();
 		for open in mem::take(&mut self.0) {
-			let action_list = if open.doubt.sign.is_seen() {
-				open.doubt.done
-			} else if is_over(&open) {
-				open.doubt.otherwise
-			} else {
-				self.0.push(open);
-				continue;
-			};
-			settled_list.push(Settled {
-				action_list,
-				line: open.line,
-				part_list: open.part_list,
-			});
+			let is_last_look = is_over(&open);
+			match open.doubt.settled(is_last_look) {
+				Some(action_list) => settled_list.push(Settled {
+					action_list,
+					line: open.line,
+					part_list: open.part_list,
+				}),
+				None => self.0.push(open),
+			}
 		}
 		settled_list
 	}
@@ -115,7 +134,7 @@ impl DoubtList {
 
 	pub(crate) fn postpone(&mut self, line: u64) {
 		for open in &mut self.0 {
-			if !matches!(open.doubt.sign, Sign::Made(_)) {
+			if !matches!(open.doubt.sign, Sign::Bound(_) | Sign::Made(_)) {
 				open.line = line;
 			}
 		}
@@ -129,8 +148,8 @@ impl Sign {
 			Self::Gone { before, path } => {
 				!stamp_at(path).is_some_and(|now| now.is_same_file(before))
 			}
-			Self::Linked(path) | Self::Made(path) => stamp_at(path).is_some(),
-			Self::Opened(door) => !door.has_nobody_behind(),
+			Self::Bound(path) | Self::Linked(path) | Self::Made(path) => stamp_at(path).is_some(),
+			Self::Opened(_) => false,
 		}
 	}
 }

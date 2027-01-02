@@ -19,9 +19,26 @@ const WORD: u32 = 4;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Condition {
 	Always,
-	Unless { argument: usize, value: u32 },
-	UnlessNull { argument: usize },
-	When { argument: usize, value: u32 },
+	To {
+		address: usize,
+		argument: usize,
+		value_list: &'static [u32],
+	},
+	Unless {
+		argument: usize,
+		value: u32,
+	},
+	UnlessNull {
+		argument: usize,
+	},
+	UnlessOneOf {
+		argument: usize,
+		value_list: &'static [u32],
+	},
+	WhenOneOf {
+		argument: usize,
+		value_list: &'static [u32],
+	},
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -67,26 +84,29 @@ impl Condition {
 	fn code(self) -> Vec<sock_filter> {
 		match self {
 			Self::Always => vec![NOTIFY],
+			Self::To {
+				address,
+				argument,
+				value_list,
+			} => null_test(address, [ALLOW, step(JUMP, 0)])
+				.into_iter()
+				.chain(one_of(argument, value_list, [NOTIFY, ALLOW]))
+				.collect(),
 			Self::Unless { argument, value } => vec![
 				step(LOAD, low_word(argument)),
 				jump(IF_EQUAL, value, 1, 0),
 				NOTIFY,
 				ALLOW,
 			],
-			Self::UnlessNull { argument } => vec![
-				step(LOAD, low_word(argument)),
-				jump(IF_EQUAL, 0, 0, 2),
-				step(LOAD, low_word(argument).saturating_add(WORD)),
-				jump(IF_EQUAL, 0, 1, 0),
-				NOTIFY,
-				ALLOW,
-			],
-			Self::When { argument, value } => vec![
-				step(LOAD, low_word(argument)),
-				jump(IF_EQUAL, value, 0, 1),
-				NOTIFY,
-				ALLOW,
-			],
+			Self::UnlessNull { argument } => null_test(argument, [ALLOW, NOTIFY]),
+			Self::UnlessOneOf {
+				argument,
+				value_list,
+			} => one_of(argument, value_list, [ALLOW, NOTIFY]),
+			Self::WhenOneOf {
+				argument,
+				value_list,
+			} => one_of(argument, value_list, [NOTIFY, ALLOW]),
 		}
 	}
 }
@@ -113,6 +133,36 @@ fn low_word(argument: usize) -> u32 {
 		.saturating_mul(size_of::<u64>())
 		.saturating_add(FIRST_ARGUMENT);
 	u32::try_from(offset).unwrap_or(u32::MAX)
+}
+
+fn null_test(argument: usize, [when_null, otherwise]: [sock_filter; 2]) -> Vec<sock_filter> {
+	vec![
+		step(LOAD, low_word(argument)),
+		jump(IF_EQUAL, 0, 0, 3),
+		step(LOAD, low_word(argument).saturating_add(WORD)),
+		jump(IF_EQUAL, 0, 0, 1),
+		when_null,
+		otherwise,
+	]
+}
+
+fn one_of(
+	argument: usize,
+	value_list: &[u32],
+	[when_found, otherwise]: [sock_filter; 2],
+) -> Vec<sock_filter> {
+	let distance_list = (1..=value_list.len())
+		.rev()
+		.map(|left| u8::try_from(left).unwrap_or(u8::MAX));
+	iter::once(step(LOAD, low_word(argument)))
+		.chain(
+			value_list
+				.iter()
+				.zip(distance_list)
+				.map(|(value, distance)| jump(IF_EQUAL, *value, distance, 0)),
+		)
+		.chain([otherwise, when_found])
+		.collect()
 }
 
 fn search(rule_list: &[Rule]) -> Vec<sock_filter> {

@@ -1,17 +1,21 @@
 use std::io;
+use std::net::SocketAddr;
 
 use launcher::Post;
 
 use crate::action::{Action, ActionKind};
 use crate::path_use::Moment;
+use crate::socket_key::SocketKey;
 use crate::unseen::Unseen;
 use crate::watch::address::Address;
 use crate::watch::caller::{Caller, number};
+use crate::watch::caller_socket::{protocol_behind, socket_behind, socket_link};
 use crate::watch::doubt::{Doubt, Sign};
 use crate::watch::finding::Finding;
 use crate::watch::handed_over::handed_over;
-use crate::watch::listening::{Door, is_in_own_network};
+use crate::watch::listening::{Behind, Door, is_in_own_network};
 use crate::watch::look_deed::looked_at;
+use crate::watch::protocol::Protocol;
 use crate::watch::sight::Sight;
 
 const LONGEST_ADDRESS: u64 = 128;
@@ -24,9 +28,7 @@ const SOCKET_SEND_TO: u64 = 11;
 
 pub(crate) fn bound(caller: &mut Caller<'_>) -> io::Result<()> {
 	match address(caller, caller.argument(1), caller.argument(2))? {
-		Address::Abstract(name) if is_free(caller, &Door::Abstract(name.clone())) => {
-			caller.tell(Finding::Socket { is_own: true, name });
-		}
+		Address::Abstract(_) | Address::Internet(_) => claimed(caller),
 		Address::File(text) => {
 			if let Some(target) = caller.target_named(&text)?
 				&& target.sight == Sight::Missing
@@ -34,28 +36,31 @@ pub(crate) fn bound(caller: &mut Caller<'_>) -> io::Result<()> {
 				caller.tell(Finding::Doubt(Doubt {
 					done: vec![Action::new(ActionKind::Bind, target.path.clone())],
 					otherwise: vec![Action::note(target.path.clone(), Moment::Absent, true)],
-					sign: Sign::Made(target.path),
+					sign: Sign::Bound(target.path),
 				}));
 			}
 		}
-		Address::Abstract(_) | Address::Internet(_) | Address::Local | Address::Other(_) => {}
+		Address::Local | Address::Other(_) => {}
 	}
 	Ok(())
 }
 
 pub(crate) fn called(caller: &mut Caller<'_>, at: u64, length: u64) -> io::Result<()> {
 	match address(caller, at, length)? {
-		Address::Abstract(name) => knocked(caller, Door::Abstract(name)),
+		Address::Abstract(name) => knocked(caller, &Door::Abstract(name)),
 		Address::File(text) => {
 			if let Some(target) = caller.target_named(&text)? {
-				if target.thing().is_some() || target.sight == Sight::Refused {
+				if let Some(thing) = target.thing() {
+					let socket = SocketKey::of_file(&thing.stamp);
+					caller.tell(Finding::Done(Action::visit(target.path, socket)));
+				} else if target.sight == Sight::Refused {
 					caller.tell(Finding::Done(Action::new(ActionKind::Connect, target.path)));
 				} else {
 					looked_at(caller, &target, true);
 				}
 			}
 		}
-		Address::Internet(address) => knocked(caller, Door::Internet(address)),
+		Address::Internet(address) => knocked_at_port(caller, address),
 		Address::Local => {}
 		Address::Other(family) => caller.tell(Finding::Unseen(Unseen::Network(format!(
 			"address family {family}"
@@ -108,21 +113,47 @@ fn address(caller: &mut Caller<'_>, at: u64, length: u64) -> io::Result<Address>
 	caller.byte_list(at, size).map(|found| Address::of(&found))
 }
 
-fn is_free(caller: &Caller<'_>, door: &Door) -> bool {
-	is_in_own_network(caller.thread) && door.has_nobody_behind()
+fn claimed(caller: &mut Caller<'_>) {
+	let socket = socket_behind(&socket_link(caller.thread, caller.argument(0)));
+	if let Some(number) = socket.filter(|known| !caller.handed_in.contains(known)) {
+		caller.tell(Finding::Done(Action::own(SocketKey::of_number(number))));
+	}
 }
 
-fn knocked(caller: &mut Caller<'_>, door: Door) {
-	let name = door.name();
-	let reached = Action::new(ActionKind::Reach, name.clone());
-	if is_free(caller, &door) {
-		caller.tell(Finding::Doubt(Doubt {
-			done: vec![reached],
-			otherwise: vec![Action::new(ActionKind::Refuse, name)],
-			sign: Sign::Opened(door),
-		}));
+fn knocked(caller: &mut Caller<'_>, door: &Door) {
+	let behind = if is_in_own_network(caller.thread) {
+		door.behind()
 	} else {
-		caller.tell(Finding::Done(reached));
+		Behind::Unknown
+	};
+	for action in door.action_list(&behind) {
+		caller.tell(Finding::Done(action));
+	}
+	let otherwise = match behind {
+		Behind::Nobody => vec![Action::new(ActionKind::Refuse, door.name())],
+		Behind::Somebody(_) => Vec::new(),
+		Behind::Unknown => return,
+	};
+	caller.tell(Finding::Doubt(Doubt {
+		done: Vec::new(),
+		otherwise,
+		sign: Sign::Opened(door.clone()),
+	}));
+}
+
+fn knocked_at_port(caller: &mut Caller<'_>, address: SocketAddr) {
+	let link = socket_link(caller.thread, caller.argument(0));
+	match protocol_behind(&link) {
+		Some(protocol) => {
+			if protocol == Protocol::Datagram {
+				claimed(caller);
+			}
+			knocked(caller, &Door::Internet(address, protocol));
+		}
+		None => caller.tell(Finding::Done(Action::new(
+			ActionKind::Reach,
+			address.to_string().into_bytes(),
+		))),
 	}
 }
 

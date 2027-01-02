@@ -1,4 +1,6 @@
 use std::ffi::OsStr;
+use std::fs;
+use std::os::fd::AsRawFd as _;
 use std::os::linux::net::SocketAddrExt as _;
 use std::os::unix::net::{SocketAddr as SocketAddrUnix, UnixListener};
 use std::process;
@@ -9,37 +11,34 @@ use rustix::net::{
 };
 
 use crate::Refused;
-use crate::watch::listening::{Door, has_port, has_socket, refuses};
+use crate::watch::caller_socket::{protocol_behind, socket_behind};
+use crate::watch::listening::{Behind, Door, listening_list, refuses};
+use crate::watch::port_question::asked_holder_list;
+use crate::watch::port_table::read_holder_list;
+use crate::watch::protocol::Protocol;
 
-const TCP: &str = "  sl  local_address rem_address   st tx_queue
-   0: 0100007F:0277 00000000:0000 0A 00000000:00000000
-   1: 0100007F:1F90 0100007F:0277 01 00000000:00000000
-";
 const UNIX: &[u8] = b"Num RefCount Protocol Flags Type St Inode Path
 0000000000000000: 00000002 00000000 00010000 0001 01 11 @a@b
+0000000000000000: 00000002 00000000 00000000 0001 03 13 @a@b
+0000000000000000: 00000002 00000000 00000000 0002 01 14 @post
 0000000000000000: 00000002 00000000 00010000 0001 01 12 /run/a
 ";
 
 #[test]
-fn only_a_port_that_listens_is_open() {
-	assert!(has_port(TCP, Some("0A"), 0x0277));
-	assert!(!has_port(TCP, Some("0A"), 0x1f90));
-	assert!(has_port(TCP, None, 0x1f90));
-	assert!(!has_port(TCP, None, 1));
-}
-
-#[test]
 fn abstract_socket_is_found_by_its_whole_name() {
-	assert!(has_socket(UNIX, b"@a\0b"));
-	assert!(!has_socket(UNIX, b"@a"));
-	assert!(!has_socket(UNIX, b"@b"));
-	assert!(has_socket(UNIX, b"@cannot be\nfound"));
+	assert_eq!(listening_list(UNIX, b"@a\0b"), [11]);
+	assert_eq!(listening_list(UNIX, b"@a"), Vec::<u64>::new());
+	assert_eq!(listening_list(UNIX, b"@b"), Vec::<u64>::new());
+	assert_eq!(listening_list(UNIX, b"@post"), [14]);
+	let unreadable = Door::Abstract(b"@cannot be\nfound".to_vec());
+	assert_eq!(unreadable.behind(), Behind::Unknown);
 }
 
 #[test]
 fn door_of_another_machine_is_never_known_to_be_free() {
 	for address in ["192.0.2.1:1", "[2001:db8::1]:1"] {
-		assert!(!Door::Internet(address.parse().unwrap()).has_nobody_behind());
+		let door = Door::Internet(address.parse().unwrap(), Protocol::Stream);
+		assert_eq!(door.behind(), Behind::Unknown);
 	}
 }
 
@@ -47,12 +46,41 @@ fn door_of_another_machine_is_never_known_to_be_free() {
 fn abstract_socket_is_free_until_somebody_listens() {
 	let name = format!("check-trace-{number}", number = process::id());
 	let door = Door::Abstract([b"@", name.as_bytes()].concat());
-	assert!(door.has_nobody_behind());
+	assert_eq!(door.behind(), Behind::Nobody);
 	let address = SocketAddrUnix::from_abstract_name(&name).unwrap();
 	let listener = UnixListener::bind_addr(&address).unwrap();
-	assert!(!door.has_nobody_behind());
+	assert!(matches!(door.behind(), Behind::Somebody(list) if list.len() == 1));
 	drop(listener);
-	assert!(door.has_nobody_behind());
+	assert_eq!(door.behind(), Behind::Nobody);
+}
+
+#[test]
+fn socket_behind_a_port_is_the_one_its_holder_has() {
+	for (kind, protocol) in [
+		(SocketType::STREAM, Protocol::Stream),
+		(SocketType::DGRAM, Protocol::Datagram),
+	] {
+		let socket = socket_with(AddressFamily::INET, kind, SocketFlags::CLOEXEC, None).unwrap();
+		bind(&socket, &SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0)).unwrap();
+		if protocol == Protocol::Stream {
+			listen(&socket, 1).unwrap();
+		}
+		let open = SocketAddrV4::try_from(getsockname(&socket).unwrap()).unwrap();
+		let number = socket.as_raw_fd();
+		let link = format!("/proc/self/fd/{number}");
+		assert_eq!(protocol_behind(&link), Some(protocol));
+		let own = socket_behind(&link).unwrap();
+		let door = Door::Internet(open.into(), protocol);
+		assert_eq!(door.behind(), Behind::Somebody(vec![own]));
+		let read = read_holder_list(protocol, open.port()).unwrap();
+		assert_eq!(read.len(), 1);
+		assert_eq!(read[0].socket, own);
+		if let Ok(asked) = asked_holder_list(protocol, open.port()) {
+			assert_eq!(asked, read);
+		} else {
+			assert!(!fs::exists("/sys/module/inet_diag").unwrap());
+		}
+	}
 }
 
 #[test]

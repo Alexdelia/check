@@ -1,17 +1,20 @@
+use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError, RwLock};
 
 use listener::Listener;
 
 use crate::unseen::Unseen;
-use crate::watch::book::{Book, Notes};
+use crate::watch::book::Book;
 use crate::watch::cutter::{Cutter, Undecided};
 use crate::watch::effect::{Effect, effect_of};
 use crate::watch::ending::Ending;
 use crate::watch::finding::Finding;
+use crate::watch::kernel_release::keeps_every_answer;
 use crate::watch::known_look::{KnownLookSet, Look};
 use crate::watch::memory::Memory;
 use crate::watch::noted_call::NotedCall;
+use crate::watch::notes::Notes;
 use crate::watch::pace::Pace;
 use crate::watch::process_state::is_alive;
 use crate::watch::question::Question;
@@ -26,6 +29,7 @@ pub(crate) struct Desk {
 	ending: Ending,
 	execution_count: AtomicU64,
 	gate: RwLock<()>,
+	handed_in: BTreeSet<u64>,
 	known_look_set: KnownLookSet,
 	listener: Listener,
 	pace: Mutex<Pace>,
@@ -55,7 +59,8 @@ impl Desk {
 		memory: &mut Memory,
 		is_blind: bool,
 	) -> Vec<Finding> {
-		let found = question.finding_list(memory, self.cutter.part_view(), is_blind);
+		let found =
+			question.finding_list(memory, self.cutter.part_view(), &self.handed_in, is_blind);
 		if question.is_execution() {
 			let _before = self.execution_count.fetch_add(1, Ordering::Release);
 		}
@@ -75,7 +80,7 @@ impl Desk {
 		if has_ended_early {
 			book.tell_parts(&Unseen::NotFollowed(ENDED_EARLY.to_owned()));
 		}
-		book.into_notes()
+		book.into_notes(self.listener.holds_calls() && keeps_every_answer())
 	}
 
 	fn is_served_beside_others(&self, question: &Question, memory: &mut Memory) -> bool {
@@ -122,6 +127,9 @@ impl Desk {
 			self.book().mark(question.found());
 		} else if question.is_error_text() {
 			self.book().pass(question.found());
+		} else if question.is_about_a_signal() {
+			let news = question.signal_news(memory);
+			self.book().hear_of_a_signal(question.found(), news);
 		} else {
 			return false;
 		}
@@ -159,7 +167,13 @@ impl Desk {
 		!self.listener.holds_calls() && is_alive(question.found().thread)
 	}
 
-	pub(crate) fn new(listener: Listener, ending: Ending, book: Book, cutter: Cutter) -> Self {
+	pub(crate) fn new(
+		listener: Listener,
+		ending: Ending,
+		book: Book,
+		cutter: Cutter,
+		handed_in: BTreeSet<u64>,
+	) -> Self {
 		Self {
 			book: Mutex::new(book),
 			known_look_set: KnownLookSet::new(cutter.part_view().is_some()),
@@ -167,6 +181,7 @@ impl Desk {
 			ending,
 			execution_count: AtomicU64::new(0),
 			gate: RwLock::new(()),
+			handed_in,
 			listener,
 			pace: Mutex::new(Pace::new()),
 		}

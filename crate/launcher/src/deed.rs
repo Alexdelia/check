@@ -2,11 +2,13 @@ use listener::Condition;
 
 use crate::handing_over::HANDING_OVER;
 use crate::place::{Follow, Place};
+use crate::signal_way::SignalWay;
 
 const ADDRESS_OF_SENDTO: usize = 4;
 const DESCRIPTOR_OF_WRITE: usize = 0;
 const FLAG_OF_SENDMSG: usize = 2;
 const OPERATION_OF_PRCTL: usize = 0;
+const PR_SET_PDEATHSIG: u32 = 1;
 const PR_SET_SECCOMP: u32 = 22;
 const STANDARD_ERROR: u32 = 2;
 
@@ -32,11 +34,12 @@ pub enum Deed {
 	NewRoot,
 	NewSession,
 	Open(Place, OpenFlag),
+	ProcessControl,
 	Remove(Place),
 	Rename(Place, Place),
 	Send(Post),
+	Signal(SignalWay),
 	SocketCall,
-	StrictFilter,
 	SymbolicLink(Place, usize),
 	WriteError,
 }
@@ -79,13 +82,14 @@ impl Deed {
 				argument: FLAG_OF_SENDMSG,
 				value: HANDING_OVER.bits(),
 			},
-			Self::StrictFilter => Condition::When {
+			Self::ProcessControl => Condition::WhenOneOf {
 				argument: OPERATION_OF_PRCTL,
-				value: PR_SET_SECCOMP,
+				value_list: &[PR_SET_PDEATHSIG, PR_SET_SECCOMP],
 			},
-			Self::WriteError => Condition::When {
+			Self::Signal(way) => way.condition(),
+			Self::WriteError => Condition::WhenOneOf {
 				argument: DESCRIPTOR_OF_WRITE,
-				value: STANDARD_ERROR,
+				value_list: &[STANDARD_ERROR],
 			},
 			Self::AsyncRing
 			| Self::Bind

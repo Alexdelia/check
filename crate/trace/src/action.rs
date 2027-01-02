@@ -1,6 +1,7 @@
 use crate::byte_path::{is_absolute, joined};
 use crate::path_log::Landing;
 use crate::path_use::Moment;
+use crate::socket_key::SocketKey;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Action {
@@ -15,18 +16,22 @@ pub(crate) enum ActionKind {
 	Connect,
 	Note(Moment, bool),
 	OpenAs,
+	Own,
 	Reach,
 	Refuse,
 	Remove,
 	Rename(Landing),
 	Symlink,
+	Visit,
 }
 
 impl ActionKind {
 	pub(crate) const fn changes(self) -> bool {
 		match self {
 			Self::Bind | Self::Remove | Self::Rename(_) | Self::Symlink => true,
-			Self::Connect | Self::OpenAs | Self::Reach | Self::Refuse => false,
+			Self::Connect | Self::OpenAs | Self::Own | Self::Reach | Self::Refuse | Self::Visit => {
+				false
+			}
 			Self::Note(moment, _) => moment.changes(),
 		}
 	}
@@ -51,6 +56,14 @@ impl Action {
 
 	pub(crate) const fn note(path: Vec<u8>, moment: Moment, follows: bool) -> Self {
 		Self::new(ActionKind::Note(moment, follows), path)
+	}
+
+	pub(crate) fn own(key: SocketKey) -> Self {
+		Self::new(ActionKind::Own, key.into_bytes())
+	}
+
+	pub(crate) fn visit(name: Vec<u8>, key: SocketKey) -> Self {
+		Self::new(ActionKind::Visit, name).with_target(key.into_bytes())
 	}
 
 	pub(crate) fn with_target(self, target: Vec<u8>) -> Self {

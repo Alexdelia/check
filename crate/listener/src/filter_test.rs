@@ -66,15 +66,26 @@ fn machine_list() -> [Machine; 2] {
 		argument: 2,
 		value: 7,
 	};
-	let when = Condition::When {
+	let when = Condition::WhenOneOf {
 		argument: 0,
-		value: 22,
+		value_list: &[1, 22],
+	};
+	let to = Condition::To {
+		address: 1,
+		argument: 0,
+		value_list: &[14, 17],
+	};
+	let unless_one_of = Condition::UnlessOneOf {
+		argument: 1,
+		value_list: &[0, 17, 27],
 	};
 	let own_list = [
 		(3, Condition::Always),
 		(4, Condition::UnlessNull { argument: 1 }),
 		(5, when),
 		(6, unless),
+		(7, to),
+		(8, unless_one_of),
 		(9, Condition::Always),
 	];
 	[
@@ -88,7 +99,7 @@ fn listed_call_is_told_and_no_other() {
 	let told: Vec<u32> = (0..20)
 		.filter(|number| is_told(ONE, *number, [1; 6]))
 		.collect();
-	assert_eq!(told, [3, 4, 6, 9]);
+	assert_eq!(told, [3, 4, 5, 6, 8, 9]);
 	let told_elsewhere: Vec<u32> = (0..20)
 		.filter(|number| is_told(OTHER, *number, [1; 6]))
 		.collect();
@@ -104,10 +115,35 @@ fn null_is_let_through_but_no_other_address() {
 
 #[test]
 fn value_of_an_argument_decides() {
+	assert!(is_told(ONE, 5, [1, 0, 0, 0, 0, 0]));
 	assert!(is_told(ONE, 5, [22, 0, 0, 0, 0, 0]));
 	assert!(!is_told(ONE, 5, [23, 0, 0, 0, 0, 0]));
 	assert!(!is_told(ONE, 6, [0, 0, 7, 0, 0, 0]));
 	assert!(is_told(ONE, 6, [0, 0, 8, 0, 0, 0]));
+}
+
+#[test]
+fn one_of_many_values_decides() {
+	for (value, is_known) in [(0, true), (17, true), (27, true), (9, false), (28, false)] {
+		assert_eq!(
+			!is_told(ONE, 8, [0, value, 0, 0, 0, 0]),
+			is_known,
+			"{value}"
+		);
+	}
+}
+
+#[test]
+fn known_value_is_told_only_beside_an_address() {
+	for (value, address, expected) in [
+		(14, 1, true),
+		(17, 1 << 32_u32, true),
+		(17, 0, false),
+		(15, 1, false),
+	] {
+		let told = is_told(ONE, 7, [value, address, 0, 0, 0, 0]);
+		assert_eq!(told, expected, "{value} {address}");
+	}
 }
 
 #[test]

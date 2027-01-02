@@ -40,3 +40,20 @@ A commit that differs from the worktree is judged in a copy, and the copy uses t
 - Poetry and Pipenv with their environment in the home start with an empty one there, so such a check fails until the rest is put aside or the environment is `.venv`
 
 A run by hand in a terminal, and `check hook install`, keep the folders of `PATH`, the folders of tools and of the user (`XDG_*`), the certificates and the active environment (its folder, its conda name) in `terminal.json` of the cache folder, no other variable. A run without a terminal, such as the hook of an editor, takes from there what it lacks.
+
+## Who stands behind an address
+
+A traced command that connects to an address of this machine (`127.0.0.1`, `::1`, `0.0.0.0`, `::`, a unix socket by path or by abstract name) is asked who listens there, at each connection:
+
+| behind the address | the result |
+|---|---|
+| a server the run itself started, in any thread or process of it | stored, nothing is told |
+| nobody | stored, asked again before it is reused |
+| anybody else: a database, a proxy, a tunnel, the DNS of the machine, a server an earlier run left, one of another `check` | not stored: `it used the network, 127.0.0.1:5432` |
+| a port the run shares with another program, a socket the caller of `check` opened and handed in | not stored |
+| not to be found out: a program in another network namespace, `/proc` that cannot be read, a protocol other than TCP and UDP | not stored |
+
+What the own server reads is traced, and when it asks the outside itself, that is the network. A name of the machine that leads to another address than these (`192.168.1.5`) is the network, also when the own server listens there. `cache = true` stores all of them.
+
+Not seen: a program outside of the run that connects to its server, and one that takes the port of an own server in the instant between its end and a connection, and gives it back before the next call of the client.
+Not seen either: the other network namespace of a socket that a program outside of it uses.

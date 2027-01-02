@@ -3,9 +3,7 @@ use std::sync::Arc;
 use listener::Notification;
 
 use crate::first_use::FirstUse;
-use crate::part::Part;
 use crate::part_log::CountWay;
-use crate::trace_text::Trace;
 use crate::unseen::Unseen;
 use crate::watch::changed::Changed;
 use crate::watch::cut::Division;
@@ -13,13 +11,16 @@ use crate::watch::doubt::{DoubtList, Settled};
 use crate::watch::effect::Effect;
 use crate::watch::ended::{Ended, ended};
 use crate::watch::finding::Finding;
+use crate::watch::interruption::{Interruption, SignalNews};
 use crate::watch::journal::{Journal, Page};
 use crate::watch::left::Household;
 use crate::watch::noted_call::NotedCall;
+use crate::watch::notes::Notes;
 use crate::watch::part_call::PartCall;
 use crate::watch::partition::Partition;
 use crate::watch::process_state::Underway;
 use crate::watch::session_set::SessionSet;
+use crate::watch::signal_receiver::has_a_time_limit;
 use crate::watch::tally::Tally;
 use crate::watch::thread_status::process_of;
 use crate::watch::underway::{Order, UnderwayMap};
@@ -33,21 +34,13 @@ pub(crate) struct Book {
 	doubt_list: DoubtList,
 	ended_list: Vec<Ended>,
 	household: Household,
+	interruption: Interruption,
 	is_lost: bool,
 	is_restricted: bool,
 	journal: Journal,
 	partition: Option<Partition>,
 	tally: Tally,
 	underway_map: UnderwayMap,
-}
-
-#[derive(Debug)]
-pub(crate) struct Notes {
-	pub after_mark: Option<Trace>,
-	pub call_count: u64,
-	pub changed_list: Vec<Changed>,
-	pub ended_list: Vec<Ended>,
-	pub part_list: Vec<Part>,
 }
 
 impl Book {
@@ -78,7 +71,6 @@ impl Book {
 				page.run_log
 					.first_used(path, FirstUse::of_file(stamp), line);
 			}
-			Finding::Socket { is_own, name } => page.run_log.name_socket(is_own, name),
 			Finding::Unseen(unseen) => page.run_log.unseen(unseen),
 		}
 	}
@@ -130,13 +122,21 @@ impl Book {
 		self.end(process_of(found.thread));
 	}
 
+	pub(crate) fn hear_of_a_signal(&mut self, found: &Notification, news: Option<SignalNews>) {
+		self.pass(found);
+		self.interruption.hear(news);
+	}
+
 	pub(crate) const fn household(&mut self) -> &mut Household {
 		&mut self.household
 	}
 
-	pub(crate) fn into_notes(mut self) -> Notes {
+	pub(crate) fn into_notes(mut self, are_calls_held: bool) -> Notes {
 		self.close_every_doubt();
-		if !self.tally.is_whole() {
+		if self
+			.interruption
+			.has_cut_a_call(&self.tally, are_calls_held)
+		{
 			self.changed_list.push(Changed::Signal);
 			self.tell_parts(&Unseen::NotFollowed(LOST_CALL.to_owned()));
 		}
@@ -208,8 +208,7 @@ impl Book {
 
 	pub(crate) fn mark(&mut self, found: &Notification) {
 		let line = self.line_alone(found);
-		let over_list = self.doubt_list.over_list();
-		let settled_list = self.doubt_list.close_passed(&over_list);
+		let settled_list = self.doubt_list.close_passed(&self.doubt_list.over_list());
 		self.settle(settled_list);
 		if let Some(known) = &mut self.partition {
 			known.mark(line, &self.doubt_list);
@@ -235,6 +234,7 @@ impl Book {
 			doubt_list: DoubtList::default(),
 			ended_list: Vec::new(),
 			household: Household::new(command, session_set),
+			interruption: Interruption::at_the_start(has_a_time_limit(command)),
 			is_lost: false,
 			is_restricted,
 			journal,
@@ -246,6 +246,7 @@ impl Book {
 
 	pub(crate) fn note(&mut self, call: NotedCall) {
 		self.underway_map.add(call.one, &call.finding_list);
+		self.interruption.meet(&call.finding_list);
 		let home = self
 			.partition
 			.as_mut()

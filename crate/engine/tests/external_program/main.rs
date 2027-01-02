@@ -71,6 +71,8 @@ mod own_command;
 #[cfg(test)]
 mod own_copy;
 #[cfg(test)]
+mod own_server;
+#[cfg(test)]
 mod own_touch;
 #[cfg(test)]
 mod pair;

@@ -29,6 +29,8 @@ mod other_view;
 #[cfg(test)]
 mod outside_writer;
 #[cfg(test)]
+mod own_server;
+#[cfg(test)]
 mod part_model;
 #[cfg(test)]
 mod part_shape;
@@ -50,6 +52,8 @@ mod rare_way;
 mod recorded_script;
 #[cfg(test)]
 mod same_as_strace;
+#[cfg(test)]
+mod signal_way;
 #[cfg(test)]
 mod start_cut;
 #[cfg(test)]

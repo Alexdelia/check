@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::part::Part;
+use crate::socket_key::SocketKey;
 use crate::unseen::Unseen;
 use crate::watch::image_trail::ImageTrail;
 use crate::watch::orphan_parent::parent_of_orphan;
@@ -70,7 +71,7 @@ pub(crate) fn part_list(mut arena: PartArena, trail: &ImageTrail) -> Vec<Part> {
 		.filter(|id| name_of(*id).is_some())
 		.collect();
 	share_what_nobody_started(&mut arena, &apart_list);
-	let socket_list: Vec<BTreeSet<Vec<u8>>> = apart_list
+	let socket_list: Vec<BTreeSet<SocketKey>> = apart_list
 		.iter()
 		.map(|id| arena.socket_set_known_to(*id))
 		.collect();

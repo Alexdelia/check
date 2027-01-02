@@ -57,9 +57,9 @@ fn rule_list(is_marked: bool) -> Vec<(u32, Condition)> {
 fn only_a_mark_adds_a_call_and_only_for_the_error_text() {
 	let usual = rule_list(false);
 	let marked = rule_list(true);
-	let text = Condition::When {
+	let text = Condition::WhenOneOf {
 		argument: 0,
-		value: 2,
+		value_list: &[2],
 	};
 	assert!(usual.iter().all(|(number, _)| *number != 1));
 	assert_eq!(marked, [usual, vec![(1, text)]].concat());
@@ -71,5 +71,5 @@ fn filter_of_a_usual_command_is_the_one_it_always_was() {
 	let fingerprint = text.bytes().fold(0_u64, |known, byte| {
 		known.wrapping_mul(1_000_003).wrapping_add(u64::from(byte))
 	});
-	assert_eq!(fingerprint, 17_538_438_171_553_585_656);
+	assert_eq!(fingerprint, 16_938_664_712_138_983_118);
 }

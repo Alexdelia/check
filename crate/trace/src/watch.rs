@@ -7,6 +7,7 @@ mod allowance_test;
 mod bell;
 mod book;
 mod caller;
+mod caller_socket;
 mod change_deed;
 mod changed;
 mod child_list;
@@ -32,7 +33,13 @@ mod handed_over;
 #[cfg(test)]
 mod handed_over_test;
 mod image_trail;
+mod interruption;
+#[cfg(test)]
+mod interruption_test;
 mod journal;
+mod kernel_release;
+#[cfg(test)]
+mod kernel_release_test;
 mod kinship;
 mod known_look;
 #[cfg(test)]
@@ -55,6 +62,7 @@ mod memory;
 #[cfg(test)]
 mod memory_test;
 mod noted_call;
+mod notes;
 mod open_deed;
 mod orphan_parent;
 mod pace;
@@ -68,10 +76,16 @@ mod part_list_test;
 mod partition;
 #[cfg(test)]
 mod partition_test;
+mod port_holder;
+mod port_question;
+mod port_table;
+#[cfg(test)]
+mod port_table_test;
 mod process_state;
 #[cfg(test)]
 mod process_state_test;
 mod program;
+mod protocol;
 mod question;
 mod queue;
 mod report;
@@ -87,6 +101,8 @@ mod side_deed;
 mod sight;
 #[cfg(test)]
 mod sight_test;
+mod signal_deed;
+mod signal_receiver;
 mod start_rule;
 mod supervised;
 mod supervisor;

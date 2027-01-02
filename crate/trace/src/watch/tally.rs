@@ -29,16 +29,18 @@ impl Tally {
 		let _: &mut u64 = self.end.get_or_insert(at);
 	}
 
-	pub(crate) fn is_whole(&self) -> bool {
-		!self.is_broken
-			&& self
-				.end
-				.is_some_and(|end| self.missing_set.range(..end).next().is_none())
+	pub(crate) const fn has_an_end(&self) -> bool {
+		!self.is_broken && self.end.is_some()
 	}
 
 	pub(crate) fn lose(&mut self, id: u64) {
 		let at = self.place_of(id);
 		let _: bool = self.missing_set.insert(at);
+	}
+
+	pub(crate) fn misses_a_call(&self) -> bool {
+		self.end
+			.is_some_and(|end| self.missing_set.range(..end).next().is_some())
 	}
 
 	fn place_of(&mut self, id: u64) -> u64 {

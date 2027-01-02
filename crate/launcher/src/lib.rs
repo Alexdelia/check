@@ -37,6 +37,10 @@ mod process_row;
 mod process_row_test;
 mod reason;
 mod side_call;
+mod signal_call;
+mod signal_way;
+#[cfg(test)]
+mod signal_way_test;
 mod told;
 #[cfg(test)]
 mod told_test;
@@ -58,4 +62,5 @@ pub use place::{Follow, Place};
 pub use probe::probe;
 pub use process_row::ProcessRow;
 pub use reason::Reason;
+pub use signal_way::{Receiver, SignalWay, can_be_handled, comes_by_itself, is_handler_told};
 pub use watch_step::WatchStep;

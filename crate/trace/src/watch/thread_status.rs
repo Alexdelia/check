@@ -3,6 +3,7 @@ use std::io::Read as _;
 
 const EFFECTIVE: &str = "CapEff:";
 const FILTER: &str = "Seccomp_filters:";
+const HANDLED: &str = "SigCgt:";
 const HEXADECIMAL: u32 = 16;
 const LONGEST_STATUS: usize = 4096;
 const MODE: &str = "Seccomp:";
@@ -30,6 +31,10 @@ pub(crate) fn filter_count(thread: u32) -> u32 {
 		.or_else(|| field(thread, MODE))
 		.and_then(|text| text.parse().ok())
 		.unwrap_or_default()
+}
+
+pub(crate) fn handled_set(process: u32) -> Option<u64> {
+	u64::from_str_radix(&field(process, HANDLED)?, HEXADECIMAL).ok()
 }
 
 pub(crate) fn process_of(thread: u32) -> u32 {

@@ -8,7 +8,7 @@ fn is_whole(id_list: &[u64], end: u64) -> bool {
 			tally.end_at(*id);
 		}
 	}
-	tally.is_whole()
+	tally.has_an_end() && !tally.misses_a_call()
 }
 
 #[test]
@@ -34,5 +34,5 @@ fn call_whose_answer_found_nobody_is_missing() {
 	tally.lose(3);
 	tally.count(4);
 	tally.end_at(4);
-	assert!(!tally.is_whole());
+	assert!(tally.misses_a_call());
 }

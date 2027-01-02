@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::io::{self, ErrorKind};
 use std::mem;
 
@@ -12,9 +13,11 @@ use crate::watch::caller::{Caller, WORKING_FOLDER, descriptor_of, place_link};
 use crate::watch::cut::PartView;
 use crate::watch::door::folder_behind;
 use crate::watch::finding::Finding;
+use crate::watch::interruption::SignalNews;
 use crate::watch::known_look::{Look, LookWay};
 use crate::watch::memory::Memory;
 use crate::watch::program::Program;
+use crate::watch::signal_deed::SignalCaller;
 use crate::watch::understanding::understood;
 
 const CHANGES: OFlags = OFlags::CREATE
@@ -23,6 +26,7 @@ const CHANGES: OFlags = OFlags::CREATE
 	.union(OFlags::WRONLY);
 const READS_NO_FILE: OFlags = OFlags::DIRECTORY.union(OFlags::PATH).union(OFlags::WRONLY);
 const OWN_LIST: [&[u8]; 3] = [b"/dev", b"/proc", b"//"];
+const SIGNAL_AT_THE_END_OF_THE_PARENT: u64 = 1;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Question {
@@ -36,13 +40,15 @@ impl Question {
 		&self,
 		memory: &'memory mut Memory,
 		part_view: Option<&'memory PartView>,
+		handed_in: &'memory BTreeSet<u64>,
 		is_blind: bool,
 	) -> Caller<'memory> {
 		Caller {
 			argument_list: self.found.argument_list,
 			finding_list: Vec::new(),
+			handed_in,
 			is_blind,
-			is_short: self.architecture == Some(Architecture::I386),
+			is_short: self.is_short(),
 			memory,
 			part_view,
 			thread: self.found.thread,
@@ -89,9 +95,10 @@ impl Question {
 		&self,
 		memory: &mut Memory,
 		part_view: Option<&PartView>,
+		handed_in: &BTreeSet<u64>,
 		is_blind: bool,
 	) -> Vec<Finding> {
-		let mut caller = self.caller(memory, part_view, is_blind);
+		let mut caller = self.caller(memory, part_view, handed_in, is_blind);
 		let answer = self.call.map_or_else(
 			|| Err(ErrorKind::Unsupported.into()),
 			|known| understood(&mut caller, known),
@@ -105,6 +112,17 @@ impl Question {
 
 	pub(crate) const fn found(&self) -> &Notification {
 		&self.found
+	}
+
+	pub(crate) fn is_about_a_signal(&self) -> bool {
+		let [operation, ..] = self.found.argument_list;
+		match self.deed() {
+			Some(Deed::ProcessControl) => {
+				operation & u64::from(u32::MAX) == SIGNAL_AT_THE_END_OF_THE_PARENT
+			}
+			Some(Deed::Signal(_)) => true,
+			_ => false,
+		}
 	}
 
 	pub(crate) fn is_error_text(&self) -> bool {
@@ -128,6 +146,10 @@ impl Question {
 
 	pub(crate) fn is_refused(&self) -> bool {
 		self.deed() == Some(Deed::AsyncRing)
+	}
+
+	fn is_short(&self) -> bool {
+		self.architecture == Some(Architecture::I386)
 	}
 
 	pub(crate) fn is_the_end(&self) -> bool {
@@ -161,7 +183,24 @@ impl Question {
 		let Some(Deed::Execute(place, _)) = self.deed() else {
 			return Err(ErrorKind::Unsupported.into());
 		};
-		Program::started_by(&mut self.caller(memory, None, false), place)
+		Program::started_by(
+			&mut self.caller(memory, None, &BTreeSet::new(), false),
+			place,
+		)
+	}
+
+	pub(crate) fn signal_news(&self, memory: &mut Memory) -> Option<SignalNews> {
+		let mut caller = SignalCaller {
+			argument_list: self.found.argument_list,
+			is_short: self.is_short(),
+			memory,
+			thread: self.found.thread,
+		};
+		if let Deed::Signal(way) = self.deed()? {
+			caller.news(way)
+		} else {
+			Some(caller.news_of_the_parent())
+		}
 	}
 }
 

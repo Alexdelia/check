@@ -34,10 +34,11 @@ fn part_that_lost_a_look_is_not_complete() {
 }
 
 #[test]
-fn look_that_goes_on_after_a_signal_is_never_wrong() {
+fn look_that_goes_on_after_a_signal_is_not_lost() {
 	let (project, program) = project();
 	let captured = project.watched_program(&program, &["interrupted, goes on"]);
 	assert!(captured.passed(), "{captured:?}");
+	assert_eq!(project.report().changed_list, []);
 }
 
 #[test]

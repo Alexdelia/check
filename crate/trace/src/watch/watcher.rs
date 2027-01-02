@@ -5,9 +5,9 @@ use launcher::Guest;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
 use crate::watch::allowance::{Allowance, Allowed};
-use crate::watch::book::Notes;
 use crate::watch::desk::Desk;
 use crate::watch::memory::{MOST_OPEN, Memory};
+use crate::watch::notes::Notes;
 use crate::watch::question::Question;
 use crate::watch::queue::Queue;
 use crate::watch::wake::Wake;

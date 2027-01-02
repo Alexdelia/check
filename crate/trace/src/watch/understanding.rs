@@ -42,7 +42,6 @@ pub(crate) fn understood(caller: &mut Caller<'_>, call: &'static Call) -> io::Re
 		Deed::Empty(place) => emptied(caller, place)?,
 		Deed::Enter(place) => entered(caller, place)?,
 		Deed::Execute(place, follow) => executed(caller, place, follow)?,
-		Deed::WriteError => {}
 		Deed::Filter => filtered(caller)?,
 		Deed::HardLink(source, target) => hard_linked(caller, source, target)?,
 		Deed::List => listed(caller)?,
@@ -66,8 +65,9 @@ pub(crate) fn understood(caller: &mut Caller<'_>, call: &'static Call) -> io::Re
 			renamed(caller, source, target, flag)?;
 		}
 		Deed::Send(post) => sent(caller, post)?,
+		Deed::Signal(_) | Deed::WriteError => {}
 		Deed::SocketCall => socket_called(caller)?,
-		Deed::StrictFilter => filtered_by_prctl(caller)?,
+		Deed::ProcessControl => filtered_by_prctl(caller)?,
 		Deed::SymbolicLink(place, text) => soft_linked(caller, place, text)?,
 	}
 	Ok(())
@@ -118,7 +118,7 @@ fn understood_without_a_path(caller: &mut Caller<'_>, call: &'static Call) -> io
 	if deed == Deed::Filter {
 		filtered(caller)?;
 	}
-	if deed == Deed::StrictFilter {
+	if deed == Deed::ProcessControl {
 		filtered_by_prctl(caller)?;
 	}
 	Ok(())

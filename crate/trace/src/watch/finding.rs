@@ -8,6 +8,8 @@ use crate::unseen::Unseen;
 use crate::watch::changed::Changed;
 use crate::watch::doubt::Doubt;
 
+const TERMINAL: &[u8] = b"/ptmx";
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Listing {
 	pub descriptor: i32,
@@ -30,7 +32,6 @@ pub(crate) enum Finding {
 	NewSession(u32),
 	OtherView(&'static str),
 	Seen(Vec<u8>, Stamp),
-	Socket { is_own: bool, name: Vec<u8> },
 	Unseen(Unseen),
 }
 
@@ -40,6 +41,27 @@ impl Finding {
 			return false;
 		};
 		matches!(action.kind, ActionKind::Note(known, _) if known == moment)
+	}
+
+	pub(crate) fn opens_a_terminal(&self) -> bool {
+		match self {
+			Self::Done(action) => action.path.ends_with(TERMINAL),
+			Self::Doubt(doubt) => doubt
+				.done
+				.iter()
+				.any(|action| action.path.ends_with(TERMINAL)),
+			Self::Named(path, _) | Self::Seen(path, _) => path.ends_with(TERMINAL),
+			Self::Changed(_)
+			| Self::Counted(_)
+			| Self::Document(_)
+			| Self::Folder(_)
+			| Self::HandedOver(..)
+			| Self::Listed(_)
+			| Self::Listing(..)
+			| Self::NewSession(_)
+			| Self::OtherView(_)
+			| Self::Unseen(_) => false,
+		}
 	}
 
 	pub(crate) fn unseen_behind(name: &str) -> Unseen {

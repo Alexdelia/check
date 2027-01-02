@@ -1,87 +1,94 @@
 use std::ffi::OsStr;
 use std::fs;
-use std::io::ErrorKind;
-use std::net::{IpAddr, SocketAddr};
+use std::net::SocketAddr;
 use std::os::unix::ffi::OsStrExt as _;
 
+use crate::action::{Action, ActionKind};
+use crate::socket_key::SocketKey;
 use crate::watch::door::link_text;
+use crate::watch::port_holder::{holder_list, is_of_this_machine};
+use crate::watch::protocol::Protocol;
 
 const ABSTRACT: u8 = b'@';
-const HEXADECIMAL: u32 = 16;
-const INTERNET_LIST: [(&str, Option<&str>); 4] = [
-	("tcp", Some(LISTENS)),
-	("tcp6", Some(LISTENS)),
-	("udp", None),
-	("udp6", None),
-];
-const LISTENS: &str = "0A";
+const ACCEPTS: &str = "00010000";
+const DATAGRAM: &str = "0002";
+const UNIX_TABLE: &str = "/proc/net/unix";
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum Behind {
+	Nobody,
+	Somebody(Vec<u64>),
+	Unknown,
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Door {
 	Abstract(Vec<u8>),
-	Internet(SocketAddr),
+	Internet(SocketAddr, Protocol),
 }
 
 impl Door {
-	pub(crate) fn has_nobody_behind(&self) -> bool {
+	pub(crate) fn action_list(&self, behind: &Behind) -> Vec<Action> {
+		match behind {
+			Behind::Nobody => Vec::new(),
+			Behind::Somebody(socket_list) => socket_list
+				.iter()
+				.map(|socket| Action::visit(self.name(), SocketKey::of_number(*socket)))
+				.collect(),
+			Behind::Unknown => vec![Action::new(ActionKind::Reach, self.name())],
+		}
+	}
+
+	pub(crate) fn behind(&self) -> Behind {
 		match self {
-			Self::Abstract(name) => is_free_name(name),
-			Self::Internet(address) => {
-				is_of_this_machine(address.ip()) && is_free_port(address.port())
-			}
+			Self::Abstract(name) => behind_name(name),
+			Self::Internet(address, protocol) => behind_port(*address, *protocol),
 		}
 	}
 
 	pub(crate) fn name(&self) -> Vec<u8> {
 		match self {
 			Self::Abstract(name) => name.clone(),
-			Self::Internet(address) => address.to_string().into_bytes(),
+			Self::Internet(address, _) => address.to_string().into_bytes(),
 		}
-	}
-
-	fn named(name: &OsStr) -> Option<Self> {
-		if name.as_bytes().first() == Some(&ABSTRACT) {
-			return Some(Self::Abstract(name.as_bytes().to_vec()));
-		}
-		name.to_str()?.parse().ok().map(Self::Internet)
 	}
 }
 
-pub(crate) fn has_port(text: &str, wanted_state: Option<&str>, port: u16) -> bool {
-	text.lines().skip(1).any(|line| {
-		let mut word_list = line.split_whitespace().skip(1);
-		let found = word_list
-			.next()
-			.and_then(|local| local.rsplit_once(':'))
-			.and_then(|(_, number)| u16::from_str_radix(number, HEXADECIMAL).ok());
-		let state = word_list.nth(1);
-		found == Some(port) && wanted_state.is_none_or(|wanted| state == Some(wanted))
-	})
+fn behind_name(name: &[u8]) -> Behind {
+	match fs::read(UNIX_TABLE) {
+		Ok(text) if !name.contains(&b'\n') => {
+			let socket_list = listening_list(&text, name);
+			if socket_list.is_empty() {
+				Behind::Nobody
+			} else {
+				Behind::Somebody(socket_list)
+			}
+		}
+		_ => Behind::Unknown,
+	}
 }
 
-pub(crate) fn has_socket(text: &[u8], name: &[u8]) -> bool {
-	let shown: Vec<u8> = name
-		.iter()
-		.map(|byte| if *byte == 0 { b'@' } else { *byte })
+fn behind_port(address: SocketAddr, protocol: Protocol) -> Behind {
+	let Some(holder_list) = is_of_this_machine(address)
+		.then(|| holder_list(protocol, address.port()).ok())
+		.flatten()
+	else {
+		return Behind::Unknown;
+	};
+	if holder_list.is_empty() {
+		return Behind::Nobody;
+	}
+	let wanted = address.ip().to_canonical();
+	let socket_list: Vec<u64> = holder_list
+		.into_iter()
+		.filter(|holder| holder.may_answer(wanted))
+		.map(|holder| holder.socket)
 		.collect();
-	let end = [b" ", shown.as_slice()].concat();
-	shown.contains(&b'\n')
-		|| text
-			.split(|byte| *byte == b'\n')
-			.any(|line| line.ends_with(&end))
-}
-
-fn is_free_name(name: &[u8]) -> bool {
-	fs::read("/proc/net/unix").is_ok_and(|text| !has_socket(&text, name))
-}
-
-fn is_free_port(port: u16) -> bool {
-	INTERNET_LIST.iter().all(|(table, wanted_state)| {
-		match fs::read_to_string(format!("/proc/net/{table}")) {
-			Ok(text) => !has_port(&text, *wanted_state, port),
-			Err(error) => error.kind() == ErrorKind::NotFound,
-		}
-	})
+	if socket_list.is_empty() {
+		Behind::Unknown
+	} else {
+		Behind::Somebody(socket_list)
+	}
 }
 
 pub(crate) fn is_in_own_network(thread: u32) -> bool {
@@ -89,12 +96,37 @@ pub(crate) fn is_in_own_network(thread: u32) -> bool {
 	own.is_some() && own == link_text(format!("/proc/{thread}/ns/net").as_bytes())
 }
 
-#[must_use]
-pub fn refuses(address: &OsStr) -> bool {
-	Door::named(address).is_some_and(|door| door.has_nobody_behind())
+pub(crate) fn listening_list(text: &[u8], name: &[u8]) -> Vec<u64> {
+	let shown: Vec<u8> = name
+		.iter()
+		.map(|byte| if *byte == 0 { ABSTRACT } else { *byte })
+		.collect();
+	let end = [b" ", shown.as_slice()].concat();
+	text.split(|byte| *byte == b'\n')
+		.filter_map(|line| str::from_utf8(line.strip_suffix(end.as_slice())?).ok())
+		.filter_map(|line| {
+			let word_list: Vec<&str> = line.split_whitespace().collect();
+			let [_, _, _, flag_set, kind, _, number] = word_list.as_slice() else {
+				return None;
+			};
+			(*flag_set == ACCEPTS || *kind == DATAGRAM)
+				.then(|| number.parse().ok())
+				.flatten()
+		})
+		.collect()
 }
 
-const fn is_of_this_machine(address: IpAddr) -> bool {
-	let known = address.to_canonical();
-	known.is_loopback() || known.is_unspecified()
+#[must_use]
+pub fn refuses(address: &OsStr) -> bool {
+	if address.as_bytes().first() == Some(&ABSTRACT) {
+		return Door::Abstract(address.as_bytes().to_vec()).behind() == Behind::Nobody;
+	}
+	address
+		.to_str()
+		.and_then(|text| text.parse().ok())
+		.is_some_and(|known| {
+			Protocol::EVERY
+				.iter()
+				.all(|protocol| Door::Internet(known, *protocol).behind() == Behind::Nobody)
+		})
 }

@@ -9,6 +9,7 @@ use rustix::process::{Pid, PidfdFlags, pidfd_open};
 
 use crate::watch::allowance::Allowance;
 use crate::watch::book::Book;
+use crate::watch::caller_socket::socket_set_of;
 use crate::watch::cut::Division;
 use crate::watch::cutter::Cutter;
 use crate::watch::desk::Desk;
@@ -144,8 +145,9 @@ impl Visit<'_> {
 
 	fn watched(mut self, listener: Listener, command: &OwnedFd) {
 		self.guard_post.entrust(&listener);
-		let _: Option<()> = self.guest.thank().ok();
 		let number = self.process.as_raw_pid().cast_unsigned();
+		let handed_in = socket_set_of(number);
+		let _: Option<()> = self.guest.thank().ok();
 		let division = &self.expected.division;
 		let cutter = Cutter::new(division);
 		let book = Book::new(
@@ -155,7 +157,13 @@ impl Visit<'_> {
 			self.expected.journal.clone(),
 			self.expected.session_set.clone(),
 		);
-		let desk = Desk::new(listener, self.expected.ending.clone(), book, cutter);
+		let desk = Desk::new(
+			listener,
+			self.expected.ending.clone(),
+			book,
+			cutter,
+			handed_in,
+		);
 		let watcher = Watcher::new(desk, self.stop, self.allowance.clone());
 		watcher.run(command, &self.guest, |left_list| {
 			self.tell(Tidings::Left(left_list));

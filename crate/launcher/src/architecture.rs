@@ -7,6 +7,7 @@ use crate::change_call::CHANGE_LIST;
 use crate::look_call::LOOK_LIST;
 use crate::mark_call::MARK_LIST;
 use crate::side_call::SIDE_LIST;
+use crate::signal_call::SIGNAL_LIST;
 
 const FOREIGN_FROM: u32 = 0x4000_0000;
 
@@ -73,6 +74,7 @@ pub(crate) fn call_list(is_marked: bool) -> impl Iterator<Item = &'static Call> 
 		.iter()
 		.chain(&CHANGE_LIST)
 		.chain(&SIDE_LIST)
+		.chain(&SIGNAL_LIST)
 		.chain(mark_list)
 }
 

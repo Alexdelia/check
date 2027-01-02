@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::io::{self, ErrorKind};
 use std::os::unix::ffi::OsStringExt as _;
 
@@ -31,6 +32,7 @@ pub(crate) const WORKING_FOLDER: i32 = -100;
 pub(crate) struct Caller<'memory> {
 	pub argument_list: [u64; 6],
 	pub finding_list: Vec<Finding>,
+	pub handed_in: &'memory BTreeSet<u64>,
 	pub is_blind: bool,
 	pub is_short: bool,
 	pub memory: &'memory mut Memory,

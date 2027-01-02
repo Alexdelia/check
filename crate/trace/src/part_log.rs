@@ -9,6 +9,7 @@ use crate::first_use::FirstUse;
 use crate::never_input::is_never_input;
 use crate::part::LookCount;
 use crate::run_log::RunLog;
+use crate::socket_key::SocketKey;
 use crate::trace_text::Trace;
 use crate::unseen::Unseen;
 
@@ -93,9 +94,9 @@ impl PartLog {
 		self.run_log.know_folder(folder);
 	}
 
-	pub(crate) fn know_own_socket(&mut self, name_set: &BTreeSet<Vec<u8>>) {
-		for name in name_set {
-			self.run_log.name_socket(true, name.clone());
+	pub(crate) fn know_own_socket(&mut self, key_set: &BTreeSet<SocketKey>) {
+		for key in key_set {
+			self.run_log.own(key.clone());
 		}
 	}
 
@@ -106,11 +107,6 @@ impl PartLog {
 			self.count_map.entry(name).or_default().add(count);
 		}
 		self.run_log.merge(other.run_log);
-	}
-
-	pub(crate) fn name_socket(&mut self, is_own: bool, name: Vec<u8>) {
-		self.is_used = true;
-		self.run_log.name_socket(is_own, name);
 	}
 
 	pub(crate) const fn run_log(&self) -> &RunLog {
