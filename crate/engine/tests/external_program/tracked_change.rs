@@ -133,10 +133,11 @@ fn help_for_a_file_written_in_each_run_ends_the_failure() {
 		project.write(place, "a\n");
 		project.commit("output");
 		let shown = project.shown(&FULL);
-		let (_, advice) = shown
+		let (_, named) = shown
 			.lines()
 			.find_map(|line| line.strip_prefix("help: ")?.split_once(", or "))
 			.unwrap_or_else(|| panic!("{shown}"));
+		let advice = named.strip_prefix("[check.a] ").unwrap();
 		let key = advice.split('=').next().unwrap();
 		let kept: Vec<&str> = whole
 			.lines()

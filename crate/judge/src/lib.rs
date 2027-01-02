@@ -71,6 +71,7 @@ mod stored_test_memory;
 mod stored_test_memory_test;
 #[cfg(test)]
 mod strict_yamllint_test;
+mod suite_order;
 mod tally;
 mod target;
 mod test_judgment;
@@ -94,5 +95,6 @@ pub use judge_test_rule::{judge_test, judge_test_rule};
 pub use profile_folder::sweep;
 pub use repair_command::repair_command;
 pub use stored_test_memory::StoredTestMemory;
+pub use suite_order::SuiteOrder;
 pub use test_judgment::TestJudgment;
 pub use test_rule_request::TestRuleRequest;

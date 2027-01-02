@@ -88,7 +88,8 @@ impl DocumentSource<'_> {
 		let found = self.end_map.get(&planned.check.name).map(Rc::as_ref);
 		DocumentCheck {
 			cached: found.is_some_and(|end| {
-				end.origin != Origin::Run && !matches!(end.verdict, Verdict::NotRun(_))
+				end.origin != Origin::Run
+					&& !matches!(end.verdict, Verdict::Cut | Verdict::NotRun(_))
 			}),
 			duration_ms: millisecond(found.map_or(Duration::ZERO, |end| end.duration)),
 			finding: found
@@ -117,6 +118,7 @@ impl DocumentSource<'_> {
 				..DocumentError::default()
 			}),
 			Verdict::Broken(_)
+			| Verdict::Cut
 			| Verdict::Failed
 			| Verdict::NotRun(_)
 			| Verdict::Passed
@@ -204,7 +206,11 @@ pub(crate) fn joined_document(document_list: Vec<Document>) -> Option<Document> 
 fn message_of(end: &CheckEnd) -> Option<String> {
 	match &end.verdict {
 		Verdict::Broken(breakage) => Some(breakage.message.clone()),
-		Verdict::Failed | Verdict::NotRun(_) | Verdict::Passed | Verdict::Skipped(_) => None,
+		Verdict::Cut
+		| Verdict::Failed
+		| Verdict::NotRun(_)
+		| Verdict::Passed
+		| Verdict::Skipped(_) => None,
 	}
 }
 
@@ -226,6 +232,7 @@ fn reason_of(planned: &PlannedCheck, found: Option<&CheckEnd>) -> Option<String>
 fn status_of(planned: &PlannedCheck, found: Option<&CheckEnd>) -> Status {
 	match found.map(|end| &end.verdict) {
 		Some(Verdict::Broken(_)) => Status::Broken,
+		Some(Verdict::Cut) => Status::Waiting,
 		Some(Verdict::Failed) => Status::Failed,
 		Some(Verdict::NotRun(_)) => Status::NotRun,
 		Some(Verdict::Passed) => Status::Passed,

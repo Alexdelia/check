@@ -9,6 +9,7 @@ use environment::PackageState;
 use jiff::Timestamp;
 use setting::Kind;
 use tree::Git;
+use verdict::JudgeProgress;
 
 use crate::admission::Admission;
 use crate::attempt::{AttemptEnd, TraceWish};
@@ -58,6 +59,13 @@ impl Execution<'_> {
 	pub(crate) fn is_watched(&self, job: &CheckJob<'_>) -> bool {
 		self.prepared.tracing.tracer().is_some() && !job.planned.check.recorded
 	}
+
+	pub(crate) fn tell(&self, progress: JudgeProgress) {
+		if progress != self.progress.last() {
+			self.step.stopwatch.sign();
+		}
+		self.progress.tell(progress);
+	}
 }
 
 pub(crate) fn executed<'call>(
@@ -69,6 +77,8 @@ pub(crate) fn executed<'call>(
 		let begun = clock.elapsed();
 		let executing = &job.run.executing;
 		executing.set(executing.get().saturating_add(1));
+		let name = job.planned.check.name.clone();
+		let _: bool = job.run.started_set.borrow_mut().insert(name);
 		if let Some(row) = job.row {
 			row.started();
 		}
@@ -106,7 +116,7 @@ fn performed<'call>(
 ) -> LocalFuture<'call, AttemptEnd> {
 	Box::pin(async move {
 		tell_start(job, admission);
-		let stopwatch = Stopwatch::new(job.run.session.clock(), job.timeout());
+		let stopwatch = Stopwatch::new(job.run.session.clock(), job.time_limit());
 		let step = step_lane(job, admission, prepared, &stopwatch);
 		let progress = ProgressView::new(job.run.session.clock(), job.row);
 		settled(
@@ -214,7 +224,7 @@ pub(crate) fn step_lane<'call>(
 	StepLane {
 		slot: admission.slot.as_ref().filter(|_| !asks_itself),
 		tracer: prepared.tracing.tracer(),
-		..StepLane::new(&job.planned.check.name, job.run, job.stop, stopwatch)
+		..StepLane::new(&job.planned.check.name, job.run, stopwatch)
 	}
 }
 
@@ -242,7 +252,7 @@ pub(crate) fn tell_start(job: &CheckJob<'_>, admission: &Admission<'_>) {
 		return;
 	}
 	let start = LeaderStart {
-		limit: job.timeout(),
+		limit: job.time_limit().whole(),
 		started: job.run.session.clock().now(),
 	};
 	if let Err(error) = start.keep(job.run.session.run_dir(), &job.ready.flight()) {

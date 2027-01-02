@@ -15,6 +15,7 @@ use crate::kept_hook::KeptHook;
 use crate::push_run::PushRun;
 use crate::ref_name::RefName;
 use crate::run::Start;
+use crate::run_cut::CutRule;
 use crate::run_error::RunError;
 use crate::{EngineHost, Output, RunOption, RunRequest, TypedScope};
 
@@ -148,7 +149,7 @@ impl HookRun<'_> {
 				stage,
 			},
 			run: RunOption {
-				fail_fast: false,
+				cut: CutRule::default(),
 				job_count: None,
 				output: Output::Report,
 				timeout: None,

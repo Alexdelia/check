@@ -61,7 +61,7 @@ fn led<'call>(
 				return Ok(FlightTurn::Answered(Box::new(CheckEnd::broken(format!(
 					"timed out after {limit} while waiting for {holder}",
 					holder = holder_text(holder.as_ref()),
-					limit = duration_text(job.timeout()),
+					limit = duration_text(job.time_limit().duration()),
 				)))));
 			}
 			if let Some(end) = stored_end(job).await {
@@ -70,7 +70,7 @@ fn led<'call>(
 			let store = &job.run.opened.store;
 			if !job.planned.check.recorded
 				&& let Some(end) = store.end_since(key, since, clock.now())?
-				&& end.holds_for(job.timeout())
+				&& end.holds_for(job.time_limit().duration())
 			{
 				return Ok(FlightTurn::Answered(Box::new(CheckEnd::from(end))));
 			}
@@ -99,7 +99,7 @@ fn released<'call>(
 		let is_over = || {
 			holder
 				.and_then(|leader| LeaderStart::of(leader, &key))
-				.is_some_and(|start| start.is_over(job.timeout(), clock.now()))
+				.is_some_and(|start| start.is_over(job.time_limit().whole(), clock.now()))
 		};
 		let begun = clock.elapsed();
 		let mut released = flight.released(clock);

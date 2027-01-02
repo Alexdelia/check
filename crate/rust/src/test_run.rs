@@ -130,7 +130,7 @@ impl TestRun<'_> {
 				tool: prepared.tool.as_ref(),
 				toolbox: &self.toolbox,
 			};
-			let (flow, arrived) = BinaryFlow::new(&selected_list);
+			let (flow, arrived) = BinaryFlow::new(&selected_list, self.request);
 			let (executed, known) = join(
 				self.execute(&prepared, &flow).inspect(|_| flow.close()),
 				stored_as_they_end(&storage, arrived),

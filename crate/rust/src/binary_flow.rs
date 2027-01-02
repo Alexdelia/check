@@ -6,7 +6,8 @@ use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
 use crate::selection::Choice;
 use crate::storage::{Storage, Stored};
-use crate::test_event::{TestGroup, TestLog};
+use crate::test_event::{LineEnd, TestGroup, TestLog};
+use crate::{EndedTest, TestRequest};
 
 const PART_SIZE: usize = 64;
 
@@ -14,15 +15,22 @@ type Arrival<'run> = &'run Choice<'run>;
 
 pub(crate) struct BinaryFlow<'run> {
 	pub arrival: UnboundedSender<Arrival<'run>>,
+	pub ended: &'run dyn Fn(EndedTest),
+	pub is_stopped: &'run dyn Fn() -> bool,
 	pub log: RefCell<TestLog>,
 	pub selected_list: &'run [Arrival<'run>],
 }
 
 impl<'run> BinaryFlow<'run> {
 	pub(crate) fn add_line(&self, line: &str) {
-		let mut log = self.log.borrow_mut();
-		let Some(name) = log.add_line(line) else {
+		if (self.is_stopped)() {
 			return;
+		}
+		let mut log = self.log.borrow_mut();
+		let name = match log.add_line(line) {
+			Some(LineEnd::Suite(name)) => name,
+			Some(LineEnd::Test(test)) => return (self.ended)(test),
+			None => return,
 		};
 		let choice_list: Vec<Arrival<'run>> = self
 			.selected_list
@@ -44,12 +52,27 @@ impl<'run> BinaryFlow<'run> {
 		self.arrival.close_channel();
 	}
 
+	pub(crate) fn expected(&self) -> Option<u64> {
+		let log = self.log.borrow();
+		let started: usize = log
+			.group_list()
+			.map(|named| named.1.expected_map.len())
+			.sum();
+		(started == self.selected_list.len()).then(|| {
+			log.sum(TestGroup::expected)
+				.saturating_sub(log.sum(TestGroup::ignored))
+		})
+	}
+
 	pub(crate) fn new(
 		selected_list: &'run [Arrival<'run>],
+		request: &'run TestRequest<'run>,
 	) -> (Self, UnboundedReceiver<Arrival<'run>>) {
 		let (arrival, arrived) = unbounded();
 		let flow = Self {
 			arrival,
+			ended: request.ended,
+			is_stopped: request.is_stopped,
 			log: RefCell::default(),
 			selected_list,
 		};

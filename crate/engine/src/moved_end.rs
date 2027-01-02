@@ -92,7 +92,7 @@ pub(crate) fn restless_end(
 	};
 	broken(
 		end,
-		format!("{named} {verb} changing: judged {ATTEMPT_LIMIT} times, no verdict"),
+		format!("{named} {verb} changing: judged {ATTEMPT_LIMIT} times"),
 		help,
 	)
 }

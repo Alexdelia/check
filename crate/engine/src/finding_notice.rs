@@ -13,6 +13,14 @@ pub(crate) fn finding_head(finding: &Finding) -> Fragment {
 }
 
 pub(crate) fn finding_notice(finding: &Finding, is_hidden: bool) -> Notice {
+	finding_notice_with(finding, is_hidden, None)
+}
+
+pub(crate) fn finding_notice_with(
+	finding: &Finding,
+	is_hidden: bool,
+	last_line: Option<&str>,
+) -> Notice {
 	let place = finding.place();
 	let path = (!place.is_empty()).then_some(place.as_str());
 	let head = if is_hidden {
@@ -22,7 +30,7 @@ pub(crate) fn finding_notice(finding: &Finding, is_hidden: bool) -> Notice {
 	};
 	Notice::from(with_detail(
 		head,
-		&detail_list(finding.detail.as_deref().unwrap_or_default()),
+		&detail_list(finding.detail.as_deref().unwrap_or_default(), last_line),
 	))
 }
 
@@ -35,16 +43,17 @@ fn coded(finding: &Finding) -> String {
 		.map_or_else(|| text.clone(), |code| format!("{text} [{code}]"))
 }
 
-fn detail_list(detail: &str) -> Vec<Fragment> {
+fn detail_list(detail: &str, last_line: Option<&str>) -> Vec<Fragment> {
+	let limit = DETAIL_LINE_LIMIT.saturating_sub(usize::from(last_line.is_some()));
 	let line_list: Vec<&str> = detail
 		.lines()
 		.map(str::trim_end)
 		.filter(|line| !line.is_empty())
 		.collect();
-	let kept = if line_list.len() > DETAIL_LINE_LIMIT {
-		DETAIL_LINE_LIMIT.saturating_sub(1)
+	let kept = if line_list.len() > limit {
+		limit.saturating_sub(1)
 	} else {
-		DETAIL_LINE_LIMIT
+		limit
 	};
 	let hidden = line_list.len().saturating_sub(kept);
 	line_list
@@ -52,6 +61,7 @@ fn detail_list(detail: &str) -> Vec<Fragment> {
 		.take(kept)
 		.map(|line| message(&cut_line(line)))
 		.chain((hidden > 0).then(|| message(&format!("+{hidden} more lines"))))
+		.chain(last_line.map(message))
 		.collect()
 }
 

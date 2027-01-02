@@ -20,7 +20,15 @@ log: /tmp/check-1000/log/2026-12-25T18:45:17+01:00_check_4242/clippy.log
 KO 2|1/3 CACHE 11 SKIP 1 2s 350ms clippy
 ```
 
-`OK 3|0/3`: passed|failed/run. `CACHE`: proven before. `SKIP`: not concerned.
+`OK 3|0/3`: passed|failed/run. `CACHE`: proven before. `SKIP`: not concerned. `WAIT`: not finished, the next call goes on with it.
+
+A run by hand ends 5 seconds after the first new `KO`: what is known by then is told, what still runs is ended, and `warning: not run after the first KO: test (212 of 340 judged)` names it. What was judged is stored, so the next `check` starts with the rest. A `KO` you were told before, for the same content, starts no clock.
+
+| the run ends | with |
+|---|---|
+| at the first `KO` | `check --fail-fast` |
+| when everything is judged | `check --no-fail-fast`, `--full`, `--force`, and every git hook |
+| before a limit of its caller | `check --within 100s`: exit `75` when something is left, the same call goes on |
 
 ## Install
 
@@ -82,7 +90,15 @@ After that, `check` is enough.
 | files a check reads without saying so | `check audit <name>` |
 | size and cleanup of what is stored | `check cache`, `check cache clean --older-than 7d` |
 
-Exit: `0` passed, `1` a check failed or `check init` did not understand a hook, `64` usage, `69` only programs are missing (git too, or it is too old), or `check report` finds no such run or 1 that has not ended, `71` git or the system failed, `73` file already there, or neither the temporary folder nor the cache can be written, `74` cannot write what was asked for (a log that cannot be written is a warning, the verdict stays), `78` bad or missing `check.toml`, `129` `130` `143` stopped by a signal. The same problem ends every command with the same code.
+```
+exit, the first that fits:
+  129 130 143 stopped by a signal, 64 usage, 78 bad or missing check.toml
+  73 no temporary folder, or the file is there already, 74 cannot write
+  1 a check or the dev shell failed, 69 a program, the network or a run is missing
+  71 git or the system failed, 75 not finished: call it again, 0 passed
+```
+
+`1` is also a hook `check init` did not understand, `69` a git that is too old and a run `check report` does not find or that has not ended. A log that cannot be written is a warning, the verdict stays. The same problem ends every command with the same code.
 
 ## check.toml
 
@@ -128,7 +144,7 @@ input = ["treefmt.toml"]
 | `minimum_version` | oldest `check` that may read this file |
 | `preset` | presets used as they are |
 | `shell` | where the programs come from |
-| `timeout` | time limit of each check, default `"9m"` |
+| `timeout` | time limit of each check, from its start. Without it a check ends after 9 minutes without a sign of life: a result, a count, a line of a build |
 | `hook.fix` | the commit hook repairs formatting and stages it, default `true` |
 
 | key of a check | meaning |

@@ -5,6 +5,6 @@ expression: "project.shown(&[\"run\", \"full\", \"fail-fast\", \"--jobs\", \"2\"
 KO bad TIME
 error: exit code 1
 log: TOP/tmp/check-1000/log/RUN/bad.log
-warning: not run: slow (fail-fast)
-KO 0|1/1 SKIP 1 TIME bad
+warning: not run after the first KO: slow
+KO 0|1/1 WAIT 1 TIME bad
 exit Some(1)

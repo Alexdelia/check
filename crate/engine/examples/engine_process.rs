@@ -9,7 +9,8 @@ use app::{AppId, Context, DefaultRunSetting, Exit, session_launcher_after, unaug
 use capture::System;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use engine::{
-	EngineHost, HookRequest, Output, RunOption, RunRequest, THEME, TypedScope, run, run_hook,
+	CutRule, EngineHost, HookRequest, Output, RunOption, RunRequest, THEME, TypedScope, run,
+	run_hook,
 };
 use environment::Caller;
 use hook::HookEvent;
@@ -81,9 +82,24 @@ struct RunArgument {
 	stage: Option<String>,
 	#[arg(long)]
 	timeout: Option<u64>,
+	#[arg(long)]
+	wait: Option<u64>,
+	#[arg(long)]
+	within: Option<u64>,
 }
 
 impl RunArgument {
+	fn cut_rule(&self) -> CutRule {
+		CutRule {
+			after_failure: if self.has(Flag::FailFast) {
+				Some(Duration::ZERO)
+			} else {
+				self.wait.map(Duration::from_millis)
+			},
+			limit: self.within.map(Duration::from_millis),
+		}
+	}
+
 	fn has(&self, flag: Flag) -> bool {
 		self.flag_list.contains(&flag)
 	}
@@ -137,7 +153,7 @@ impl RunArgument {
 				},
 			},
 			run: RunOption {
-				fail_fast: self.has(Flag::FailFast),
+				cut: self.cut_rule(),
 				job_count: self.jobs,
 				output: self.output(),
 				timeout: Some(self.timeout.map_or(TEST_LIMIT, Duration::from_millis)),

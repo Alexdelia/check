@@ -3,7 +3,7 @@ source: crate/engine/tests/external_program/tool_behavior.rs
 expression: "project.shown(&[\"run\", \"full\", \"--timeout\", \"300\"])"
 ---
 KO a TIME
-error: timed out after TIME
+error: timed out after 300ms
 $ tool
 started
 timed out

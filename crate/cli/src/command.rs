@@ -12,8 +12,12 @@ use crate::duration_argument::duration_argument;
 use crate::run_argument::{ConfigArgument, RunArgument};
 
 const AFTER_HELP: &str = "\
-`OK 3|0/3 CACHE 11 SKIP 1`: passed|failed/run, CACHE proven before, SKIP not concerned
-exit: 0 passed, 1 a check failed, 64 usage, 69 only programs are missing, 78 bad or missing check.toml, 130 interrupted
+`OK 3|0/3 CACHE 11 SKIP 1`: passed|failed/run, CACHE proven before, SKIP not concerned, WAIT left for the next call
+exit, the first that fits:
+  129 130 143 stopped by a signal, 64 usage, 78 bad or missing check.toml
+  73 no temporary folder, or the file is there already, 74 cannot write
+  1 a check or the dev shell failed, 69 a program, the network or a run is missing
+  71 git or the system failed, 75 not finished: call it again, 0 passed
 more of a failure: check report --all
 why a check runs: check --plan";
 

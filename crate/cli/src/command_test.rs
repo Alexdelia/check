@@ -8,6 +8,8 @@ use setting::Stage;
 use crate::command::Cli;
 use crate::test_support::parsed::{refused, run};
 
+const README: &str = include_str!("../../../README.md");
+
 #[test]
 fn the_definition_is_sound() {
 	Cli::command().debug_assert();
@@ -21,6 +23,17 @@ fn every_argument_is_documented() {
 #[test]
 fn help_is_lowercase() {
 	assert_help_is_lowercase(&Cli::command());
+}
+
+#[test]
+fn exit_list_is_the_one_of_the_readme() {
+	let help = Cli::command().render_long_help().to_string();
+	let (_, after) = README
+		.split_once("```\nexit, the first that fits:\n")
+		.unwrap();
+	let (exit_list, _) = after.split_once("```").unwrap();
+	assert_eq!(exit_list.lines().count(), 4);
+	assert!(help.contains(exit_list), "{help}");
 }
 
 #[test]

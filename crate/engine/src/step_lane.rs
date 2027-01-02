@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use capture::{Call, LocalFuture, Step, StepEnd, StepRunner};
-use pipeline::StopSignal;
 use proc::{BoundedRun, Leftover, RunStop};
 use rust::BuiltUnitSet;
 use trace::{Cut, PartStep, PartedEnd, Supervised, TracedStep};
@@ -38,7 +37,6 @@ pub(crate) struct StepLane<'run> {
 	pub refused: RefCell<Option<Refused>>,
 	pub run: &'run CheckRun<'run>,
 	pub slot: Option<&'run SlotHolding>,
-	pub stop: &'run StopSignal,
 	pub stopwatch: &'run Stopwatch<'run>,
 	pub trace_report: RefCell<TraceReport>,
 	pub tracer: Option<&'run Tracer>,
@@ -47,9 +45,7 @@ pub(crate) struct StepLane<'run> {
 
 impl<'run> StepLane<'run> {
 	pub(crate) fn is_stopped(&self) -> bool {
-		self.stop.is_stopped()
-			|| self.run.is_failed_fast.get()
-			|| self.run.session.proceed().is_err()
+		self.run.cut.is_due()
 	}
 
 	pub(crate) fn keep_unit_set(&self, run: &BoundedRun) {
@@ -79,7 +75,6 @@ impl<'run> StepLane<'run> {
 	pub(crate) fn new(
 		name: &'run str,
 		run: &'run CheckRun<'run>,
-		stop: &'run StopSignal,
 		stopwatch: &'run Stopwatch<'run>,
 	) -> Self {
 		Self {
@@ -89,7 +84,6 @@ impl<'run> StepLane<'run> {
 			refused: RefCell::default(),
 			run,
 			slot: None,
-			stop,
 			stopwatch,
 			trace_report: RefCell::default(),
 			tracer: None,

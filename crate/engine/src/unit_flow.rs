@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use capture::LocalFuture;
+use once::Key;
 use tokio::sync::Notify;
 use verdict::{JudgeEnd, Judgment, Subject, UnitEnd};
 
@@ -11,6 +12,7 @@ use crate::execution::Execution;
 use crate::judged::Judged;
 use crate::kept::{can_keep_part, kept_part};
 use crate::movement::Watch;
+use crate::worktree_memory::named_key;
 
 const EVERY: Duration = Duration::from_millis(250);
 const REST_PER_WORK: u32 = 4;
@@ -55,6 +57,36 @@ impl UnitFlow {
 	pub(crate) fn refuse(&self, cause: String) {
 		let _: &String = self.refusal.get_or_init(|| cause);
 	}
+}
+
+pub(crate) fn ended(job: &CheckJob<'_>, execution: &Execution<'_>, end: UnitEnd) {
+	if job.is_stopped() {
+		return;
+	}
+	if let Some((key, unit)) = failed_unit(job, &end) {
+		let is_new = job
+			.run
+			.memory
+			.failed_unit(&job.planned.check.name, key, unit);
+		job.run.cut.failed(is_new);
+	}
+	execution.step.stopwatch.sign();
+	execution.flow.add(end);
+}
+
+fn failed_unit(job: &CheckJob<'_>, end: &UnitEnd) -> Option<(Key, String)> {
+	if let UnitEnd::Named(named) = end {
+		let name = named.failure.as_ref().map(|_| named.name.clone())?;
+		return Some((named_key(&job.ready.flight(), &name), name));
+	}
+	let UnitEnd::Failed(failed) = end else {
+		return None;
+	};
+	let mut unit_iter = job.ready.run_list.iter();
+	let unit = unit_iter.find(|unit| unit.subject == failed.subject)?;
+	let path = failed.subject.path();
+	let name = path.map_or_else(String::new, |known| known.display().to_string());
+	Some((unit.key, name))
 }
 
 pub(crate) fn judged_beside_store<'call>(

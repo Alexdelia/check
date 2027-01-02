@@ -43,6 +43,7 @@ impl Judgment {
 	pub fn add(&mut self, end: UnitEnd) {
 		match end {
 			UnitEnd::Failed(failed) => self.failed_list.push(failed),
+			UnitEnd::Named(_) => {}
 			UnitEnd::Passed {
 				left_out_set,
 				subject,

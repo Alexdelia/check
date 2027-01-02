@@ -11,11 +11,13 @@ mod cargo_folder;
 mod cargo_target;
 mod carried;
 mod change_time;
+mod check_book;
 mod check_end;
 mod check_graph;
 mod check_job;
 mod check_log;
 mod check_run;
+mod check_task;
 mod checkout_line_end;
 mod command_fix;
 mod companion;
@@ -29,10 +31,14 @@ mod content_fix;
 mod cut_line;
 #[cfg(test)]
 mod cut_line_test;
+mod cut_notice;
 mod disabled_row;
 mod document;
 mod engine_host;
 mod execution;
+mod finding_group;
+#[cfg(test)]
+mod finding_group_test;
 mod finding_notice;
 mod finding_view;
 #[cfg(test)]
@@ -47,12 +53,17 @@ mod folder_watch;
 mod folder_watch_test;
 mod forwarded;
 mod free_place;
+#[cfg(test)]
+mod help_text_test;
 mod hook_difference;
 #[cfg(test)]
 mod hook_difference_test;
 mod hook_run;
 #[cfg(test)]
 mod hook_run_test;
+mod idle_limit;
+#[cfg(test)]
+mod idle_limit_test;
 mod idle_memo;
 #[cfg(test)]
 mod idle_memo_test;
@@ -69,7 +80,9 @@ mod interpreter;
 mod interpreter_test;
 mod judged;
 mod judged_listing;
+mod judged_part;
 mod kept;
+mod kept_check;
 mod kept_hook;
 mod known_failure;
 mod lane_run;
@@ -88,6 +101,9 @@ mod line_end;
 mod line_end_test;
 mod long_capture;
 mod lost_hook_warning;
+mod machine_load;
+#[cfg(test)]
+mod machine_load_test;
 mod message;
 #[cfg(test)]
 mod message_test;
@@ -119,6 +135,9 @@ mod private_folder;
 mod private_folder_test;
 mod private_parent;
 mod problem_exit;
+mod process_hint;
+#[cfg(test)]
+mod process_hint_test;
 mod program_path;
 #[cfg(test)]
 mod program_path_test;
@@ -138,6 +157,7 @@ mod renewal;
 mod repair_hint;
 mod repair_refusal;
 mod report_document;
+mod report_file;
 mod report_session;
 mod report_setting;
 mod report_wait;
@@ -146,6 +166,9 @@ mod row_end;
 mod ruling;
 mod run;
 mod run_conclusion;
+mod run_cut;
+#[cfg(test)]
+mod run_cut_test;
 mod run_error;
 mod run_hint;
 mod run_outcome;
@@ -154,6 +177,9 @@ mod run_request;
 mod run_test;
 mod session_part;
 mod session_run;
+mod session_work;
+#[cfg(test)]
+mod session_work_test;
 mod settled;
 mod shared_package;
 mod shell_row;
@@ -164,6 +190,7 @@ mod slot_demand;
 #[cfg(test)]
 mod slot_demand_test;
 mod slot_holding;
+mod staged_part;
 mod stale_bytecode;
 mod stale_python;
 #[cfg(test)]
@@ -200,6 +227,7 @@ mod watch_memory;
 #[cfg(test)]
 mod watch_memory_test;
 mod workplace;
+mod worktree_memory;
 mod worse_exit;
 #[cfg(test)]
 mod worse_exit_test;
@@ -222,5 +250,6 @@ pub use private_parent::private_parent;
 pub use problem_exit::problem_exit;
 pub use report_setting::report_setting;
 pub use run::run;
+pub use run_cut::CutRule;
 pub use run_request::{Output, RunOption, RunRequest, TypedScope};
 pub use theme::THEME;

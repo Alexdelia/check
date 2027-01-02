@@ -5,6 +5,8 @@ mod cargo_project;
 #[cfg(test)]
 mod copy_wait;
 #[cfg(test)]
+mod cut;
+#[cfg(test)]
 mod dev_shell;
 #[cfg(test)]
 mod document;
@@ -40,6 +42,8 @@ mod index_change;
 mod interrupt;
 #[cfg(test)]
 mod judged_copy;
+#[cfg(test)]
+mod kept_again;
 #[cfg(test)]
 mod kept_byte;
 #[cfg(test)]

@@ -6785,7 +6785,7 @@
       "type": "object"
     },
     "timeout": {
-      "description": "time limit of each check, default `\"9m\"`",
+      "description": "time limit of each check, from its start. Without it a check ends after 9 minutes without a sign of life: a result, a count, a line of a build",
       "pattern": "^0*[1-9][0-9]*[smhd]$",
       "type": "string"
     }

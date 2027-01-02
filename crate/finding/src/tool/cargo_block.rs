@@ -35,6 +35,9 @@ static PACKAGE: LazyLock<Matcher> =
 static PANIC: LazyLock<Matcher> = LazyLock::new(|| {
 	Matcher::new(" panicked at (?P<path>[^:]+):(?P<line>[0-9]+):(?P<column>[0-9]+):?$")
 });
+static PLAIN_STATUS: LazyLock<Matcher> = LazyLock::new(|| {
+	Matcher::new(r"^process didn't exit successfully: `.*` \(exit (?:code|status): [^)]*\)$")
+});
 static POSITION: LazyLock<Matcher> =
 	LazyLock::new(|| Matcher::new(" at line (?P<line>[0-9]+), column (?P<column>[0-9]+)$"));
 static PROCESS: LazyLock<Matcher> = LazyLock::new(|| {
@@ -88,9 +91,7 @@ pub(crate) fn finding(block: &Block<'_>) -> Finding {
 }
 
 pub(crate) fn is_reported_elsewhere(block: &Block<'_>, has_error: bool) -> bool {
-	let has_cause = block.body.contains(&CAUSE);
-	SUMMARY.capture(block.message).is_some()
-		|| (has_error && !has_cause && BARE_FAILURE.capture(block.message).is_some())
+	SUMMARY.capture(block.message).is_some() || (has_error && tells_only_a_status(block))
 }
 
 fn context(block: &Block<'_>) -> String {
@@ -166,6 +167,17 @@ fn script_failure(block: &Block<'_>, line_list: &[&str], base: Finding) -> Findi
 			..base
 		},
 	}
+}
+
+fn tells_only_a_status(block: &Block<'_>) -> bool {
+	let is_status = |text: &str| PLAIN_STATUS.capture(text).is_some();
+	let has_other_cause = block
+		.body
+		.iter()
+		.skip_while(|line| **line != CAUSE)
+		.filter(|line| **line != CAUSE && !line.trim().is_empty())
+		.any(|line| !is_status(line.trim()));
+	!has_other_cause && (BARE_FAILURE.capture(block.message).is_some() || is_status(block.message))
 }
 
 fn with_cause(block: &Block<'_>) -> String {

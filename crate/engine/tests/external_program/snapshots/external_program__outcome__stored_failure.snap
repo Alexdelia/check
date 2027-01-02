@@ -4,7 +4,8 @@ expression: "project.shown(&[\"run\"])"
 ---
 KO word TIME
 error: a.txt:2:1: bad word
-warning: stored result, check --force word runs it again
+warning: stored result
+help: nothing it reads changed: check --force word runs it again
 log: TOP/tmp/check-1000/log/RUN/word.log
 KO 0|1/1 TIME word
 exit Some(1)

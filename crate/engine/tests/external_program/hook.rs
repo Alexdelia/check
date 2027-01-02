@@ -3,7 +3,7 @@ use std::fs;
 use capture::{Call, Capture as _, System};
 use insta::assert_snapshot;
 
-use crate::hook_project::{commit, hook, project};
+use crate::hook_project::{commit, hook, project, revision};
 use crate::project::{Project, engine_program};
 
 #[test]
@@ -37,6 +37,39 @@ fn commit_reports_a_file_that_is_partly_staged_and_leaves_it_alone() {
 		fs::read_to_string(project.root().join("a.md")).unwrap(),
 		"staged\nand more"
 	);
+}
+
+#[test]
+fn hint_for_a_partly_staged_file_ends_the_failure() {
+	let project = project();
+	project.write("a.md", "staged");
+	project.git(&["add", "a.md"]);
+	project.write("a.md", "staged\nand more");
+	assert_eq!(commit(&project, &[]).code, Some(1_i32));
+
+	assert_eq!(project.code(&["run", "full", "fix"]), 0_i32);
+	project.git(&["add", "a.md"]);
+	assert_eq!(commit(&project, &[]).code, Some(0_i32));
+}
+
+#[test]
+fn repair_that_leaves_nothing_to_commit_refuses_the_commit() {
+	let project = project();
+	project.write("a.md", "text\n");
+	project.git(&["add", "a.md"]);
+	assert_eq!(commit(&project, &[]).code, Some(0_i32));
+	let before = revision(&project);
+	project.write("a.md", "text");
+	project.git(&["add", "a.md"]);
+
+	let captured = commit(&project, &[]);
+	let shown = project.masked(&captured);
+	assert_eq!(captured.code, Some(1_i32), "{shown}");
+	assert!(
+		shown.contains("error: nothing left to commit: a.md had only format errors"),
+		"{shown}"
+	);
+	assert_eq!(revision(&project), before);
 }
 
 #[test]

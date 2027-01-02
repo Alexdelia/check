@@ -63,6 +63,26 @@ fn push_of_several_refs_ends_with_1_summary_that_names_the_red_one() {
 }
 
 #[test]
+fn hint_of_a_push_says_that_the_pushed_commit_stays_as_it_is() {
+	let project = project();
+	let (good, _) = good_and_bad(&project);
+	project.write("a.txt", "good\n");
+	project.write("a.md", "no end");
+	project.git(&["add", "--all"]);
+	project.git(&["commit", "--quiet", "--no-verify", "--message", "open"]);
+	let pushed = revision(&project);
+
+	let captured = push(&project, &[(&pushed, &good)]);
+	let shown = project.masked(&captured);
+	let (_, after) = shown
+		.split_once(" repairs final-newline, then commit what it wrote: ")
+		.unwrap();
+	let (id, end) = after.split_once(' ').unwrap();
+	assert!(pushed.starts_with(id) && id.len() == 12, "{shown}");
+	assert!(end.starts_with("stays as it is\n"), "{shown}");
+}
+
+#[test]
 fn push_of_1_commit_names_no_ref() {
 	let project = project();
 	let (good, _) = good_and_bad(&project);

@@ -75,7 +75,7 @@ fn stopped_run_keeps_the_files_it_finished_and_names_the_failure() {
 		assert!(shown.contains("f1.txt:1:1"), "{signal} {shown}");
 		assert!(shown.contains("it is bad"), "{signal} {shown}");
 		assert!(
-			shown.contains("stopped: the rest was not judged"),
+			shown.contains("not run, interrupted: a (5 of 6 judged)"),
 			"{signal} {shown}"
 		);
 		only_the_last_file_is_left(&project, signal);
@@ -122,31 +122,25 @@ fn file_that_moved_before_the_stop_is_not_kept() {
 }
 
 #[test]
-fn check_stopped_by_fail_fast_keeps_the_files_it_finished_and_names_the_failure() {
-	let project = gated_project(&format!(
-		"{SETTING}\n[check.b]\ncommand = [\"late\"]\ninput = [\"**\"]\n"
-	));
-	project.tool("late", "read -r _ <\"$top/late\"; exit 1");
-	drop(project.fifo("late"));
+fn check_cut_after_its_first_failed_file_keeps_the_files_it_finished() {
+	let project = gated_project(SETTING);
 	let run = Started::new(
 		&project,
 		"run",
-		&["run", "full", "fail-fast", "--jobs", "4"],
+		&["run", "full", "--wait", "3000", "--jobs", "1"],
 	);
 	wait_for_the_last_file(&project);
-	wait_until(&|| is_stored(&project));
-	fs::write(project.path("late"), "go\n").unwrap();
 	let captured = run.end();
 	let shown = project.masked(&captured);
 
 	assert_eq!(captured.code, Some(1_i32), "{shown}");
 	assert!(shown.contains("f1.txt:1:1"), "{shown}");
 	assert!(
-		shown.contains("fail-fast: the rest was not judged"),
+		shown.contains("not run after the first KO: a (5 of 6 judged)"),
 		"{shown}"
 	);
 	fs::remove_file(project.path("judged.log")).unwrap();
-	assert_eq!(project.code(&["run", "full", "--name", "a"]), 1_i32);
+	assert_eq!(project.code(&["run", "full"]), 1_i32);
 	assert_eq!(judged_list(&project), ["f5.txt"]);
 }
 

@@ -162,6 +162,7 @@ fn progress_counts_files_up_to_the_total() {
 			Some(&JudgeProgress {
 				done: 8,
 				failed: 1,
+				kept: 8,
 				total: 8,
 			})
 		);

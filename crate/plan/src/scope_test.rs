@@ -137,13 +137,13 @@ fn folder_reads_what_is_below_it_and_what_no_folder_owns() {
 	bench.pass();
 	assert_eq!(bench.outcome(), ["a passed 1"]);
 	bench.disk.remove("b/x.js");
-	assert_eq!(bench.outcome(), ["a passed 1 run b/: changed b/x.js"]);
+	assert_eq!(bench.outcome(), ["a passed 1 run b/: b/x.js changed"]);
 	bench.pass();
 	bench.disk.write("top.js", "2");
-	assert_eq!(bench.outcome(), ["a run a/ run b/: changed top.js"]);
+	assert_eq!(bench.outcome(), ["a run a/ run b/: top.js changed"]);
 	bench.pass();
 	bench.disk.write("a/new.js", "");
-	assert_eq!(bench.outcome(), ["a passed 1 run a/: changed a/new.js"]);
+	assert_eq!(bench.outcome(), ["a passed 1 run a/: a/new.js changed"]);
 }
 
 #[test]

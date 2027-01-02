@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use capture::{LocalFuture, on_thread};
-use plan::{PlanState, PlannedCheck, ReadyCheck};
+use plan::{PlanState, ReadyCheck};
 use rewrite::{PolicyRewrite, PolicyTask, judge_policy};
 use setting::Kind;
 use tree::ByteRule;
@@ -27,7 +27,6 @@ use crate::workplace::{PlaceKind, Workplace};
 use crate::writer::Writer;
 
 pub(crate) struct PolicyJob<'run> {
-	pub planned_list: &'run [Arc<PlannedCheck>],
 	pub run: &'run CheckRun<'run>,
 }
 
@@ -115,20 +114,12 @@ impl PolicyJob<'_> {
 		})
 	}
 
-	pub(crate) fn end_list(&self) -> LocalFuture<'_, Vec<(String, CheckEnd)>> {
+	pub(crate) fn end_list(
+		&self,
+		mut open_map: BTreeMap<String, Carried>,
+	) -> LocalFuture<'_, Vec<(String, CheckEnd)>> {
 		Box::pin(async move {
 			let mut end_list = Vec::new();
-			let mut open_map: BTreeMap<String, Carried> = self
-				.planned_list
-				.iter()
-				.filter_map(|planned| match &planned.state {
-					PlanState::Ready(ready) => Some((
-						planned.check.name.clone(),
-						Carried::new(planned, ready, self.run.opened.listed),
-					)),
-					PlanState::Blocked(_) | PlanState::Skipped(_) => None,
-				})
-				.collect();
 			while !open_map.is_empty() {
 				let mut attempted = self.attempt_map(&open_map).await;
 				let mut next_map = BTreeMap::new();

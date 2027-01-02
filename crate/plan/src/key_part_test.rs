@@ -132,15 +132,15 @@ fn what_belongs_to_1_file_runs_only_that_file() {
 	let case_list: [(Change, &str); 5] = [
 		(
 			|bench| bench.disk.write("a.txt", "2"),
-			"a passed 1 run a.txt: changed a.txt",
+			"a passed 1 run a.txt: a.txt changed",
 		),
 		(
 			|bench| bench.disk.mode("a.txt", 0o755),
-			"a passed 1 run a.txt: changed a.txt",
+			"a passed 1 run a.txt: a.txt changed",
 		),
 		(
 			|bench| bench.disk.rename("a.txt", "c.txt"),
-			"a passed 1 run c.txt: changed c.txt",
+			"a passed 1 run c.txt: c.txt changed",
 		),
 		(|bench| bench.disk.remove("a.txt"), "a passed 1"),
 		(|bench| bench.disk.link("a.txt", "b/b.txt"), "a passed 1"),
@@ -205,7 +205,7 @@ fn glob_of_the_files_changes_no_key() {
 	bench.setting(&FILE.replace("file = [\"*.txt\"]", "file = [\"*.txt\", \"*.md\"]"));
 	assert_eq!(
 		bench.outcome(),
-		["a passed 2 run other.md: changed other.md"]
+		["a passed 2 run other.md: other.md changed"]
 	);
 	bench.setting(&FILE.replace("file = [\"*.txt\"]", "file = [\"b/**\"]"));
 	assert_eq!(bench.outcome(), ["a passed 1"]);

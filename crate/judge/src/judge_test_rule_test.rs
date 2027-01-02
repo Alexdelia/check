@@ -14,7 +14,7 @@ use tree::Tree;
 use verdict::{JudgeEnd, Judgment, VerdictStore};
 
 use crate::test_support::{FakeTool, check_of, ran_with_error};
-use crate::{StoredTestMemory, TestRuleRequest, judge_test, judge_test_rule};
+use crate::{StoredTestMemory, SuiteOrder, TestRuleRequest, judge_test, judge_test_rule};
 
 const NOW: Timestamp = Timestamp::constant(1_700_000_000, 0);
 const SETTING: &str = "[check.test]\n";
@@ -31,12 +31,15 @@ fn judged(setting: &str, tool: &FakeTool<'_>) -> Judgment {
 		environment: "",
 		force: false,
 		identity: key(),
+		is_stopped: &|| false,
 		memory: &memory(folder.path()),
+		order: SuiteOrder::default(),
 		progress: &|_| {},
 		root: folder.path(),
 		rule,
 		runner: &["runner".to_owned()],
 		scratch: folder.path(),
+		settled: &|_| {},
 		slot: &|| 1,
 		step: tool,
 		target_dir: &folder.path().join("target"),

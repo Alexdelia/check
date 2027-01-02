@@ -48,6 +48,7 @@ fn repair<'run>(request: &'run CommandRequest<'run>) -> LocalFuture<'run, Judgme
 			(request.progress)(JudgeProgress {
 				done,
 				failed: 0,
+				kept: done,
 				total,
 			});
 		}

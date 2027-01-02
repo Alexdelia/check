@@ -33,7 +33,7 @@ pub(super) const LIST: &[Key] = &[
 	root(
 		"timeout",
 		ValueKind::Duration,
-		"time limit of each check, default `\"9m\"`",
+		"time limit of each check, from its start. Without it a check ends after 9 minutes without a sign of life: a result, a count, a line of a build",
 	),
 	key(
 		"fix",

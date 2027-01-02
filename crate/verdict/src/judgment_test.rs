@@ -66,6 +66,7 @@ fn progress_starts_at_nothing() {
 		JudgeProgress {
 			done: 0,
 			failed: 0,
+			kept: 0,
 			total: 0,
 		}
 	);

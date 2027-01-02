@@ -7,7 +7,9 @@ use once::Key;
 use rust::TestMemory;
 use setting::{Check, TestRule};
 use tree::Tree;
-use verdict::JudgeProgress;
+use verdict::{JudgeProgress, UnitEnd};
+
+use crate::SuiteOrder;
 
 #[derive(Clone, Copy)]
 pub struct TestRuleRequest<'request> {
@@ -16,12 +18,15 @@ pub struct TestRuleRequest<'request> {
 	pub environment: &'request str,
 	pub force: bool,
 	pub identity: Key,
+	pub is_stopped: &'request dyn Fn() -> bool,
 	pub memory: &'request dyn TestMemory,
+	pub order: SuiteOrder<'request>,
 	pub progress: &'request dyn Fn(JudgeProgress),
 	pub root: &'request Path,
 	pub rule: &'request TestRule,
 	pub runner: &'request [String],
 	pub scratch: &'request Path,
+	pub settled: &'request dyn Fn(UnitEnd),
 	pub slot: &'request dyn Fn() -> u32,
 	pub step: &'request dyn StepRunner,
 	pub target_dir: &'request Path,

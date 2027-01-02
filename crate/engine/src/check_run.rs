@@ -26,9 +26,11 @@ use crate::private_folder::{CheckFolder, PrivateFolder};
 use crate::project_file_share::ProjectFileShare;
 use crate::ref_name::RefName;
 use crate::relisting::{Relisting, Turn};
+use crate::run_cut::RunCut;
 use crate::slot_budget::SlotBudget;
 use crate::unowned_change::UnownedChange;
 use crate::workplace::{PlaceChoice, PlaceKind};
+use crate::worktree_memory::WorktreeMemory;
 use crate::{EngineHost, RunOption};
 
 const OWNER_ONLY: u32 = 0o700;
@@ -39,6 +41,7 @@ pub(crate) struct CheckRun<'run> {
 	pub check_count: usize,
 	pub company: Company,
 	pub compiled: RefCell<BTreeMap<String, CompiledSource>>,
+	pub cut: &'run RunCut<'run>,
 	pub disk: Relisting<WorktreeListing>,
 	pub executing: Cell<usize>,
 	pub folder: OnceCell<Arc<PrivateFolder>>,
@@ -46,9 +49,9 @@ pub(crate) struct CheckRun<'run> {
 	pub folder_parent: PathBuf,
 	pub host: &'run EngineHost<'run>,
 	pub is_cache_told: Cell<bool>,
-	pub is_failed_fast: Cell<bool>,
 	pub kept_file_count: usize,
 	pub lane_set: RefCell<BTreeSet<PathBuf>>,
+	pub memory: WorktreeMemory,
 	pub opened: &'run Opened,
 	pub option: RunOption,
 	pub permit: Semaphore,
@@ -61,6 +64,7 @@ pub(crate) struct CheckRun<'run> {
 	pub slot: SlotBudget,
 	pub snapshot_company: Company,
 	pub snapshot_listing: Relisting<WorktreeListing>,
+	pub started_set: RefCell<BTreeSet<String>>,
 	pub supervisor: OnceCell<Result<Arc<Supervisor>, String>>,
 	pub trace_refusal: OnceCell<Option<String>>,
 	pub turn: Rc<Turn>,
@@ -118,6 +122,7 @@ impl<'run> CheckRun<'run> {
 	}
 
 	pub(crate) fn new(
+		cut: &'run RunCut<'run>,
 		session: &'run Session<'run>,
 		host: &'run EngineHost<'run>,
 		opened: &'run Opened,
@@ -143,6 +148,7 @@ impl<'run> CheckRun<'run> {
 			check_count,
 			company: Company::default(),
 			compiled: RefCell::default(),
+			cut,
 			disk: Relisting::new(&turn),
 			executing: Cell::new(0),
 			folder: OnceCell::new(),
@@ -150,9 +156,9 @@ impl<'run> CheckRun<'run> {
 			folder_parent,
 			host,
 			is_cache_told: Cell::new(false),
-			is_failed_fast: Cell::new(false),
 			kept_file_count: kept_file,
 			lane_set: RefCell::default(),
+			memory: WorktreeMemory::default(),
 			opened,
 			option,
 			permit: Semaphore::new(permit_count),
@@ -160,13 +166,12 @@ impl<'run> CheckRun<'run> {
 			place: PlaceChoice::default(),
 			project_file: ProjectFileShare::default(),
 			ref_name,
-			runner: host.running.map_or_default(|program| {
-				vec![program.display().to_string(), TARGET_RUNNER.to_owned()]
-			}),
+			runner: runner_word_list(host),
 			session,
 			slot: SlotBudget::new(&opened.workspace.cache.slot(), job_count, session.clock()),
 			snapshot_company: Company::default(),
 			snapshot_listing: Relisting::new(&turn),
+			started_set: RefCell::default(),
 			supervisor: OnceCell::new(),
 			trace_refusal: OnceCell::new(),
 			turn,
@@ -267,4 +272,9 @@ fn permit_count(job_count: u32) -> usize {
 
 fn processor_count() -> u32 {
 	available_parallelism().map_or(1, |count| u32::try_from(count.get()).unwrap_or(u32::MAX))
+}
+
+fn runner_word_list(host: &EngineHost<'_>) -> Vec<String> {
+	host.running
+		.map_or_default(|program| vec![program.display().to_string(), TARGET_RUNNER.to_owned()])
 }

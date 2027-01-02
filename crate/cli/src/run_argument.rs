@@ -32,7 +32,7 @@ pub(crate) struct ActionArgument {
 		long,
 		overrides_with = "no_fail_fast",
 		display_order = 21,
-		help = "stop at the first failed check"
+		help = "end at the first KO, not 5s after it"
 	)]
 	pub fail_fast: bool,
 	#[arg(
@@ -63,9 +63,17 @@ pub(crate) struct ActionArgument {
 		value_name = "DURATION",
 		value_parser = duration_argument,
 		display_order = 24,
-		help = "time limit per check, such as 90s or 5m"
+		help = "time limit per check, such as 90s or 5m; without it 9m without a sign of life"
 	)]
 	pub timeout: Option<Duration>,
+	#[arg(
+		long,
+		value_name = "DURATION",
+		value_parser = duration_argument,
+		display_order = 24,
+		help = "end before this time, such as 100s; the next call goes on from there"
+	)]
+	pub within: Option<Duration>,
 }
 
 #[derive(Args, Clone, Debug, Default, PartialEq, Eq)]
@@ -108,7 +116,12 @@ pub(crate) struct RefusedArgument {
 	pub all: bool,
 	#[arg(long, hide = true, help = "refused, see --force")]
 	pub no_cache: bool,
-	#[arg(long, hide = true, overrides_with = "fail_fast", help = "the default")]
+	#[arg(
+		long,
+		hide = true,
+		overrides_with = "fail_fast",
+		help = "go on to the end after a KO"
+	)]
 	pub no_fail_fast: bool,
 }
 

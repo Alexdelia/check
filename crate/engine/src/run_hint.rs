@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use setting::Stage;
 use tree::Git;
 use ui::{Fragment, resource};
@@ -116,6 +118,20 @@ impl RunHint<'_> {
 			.collect()
 	}
 
+	pub(crate) fn only(&self, name: &str) -> Vec<String> {
+		self.same(&[name.to_owned()])
+	}
+
+	fn same(&self, rest: &[String]) -> Vec<String> {
+		command(&[
+			self.config(),
+			self.target(),
+			self.selection(),
+			self.stage(),
+			rest.to_vec(),
+		])
+	}
+
 	fn selection(&self) -> Vec<String> {
 		if self.request.option.full {
 			return vec![FULL.to_owned()];
@@ -143,6 +159,11 @@ impl RunHint<'_> {
 		}
 	}
 
+	pub(crate) fn within(&self, limit: Duration) -> Vec<String> {
+		let limit_list = option("--within", &word_of(limit));
+		self.same(&[limit_list, self.request.option.name_list.clone()].concat())
+	}
+
 	fn worktree_selection(&self) -> Vec<String> {
 		let file = self.file();
 		if !file.is_empty() {
@@ -167,11 +188,18 @@ fn option(name: &str, value: &str) -> Vec<String> {
 	vec![name.to_owned(), value.to_owned()]
 }
 
-fn shortened(revision: &str) -> &str {
+pub(crate) fn shortened(revision: &str) -> &str {
 	let is_id =
 		revision.len() >= ID_LENGTH && revision.bytes().all(|byte| byte.is_ascii_hexdigit());
 	revision
 		.get(..SHORT_ID_LENGTH)
 		.filter(|_| is_id)
 		.unwrap_or(revision)
+}
+
+fn word_of(duration: Duration) -> String {
+	match duration.subsec_millis() {
+		0 => format!("{second}s", second = duration.as_secs()),
+		_ => format!("{milli}ms", milli = duration.as_millis()),
+	}
 }

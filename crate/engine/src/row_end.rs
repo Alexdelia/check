@@ -9,13 +9,15 @@ use verdict::Breakage;
 use crate::check_end::{CheckEnd, Origin, Verdict, Warning};
 use crate::cut_line::cut_line;
 use crate::finding_notice::finding_head;
-use crate::finding_view::FindingView;
+use crate::finding_view::{DetailRule, FindingView};
 use crate::message::message;
+use crate::process_hint::process_hint;
 use crate::ref_name::RefName;
 use crate::run_hint::{RunHint, hinted};
 use crate::unmatched_pattern::is_pattern_unmatched;
 
 const NOT_STORED: &str = "result not stored";
+const DETAILED_TEST_COUNT: usize = 5;
 const TAIL_LINE_COUNT: usize = 20;
 
 pub(crate) struct RowTeller<'run> {
@@ -52,10 +54,19 @@ impl<'run> RowTeller<'run> {
 			row.info(vec![message(&reason)]);
 		}
 		if end.shows_stored || (end.origin == Origin::Stored && end.is_failure()) {
-			row.warn(prose!(
-				"stored result, {} runs it again",
-				hinted(&self.hint.force(name))
-			));
+			row.warn(Notice {
+				help: Some(prose!(
+					"nothing it reads changed: {} runs it again",
+					hinted(&self.hint.force(name))
+				)),
+				prose: prose!("stored result"),
+			});
+		}
+		if let Some(text) = process_hint(planned, end) {
+			row.warn(Notice {
+				help: Some(prose!("{}", message(&text))),
+				prose: prose!("{} starts 1 process per file", message(name)),
+			});
 		}
 		if let Some(whole) = self.ref_name.whole().filter(|_| end.is_failure()) {
 			row.warn(prose!("{}", message(&whole)));
@@ -78,7 +89,10 @@ impl<'run> RowTeller<'run> {
 			row.warn(Notice {
 				help: Some(prose!(
 					"{}",
-					message(&format!("pass_env = [\"{variable}\"]"))
+					message(&format!(
+						"[check.{name}] pass_env = [\"{variable}\"]",
+						name = planned.check.name
+					))
 				)),
 				prose: prose!("{} is set in your shell but not passed", message(variable)),
 			});
@@ -98,7 +112,14 @@ impl<'run> RowTeller<'run> {
 				row,
 				&planned.check.name,
 				&told_list,
-				hint.filter(|_| raw.is_none()),
+				DetailRule {
+					hint: hint.filter(|_| raw.is_none()),
+					limit: if matches!(planned.check.kind, Kind::Test(_)) {
+						DETAILED_TEST_COUNT
+					} else {
+						usize::MAX
+					},
+				},
 				&|finding| self.is_touched(finding),
 			);
 		}
@@ -133,6 +154,7 @@ pub(crate) fn is_touched(scope: &Scope, finding: &Finding) -> bool {
 const fn outcome(end: &CheckEnd) -> ReportOutcome {
 	match (&end.verdict, end.origin) {
 		(Verdict::Broken(_) | Verdict::Failed, _) => ReportOutcome::Failed,
+		(Verdict::Cut, _) => ReportOutcome::Waiting,
 		(Verdict::NotRun(_) | Verdict::Skipped(_), _) => ReportOutcome::Skipped,
 		(Verdict::Passed, Origin::Run) => ReportOutcome::Passed,
 		(Verdict::Passed, Origin::Shared | Origin::Stored) => ReportOutcome::Cached,
@@ -148,6 +170,7 @@ fn tells_what_was_not_stored(end: &CheckEnd) -> bool {
 
 fn reason_text(planned: &PlannedCheck, end: &CheckEnd) -> Option<String> {
 	match &end.verdict {
+		Verdict::Cut => None,
 		Verdict::NotRun(reason) => Some(reason.clone()),
 		Verdict::Skipped(reason) => Some(skip_text(*reason).to_owned()),
 		Verdict::Broken(_) | Verdict::Failed | Verdict::Passed => match &planned.state {

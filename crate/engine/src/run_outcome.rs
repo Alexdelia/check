@@ -9,12 +9,14 @@ use ui::{Notice, Prose, prose};
 use crate::absent_tool::left_out_list;
 use crate::check_end::{CheckEnd, Verdict};
 use crate::check_run::CheckRun;
+use crate::cut_notice::CutNotice;
 use crate::finding_view::counted;
 use crate::message::message;
 use crate::repair_hint::RepairHint;
 use crate::row_end::skip_text;
 use crate::run_hint::{RunHint, hinted};
 use crate::shell_row::shell_error;
+use crate::worse_exit::worse_exit;
 
 const FAILED: Exit = Exit::Code(1);
 
@@ -26,19 +28,11 @@ pub(crate) struct RunOutcome<'run> {
 
 impl RunOutcome<'_> {
 	pub(crate) fn exit(&self) -> Exit {
-		let failed_list: Vec<_> = self
-			.end_map
+		self.end_map
 			.values()
-			.filter(|end| end.is_failure() || matches!(end.verdict, Verdict::NotRun(_)))
-			.collect();
-		let shell_error = shell_error(&self.hint.opened.workspace);
-		if failed_list.is_empty() && shell_error.is_none() {
-			return Exit::Ok;
-		}
-		shell_error.map_or_else(
-			|| check_exit(&failed_list),
-			|error| shell_exit(error, &failed_list),
-		)
+			.map(|end| check_exit(end))
+			.chain(shell_error(&self.hint.opened.workspace).map(shell_exit))
+			.fold(Exit::Ok, worse_exit)
 	}
 
 	fn judged_count(&self) -> usize {
@@ -56,14 +50,25 @@ impl RunOutcome<'_> {
 				Verdict::Skipped(reason @ (SkipReason::Offline | SkipReason::Skipped)) => {
 					Some(format!("{name} ({reason})", reason = skip_text(*reason)))
 				}
-				Verdict::Broken(_) | Verdict::Failed | Verdict::Passed | Verdict::Skipped(_) => {
-					None
-				}
+				Verdict::Broken(_)
+				| Verdict::Cut
+				| Verdict::Failed
+				| Verdict::Passed
+				| Verdict::Skipped(_) => None,
 			})
 			.collect()
 	}
 
 	pub(crate) fn tell(&self, run: &CheckRun<'_>) {
+		let cut = CutNotice {
+			end_map: self.end_map,
+			hint: self.hint,
+			run,
+		}
+		.text();
+		if let Some((text, help)) = cut {
+			tell_kept(run, &text, help);
+		}
 		let not_run_list = self.not_run_list();
 		if !not_run_list.is_empty() {
 			let names = not_run_list.join(", ");
@@ -104,27 +109,18 @@ impl RunOutcome<'_> {
 	}
 }
 
-fn check_exit(failed_list: &[&Rc<CheckEnd>]) -> Exit {
-	let is_only = |is_cause: fn(&CheckEnd) -> bool| {
-		failed_list.iter().all(|end| {
-			is_cause(end)
-				|| matches!(&end.verdict, Verdict::NotRun(reason) if reason.starts_with("after "))
-		}) && failed_list.iter().any(|end| is_cause(end))
-	};
-	if is_only(CheckEnd::is_missing_program) {
-		Exit::Unavailable
-	} else if is_only(|end| end.is_refused) {
-		Exit::OsError
-	} else {
-		FAILED
+const fn check_exit(end: &CheckEnd) -> Exit {
+	match &end.verdict {
+		Verdict::Broken(_) if end.is_missing_program() => Exit::Unavailable,
+		Verdict::Broken(_) if end.is_refused => Exit::OsError,
+		Verdict::Broken(_) | Verdict::Failed => FAILED,
+		Verdict::Cut => Exit::TempFail,
+		Verdict::NotRun(_) | Verdict::Passed | Verdict::Skipped(_) => Exit::Ok,
 	}
 }
 
-fn shell_exit(error: &ShellError, failed_list: &[&Rc<CheckEnd>]) -> Exit {
-	let is_judged = failed_list
-		.iter()
-		.any(|end| !matches!(end.verdict, Verdict::NotRun(_)));
-	if error.is_absent && !is_judged {
+const fn shell_exit(error: &ShellError) -> Exit {
+	if error.is_absent {
 		Exit::Unavailable
 	} else {
 		FAILED

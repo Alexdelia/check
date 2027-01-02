@@ -178,6 +178,32 @@ fn bare_failure_counts_only_when_nothing_explains_it() {
 }
 
 #[test]
+fn exit_status_of_the_compiler_counts_only_when_nothing_explains_it() {
+	let command = format!(
+		"rustc --crate-name a {argument}",
+		argument = "--cfg x ".repeat(600)
+	);
+	let status = format!("process didn't exit successfully: `{command}` (exit status: 1)");
+	let stdout = br#"{"reason":"compiler-message","message":{"message":"mismatched types","code":null,"level":"error","spans":[]}}"#;
+	let text_list = [
+		format!("error: {status}\n"),
+		format!("error: could not compile `a` (lib)\n\nCaused by:\n  {status}\n"),
+	];
+	for text in &text_list {
+		assert_eq!(
+			view(&parse_both(&Parser::Cargo, stdout, text.as_bytes())),
+			["error  mismatched types [-]"]
+		);
+		assert_eq!(finding_list(text).len(), 1, "{text}");
+	}
+	let killed = text_list[1].replace("exit status: 1", "signal: 9, SIGKILL: kill");
+	assert_eq!(
+		view(&parse_both(&Parser::Cargo, stdout, killed.as_bytes())).len(),
+		2
+	);
+}
+
+#[test]
 fn cause_that_looks_like_a_status_is_kept() {
 	assert_eq!(
 		finding_list(

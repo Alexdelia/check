@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use capture::{LocalFuture, on_thread};
-use pipeline::StopSignal;
 use plan::{PlanState, PlannedCheck, ReadyCheck};
 use proc::Session;
 use rewrite::{ApplyPlace, FileChange};
@@ -19,6 +18,7 @@ use crate::open_file::OpenFileShare;
 use crate::opened::{Opened, ProjectSource};
 use crate::place_reader::ContentMap;
 use crate::ref_name::RefName;
+use crate::run_cut::RunCut;
 use crate::run_error::RunError;
 use crate::written::Written;
 use crate::{EngineHost, RunRequest};
@@ -33,6 +33,7 @@ pub(crate) enum RepairRule {
 }
 
 pub(crate) struct FixPass<'run> {
+	pub cut: &'run RunCut<'run>,
 	pub folder_parent: &'run Path,
 	pub host: &'run EngineHost<'run>,
 	pub request: &'run RunRequest,
@@ -64,6 +65,7 @@ impl RepairRule {
 impl FixPass<'_> {
 	fn check_run<'call>(&'call self, opened: &'call Opened) -> CheckRun<'call> {
 		CheckRun::new(
+			self.cut,
 			self.session,
 			self.host,
 			opened,
@@ -87,17 +89,15 @@ impl FixPass<'_> {
 				return None;
 			}
 			let run = self.check_run(opened);
-			let (_switch, stop) = StopSignal::pair();
 			let mut warning_list = Vec::new();
 			for (planned, ready) in fix_list {
-				if self.session.proceed().is_err() {
+				if self.cut.is_due() {
 					break;
 				}
 				let fix = CommandFix {
 					planned,
 					ready,
 					run: &run,
-					stop: &stop,
 				};
 				warning_list.extend(fix.performed().await);
 			}
@@ -118,12 +118,10 @@ impl FixPass<'_> {
 				RepairRule::Never | RepairRule::Worktree => None,
 			};
 			let run = self.check_run(opened);
-			let (_switch, stop) = StopSignal::pair();
 			let fix = ContentFix {
 				check_list: repairable_list(opened).collect(),
 				disk_map,
 				run: &run,
-				stop: &stop,
 			};
 			let repair = fix.performed().await?;
 			run.finish().await;
@@ -180,7 +178,7 @@ impl FixPass<'_> {
 				repaired.warning_list.extend(warning_list);
 				repaired.opened = self.reopened().await?;
 			}
-			if self.session.proceed().is_err() {
+			if self.cut.is_due() {
 				return Ok(repaired);
 			}
 			match self.content_fixed(&repaired.opened).await {

@@ -68,7 +68,7 @@ fn ignored_input_that_moves_in_each_run_has_no_verdict() {
 
 	let shown = project.masked(&moved);
 	assert!(
-		shown.contains("state keeps changing: judged 3 times, no verdict"),
+		shown.contains("state keeps changing: judged 3 times"),
 		"{shown}"
 	);
 	assert!(shown.contains("input = [\"!state\"]"), "{shown}");
@@ -83,7 +83,7 @@ fn run_that_changed_what_it_had_read_is_never_stored() {
 
 	assert!(
 		shown.contains(
-			"warning: a: changed state after it read it: result not stored\nhelp: if it does not matter: input = [\"!state\"]\n"
+			"warning: a: changed state after it read it: result not stored\nhelp: if it does not matter: [check.a] input = [\"!state\"]\n"
 		),
 		"{shown}"
 	);

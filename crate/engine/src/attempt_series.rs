@@ -1,8 +1,5 @@
-use std::sync::Arc;
-
 use capture::LocalFuture;
-use pipeline::StopSignal;
-use plan::{PlanState, PlannedCheck, ReadyCheck};
+use plan::PlanState;
 use proc::ReportRowHandle;
 
 use crate::attempt::AttemptEnd;
@@ -12,11 +9,8 @@ use crate::check_job::CheckJob;
 use crate::check_run::CheckRun;
 
 pub(crate) struct AttemptSeries<'run> {
-	pub planned: &'run Arc<PlannedCheck>,
-	pub ready: &'run ReadyCheck,
 	pub row: Option<&'run ReportRowHandle<'run>>,
 	pub run: &'run CheckRun<'run>,
-	pub stop: &'run StopSignal,
 }
 
 impl AttemptSeries<'_> {
@@ -31,7 +25,6 @@ impl AttemptSeries<'_> {
 						ready,
 						row: self.row,
 						run: self.run,
-						stop: self.stop,
 					}
 					.attempted()
 					.await
@@ -43,9 +36,9 @@ impl AttemptSeries<'_> {
 		})
 	}
 
-	pub(crate) fn end(&self) -> LocalFuture<'_, CheckEnd> {
+	pub(crate) fn end(&self, start: Carried) -> LocalFuture<'_, CheckEnd> {
 		Box::pin(async move {
-			let mut carried = Carried::new(self.planned, self.ready, self.run.opened.listed);
+			let mut carried = start;
 			loop {
 				match self.attempted(&carried).await {
 					AttemptEnd::Again(again) => carried = carried.after(*again),

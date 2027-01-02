@@ -80,7 +80,10 @@ impl ProgressCounter<'_, '_> {
 			(self.progress)(TestProgress {
 				done,
 				failed: self.flow.sum(TestGroup::failed),
-				total: done.max(*self.total.borrow()),
+				kept: self.flow.sum(TestGroup::kept),
+				total: done
+					.max(*self.total.borrow())
+					.max(self.flow.expected().unwrap_or_default()),
 			});
 		}
 	}

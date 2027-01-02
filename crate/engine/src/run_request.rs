@@ -3,6 +3,8 @@ use std::time::Duration;
 use plan::PlanOption;
 use workspace::OpenRequest;
 
+use crate::run_cut::CutRule;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RunRequest {
 	pub fix: bool,
@@ -14,7 +16,7 @@ pub struct RunRequest {
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct RunOption {
-	pub fail_fast: bool,
+	pub cut: CutRule,
 	pub job_count: Option<u32>,
 	pub output: Output,
 	pub timeout: Option<Duration>,

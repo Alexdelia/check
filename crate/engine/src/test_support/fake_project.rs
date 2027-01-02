@@ -14,7 +14,9 @@ use ui::test_support::captured::captured;
 use workspace::{CacheFolder, OpenRequest};
 
 use super::no_git::NoGit;
-use crate::{EngineHost, HookRequest, Output, RunOption, RunRequest, TypedScope, run, run_hook};
+use crate::{
+	CutRule, EngineHost, HookRequest, Output, RunOption, RunRequest, TypedScope, run, run_hook,
+};
 
 pub(crate) struct FakeProject {
 	pub sandbox: Sandbox,
@@ -120,7 +122,7 @@ pub(crate) fn request() -> RunRequest {
 			stage: Stage::Push,
 		},
 		run: RunOption {
-			fail_fast: false,
+			cut: CutRule::default(),
 			job_count: Some(2),
 			output: Output::Report,
 			timeout: None,

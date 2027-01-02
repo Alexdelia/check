@@ -17,6 +17,7 @@ pub(crate) enum Origin {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Verdict {
 	Broken(Breakage),
+	Cut,
 	Failed,
 	NotRun(String),
 	Passed,
@@ -35,6 +36,7 @@ pub(crate) struct CheckEnd {
 	pub duration: Duration,
 	pub finding_list: Vec<Finding>,
 	pub is_refused: bool,
+	pub judged: Option<(usize, usize)>,
 	pub left_out: LeftOut,
 	pub log: Option<PathBuf>,
 	pub log_head: String,
@@ -54,6 +56,13 @@ impl CheckEnd {
 			message,
 			missing_program: None,
 		}))
+	}
+
+	pub(crate) fn cut(judged: (usize, usize)) -> Self {
+		Self {
+			judged: Some(judged),
+			..Self::new(Verdict::Cut)
+		}
 	}
 
 	pub(crate) const fn is_failure(&self) -> bool {
@@ -89,6 +98,7 @@ impl CheckEnd {
 			duration: Duration::ZERO,
 			finding_list: Vec::new(),
 			is_refused: false,
+			judged: None,
 			left_out: LeftOut::NOTHING,
 			log: None,
 			log_head: String::new(),

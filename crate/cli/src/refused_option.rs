@@ -1,8 +1,12 @@
+use std::time::Duration;
+
 use ui::prose;
 use ui::resource::hinted_command;
 
 use crate::failure::Failure;
 use crate::run_argument::RunArgument;
+
+const SHORTEST_LIMIT: Duration = Duration::from_secs(5);
 
 pub(crate) fn refused_option(run: &RunArgument) -> Option<Failure> {
 	if run.refused.all {
@@ -21,6 +25,18 @@ pub(crate) fn refused_option(run: &RunArgument) -> Option<Failure> {
 				hinted_command(&["--force"])
 			)),
 		);
+	}
+	if let Some(limit) = run.action.within {
+		if run.selection.force {
+			return Some(Failure::usage(
+				"--within goes on from stored results, --force does not use them",
+			));
+		}
+		if limit < SHORTEST_LIMIT {
+			return Some(Failure::usage(
+				"--within needs 5s or more: the last 2s of it end what runs",
+			));
+		}
 	}
 	let other_target = if run.target.staged {
 		Some("--staged")

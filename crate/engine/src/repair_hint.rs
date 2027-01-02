@@ -7,13 +7,15 @@ use plan::{PlanState, PlannedCheck, ReadyCheck};
 use rewrite::Unsettled;
 use setting::Kind;
 use ui::{Notice, prose};
+use workspace::Target;
 
 use crate::check_end::{CheckEnd, Verdict};
 use crate::check_run::CheckRun;
 use crate::finding_view::UNFORMATTED;
 use crate::message::message;
 use crate::repair_refusal::refusal_list;
-use crate::run_hint::{RunHint, hinted};
+use crate::run_hint::{RunHint, hinted, shortened};
+use crate::staged_part::partly_staged_list;
 
 pub(crate) struct RepairHint<'run> {
 	pub end_map: &'run BTreeMap<String, Rc<CheckEnd>>,
@@ -139,11 +141,41 @@ impl RepairHint<'_> {
 		let Some(command) = self.hint.fix().filter(|_| !name_list.is_empty()) else {
 			return;
 		};
+		if self.tell_partly_staged(&repairable_list, &command) {
+			return;
+		}
+		let then = match &self.hint.request.open.target {
+			Target::Commit(revision) => format!(
+				"{name_list}, then commit what it wrote: {id} stays as it is",
+				id = shortened(revision)
+			),
+			Target::Index(_) | Target::Message(_) | Target::Worktree => name_list,
+		};
 		self.run.warn_run(&Notice::from(prose!(
 			"{} repairs {}",
 			hinted(&command),
-			message(&name_list)
+			message(&then)
 		)));
+	}
+
+	fn tell_partly_staged(&self, repairable_list: &[Repairable<'_>], command: &[String]) -> bool {
+		let path_set: BTreeSet<PathBuf> = repairable_list
+			.iter()
+			.flat_map(|repairable| repairable.finding_list)
+			.filter_map(|finding| finding.path.clone())
+			.collect();
+		let path_list: Vec<PathBuf> = path_set.into_iter().collect();
+		let partly_list = partly_staged_list(&self.run.opened.workspace, &path_list);
+		for path in &partly_list {
+			let name = path.display().to_string();
+			self.run.warn_run(&Notice::from(prose!(
+				"{} is partly staged: {}, then {}",
+				message(&name),
+				hinted(command),
+				hinted(&["git", "add", "-p", &name].map(str::to_owned))
+			)));
+		}
+		!partly_list.is_empty()
 	}
 
 	fn tell_unwritten(&self, repairable: &Repairable<'_>) {

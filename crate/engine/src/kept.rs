@@ -257,7 +257,7 @@ pub(crate) fn share<'call>(
 			Verdict::Broken(breakage) => SharedState::Broken(breakage.message.clone()),
 			Verdict::Failed => SharedState::Failed,
 			Verdict::Passed => SharedState::Passed,
-			Verdict::NotRun(_) | Verdict::Skipped(_) => return,
+			Verdict::Cut | Verdict::NotRun(_) | Verdict::Skipped(_) => return,
 		};
 		let shared = SharedEnd {
 			ended: job.run.session.clock().now(),

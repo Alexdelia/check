@@ -3,7 +3,6 @@ use std::sync::Arc;
 
 use capture::LocalFuture;
 use judge::{CommandRequest, repair_command};
-use pipeline::StopSignal;
 use plan::{PlannedCheck, ReadyCheck};
 use setting::Kind;
 use verdict::{JudgeEnd, Judgment, Subject};
@@ -26,7 +25,6 @@ pub(crate) struct CommandFix<'run> {
 	pub planned: &'run Arc<PlannedCheck>,
 	pub ready: &'run ReadyCheck,
 	pub run: &'run CheckRun<'run>,
-	pub stop: &'run StopSignal,
 }
 
 impl CommandFix<'_> {
@@ -79,11 +77,10 @@ impl CommandFix<'_> {
 				ready: self.ready,
 				row: None,
 				run: self.run,
-				stop: self.stop,
 			};
 			let admission = tokio::select! {
 				biased;
-				() = self.run.session.cancelled() => return None,
+				() = self.run.cut.due() => return None,
 				admission = self.admission(&job) => admission,
 			};
 			match self.admitted(&job, admission, &subject_list).await {
@@ -95,7 +92,7 @@ impl CommandFix<'_> {
 					JudgeEnd::Judged | JudgeEnd::Stopped => None,
 					JudgeEnd::TimedOut => Some(format!(
 						"the repair of {name} timed out after {limit}",
-						limit = duration_text(job.timeout())
+						limit = duration_text(job.time_limit().duration())
 					)),
 				},
 				Err(error) => Some(format!("{name} repaired nothing: {error}")),
@@ -115,10 +112,10 @@ impl CommandFix<'_> {
 			};
 			let prepared = prepared(job, admission, TraceWish::Record).await?;
 			let clock = self.run.session.clock();
-			let stopwatch = Stopwatch::new(clock, job.timeout());
+			let stopwatch = Stopwatch::new(clock, job.time_limit());
 			let step = StepLane {
 				slot: admission.slot.as_ref(),
-				..StepLane::new(&self.planned.check.name, self.run, self.stop, &stopwatch)
+				..StepLane::new(&self.planned.check.name, self.run, &stopwatch)
 			};
 			let progress = ProgressView::new(clock, None);
 			let flow = UnitFlow::new();

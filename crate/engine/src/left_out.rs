@@ -8,11 +8,16 @@ const NAMED_LIMIT: usize = 3;
 
 pub(crate) fn left_out_text(check: &Check, path_set: &BTreeSet<PathBuf>) -> String {
 	if !is_read(check, path_set) {
-		return format!("exclude = {list}", list = pattern_text(&[], "", path_set));
+		return format!(
+			"[check.{name}] exclude = {list}",
+			list = pattern_text(&[], "", path_set),
+			name = check.name
+		);
 	}
 	format!(
-		"input = {list}",
-		list = pattern_text(&kept_list(check), "!", path_set)
+		"[check.{name}] input = {list}",
+		list = pattern_text(&kept_list(check), "!", path_set),
+		name = check.name
 	)
 }
 

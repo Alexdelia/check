@@ -10,23 +10,27 @@ const EVERY: Duration = Duration::from_millis(200);
 
 pub(crate) struct ProgressView<'run> {
 	clock: &'run dyn Clock,
+	last: Cell<JudgeProgress>,
 	row: Option<&'run ReportRowHandle<'run>>,
 	told: Cell<Option<Duration>>,
 }
 
 impl<'run> ProgressView<'run> {
-	pub(crate) const fn new(
-		clock: &'run dyn Clock,
-		row: Option<&'run ReportRowHandle<'run>>,
-	) -> Self {
+	pub(crate) const fn last(&self) -> JudgeProgress {
+		self.last.get()
+	}
+
+	pub(crate) fn new(clock: &'run dyn Clock, row: Option<&'run ReportRowHandle<'run>>) -> Self {
 		Self {
 			clock,
+			last: Cell::default(),
 			row,
 			told: Cell::new(None),
 		}
 	}
 
 	pub(crate) fn tell(&self, progress: JudgeProgress) {
+		self.last.set(progress);
 		let now = self.clock.elapsed();
 		let is_soon = self
 			.told

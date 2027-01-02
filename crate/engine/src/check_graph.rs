@@ -1,233 +1,168 @@
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
 use capture::LocalFuture;
-use pipeline::{
-	Estimate, FailPolicy, Graph, Job, StopSignal, TaskId, TaskSpec, WorkEnd, run_graph,
-};
-use plan::{PlanState, PlannedCheck, ReadyCheck};
-use proc::ReportRowHandle;
+use futures::future::join_all;
+use pipeline::{Estimate, FailPolicy, Graph, Job, StopSignal, TaskId, WorkEnd, run_graph};
+use plan::{PlanState, PlannedCheck};
 use setting::Kind;
 
+use crate::attempt::ATTEMPT_LIMIT;
 use crate::attempt_series::AttemptSeries;
+use crate::carried::Carried;
+use crate::check_book::{CheckBook, EndMap};
 use crate::check_end::CheckEnd;
-use crate::check_log::written;
 use crate::check_run::CheckRun;
+use crate::check_task::{TaskMap, spec_list, task_map};
+use crate::kept_check::{KeptTurn, ListingOfNow, can_be_asked_again, is_open};
 use crate::open_file::OpenFileBudget;
 use crate::policy_job::PolicyJob;
-use crate::row_end::RowTeller;
 use crate::settled::settled_end;
 
 pub(crate) struct CheckGraph<'run> {
-	end_map: RefCell<BTreeMap<String, Rc<CheckEnd>>>,
-	row_map: RefCell<BTreeMap<String, Rc<ReportRowHandle<'run>>>>,
+	book: CheckBook<'run>,
+	kept_list: RefCell<Vec<Arc<PlannedCheck>>>,
 	run: &'run CheckRun<'run>,
-	task_map: BTreeMap<TaskId, Vec<Arc<PlannedCheck>>>,
-	teller: &'run RowTeller<'run>,
+	task_map: TaskMap,
 }
 
 impl<'run> CheckGraph<'run> {
-	fn blocked_by(&self, planned: &PlannedCheck) -> Option<String> {
-		let end_map = self.end_map.borrow();
-		planned
-			.check
-			.after_list
-			.iter()
-			.find(|need| {
-				end_map
-					.get(*need)
-					.is_some_and(|end| end.is_failure() || end.is_not_run())
-			})
-			.cloned()
+	fn carried(&self, planned: &Arc<PlannedCheck>) -> Option<Carried> {
+		match &planned.state {
+			PlanState::Ready(ready) => Some(Carried::new(planned, ready, self.run.opened.listed)),
+			PlanState::Blocked(_) | PlanState::Skipped(_) => None,
+		}
 	}
 
-	fn checked<'call>(
-		&'call self,
-		planned: &'call Arc<PlannedCheck>,
-		ready: &'call ReadyCheck,
-		stop: &'call StopSignal,
-	) -> LocalFuture<'call, ()> {
+	fn checked(&self, carried: Carried) -> LocalFuture<'_, ()> {
 		Box::pin(async move {
-			let name = &planned.check.name;
-			let found = self.row_map.borrow().get(name).cloned();
-			let Some(row) = found else {
-				return;
-			};
+			let planned = Arc::clone(&carried.planned);
+			let name = planned.check.name.clone();
+			if matches!(planned.check.kind, Kind::Policy(_)) {
+				return self.policy_judged(vec![(planned, carried)]).await;
+			}
+			let row = self.book.row(&name);
 			let series = AttemptSeries {
-				planned,
-				ready,
-				row: Some(&row),
+				row: row.as_deref(),
 				run: self.run,
-				stop,
 			};
-			let end = series.end().await;
+			let end = series.end(carried).await;
 			drop(row);
-			self.settle(planned, end);
+			self.book.settle(&planned, end);
 		})
 	}
 
-	pub(crate) fn end_map(mut self) -> LocalFuture<'run, BTreeMap<String, Rc<CheckEnd>>> {
+	pub(crate) fn end_map(mut self) -> LocalFuture<'run, EndMap> {
 		Box::pin(async move {
-			self.start_rows();
-			self.task_map = self.node_list();
-			let fails_fast = self.run.option.fail_fast;
-			if !self.run.is_failed_fast.get()
-				&& let Ok(graph) = Graph::new(self.spec_list())
+			self.book.open();
+			self.settle_known();
+			self.task_map = task_map(
+				&self.run.opened.check_list,
+				&self.book.end_map(),
+				&mut self.kept_list.borrow_mut(),
+			);
+			if !self.run.cut.is_due()
+				&& let Ok(graph) = Graph::new(spec_list(&self.task_map))
 			{
-				let policy = if fails_fast {
-					FailPolicy::Fast {
-						finish_within: Duration::ZERO,
-					}
-				} else {
-					FailPolicy::KeepGoing
-				};
 				let clock = self.run.session.clock();
 				let budget = OpenFileBudget::new(self.run.check_count);
-				drop(run_graph(&graph, &self, &budget, clock, policy).await);
+				drop(run_graph(&graph, &self, &budget, clock, FailPolicy::KeepGoing).await);
 			}
-			self.settle_rest();
-			self.end_map.take()
+			self.kept_again().await;
+			self.book.settle_rest();
+			self.book.end_map()
 		})
 	}
 
-	pub(crate) fn new(run: &'run CheckRun<'run>, teller: &'run RowTeller<'run>) -> Self {
-		Self {
-			end_map: RefCell::default(),
-			row_map: RefCell::default(),
-			run,
-			task_map: BTreeMap::new(),
-			teller,
-		}
-	}
-
-	fn node_list(&self) -> BTreeMap<TaskId, Vec<Arc<PlannedCheck>>> {
-		let end_map = self.end_map.borrow();
-		let mut policy_map: BTreeMap<BTreeSet<String>, Vec<Arc<PlannedCheck>>> = BTreeMap::new();
-		let mut task_map = BTreeMap::new();
-		for planned in &self.run.opened.check_list {
-			let check = &planned.check;
-			if end_map.contains_key(&check.name) {
-				continue;
-			}
-			if matches!(check.kind, Kind::Policy(_)) {
-				let need_set = check.after_list.iter().cloned().collect();
-				policy_map
-					.entry(need_set)
-					.or_default()
-					.push(Arc::clone(planned));
-			} else {
-				drop(task_map.insert(TaskId::new(check.name.clone()), vec![Arc::clone(planned)]));
-			}
-		}
-		task_map.extend(
-			policy_map
-				.into_values()
-				.enumerate()
-				.map(|(number, group)| (TaskId::new(format!("policy:{number}")), group)),
-		);
-		task_map
-	}
-
-	fn policy_judged<'call>(&'call self, id: &'call TaskId) -> LocalFuture<'call, ()> {
+	fn kept_again(&self) -> LocalFuture<'_, ()> {
 		Box::pin(async move {
-			let group = self.unblocked(id);
-			let row_list: Vec<_> = {
-				let row_map = self.row_map.borrow();
-				group
-					.iter()
-					.filter_map(|planned| row_map.get(&planned.check.name).cloned())
-					.collect()
-			};
-			for row in &row_list {
-				row.started();
+			for _ in 0..ATTEMPT_LIMIT {
+				let kept_list = self.kept_list.borrow().clone();
+				let has_run = !self.run.started_set.borrow().is_empty();
+				if kept_list.is_empty() || !has_run || self.run.cut.is_due() {
+					return;
+				}
+				let Ok(now) = ListingOfNow::of(self.run).await else {
+					return;
+				};
+				let turn_list =
+					join_all(kept_list.iter().map(|planned| now.turn(self.run, planned))).await;
+				let mut still_list = Vec::new();
+				let mut open_list = Vec::new();
+				for (planned, turn) in kept_list.into_iter().zip(turn_list) {
+					match turn {
+						KeptTurn::Ended(end) => self.book.settle(&planned, *end),
+						KeptTurn::Holds => still_list.push(planned),
+						KeptTurn::Open(carried) => open_list.push(self.checked(*carried)),
+					}
+				}
+				drop(self.kept_list.replace(still_list));
+				if open_list.is_empty() {
+					return;
+				}
+				drop(join_all(open_list).await);
 			}
-			drop(row_list);
-			let job = PolicyJob {
-				planned_list: &group,
-				run: self.run,
+		})
+	}
+
+	fn kept_turn<'call>(&'call self, planned: &'call Arc<PlannedCheck>) -> LocalFuture<'call, ()> {
+		Box::pin(async move {
+			let turn = match ListingOfNow::of(self.run).await {
+				Ok(now) => now.turn(self.run, planned).await,
+				Err(error) => KeptTurn::Ended(Box::new(CheckEnd::broken(format!(
+					"cannot read the files again: {error}"
+				)))),
 			};
+			match turn {
+				KeptTurn::Ended(end) => self.book.settle(planned, *end),
+				KeptTurn::Holds => self.book.settle_kept(planned),
+				KeptTurn::Open(carried) => match self.book.blocked_by(planned) {
+					Some(end) => self.book.settle(planned, end),
+					None => self.checked(*carried).await,
+				},
+			}
+		})
+	}
+
+	pub(crate) fn new(run: &'run CheckRun<'run>, book: CheckBook<'run>) -> Self {
+		Self {
+			book,
+			kept_list: RefCell::default(),
+			run,
+			task_map: TaskMap::new(),
+		}
+	}
+
+	fn policy_judged(&self, group: Vec<(Arc<PlannedCheck>, Carried)>) -> LocalFuture<'_, ()> {
+		Box::pin(async move {
+			let mut open_map = BTreeMap::new();
+			let mut planned_list = Vec::new();
+			for (planned, carried) in group {
+				self.book.started(&planned.check.name);
+				drop(open_map.insert(planned.check.name.clone(), carried));
+				planned_list.push(planned);
+			}
+			let job = PolicyJob { run: self.run };
 			let mut end_map: BTreeMap<String, CheckEnd> =
-				job.end_list().await.into_iter().collect();
-			for planned in &group {
+				job.end_list(open_map).await.into_iter().collect();
+			for planned in planned_list {
 				if let Some(end) = end_map.remove(&planned.check.name) {
-					self.settle(planned, end);
+					self.book.settle(&planned, end);
 				}
 			}
 		})
 	}
 
-	fn settle(&self, planned: &PlannedCheck, end: CheckEnd) {
-		let name = &planned.check.name;
-		if self.run.option.fail_fast && end.is_failure() {
-			self.run.is_failed_fast.set(true);
-		}
-		let logged = written(self.run, name, end);
-		let row = self
-			.row_map
-			.borrow_mut()
-			.remove(name)
-			.and_then(Rc::into_inner);
-		if let Some(ended_row) = row {
-			self.teller.tell(ended_row, planned, &logged);
-		}
-		drop(
-			self.end_map
-				.borrow_mut()
-				.insert(name.clone(), Rc::new(logged)),
-		);
-	}
-
-	fn settle_rest(&self) {
-		let reason = if self.run.session.proceed().is_err() {
-			"stopped"
-		} else {
-			"fail-fast"
-		};
+	fn settle_known(&self) {
 		for planned in &self.run.opened.check_list {
-			let is_known = self.end_map.borrow().contains_key(&planned.check.name);
-			if !is_known {
-				self.settle(planned, CheckEnd::not_run(reason));
-			}
-		}
-	}
-
-	fn spec_list(&self) -> Vec<TaskSpec> {
-		let task_of = |need: &String| {
-			self.task_map
-				.iter()
-				.find(|(_, group)| group.iter().any(|planned| planned.check.name == *need))
-				.map(|(id, _)| id.clone())
-		};
-		self.task_map
-			.iter()
-			.map(|(id, group)| TaskSpec {
-				id: id.clone(),
-				need_list: group
-					.first()
-					.into_iter()
-					.flat_map(|planned| planned.check.after_list.iter().filter_map(task_of))
-					.collect::<BTreeSet<_>>()
-					.into_iter()
-					.collect(),
-				weight: 0,
-			})
-			.collect()
-	}
-
-	fn start_rows(&self) {
-		for planned in &self.run.opened.check_list {
-			let name = &planned.check.name;
-			let label = self.run.ref_name.label(name);
-			if let Ok(row) = self.run.session.report_row(label) {
-				drop(self.row_map.borrow_mut().insert(name.clone(), Rc::new(row)));
-			}
-		}
-		for planned in &self.run.opened.check_list {
-			if let Some(end) = settled_end(self.run, planned) {
-				self.settle(planned, end);
+			match settled_end(self.run, planned) {
+				Some(end) if can_be_asked_again(self.run, &end) => {
+					self.kept_list.borrow_mut().push(Arc::clone(planned));
+				}
+				Some(end) => self.book.settle(planned, end),
+				None => {}
 			}
 		}
 	}
@@ -235,8 +170,8 @@ impl<'run> CheckGraph<'run> {
 	fn unblocked(&self, id: &TaskId) -> Vec<Arc<PlannedCheck>> {
 		let mut open_list = Vec::new();
 		for planned in self.task_map.get(id).into_iter().flatten() {
-			match self.blocked_by(planned) {
-				Some(need) => self.settle(planned, CheckEnd::not_run(&format!("after {need}"))),
+			match self.book.blocked_by(planned).filter(|_| is_open(planned)) {
+				Some(end) => self.book.settle(planned, end),
 				None => open_list.push(Arc::clone(planned)),
 			}
 		}
@@ -253,32 +188,33 @@ impl Job for CheckGraph<'_> {
 		false
 	}
 
-	fn run(&self, id: &TaskId, stop: StopSignal, _held: u32) -> LocalFuture<'_, WorkEnd> {
+	fn run(&self, id: &TaskId, _stop: StopSignal, _held: u32) -> LocalFuture<'_, WorkEnd> {
 		let task = id.clone();
 		Box::pin(async move {
-			if self.run.is_failed_fast.get() || self.run.session.proceed().is_err() {
+			if self.run.cut.is_due() {
 				return WorkEnd::Stopped;
 			}
-			let is_policy = self
-				.task_map
-				.get(&task)
+			let (open_list, kept_list): (Vec<_>, Vec<_>) = self
+				.unblocked(&task)
 				.into_iter()
-				.flatten()
-				.any(|planned| matches!(planned.check.kind, Kind::Policy(_)));
-			if is_policy {
-				self.policy_judged(&task).await;
-			} else {
-				for planned in self.unblocked(&task) {
-					if let PlanState::Ready(ready) = &planned.state {
-						self.checked(&planned, ready, &stop).await;
-					}
-				}
+				.partition(|planned| is_open(planned));
+			for planned in kept_list {
+				self.kept_turn(&planned).await;
 			}
-			if self.run.is_failed_fast.get() {
-				WorkEnd::Failed
-			} else {
-				WorkEnd::Passed
+			let (policy_list, other_list): (Vec<_>, Vec<_>) = open_list
+				.into_iter()
+				.filter_map(|planned| {
+					let carried = self.carried(&planned)?;
+					Some((planned, carried))
+				})
+				.partition(|(planned, _)| matches!(planned.check.kind, Kind::Policy(_)));
+			if !policy_list.is_empty() {
+				self.policy_judged(policy_list).await;
 			}
+			for (_, carried) in other_list {
+				self.checked(carried).await;
+			}
+			WorkEnd::Passed
 		})
 	}
 }

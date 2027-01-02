@@ -9,13 +9,16 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct LeaderStart {
-	pub limit: Duration,
+	pub limit: Option<Duration>,
 	pub started: Timestamp,
 }
 
 impl LeaderStart {
-	pub(crate) fn is_over(self, limit: Duration, now: Timestamp) -> bool {
-		limit < self.limit
+	pub(crate) fn is_over(self, own: Option<Duration>, now: Timestamp) -> bool {
+		let Some(limit) = own else {
+			return false;
+		};
+		self.limit.is_none_or(|known| limit < known)
 			&& Duration::try_from(now.duration_since(self.started)).is_ok_and(|age| age >= limit)
 	}
 

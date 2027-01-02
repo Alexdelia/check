@@ -161,8 +161,8 @@ impl<'run> Conclusion<'run> {
 	fn proven(mut self, path_set: BTreeSet<PathBuf>) -> LocalFuture<'run, AttemptEnd> {
 		Box::pin(async move {
 			let found = proof(self.job, self.execution, &self.movement, &self.writer).await;
-			if self.job.is_stopped() {
-				return AttemptEnd::ended(self.job.stopped_end());
+			if self.job.is_stopped() && self.outcome != Outcome::Failed {
+				return AttemptEnd::ended(self.job.cut_end());
 			}
 			let Some(proof) = found else {
 				return self.unstored(path_set).await;

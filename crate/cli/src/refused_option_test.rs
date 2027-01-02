@@ -42,6 +42,16 @@ fn a_name_asked_and_skipped_is_refused() {
 }
 
 #[test]
+fn a_limit_needs_stored_results_and_time_to_end() {
+	assert_eq!(
+		message(&["--within", "100s", "--force"]).as_deref(),
+		Some("--within goes on from stored results, --force does not use them")
+	);
+	assert!(message(&["--within", "4s"]).is_some());
+	assert_eq!(message(&["--within", "5s"]), None);
+}
+
+#[test]
 fn a_plain_run_is_not_refused() {
 	assert_eq!(message(&["typos", "--skip", "clippy", "--fix"]), None);
 }

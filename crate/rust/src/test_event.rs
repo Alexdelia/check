@@ -1,6 +1,10 @@
 use std::collections::BTreeMap;
 
+use std::time::Duration;
+
 use serde::Deserialize;
+
+use crate::EndedTest;
 
 const NAME_SEPARATOR: char = '$';
 const RETRY_SEPARATOR: char = '#';
@@ -24,6 +28,12 @@ pub(crate) struct FailedTest {
 	pub output: String,
 	pub reason: Option<String>,
 	pub second: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum LineEnd {
+	Suite(String),
+	Test(EndedTest),
 }
 
 #[derive(Debug, Deserialize)]
@@ -74,6 +84,10 @@ impl TestGroup {
 		self.ended() == self.expected()
 	}
 
+	pub(crate) fn kept(&self) -> u64 {
+		if self.passed_whole() { self.ran() } else { 0 }
+	}
+
 	pub(crate) fn passed_whole(&self) -> bool {
 		self.is_complete() && self.failure_list.is_empty()
 	}
@@ -84,14 +98,11 @@ impl TestGroup {
 }
 
 impl TestLog {
-	pub(crate) fn add_line(&mut self, line: &str) -> Option<String> {
+	pub(crate) fn add_line(&mut self, line: &str) -> Option<LineEnd> {
 		let event: Event = serde_json::from_str(line).ok()?;
 		match event.topic.as_str() {
-			"suite" => self.add_suite(event),
-			"test" => {
-				self.add_test(event);
-				None
-			}
+			"suite" => self.add_suite(event).map(LineEnd::Suite),
+			"test" => self.add_test(event).map(LineEnd::Test),
 			_ => None,
 		}
 	}
@@ -112,27 +123,29 @@ impl TestLog {
 		Some(name)
 	}
 
-	fn add_test(&mut self, event: Event) {
-		let Some((group_name, test)) = event
-			.name
-			.as_deref()
-			.and_then(|name| name.split_once(NAME_SEPARATOR))
-		else {
-			return;
-		};
+	fn add_test(&mut self, event: Event) -> Option<EndedTest> {
+		let (group_name, test) = event.name.as_deref()?.split_once(NAME_SEPARATOR)?;
 		if matches!(event.action.as_str(), "ignored" | "started") {
-			return;
+			return None;
 		}
+		let name = without_retry(test);
+		let ended = EndedTest {
+			duration: Duration::try_from_secs_f64(event.exec_time).unwrap_or_default(),
+			has_failed: event.action != "ok",
+			is_retried: name != test,
+			name: format!("{group_name} {name}"),
+		};
 		let group = self.group_map.entry(group_name.to_owned()).or_default();
 		match event.action.as_str() {
 			"ok" => group.passed = group.passed.saturating_add(1),
 			_ => group.failure_list.push(FailedTest {
-				name: without_retry(test).to_owned(),
+				name: name.to_owned(),
 				output: event.stdout,
 				reason: event.reason,
 				second: event.exec_time,
 			}),
 		}
+		Some(ended)
 	}
 
 	pub(crate) fn group(&self, name: &str) -> Option<&TestGroup> {

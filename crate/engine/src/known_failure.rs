@@ -4,7 +4,7 @@ use once::Key;
 use plan::ReadyCheck;
 use verdict::Failure;
 
-use crate::check_end::{CheckEnd, Verdict, Warning, joined, left_out_of};
+use crate::check_end::{CheckEnd, Verdict, joined, left_out_of};
 
 pub(crate) fn with_failure_list<'failure, L>(failure_list: L, end: CheckEnd) -> CheckEnd
 where
@@ -14,10 +14,6 @@ where
 	if known_list.is_empty() {
 		return end;
 	}
-	let stopped = match &end.verdict {
-		Verdict::NotRun(reason) => Some(Warning::new(format!("{reason}: the rest was not judged"))),
-		Verdict::Broken(_) | Verdict::Failed | Verdict::Passed | Verdict::Skipped(_) => None,
-	};
 	CheckEnd {
 		finding_list: known_list
 			.iter()
@@ -32,10 +28,9 @@ where
 				.chain([end.text.as_str()]),
 		),
 		verdict: match end.verdict {
-			Verdict::NotRun(_) | Verdict::Passed => Verdict::Failed,
+			Verdict::Cut | Verdict::NotRun(_) | Verdict::Passed => Verdict::Failed,
 			verdict @ (Verdict::Broken(_) | Verdict::Failed | Verdict::Skipped(_)) => verdict,
 		},
-		warning_list: end.warning_list.into_iter().chain(stopped).collect(),
 		..end
 	}
 }

@@ -37,6 +37,7 @@ impl ReportSession<'_> {
 		};
 		let session_run = SessionRun {
 			clock: &**start.clock,
+			cut: start.request.run.cut,
 			document: &document,
 			folder_parent: folder_parent(context),
 			guard: start.guards_index.then_some(&guard),

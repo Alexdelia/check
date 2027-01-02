@@ -55,8 +55,8 @@ fn claim(answer: &Answer, question: Question, found: Option<&AnsweredCheck>) -> 
 		Some(Status::Broken) => Claim::Broken,
 		Some(Status::Failed) => Claim::Fail,
 		Some(Status::Passed | Status::Planned | Status::Skipped) => Claim::Fine,
-		Some(Status::NotRun) | None if answer.passed => Claim::Fine,
-		Some(Status::NotRun) | None => Claim::Nothing,
+		Some(Status::NotRun | Status::Waiting) | None if answer.passed => Claim::Fine,
+		Some(Status::NotRun | Status::Waiting) | None => Claim::Nothing,
 	}
 }
 
@@ -236,6 +236,7 @@ fn told(check: &AnsweredCheck) -> String {
 		Status::Broken => "broken",
 		Status::Failed => "KO",
 		Status::NotRun => "not run",
+		Status::Waiting => "waiting",
 		Status::Passed => "OK",
 		Status::Planned => "planned",
 		Status::Skipped => "skipped",

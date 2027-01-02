@@ -110,9 +110,11 @@ impl Ledger {
 
 	pub(crate) fn progress(&self) -> JudgeProgress {
 		let failed = self.failed_list.len();
+		let done = count(self.passed_list.len().saturating_add(failed));
 		JudgeProgress {
-			done: count(self.passed_list.len().saturating_add(failed)),
+			done,
 			failed: count(failed),
+			kept: done,
 			total: count(self.total),
 		}
 	}

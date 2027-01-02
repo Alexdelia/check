@@ -11,7 +11,7 @@ use crate::check_job::CheckJob;
 use crate::execution::{Execution, prepared, step_lane, tell_start};
 use crate::judged::judged;
 use crate::movement::{Movement, Watch};
-use crate::stopwatch::Stopwatch;
+use crate::stopwatch::{Stopwatch, TimeLimit};
 use crate::tracing::run_trace;
 use crate::unit_flow::UnitFlow;
 use crate::verdict_end::verdict_end;
@@ -68,7 +68,7 @@ fn watched<'call>(
 	Box::pin(async move {
 		let prepared = prepared(job, passed.admission, TraceWish::Proof).await?;
 		tell_start(job, passed.admission);
-		let stopwatch = Stopwatch::new(job.run.session.clock(), LIMIT);
+		let stopwatch = Stopwatch::new(job.run.session.clock(), TimeLimit::Whole(LIMIT));
 		let step = step_lane(job, passed.admission, &prepared, &stopwatch);
 		let found = observed(
 			job,

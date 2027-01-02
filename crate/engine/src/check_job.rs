@@ -8,11 +8,10 @@ use std::time::Duration;
 use capture::LocalFuture;
 use finding::ProjectFile;
 use once::FlightLead;
-use pipeline::StopSignal;
 use plan::{PlannedCheck, ReadyCheck};
 use proc::ReportRowHandle;
 use setting::{Kind, UnitRule};
-use verdict::Subject;
+use verdict::{JudgeProgress, Subject};
 
 use crate::admission::{Admission, lane_list, slot, visit};
 use crate::attempt::{Attempt, AttemptEnd};
@@ -23,10 +22,11 @@ use crate::execution::executed;
 use crate::flight_turn::{FlightTurn, flight_turn};
 use crate::free_place::refilled;
 use crate::judged_listing::JudgedListing;
+use crate::stopwatch::TimeLimit;
 use crate::workplace::Workplace;
 
 pub(crate) const JOB_VARIABLE: &str = "CARGO_BUILD_JOBS";
-const TIMEOUT: Duration = Duration::from_mins(9);
+const SILENT_LIMIT: Duration = Duration::from_mins(9);
 
 #[derive(Clone, Copy)]
 pub(crate) struct CheckJob<'run> {
@@ -36,7 +36,6 @@ pub(crate) struct CheckJob<'run> {
 	pub ready: &'run ReadyCheck,
 	pub row: Option<&'run ReportRowHandle<'run>>,
 	pub run: &'run CheckRun<'run>,
-	pub stop: &'run StopSignal,
 }
 
 enum Admitted<'run> {
@@ -91,10 +90,7 @@ impl CheckJob<'_> {
 		Box::pin(async move {
 			let admitted = tokio::select! {
 				biased;
-				() = self.run.session.cancelled() => {
-					return AttemptEnd::ended(self.stopped_end());
-				}
-				() = self.stop.stopped() => return AttemptEnd::ended(self.stopped_end()),
+				() = self.run.cut.due() => return AttemptEnd::ended(self.cut_end()),
 				admitted = self.admitted() => admitted,
 			};
 			match admitted {
@@ -103,9 +99,9 @@ impl CheckJob<'_> {
 				))),
 				Ok(Admitted::Answered(end)) => AttemptEnd::Ended(end),
 				Ok(Admitted::Running(admission)) => {
-					if self.run.is_failed_fast.get() {
+					if self.is_stopped() {
 						admission.release();
-						return AttemptEnd::ended(self.stopped_end());
+						return AttemptEnd::ended(self.cut_end());
 					}
 					let end = executed(self, &admission).await;
 					admission.release();
@@ -127,18 +123,30 @@ impl CheckJob<'_> {
 		job_count.into_iter().chain(target_dir).collect()
 	}
 
+	pub(crate) fn cut_end(&self) -> CheckEnd {
+		CheckEnd::cut(self.judged_part(JudgeProgress::default()))
+	}
+
 	pub(crate) fn is_file_unit(&self) -> bool {
 		self.planned.check.unit == UnitRule::File
 	}
 
 	pub(crate) fn is_stopped(&self) -> bool {
-		self.stop.is_stopped()
-			|| self.run.is_failed_fast.get()
-			|| self.run.session.proceed().is_err()
+		self.run.cut.is_due()
 	}
 
 	pub(crate) fn is_writer(&self) -> bool {
 		matches!(self.planned.check.kind, Kind::Command(_) | Kind::Test(_))
+	}
+
+	pub(crate) fn judged_part(&self, progress: JudgeProgress) -> (usize, usize) {
+		let done = usize::try_from(progress.kept).unwrap_or(usize::MAX);
+		if !self.is_file_unit() {
+			return (done, usize::try_from(progress.total).unwrap_or(usize::MAX));
+		}
+		let total = self.ready.unit_count();
+		let kept = total.saturating_sub(self.ready.run_list.len());
+		(kept.saturating_add(done).min(total), total)
 	}
 
 	pub(crate) fn listing(&self) -> JudgedListing {
@@ -147,14 +155,6 @@ impl CheckJob<'_> {
 
 	pub(crate) fn project_file(&self) -> ProjectFile {
 		self.run.project_file.of(self.listing())
-	}
-
-	pub(crate) fn stopped_end(&self) -> CheckEnd {
-		CheckEnd::not_run(if self.run.session.proceed().is_err() {
-			"stopped"
-		} else {
-			"fail-fast"
-		})
 	}
 
 	pub(crate) fn subject_set(&self) -> BTreeSet<Subject> {
@@ -169,12 +169,12 @@ impl CheckJob<'_> {
 		cargo_folder(&self.planned.check).map(|name| admission.place.target.join(name))
 	}
 
-	pub(crate) fn timeout(&self) -> Duration {
+	pub(crate) fn time_limit(&self) -> TimeLimit {
 		self.run
 			.option
 			.timeout
 			.or(self.planned.check.timeout)
-			.unwrap_or(TIMEOUT)
+			.map_or(TimeLimit::Silent(SILENT_LIMIT), TimeLimit::Whole)
 	}
 
 	pub(crate) fn waits(&self, holder: &str) {

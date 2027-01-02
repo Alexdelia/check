@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use capture::{LocalFuture, on_thread};
-use pipeline::StopSignal;
 use plan::{PlannedCheck, ReadyCheck};
 use rewrite::{Companion, FormatRequest, PolicyTask, Reader, Repair, RepairRequest, repair};
 use setting::{Kind, ToolFormat};
@@ -25,7 +24,6 @@ pub(crate) struct ContentFix<'run> {
 	pub check_list: Vec<(&'run Arc<PlannedCheck>, &'run ReadyCheck)>,
 	pub disk_map: Option<Arc<ContentMap>>,
 	pub run: &'run CheckRun<'run>,
-	pub stop: &'run StopSignal,
 }
 
 struct FormatFix<'run> {
@@ -59,7 +57,6 @@ impl<'run> ContentFix<'run> {
 				ready,
 				row: None,
 				run: self.run,
-				stop: self.stop,
 			};
 			let subject_list = self.subject_list(planned, ready);
 			Ok(FormatFix {
@@ -68,7 +65,7 @@ impl<'run> ContentFix<'run> {
 				folder,
 				format,
 				planned,
-				stopwatch: Stopwatch::new(self.run.session.clock(), job.timeout()),
+				stopwatch: Stopwatch::new(self.run.session.clock(), job.time_limit()),
 				subject_list,
 			})
 		})
@@ -183,7 +180,7 @@ impl<'run> ContentFix<'run> {
 	}
 
 	fn step_lane<'call>(&'call self, fix: &'call FormatFix<'run>) -> StepLane<'call> {
-		StepLane::new(&fix.planned.check.name, self.run, self.stop, &fix.stopwatch)
+		StepLane::new(&fix.planned.check.name, self.run, &fix.stopwatch)
 	}
 
 	fn subject_list(&self, planned: &PlannedCheck, ready: &ReadyCheck) -> Vec<Subject> {

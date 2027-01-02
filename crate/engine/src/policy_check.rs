@@ -50,6 +50,8 @@ const fn outcome(end: &CheckEnd) -> Outcome {
 	match end.verdict {
 		Verdict::Failed => Outcome::Failed,
 		Verdict::Passed => Outcome::Passed,
-		Verdict::Broken(_) | Verdict::NotRun(_) | Verdict::Skipped(_) => Outcome::Broken,
+		Verdict::Broken(_) | Verdict::Cut | Verdict::NotRun(_) | Verdict::Skipped(_) => {
+			Outcome::Broken
+		}
 	}
 }

@@ -18,6 +18,7 @@ pub(crate) enum Status {
 	Passed,
 	Planned,
 	Skipped,
+	Waiting,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]

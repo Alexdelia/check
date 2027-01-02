@@ -509,6 +509,7 @@ version = "0.1.0"
 dependencies = [
  "check-finding",
  "cli-core-clock",
+ "cli-core-lockfile",
  "cli-core-once",
  "jiff",
  "serde",

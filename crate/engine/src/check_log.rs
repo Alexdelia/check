@@ -44,6 +44,7 @@ fn step_text(record: &StepRecord) -> String {
 fn verdict_text(end: &CheckEnd) -> String {
 	match &end.verdict {
 		Verdict::Broken(breakage) => format!("broken: {message}", message = breakage.message),
+		Verdict::Cut => "cut".to_owned(),
 		Verdict::Failed => "failed".to_owned(),
 		Verdict::NotRun(reason) => format!("not run: {reason}"),
 		Verdict::Passed => "passed".to_owned(),

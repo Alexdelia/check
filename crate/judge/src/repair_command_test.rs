@@ -42,6 +42,7 @@ fn fix_runs_on_the_files_one_call_after_the_other() {
 		Some(&JudgeProgress {
 			done: 5,
 			failed: 0,
+			kept: 5,
 			total: 5
 		})
 	);

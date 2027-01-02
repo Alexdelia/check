@@ -3,8 +3,9 @@ use std::time::Duration;
 
 use capture::{LocalFuture, on_thread};
 use clock::Clock;
-use pipeline::StopSignal;
 use trace::{Report, Supervised};
+
+use crate::run_cut::RunCut;
 
 const PATIENCE: Duration = Duration::from_secs(1);
 const PATIENCE_AFTER_A_CUT: Duration = Duration::from_millis(200);
@@ -12,7 +13,7 @@ const PATIENCE_WHILE_ENDING: Duration = Duration::from_secs(5);
 
 pub(crate) struct ReportWait<'run> {
 	pub clock: &'run dyn Clock,
-	pub stop: &'run StopSignal,
+	pub cut: &'run RunCut<'run>,
 	pub was_cut: bool,
 }
 
@@ -29,7 +30,7 @@ impl<'run> ReportWait<'run> {
 			tokio::select! {
 				biased;
 				report = &mut waiting => return report,
-				() = self.stop.stopped(), if !self.was_cut => {}
+				() = self.cut.due(), if !self.was_cut => {}
 				() = self.clock.sleep(patience) => {}
 			}
 			ending.begin();

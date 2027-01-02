@@ -31,7 +31,7 @@ pub(crate) fn concluded<'call>(
 	judged: Judged,
 ) -> LocalFuture<'call, AttemptEnd> {
 	Box::pin(async move {
-		if job.is_stopped() {
+		if is_cut_short(job, &judged) {
 			return stopped(job, execution, &judged).await;
 		}
 		if let Some(end) = package_end(job, execution).await {
@@ -57,6 +57,7 @@ pub(crate) fn concluded<'call>(
 			},
 		);
 		let movement = seen_movement(job, execution, whole_movement, &trace);
+		remember_written(job, &movement);
 		let writer = match found_writer(job, execution, &movement, &trace).await {
 			Ok(writer) => writer,
 			Err(error) => return AttemptEnd::ended(unsure_end(end, &error)),
@@ -108,6 +109,11 @@ fn guessed_warning(job: &CheckJob<'_>, end: &CheckEnd) -> Option<Warning> {
 	})
 }
 
+fn is_cut_short(job: &CheckJob<'_>, judged: &Judged) -> bool {
+	let is_whole = matches!(judged.judgment.end, JudgeEnd::Judged);
+	job.run.cut.is_interrupted() || (job.is_stopped() && !is_whole)
+}
+
 fn package_end<'call>(
 	job: &'call CheckJob<'call>,
 	execution: &'call Execution<'call>,
@@ -147,11 +153,24 @@ fn without_outcome<'call>(
 			JudgeEnd::Broken(_) | JudgeEnd::Judged => share(job, execution, &end, None).await,
 			JudgeEnd::Stopped => {}
 			JudgeEnd::TimedOut => {
-				share(job, execution, &end, Some(execution.step.stopwatch.limit())).await;
+				share(
+					job,
+					execution,
+					&end,
+					Some(execution.step.stopwatch.limit().duration()),
+				)
+				.await;
 			}
 		}
 		AttemptEnd::ended(end)
 	})
+}
+
+fn remember_written(job: &CheckJob<'_>, movement: &Movement) {
+	job.run.memory.wrote(
+		&job.planned.check.name,
+		&(&movement.written_set | &movement.changed_set),
+	);
 }
 
 fn seen_movement(
@@ -177,7 +196,7 @@ fn stopped<'call>(
 		kept_ended(job, execution).await;
 		AttemptEnd::ended(with_failure_list(
 			&judged.judgment.failure_list(),
-			job.stopped_end(),
+			CheckEnd::cut(job.judged_part(execution.progress.last())),
 		))
 	})
 }

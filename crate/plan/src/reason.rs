@@ -19,7 +19,7 @@ impl Display for Reason {
 			Self::Expired => f.write_str("expired"),
 			Self::FailedBefore => f.write_str("failed before"),
 			Self::File { more, path } => {
-				write!(f, "changed {path}")?;
+				write!(f, "{path} changed")?;
 				write_more(f, *more)
 			}
 			Self::Forced => f.write_str("forced"),

@@ -11,7 +11,9 @@ use cli_core::once::Store;
 use engine::TARGET_RUNNER;
 use finding::ProjectFile;
 use jiff::Timestamp;
-use judge::{CommandRequest, StoredTestMemory, TestRuleRequest, judge_command, judge_test_rule};
+use judge::{
+	CommandRequest, StoredTestMemory, SuiteOrder, TestRuleRequest, judge_command, judge_test_rule,
+};
 use plan::ReadyCheck;
 use rewrite::{Companion, FormatRequest, Reader, judge_format};
 use setting::{Check, Kind, TestRule, ToolCommand, ToolFormat};
@@ -176,17 +178,20 @@ impl TracedRun<'_> {
 				environment: "",
 				force: true,
 				identity: self.ready.identity,
+				is_stopped: &|| false,
 				memory: &StoredTestMemory {
 					memory: RefCell::new(memory),
 					now: self.now,
 					profile: self.folder.root().join("profile"),
 					store,
 				},
+				order: SuiteOrder::default(),
 				progress: &|_| {},
 				root: self.root,
 				rule,
 				runner: &runner,
 				scratch: self.folder.scratch(),
+				settled: &|_| {},
 				slot: &|| 1,
 				step,
 				target_dir: self.folder.target(),

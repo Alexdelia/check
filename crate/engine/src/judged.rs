@@ -4,7 +4,9 @@ use std::io;
 use std::path::PathBuf;
 
 use capture::LocalFuture;
-use judge::{CommandRequest, StoredTestMemory, TestRuleRequest, judge_command, judge_test};
+use judge::{
+	CommandRequest, StoredTestMemory, SuiteOrder, TestRuleRequest, judge_command, judge_test,
+};
 use rewrite::{FormatRequest, judge_format};
 use rust::StaleGuard;
 use setting::{CacheRule, Kind, TestRule, ToolCommand, ToolFormat};
@@ -18,6 +20,7 @@ use crate::companion::companion_list;
 use crate::execution::Execution;
 use crate::package_memory::PackageMemory;
 use crate::place_reader::place_reader;
+use crate::unit_flow::ended;
 use crate::unkeyed_input::unkeyed_input_list;
 
 const PROFILE_FOLDER: &str = "profile";
@@ -130,11 +133,11 @@ fn command_judged<'call>(
 			env_list: &execution.prepared.env_list,
 			permit: &job.run.permit,
 			permit_count: job.run.permit_count,
-			progress: &|progress| execution.progress.tell(progress),
+			progress: &|progress| execution.tell(progress),
 			project_file: &job.project_file(),
 			root: &execution.admission.place.root,
 			scratch: &execution.prepared.folder.scratch,
-			settled: &|end| execution.flow.add(end),
+			settled: &|end| ended(job, execution, end),
 			step: execution.step,
 			subject_list: &subject_list,
 		})
@@ -167,11 +170,11 @@ fn format_judged<'call>(
 			format,
 			permit: &job.run.permit,
 			permit_count: job.run.permit_count,
-			progress: &|progress| execution.progress.tell(progress),
+			progress: &|progress| execution.tell(progress),
 			reader: &place_reader(root),
 			root,
 			scratch: &execution.prepared.folder.scratch,
-			settled: &|end| execution.flow.add(end),
+			settled: &|end| ended(job, execution, end),
 			step: execution.step,
 			subject_list: &subject_list,
 		})
@@ -186,16 +189,10 @@ fn is_guarded(job: &CheckJob<'_>) -> bool {
 
 fn input_map(job: &CheckJob<'_>) -> BTreeMap<PathBuf, ObjectId> {
 	let listing = job.listing();
-	job.ready
-		.input_set
-		.iter()
-		.filter_map(|path| {
-			listing
-				.get()
-				.tree
-				.get(path)
-				.map(|entry| (path.clone(), entry.id))
-		})
+	let tree = &listing.get().tree;
+	let input_iter = job.ready.input_set.iter();
+	input_iter
+		.filter_map(|path| Some((path.clone(), tree.get(path)?.id)))
 		.collect()
 }
 
@@ -254,12 +251,15 @@ fn test_judged<'call>(
 			environment: &job.ready.environment.build_text(),
 			force: job.run.opened.is_forced || job.planned.check.cache == CacheRule::Never,
 			identity: job.ready.identity,
+			is_stopped: &|| job.is_stopped(),
 			memory: &memory,
-			progress: &|progress| execution.progress.tell(progress),
+			order: SuiteOrder::default(),
+			progress: &|progress| execution.tell(progress),
 			root: &execution.admission.place.root,
 			rule,
 			runner: &job.run.runner,
 			scratch: &execution.prepared.folder.scratch,
+			settled: &|end| ended(job, execution, end),
 			slot: &|| execution.admission.widened(job.run),
 			step: execution.step,
 			target_dir,

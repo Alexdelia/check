@@ -1,9 +1,10 @@
 use std::path::Path;
 
 use capture::LocalFuture;
-use rust::{CoverageFloor, TestProgress, TestRequest, run_test};
+use finding::Finding;
+use rust::{CoverageFloor, EndedTest, TestProgress, TestRequest, run_test};
 use setting::{CoverageRule, cargo_code};
-use verdict::{JudgeProgress, Judgment};
+use verdict::{Failure, JudgeProgress, Judgment, NamedEnd, UnitEnd};
 
 use crate::breakage::broken;
 use crate::guarded_memory::GuardedMemory;
@@ -47,6 +48,7 @@ const fn judge_progress(progress: TestProgress) -> JudgeProgress {
 	JudgeProgress {
 		done: progress.done,
 		failed: progress.failed,
+		kept: progress.kept,
 		total: progress.total,
 	}
 }
@@ -68,11 +70,13 @@ fn judged<'run>(
 				config: config.as_deref(),
 				coverage: rule.coverage.map(floor),
 				document: &|path| !code.selects(path),
+				ended: &|test| (request.settled)(UnitEnd::Named(named_end(test))),
 				env_list: request.env_list,
 				environment: request.environment,
 				force: request.force,
 				identity: own_input.identity(&request.identity),
 				input: &input,
+				is_stopped: request.is_stopped,
 				outside_list: &rule.outside_list,
 				profile: rule.profile.as_deref(),
 				root: request.root,
@@ -89,4 +93,17 @@ fn judged<'run>(
 		.await;
 		TestJudgment::of(end)
 	})
+}
+
+fn named_end(test: EndedTest) -> NamedEnd {
+	let failure = test.has_failed.then(|| Failure {
+		finding_list: vec![Finding::error(format!("{name} failed", name = test.name))],
+		..Failure::default()
+	});
+	NamedEnd {
+		duration: test.duration,
+		failure,
+		is_retried: test.is_retried,
+		name: test.name,
+	}
 }

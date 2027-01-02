@@ -19,7 +19,7 @@ fn stored_failure_is_told_again_until_the_file_changes() {
 		(
 			FILE,
 			"a failed a.txt failed b.txt",
-			"a failed b.txt run a.txt: changed a.txt",
+			"a failed b.txt run a.txt: a.txt changed",
 		),
 		(
 			PROJECT,
@@ -159,7 +159,7 @@ fn strange_names_keep_their_own_verdict() {
 	bench.disk.write_byte_list(b"\xff.txt", b"2");
 	assert_eq!(
 		bench.outcome(),
-		["a passed 5 run \\xff.txt: changed \\xff.txt"]
+		["a passed 5 run \\xff.txt: \\xff.txt changed"]
 	);
 }
 

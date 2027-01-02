@@ -47,6 +47,7 @@ mod disk_input;
 #[cfg(test)]
 mod disk_input_test;
 mod elf;
+mod ended_test;
 mod failure_cause;
 #[cfg(test)]
 mod failure_cause_test;
@@ -166,6 +167,7 @@ pub use cargo_clean::clean_call_list;
 pub use coverage_count::CoverageCount;
 pub use coverage_floor::CoverageFloor;
 pub use coverage_report::CoverageReport;
+pub use ended_test::EndedTest;
 pub use idle_source::BuiltTree;
 pub use included_file::included_file_set;
 pub use own_input::identity_with_input;

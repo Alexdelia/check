@@ -4,7 +4,7 @@ expression: project.shown(&FULL)
 ---
 KO a TIME
 error: it changes a.txt, b c.txt, which it reads, in each run: no verdict
-help: make it write the same text each time, or input = ["*.txt", "!a.txt", "!b c.txt"]
+help: make it write the same text each time, or [check.a] input = ["*.txt", "!a.txt", "!b c.txt"]
 log: TOP/tmp/check-1000/log/RUN/a.log
 KO 0|1/1 TIME a
 exit Some(1)

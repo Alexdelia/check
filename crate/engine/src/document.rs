@@ -79,4 +79,5 @@ pub(crate) enum Status {
 	Passed,
 	Planned,
 	Skipped,
+	Waiting,
 }

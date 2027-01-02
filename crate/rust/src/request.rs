@@ -5,18 +5,20 @@ use std::path::{Path, PathBuf};
 use once::Key;
 use tree::Tree;
 
-use crate::CoverageFloor;
+use crate::{CoverageFloor, EndedTest};
 
 pub struct TestRequest<'request> {
 	pub argument_list: &'request [String],
 	pub config: Option<&'request Path>,
 	pub coverage: Option<CoverageFloor>,
 	pub document: &'request dyn Fn(&Path) -> bool,
+	pub ended: &'request dyn Fn(EndedTest),
 	pub env_list: &'request [(OsString, OsString)],
 	pub environment: &'request str,
 	pub force: bool,
 	pub identity: Key,
 	pub input: &'request dyn Fn(&Path) -> bool,
+	pub is_stopped: &'request dyn Fn() -> bool,
 	pub outside_list: &'request [PathBuf],
 	pub profile: Option<&'request str>,
 	pub root: &'request Path,

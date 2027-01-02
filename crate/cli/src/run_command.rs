@@ -1,9 +1,10 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use app::{Context, Exit};
 use clock::{Clock as _, SystemClock};
-use engine::{EngineHost, Output, RunOption, RunRequest, TypedScope};
+use engine::{CutRule, EngineHost, Output, RunOption, RunRequest, TypedScope};
 use launcher::FileLimit;
 use plan::{CheckChoice, PlanOption};
 use setting::Stage;
@@ -22,6 +23,7 @@ use crate::screen::Screen;
 use crate::unknown_name::{KnownName, unknown_name, unknown_skip};
 use crate::user_setting::UserSetting;
 
+const AFTER_FAILURE: Duration = Duration::from_secs(5);
 const SKIP_VARIABLE: &str = "CHECK_SKIP";
 
 pub(crate) fn run_command(
@@ -83,7 +85,7 @@ pub(crate) fn request(
 			stage: run.selection.stage.map_or(Stage::Push, Stage::from),
 		},
 		run: RunOption {
-			fail_fast: run.action.fail_fast,
+			cut: cut_rule(run),
 			job_count: run.action.job_count,
 			output: if run.action.plan {
 				Output::Plan {
@@ -106,6 +108,18 @@ pub(crate) fn request(
 				.collect(),
 			has_stage: run.selection.stage.is_some(),
 		},
+	}
+}
+
+pub(crate) fn cut_rule(run: &RunArgument) -> CutRule {
+	let goes_to_the_end = run.selection.full || run.selection.force || run.refused.no_fail_fast;
+	CutRule {
+		after_failure: if run.action.fail_fast {
+			Some(Duration::ZERO)
+		} else {
+			(!goes_to_the_end).then_some(AFTER_FAILURE)
+		},
+		limit: run.action.within,
 	}
 }
 

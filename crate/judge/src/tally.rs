@@ -68,9 +68,11 @@ impl Tally {
 			.decided
 			.checked_div(self.variant_count)
 			.unwrap_or_default();
+		let ended = wide(done.max(failed));
 		JudgeProgress {
-			done: wide(done.max(failed)),
+			done: ended,
 			failed: wide(failed),
+			kept: ended,
 			total: wide(self.total),
 		}
 	}

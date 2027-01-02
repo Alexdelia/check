@@ -5,9 +5,11 @@ use crate::check_end::{CheckEnd, Verdict, Warning};
 use crate::check_job::CheckJob;
 use crate::execution::Execution;
 use crate::flight_turn::duration_text;
+use crate::machine_load::load_text;
 use crate::missing_program::program_help;
 use crate::ruling::Outcome;
 use crate::step_lane::Refused;
+use crate::stopwatch::TimeLimit;
 use crate::stored::unjudged_count;
 
 const OUTPUT_LIMIT_MESSAGE: &str = "stopped after 64 MiB of output";
@@ -59,9 +61,21 @@ pub(crate) fn outcome(judgment: &Judgment, end: &CheckEnd) -> Option<Outcome> {
 		Verdict::Broken(_) => Outcome::Broken,
 		Verdict::Failed => Outcome::Failed,
 		Verdict::Passed => Outcome::Passed,
-		Verdict::NotRun(_) | Verdict::Skipped(_) => return None,
+		Verdict::Cut | Verdict::NotRun(_) | Verdict::Skipped(_) => return None,
 	};
 	is_of_the_files.then_some(found)
+}
+
+pub(crate) fn timed_out_text(limit: TimeLimit) -> String {
+	let silence = match limit {
+		TimeLimit::Silent(_) => " without a sign of life",
+		TimeLimit::Whole(_) => "",
+	};
+	let load = load_text().map_or_else(String::new, |text| format!(", {text}"));
+	format!(
+		"timed out after {duration}{silence}{load}",
+		duration = duration_text(limit.duration())
+	)
 }
 
 pub(crate) fn verdict_end(
@@ -94,10 +108,7 @@ pub(crate) fn verdict_end(
 		}
 		JudgeEnd::Judged => judged.verdict.clone(),
 		JudgeEnd::Stopped => broken("its process was stopped by something else".to_owned()),
-		JudgeEnd::TimedOut => broken(format!(
-			"timed out after {limit}",
-			limit = duration_text(execution.step.stopwatch.limit())
-		)),
+		JudgeEnd::TimedOut => broken(timed_out_text(execution.step.stopwatch.limit())),
 	};
 	let is_unexplained = !matches!(verdict, Verdict::Passed)
 		&& judged

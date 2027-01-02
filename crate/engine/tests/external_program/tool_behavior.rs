@@ -19,10 +19,12 @@ fn hanging_tool_that_ignores_the_first_signal_is_stopped_at_its_timeout() {
 	);
 	drop(project.fifo("never"));
 
-	assert_snapshot!(
-		"timed_out",
-		project.shown(&["run", "full", "--timeout", "300"])
-	);
+	let shown = project.shown(&["run", "full", "--timeout", "300"]);
+	let line = shown.lines().nth(1).unwrap();
+	let (known, load) = line.split_once(", load ").unwrap();
+	assert!(load.ends_with(" processors"), "{shown}");
+
+	assert_snapshot!("timed_out", shown.replace(line, known));
 	assert_eq!(
 		project.shown(&["run", "plan", "full"]),
 		"a new\nexit Some(0)\n"

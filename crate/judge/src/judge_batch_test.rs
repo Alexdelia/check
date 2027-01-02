@@ -45,11 +45,13 @@ fn files_beside_a_failed_one_pass_only_from_a_run_of_their_own() {
 			JudgeProgress {
 				done: 1,
 				failed: 1,
+				kept: 1,
 				total: 4
 			},
 			JudgeProgress {
 				done: 4,
 				failed: 1,
+				kept: 4,
 				total: 4
 			},
 		]

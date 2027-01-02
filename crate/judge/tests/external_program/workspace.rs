@@ -7,7 +7,7 @@ use capture::StepRunner;
 use clock::ManualClock;
 use futures::executor::block_on;
 use jiff::Timestamp;
-use judge::{StoredTestMemory, TestJudgment, TestRuleRequest, judge_test};
+use judge::{StoredTestMemory, SuiteOrder, TestJudgment, TestRuleRequest, judge_test};
 use once::{Key, KeyEncoder, Store};
 use setting::Kind;
 use tempfile::TempDir;
@@ -65,12 +65,15 @@ impl Workspace {
 			environment: "",
 			force: false,
 			identity,
+			is_stopped: &|| false,
 			memory: &self.memory(&identity),
+			order: SuiteOrder::default(),
 			progress: &|_| {},
 			root: &root,
 			rule,
 			runner: &[target_runner().to_string_lossy().into_owned()],
 			scratch: scratch.path(),
+			settled: &|_| {},
 			slot: &|| 2,
 			step,
 			target_dir: &self.path("target"),

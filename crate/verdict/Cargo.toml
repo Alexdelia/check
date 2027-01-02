@@ -12,6 +12,7 @@ name = "verdict"
 [dependencies]
 finding.workspace = true
 jiff = { workspace = true, features = ["serde"] }
+lockfile.workspace = true
 once.workspace = true
 serde.workspace = true
 serde_json.workspace = true
