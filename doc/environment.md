@@ -11,6 +11,7 @@ A check finds what the same command finds in your terminal. In a hook, and in a 
 | compilers (`CC`, `RUSTFLAGS`, ..), without a dev shell | every check |
 | `NIX_CONFIG`, `NIX_PATH`, .. | checks that run nix |
 | proxies, `SSH_AUTH_SOCK`; the only ones a result does not depend on | `network = true`, and checks that run nix |
+| `GIT_OPTIONAL_LOCKS=0`, set by `check`: `git status` then leaves the index as it is | every check |
 | the state of a git command, `CHECK_*` | none, not even with `pass_env` |
 
 `env` wins over all of them, the dev shell over the caller. `HOME` is yours; when it is not set, the one of `/etc/passwd`; when it cannot be written, an empty private folder, and `check doctor` says so. `env = { HOME = "{tmp}" }` asks for a private one.
@@ -24,9 +25,9 @@ The environment of a Python project does not have to be active. The first one fo
 
 An active environment that lies beside the one used is told: `venv311 is active, .venv is used`. A check that fails in an environment found by rule 3 names it.
 
-`.fvm/flutter_sdk/bin` is found the same way; its version counts, and so does the one of the Flutter SDK on the `PATH`. `check doctor` has 1 row per kind found. An environment that Poetry, Pipenv or PDM keeps outside of the project, and the ones Hatch, tox and nox make, are used by the tool itself, but the result is not stored. Without an environment that is found, the same holds for every own command beside a `poetry.lock`, `Pipfile`, `pdm.lock`, `hatch.toml`, `tox.ini` or `noxfile.py`, or their table in `pyproject.toml`, when the tool is on the `PATH`. `poetry config virtualenvs.in-project true --local` puts the one of Poetry in `.venv`.
+`.fvm/flutter_sdk/bin` is found the same way; its version counts, and so does the one of the Flutter SDK on the `PATH`. `check doctor` has 1 row per kind found. An environment that Poetry, Pipenv or PDM keeps outside of the project, and the ones Hatch, tox and nox make, are used by the tool itself, but the result is not stored; a traced command is, by the packages it read. Without an environment that is found, the same holds for every check but a traced command beside a `poetry.lock`, `Pipfile`, `pdm.lock`, `hatch.toml`, `tox.ini` or `noxfile.py`, or their table in `pyproject.toml`, when the tool is on the `PATH`. `poetry config virtualenvs.in-project true --local` puts the one of Poetry in `.venv`.
 
-Without an environment the packages of the Python on the `PATH` and of your own site folder (`~/.local/lib`) count, behind a pyenv, asdf or mise shim those of every version installed there. A shim that does not show where they lie: the result is not stored. Packages that change while a check runs: `packages of .venv changed during the run: result not stored`.
+Without an environment the packages of the Python on the `PATH` and of your own site folder (`~/.local/lib`) count, behind a pyenv, asdf or mise shim those of every version installed there. A shim that does not show where they lie: the result is not stored. Packages that change while a check runs: `packages of .venv changed during the run: result not stored`. A traced command is judged again then.
 
 A commit that differs from the worktree is judged in a copy, and the copy uses the environment of the worktree:
 

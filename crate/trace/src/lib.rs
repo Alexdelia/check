@@ -14,6 +14,9 @@ mod change_test;
 mod changed_input;
 #[cfg(test)]
 mod changed_input_test;
+mod changed_name;
+#[cfg(test)]
+mod changed_name_test;
 mod counted_path;
 mod cursor;
 mod environment_part;
@@ -117,6 +120,7 @@ mod survey;
 mod syscall;
 #[cfg(test)]
 mod test_support;
+mod tool_name;
 #[cfg(test)]
 mod touch_test;
 mod trace_text;
@@ -148,6 +152,7 @@ mod write_back_test;
 
 pub use access::Access;
 pub use changed_input::changed_input;
+pub use changed_name::ChangedName;
 pub use environment_part::EnvironmentPart;
 pub use launcher::{Reason, probe};
 pub use listing::listing_hash;
@@ -159,6 +164,7 @@ pub use refused::Refused;
 pub use repository::is_repository_place;
 pub use role::Role;
 pub use stamp_table::StampTable;
+pub use tool_name::is_tool_state;
 pub use trace_text::Trace;
 pub use traced_step::{PartStep, PartedEnd, TracedStep};
 pub use tracer::tracer_argument_list;
@@ -166,5 +172,5 @@ pub use unseen::Unseen;
 pub use used_path::{UsedPath, used_list};
 pub use watch::{
 	Changed, Cut, Ended, Ending, Journal, KEPT_FILE_COUNT, ProgramStart, Report, StartRule,
-	Supervised, Supervisor,
+	Supervised, Supervisor, refuses,
 };

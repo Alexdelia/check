@@ -73,7 +73,7 @@ pub(super) const LIST: &[Key] = &[
 		"cache",
 		EVERY_CHECK,
 		ValueKind::Cache,
-		"`false`: never stored; or how long a pass is good: `\"24h\"`, it ends up to a 16th of that time earlier",
+		"`false`: never stored; or how long a pass is good: `\"24h\"`, it ends up to a 16th of that time earlier. `true` or a time is your promise that the result depends on nothing `check` cannot see: it is stored also without a trace and after the command used the network",
 	),
 	key(
 		"command",
@@ -117,7 +117,7 @@ pub(super) const LIST: &[Key] = &[
 			"exclude",
 			NO_MESSAGE,
 			ValueKind::Exclusion,
-			"files the command is not given, by pattern or `{ regex = \"..\" }`. One it reads all the same still counts, `input = [\"!..\"]` ends that",
+			"files the command is not given, by pattern or `{ regex = \"..\" }`. One it reads all the same still counts, `input = [\"!..\"]` ends that. Without effect on a `command` without `file` and `marker`",
 		)
 	},
 	key(
@@ -145,12 +145,15 @@ pub(super) const LIST: &[Key] = &[
 		"formatter that rewrites the files it is given",
 	),
 	key("hint", EVERY_CHECK, ValueKind::Text, "text below a failure"),
-	key(
-		"input",
-		TOOL,
-		ValueKind::Input,
-		"files the command reads; `\"recorded\"`: traced instead of listed; needed with `file` or `format`, `[]` for none. `\"!log/\"` never counts, even when read, except the configuration of a preset and a file the command names; alone: every other file counts, a preset keeps its own",
-	),
+	Key {
+		goes: Some("is the default now"),
+		..key(
+			"input",
+			TOOL,
+			ValueKind::Input,
+			"needed with `file` or `format`: the files the command reads beside its own, `[]` for none; with `marker`: those it reads. Without these keys what a command reads is traced by itself, and `input` names files that count too. `\"!log/\"` never counts, even when read, except the configuration of a preset and a file the command names, `\"!~/.cache/app/\"` the same below the home; alone: every other file counts, a preset keeps its own",
+		)
+	},
 	key(
 		"lane",
 		EVERY_CHECK,

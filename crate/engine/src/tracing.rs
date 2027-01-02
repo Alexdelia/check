@@ -2,8 +2,7 @@ use std::io;
 use std::sync::Arc;
 
 use capture::{LocalFuture, on_thread};
-use plan::{PlanState, PlannedCheck};
-use trace::{Cut, Journal, Reason, Supervised, Supervisor, Trace, probe};
+use trace::{Cut, Journal, Reason, Supervised, Supervisor, Trace};
 
 use crate::attempt::TraceWish;
 use crate::check_end::Warning;
@@ -11,6 +10,7 @@ use crate::check_job::CheckJob;
 use crate::check_run::CheckRun;
 use crate::execution::Execution;
 use crate::kept::stored;
+use crate::unproven_read::{needs_a_trace, refusal_warning};
 use crate::watch_memory::WatchMemory;
 
 const UNKNOWN: &str = "it ran without a trace";
@@ -100,23 +100,6 @@ fn not_stored(cause: &str) -> Warning {
 	Warning::new(format!("{cause}: result not stored"))
 }
 
-pub(crate) fn planned_refusal(check_list: &[Arc<PlannedCheck>]) -> Option<String> {
-	let runs_recorded = check_list.iter().any(|planned| {
-		planned.check.recorded
-			&& matches!(&planned.state, PlanState::Ready(ready) if !ready.run_list.is_empty())
-	});
-	runs_recorded
-		.then(probe)?
-		.err()
-		.map(|reason| refusal_text(&reason.to_string()))
-}
-
-fn refusal_text(reason: &str) -> String {
-	format!(
-		"cannot trace what a check reads, {reason}: no result with input = \"recorded\" is stored"
-	)
-}
-
 fn skipped<'call>(job: &'call CheckJob<'call>, memory: WatchMemory) -> LocalFuture<'call, ()> {
 	let store = job.run.opened.store.clone();
 	let identity = job.ready.identity;
@@ -124,7 +107,9 @@ fn skipped<'call>(job: &'call CheckJob<'call>, memory: WatchMemory) -> LocalFutu
 }
 
 fn tell_refusal(run: &CheckRun<'_>, reason: &str) {
-	run.warn_once(&Warning::new(refusal_text(reason)));
+	if let Some(warning) = refusal_warning(&run.opened.check_list, reason) {
+		run.warn_once(&warning);
+	}
 }
 
 pub(crate) fn tracing<'call>(
@@ -134,7 +119,7 @@ pub(crate) fn tracing<'call>(
 	Box::pin(async move {
 		let is_recorded = job.planned.check.recorded;
 		if !is_recorded && wish != TraceWish::Proof {
-			return Tracing::Unasked;
+			return untraced(job).await;
 		}
 		if wish == TraceWish::Never {
 			let change = job.attempt.change.as_ref();
@@ -168,6 +153,21 @@ pub(crate) fn tracing<'call>(
 				Tracing::Refused
 			}
 		}
+	})
+}
+
+fn untraced<'call>(job: &'call CheckJob<'call>) -> LocalFuture<'call, Tracing> {
+	Box::pin(async move {
+		if !needs_a_trace(job.planned) {
+			return Tracing::Unasked;
+		}
+		job.run
+			.trace_refusal()
+			.await
+			.map_or(Tracing::Unasked, |reason| {
+				tell_refusal(job.run, &reason);
+				Tracing::Refused
+			})
 	})
 }
 

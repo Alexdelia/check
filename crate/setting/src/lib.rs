@@ -15,6 +15,9 @@ mod check_name;
 mod check_name_test;
 mod check_table;
 mod check_value;
+mod closed_preset;
+#[cfg(test)]
+mod closed_preset_test;
 mod closest;
 #[cfg(test)]
 mod closest_test;
@@ -55,6 +58,7 @@ mod glob_text_test;
 mod gone_key;
 mod graph;
 mod idle_exclude;
+mod idle_input;
 mod initial_config;
 mod initial_file;
 #[cfg(test)]
@@ -72,6 +76,7 @@ mod key_path;
 #[cfg(test)]
 mod key_path_test;
 mod kind;
+mod left_out;
 mod lenient_shell;
 #[cfg(test)]
 mod lenient_shell_test;
@@ -218,7 +223,8 @@ mod work_folder;
 mod workspace_member;
 
 pub use absent_file::AbsentFile;
-pub use check::{CacheRule, Check, OwnGlob, UnitFolder, UnitRule};
+pub use check::{CacheRule, Check, OwnGlob, Promise, UnitFolder, UnitRule};
+pub use closed_preset::is_closed;
 pub use closest::closest;
 pub use config_name::ConfigName;
 pub use file_rule::FileRule;
@@ -228,6 +234,7 @@ pub use key_list::KEY_LIST;
 pub use kind::{
 	ArgvGroup, CommandGroup, CoverageRule, FileArgument, Kind, TestRule, ToolCommand, ToolFormat,
 };
+pub use left_out::LeftOut;
 pub use lenient_shell::lenient_shell;
 pub use letter_set::LetterSet;
 pub use listing::Listing;
@@ -238,8 +245,9 @@ pub use partial_exclude::PartialExclude;
 pub use path_regex::PathRegex;
 pub use pattern_set::PatternSet;
 pub use preset::{
-	FILE_PLACEHOLDER, Preset, PresetFile, PresetInput, PresetJudge, PresetReach, PresetUnit,
-	ROOT_PLACEHOLDER, VARIANT_PLACEHOLDER, cargo_code, preset, preset_list, preset_name_list,
+	FILE_PLACEHOLDER, Preset, PresetFile, PresetInput, PresetJudge, PresetReach, PresetRead,
+	PresetUnit, ROOT_PLACEHOLDER, VARIANT_PLACEHOLDER, cargo_code, preset, preset_list,
+	preset_name_list,
 };
 pub use program_choice::ProgramChoice;
 pub use project::{HookSetting, Project};

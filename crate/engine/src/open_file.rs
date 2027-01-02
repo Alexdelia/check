@@ -8,7 +8,7 @@ use tokio::sync::Semaphore;
 use trace::KEPT_FILE_COUNT;
 
 const PER_JOB: u32 = 6;
-const PER_TRACED_JOB: u32 = 12;
+const PER_TRACED_JOB: u32 = 13;
 const SHARE_OF_JOB: u32 = 2;
 const SHARE_OF_KEPT_FILE: usize = 4;
 const STANDING: u32 = 28;

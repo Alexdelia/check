@@ -5,6 +5,7 @@ pass_env = ["RUSTUP_TOOLCHAIN"]
 stage = "commit"
 
 [preset]
+closed = true
 config = [".rustfmt.toml", "rustfmt.toml"]
 config_flag = "--config-path"
 home = [

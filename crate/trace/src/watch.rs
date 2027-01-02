@@ -111,6 +111,7 @@ pub use cut::Cut;
 pub use ended::Ended;
 pub use ending::Ending;
 pub use journal::Journal;
+pub use listening::refuses;
 pub use report::Report;
 pub use start_rule::{ProgramStart, StartRule};
 pub use supervised::Supervised;

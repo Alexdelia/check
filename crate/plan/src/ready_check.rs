@@ -25,6 +25,7 @@ pub struct ReadyCheck {
 	pub outside: OutsideMemory,
 	pub outward: OutwardInput,
 	pub passed_list: Vec<Key>,
+	pub promise: Option<String>,
 	pub reads_history: bool,
 	pub reason: Option<Reason>,
 	pub record: RunRecord,

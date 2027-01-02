@@ -2,7 +2,7 @@ use crate::gate::{FORCE, FULL, gated_project, saved_note, when_changed};
 use crate::project::Project;
 use crate::when_watched::when_watched;
 
-const RECORDED: &str = "[check.a]\ncommand = [\"tool\"]\ninput = \"recorded\"\n";
+const RECORDED: &str = "[check.a]\ncommand = [\"tool\"]\n";
 const TRACES: &str = "strace --seccomp-bpf --follow-forks -e trace=openat -o /dev/null true";
 
 fn project(body: &str) -> Project {
@@ -57,7 +57,7 @@ fn failure_that_the_tracer_did_not_change_counts_at_once() {
 
 #[test]
 fn check_inside_of_a_traced_command_stores_no_recorded_result_and_says_it_once() {
-	const WARNING: &str = "cannot trace what a check reads, another tracer already watches this process: no result with input = \"recorded\" is stored";
+	const WARNING: &str = "2 checks run every time: cannot trace what they read, another tracer already watches this process";
 	let mut project = Project::new(&format!(
 		"{RECORDED}\n{second}",
 		second = RECORDED.replace("check.a", "check.b")
@@ -69,7 +69,7 @@ fn check_inside_of_a_traced_command_stores_no_recorded_result_and_says_it_once()
 		let shown = project.shown(&FULL);
 		assert_eq!(
 			shown,
-			format!("warning: {WARNING}\nOK 2|0/2 TIME\nexit Some(0)\n")
+			format!("warning: {WARNING}\nhelp: check doctor\nOK 2|0/2 TIME\nexit Some(0)\n")
 		);
 		assert_eq!(project.line_count("tool.log"), turn * 2);
 	}
@@ -91,10 +91,7 @@ fn traced_check_says_itself_that_it_wrote_a_tracked_file() {
 
 #[test]
 fn file_that_somebody_saves_beside_a_traced_check_costs_no_second_run() {
-	let project = gated_project(
-		"[check.a]\ncommand = [\"gated\"]\ninput = \"recorded\"\n",
-		"",
-	);
+	let project = gated_project("[check.a]\ncommand = [\"gated\"]\n", "");
 	let captured = when_changed(&project, &FULL, 1, &saved_note(&project));
 
 	assert_eq!(captured.code, Some(0_i32), "{captured:?}");

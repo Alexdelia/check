@@ -58,6 +58,9 @@ mod package_folder_test;
 mod package_part;
 #[cfg(test)]
 mod package_part_test;
+mod path_label;
+#[cfg(test)]
+mod path_label_test;
 mod path_part;
 #[cfg(test)]
 mod path_part_test;
@@ -92,6 +95,9 @@ mod shell_base_test;
 mod snapshot_rule;
 #[cfg(test)]
 mod snapshot_rule_test;
+mod started_script;
+#[cfg(test)]
+mod started_script_test;
 mod store_root;
 mod template;
 mod terminal_variable;
@@ -123,6 +129,7 @@ pub use found_environment::{ACTIVE_ENVIRONMENT_LIST, EnvironmentKind, FoundEnvir
 pub use given_variable::given_variable_list;
 pub use own_home::unusable_home;
 pub use package_part::PackagePart;
+pub use path_label::path_label;
 pub use place::Place;
 pub use program_need::needed_program_list;
 pub use program_origin::program_origin;

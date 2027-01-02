@@ -7,6 +7,7 @@ parser = "gcc"
 stage = "commit"
 
 [preset]
+closed = true
 config = [".yamllint", ".yamllint.yaml", ".yamllint.yml"]
 config_flag = "--config-file"
 config_word = ["--config-data", "-c", "-d"]

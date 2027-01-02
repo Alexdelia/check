@@ -82,8 +82,8 @@ fn changed_shell_concerns_programs_and_its_lock_the_policies() {
 }
 
 #[test]
-fn project_is_judged_when_an_input_is_touched_even_a_deleted_one() {
-	let setting = "[check.a]\ncommand = [\"x\"]\ninput = [\"*.txt\"]\n";
+fn folder_is_judged_when_an_input_is_touched_even_a_deleted_one() {
+	let setting = "[check.a]\ncommand = [\"x\"]\nmarker = \"w.dic\"\ninput = [\"*.txt\"]\n";
 	let change_list: [fn(&Bench); 3] = [
 		|bench| bench.disk.write("a.txt", "2"),
 		|bench| bench.disk.remove("a.txt"),
@@ -94,8 +94,17 @@ fn project_is_judged_when_an_input_is_touched_even_a_deleted_one() {
 		bench.disk.write("dx/a.toml", "2");
 		assert_eq!(bench.outcome(), ["a skipped Untouched"]);
 		change(&bench);
-		assert_eq!(bench.outcome(), ["a run project: new"]);
+		assert_eq!(bench.outcome(), ["a run /: new"]);
 	}
+}
+
+#[test]
+fn input_of_a_project_is_no_limit() {
+	let setting = "[check.a]\ncommand = [\"x\"]\ninput = [\"*.txt\"]\n";
+	let bench = based(setting, &FILE_LIST);
+	assert_eq!(bench.outcome(), ["a skipped Untouched"]);
+	bench.disk.write("dx/a.toml", "2");
+	assert_eq!(bench.outcome(), ["a run project: new"]);
 }
 
 #[test]
@@ -109,7 +118,7 @@ fn target_of_a_linked_input_is_an_input() {
 	let mut based = bench;
 	based.as_base();
 	based.disk.write("real.md", "2");
-	assert_eq!(based.outcome(), ["a run project: changed a.txt"]);
+	assert_eq!(based.outcome(), ["a run project: input a.txt changed"]);
 }
 
 #[test]

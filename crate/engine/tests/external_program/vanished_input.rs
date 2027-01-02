@@ -5,7 +5,8 @@ use crate::project::Project;
 
 const EACH: &str =
 	"[check.a]\ncommand = [\"gated\", \"{file}\"]\nfile = [\"*.txt\"]\ninput = [\"rule.cfg\"]\n";
-const EVERY_FILE: &str = "[check.a]\ncommand = [\"gated\"]\ninput = [\"**\"]\n";
+const EVERY_FILE: &str =
+	"[check.a]\ncommand = [\"gated\"]\nmarker = \"check.toml\"\ninput = [\"**\"]\n";
 const NEEDS_RULE: &str = "test -e rule.cfg";
 const NEEDS_TEXT: &str = "test -e need.txt";
 
@@ -81,7 +82,7 @@ fn check_that_makes_and_removes_a_file_costs_1_more_run_and_then_nothing() {
 #[test]
 fn file_that_is_saved_by_a_new_one_beside_the_inputs_costs_no_run() {
 	let project = gated_project(
-		"[check.a]\ncommand = [\"gated\"]\ninput = [\"*.txt\"]\n",
+		"[check.a]\ncommand = [\"gated\"]\nmarker = \"check.toml\"\ninput = [\"*.txt\"]\n",
 		"",
 	);
 	project.write(".gitignore", "note\n");
@@ -102,7 +103,7 @@ fn file_that_is_saved_by_a_new_one_beside_the_inputs_costs_no_run() {
 #[test]
 fn folder_that_can_hold_no_input_is_not_watched() {
 	let project = gated_project(
-		"[check.a]\ncommand = [\"gated\"]\ninput = [\"part/*.txt\"]\n",
+		"[check.a]\ncommand = [\"gated\"]\nmarker = \"check.toml\"\ninput = [\"part/*.txt\"]\n",
 		"echo x >draft; rm draft",
 	);
 	project.write("part/a.txt", "a\n");

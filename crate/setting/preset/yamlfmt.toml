@@ -5,6 +5,7 @@ hint = "a file excluded in `.yamlfmt` must be excluded in `check.toml` too"
 stage = "commit"
 
 [preset]
+closed = true
 config = [
 	".yamlfmt",
 	".yamlfmt.yaml",

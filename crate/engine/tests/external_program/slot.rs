@@ -25,7 +25,7 @@ fn short_run_waits_for_one_check_of_a_long_run_and_not_for_all() {
 	for number in 0..LONG_COUNT {
 		write!(
 			setting,
-			"[check.c{number}]\ncommand = [\"gated\", \"{number}\"]\ninput = [\"**\"]\n"
+			"[check.c{number}]\ncommand = [\"gated\", \"{number}\"]\nmarker = \"check.toml\"\ninput = [\"**\"]\n"
 		)
 		.unwrap();
 	}
@@ -34,7 +34,7 @@ fn short_run_waits_for_one_check_of_a_long_run_and_not_for_all() {
 	drop(shared.fifo("gate"));
 	let long = gated(&setting, "long", &shared);
 	let short = gated(
-		"[check.a]\ncommand = [\"gated\"]\ninput = [\"**\"]\n",
+		"[check.a]\ncommand = [\"gated\"]\nmarker = \"check.toml\"\ninput = [\"**\"]\n",
 		"short",
 		&shared,
 	);

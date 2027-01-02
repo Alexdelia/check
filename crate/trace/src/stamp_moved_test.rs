@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::slice;
 use std::time::{Duration, SystemTime};
 
+use rustix::fs::{CWD, FileType, Mode, mknodat};
 use tree::Stamp;
 
 use crate::file_system::FileSystem;
@@ -232,5 +233,18 @@ fn known_content_that_went_and_came_back_is_a_move() {
 	sandbox.write("a", "2");
 	sandbox.write("a", "1");
 	sandbox.age("a", 7);
+	assert!(is_moved(&table, &one));
+}
+
+#[test]
+fn pipe_that_was_used_moved_only_when_something_else_lies_there() {
+	let sandbox = Sandbox::new();
+	sandbox.write("other", "1");
+	mknodat(CWD, sandbox.path("pipe"), FileType::Fifo, Mode::RWXU, 0).unwrap();
+	let table = StampTable::default();
+	let one = used(&sandbox, "pipe", Access::Read);
+	sandbox.mode("pipe", 0o600);
+	assert!(!is_moved(&table, &one));
+	fs::rename(sandbox.path("other"), sandbox.path("pipe")).unwrap();
 	assert!(is_moved(&table, &one));
 }

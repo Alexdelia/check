@@ -8,7 +8,7 @@ use rust::TestMemory;
 
 use crate::check_job::CheckJob;
 use crate::execution::Execution;
-use crate::kept::storing_obstacle;
+use crate::storing_obstacle::storing_obstacle;
 
 pub(crate) struct PackageMemory<'call> {
 	pub execution: &'call Execution<'call>,

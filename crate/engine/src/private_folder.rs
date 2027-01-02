@@ -3,6 +3,7 @@ use std::fs::{self, Metadata};
 use std::io;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use environment::Place;
@@ -10,10 +11,12 @@ use lockfile::LockFile;
 use tempfile::Builder;
 
 use crate::folder_removal::remove_folder;
+use crate::leased_folder::{LEASE_NAME, LeasedFolder};
 use crate::private_parent::private_parent;
 
-const CREATION_LOCK_NAME: &str = "creation.lock";
+pub(crate) const CREATION_LOCK_NAME: &str = "creation.lock";
 const LOCK_NAME: &str = "lock";
+const LEASE_LIMIT: Duration = Duration::from_hours(24 * 30);
 const UNLOCKED_LIMIT: Duration = Duration::from_hours(24);
 
 #[derive(Debug)]
@@ -22,12 +25,12 @@ pub(crate) struct PrivateFolder {
 	directory: PathBuf,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug)]
 pub(crate) struct CheckFolder {
 	pub home: PathBuf,
+	pub lease: Arc<LeasedFolder>,
 	pub link: PathBuf,
 	pub scratch: PathBuf,
-	pub temporary: PathBuf,
 }
 
 impl CheckFolder {
@@ -35,20 +38,16 @@ impl CheckFolder {
 		run_folder: &Path,
 		number: usize,
 		link_list: &[PathBuf],
+		lease: Arc<LeasedFolder>,
 	) -> io::Result<Self> {
 		let top = run_folder.join(number.to_string());
 		let folder = Self {
 			home: top.join("home"),
+			lease,
 			link: top.join("link"),
 			scratch: top.join("scratch"),
-			temporary: top.join("tmp"),
 		};
-		for path in [
-			&folder.home,
-			&folder.link,
-			&folder.scratch,
-			&folder.temporary,
-		] {
+		for path in [&folder.home, &folder.link, &folder.scratch] {
 			fs::create_dir_all(path)?;
 		}
 		for program in link_list {
@@ -64,7 +63,7 @@ impl CheckFolder {
 			home: &self.home,
 			link: &self.link,
 			root,
-			temporary: &self.temporary,
+			temporary: self.lease.temporary(),
 		}
 	}
 }
@@ -102,8 +101,15 @@ fn is_abandoned(folder: &Path, own: &Metadata) -> io::Result<bool> {
 	if lock.try_exists()? {
 		return LockFile::is_held(&lock).map(|is_held| !is_held);
 	}
-	let age = own.modified()?.duration_since(metadata.modified()?);
-	Ok(age.is_ok_and(|known| known > UNLOCKED_LIMIT))
+	let is_older = |known: &Metadata, limit: Duration| -> io::Result<bool> {
+		let age = own.modified()?.duration_since(known.modified()?);
+		Ok(age.is_ok_and(|found| found > limit))
+	};
+	let lease = folder.join(LEASE_NAME);
+	if lease.try_exists()? {
+		return Ok(is_older(&fs::metadata(&lease)?, LEASE_LIMIT)? && !LockFile::is_held(&lease)?);
+	}
+	is_older(&metadata, UNLOCKED_LIMIT)
 }
 
 fn removed(folder: &Path) -> io::Result<()> {
@@ -121,7 +127,7 @@ fn removed(folder: &Path) -> io::Result<()> {
 	fs::remove_dir_all(folder)
 }
 
-fn sweep(parent: &Path, own: &Metadata) {
+pub(crate) fn sweep(parent: &Path, own: &Metadata) {
 	for entry in fs::read_dir(parent).into_iter().flatten().flatten() {
 		let folder = entry.path();
 		if matches!(is_abandoned(&folder, own), Ok(true)) {

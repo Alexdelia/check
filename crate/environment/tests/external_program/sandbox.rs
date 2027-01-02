@@ -10,7 +10,8 @@ use environment::{Caller, CheckEnvironment, EnvironmentSource, Place};
 use jiff::Timestamp;
 use once::Store;
 use setting::{
-	CacheRule, Check, DirectoryRule, FileRule, Kind, PartialExclude, Stage, ToolCommand, UnitRule,
+	CacheRule, Check, DirectoryRule, FileRule, Kind, LeftOut, PartialExclude, Promise, Stage,
+	ToolCommand, UnitRule,
 };
 use shell::ShellEnv;
 use tempfile::TempDir;
@@ -138,6 +139,7 @@ pub(crate) fn command(argv: &[&str]) -> Check {
 	Check {
 		after_list: Vec::new(),
 		cache: CacheRule::Content,
+		counted: None,
 		description: None,
 		directory: PathBuf::new(),
 		env_map: BTreeMap::new(),
@@ -153,11 +155,13 @@ pub(crate) fn command(argv: &[&str]) -> Check {
 			..ToolCommand::default()
 		}),
 		lane: None,
+		left_out: LeftOut::default(),
 		name: "sample".to_owned(),
 		network: false,
 		own_exclude: PartialExclude::default(),
 		pass_env_list: Vec::new(),
 		preset: None,
+		promise: Promise::Absent,
 		recorded: false,
 		slot: None,
 		stage: Stage::Push,

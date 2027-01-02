@@ -10,7 +10,7 @@ fn a_file_read_and_not_declared_is_named() {
 	let project = Project::new(&[
 		(
 			"check.toml",
-			"[check.reads]\ncommand = [\"bash\", \"-c\", \"cat a.txt b.txt\"]\ninput = [\"a.txt\", \"c.txt\"]\n",
+			"[check.reads]\ncommand = [\"bash\", \"-c\", \"cat a.txt b.txt\"]\nmarker = \"check.toml\"\ninput = [\"a.txt\", \"c.txt\"]\n",
 		),
 		("a.txt", "a\n"),
 		("b.txt", "b\n"),
@@ -20,6 +20,22 @@ fn a_file_read_and_not_declared_is_named() {
 	assert_eq!(ended.code, Some(1_i32), "{ended:?}");
 	assert_eq!(ended.output, "undeclared  b.txt\nunread      c.txt\n");
 	assert!(ended.error.contains("[check.reads]"), "{ended:?}");
+}
+
+#[test]
+fn a_recorded_command_has_nothing_to_declare() {
+	let project = Project::new(&[
+		(
+			"check.toml",
+			"[check.reads]\ncommand = [\"bash\", \"-c\", \"cat a.txt b.txt\"]\ninput = [\"a.txt\", \"c.txt\"]\n",
+		),
+		("a.txt", "a\n"),
+		("b.txt", "b\n"),
+		("c.txt", "c\n"),
+	]);
+	let ended = project.check(&["audit", "reads"]);
+	assert_eq!(ended.code, Some(0_i32), "{ended:?}");
+	assert_eq!(ended.output, "unread  c.txt\n");
 }
 
 #[test]

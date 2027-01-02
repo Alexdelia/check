@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
+use once::ContentHash;
+
 use crate::action::Action;
 use crate::byte_path::path_buf;
 use crate::first_use::FirstUse;
@@ -53,6 +55,11 @@ impl PartLog {
 		let is_change_of_before = line < self.begun && action.kind.changes();
 		let at = if is_change_of_before { AFTER_ALL } else { line };
 		self.run_log.done_with(action, at, child_list);
+	}
+
+	pub(crate) fn first_listed(&mut self, folder: Vec<u8>, found: ContentHash, line: u64) {
+		self.is_used = true;
+		self.run_log.first_listed(folder, found, line);
 	}
 
 	pub(crate) fn first_used(&mut self, path: Vec<u8>, first: FirstUse, line: u64) {

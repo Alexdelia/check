@@ -33,7 +33,6 @@ pub(crate) struct Answer<'plan> {
 	pub binary_list: Vec<Unit<'plan>>,
 	pub failed_list: Vec<StoredFailure>,
 	pub is_expired: bool,
-	pub is_outdated: bool,
 	pub passed_list: Vec<Key>,
 	pub run_list: Vec<Unit<'plan>>,
 }
@@ -94,11 +93,7 @@ impl<'plan> Answer<'plan> {
 					answer.is_expired = true;
 					answer.run_list.push(unit);
 				}
-				Recall::Failed(_) if !trust.failure => {
-					answer.is_outdated = true;
-					answer.run_list.push(unit);
-				}
-				Recall::Failed(failure) if !group.is_current(&failure)? => {
+				Recall::Failed(failure) if !trust.failure || !group.is_current(&failure)? => {
 					answer.run_list.push(unit);
 				}
 				Recall::Failed(failure) => answer.failed_list.push(StoredFailure {
@@ -106,12 +101,8 @@ impl<'plan> Answer<'plan> {
 					key: unit.key,
 					subject: unit.subject(),
 				}),
-				Recall::Passed if !trust.pass => {
-					answer.is_outdated = true;
-					answer.run_list.push(unit);
-				}
-				Recall::Passed => answer.passed_list.push(unit.key),
-				Recall::Unknown => answer.run_list.push(unit),
+				Recall::Passed if trust.pass => answer.passed_list.push(unit.key),
+				Recall::Passed | Recall::Unknown => answer.run_list.push(unit),
 			}
 		}
 		Ok(answer)

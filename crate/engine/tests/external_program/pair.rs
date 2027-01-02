@@ -6,7 +6,8 @@ use insta::assert_snapshot;
 use crate::project::Project;
 use crate::started::{Started, is_alive, wait_until};
 
-const SETTING: &str = "[check.a]\ncommand = [\"gated\"]\ninput = [\"**\"]\n";
+const SETTING: &str =
+	"[check.a]\ncommand = [\"gated\"]\nmarker = \"check.toml\"\ninput = [\"**\"]\n";
 const TOOL: &str = "
 echo run >>\"$top/gated.log\"
 echo $$ >\"$top/started\"
@@ -115,7 +116,7 @@ fn time_out_of_the_leader_answers_a_run_with_the_same_limit() {
 
 #[test]
 fn follower_waits_as_long_as_the_leader_waits_for_a_lane() {
-	let setting = "[check.a]\ncommand = [\"gated\"]\ninput = [\"**\"]\nlane = \"x\"\n\n[check.b]\ncommand = [\"quick\"]\ninput = [\"**\"]\nlane = \"x\"\n";
+	let setting = "[check.a]\ncommand = [\"gated\"]\nmarker = \"check.toml\"\ninput = [\"**\"]\nlane = \"x\"\n\n[check.b]\ncommand = [\"quick\"]\nmarker = \"check.toml\"\ninput = [\"**\"]\nlane = \"x\"\n";
 	let project = Project::new(setting);
 	project.tool("gated", TOOL);
 	project.tool("quick", "echo run >>\"$top/quick.log\"");
@@ -190,7 +191,7 @@ fn interrupted_follower_ends_at_once_and_the_leader_goes_on() {
 #[test]
 fn fail_fast_stops_the_checks_that_run() {
 	let project = Project::new(
-		"[check.bad]\ncommand = [\"bad\"]\ninput = [\"**\"]\n\n[check.slow]\ncommand = [\"gated\"]\ninput = [\"**\"]\n",
+		"[check.bad]\ncommand = [\"bad\"]\nmarker = \"check.toml\"\ninput = [\"**\"]\n\n[check.slow]\ncommand = [\"gated\"]\nmarker = \"check.toml\"\ninput = [\"**\"]\n",
 	);
 	project.tool("gated", TOOL);
 	project.tool("bad", "cat \"$top/started\" >\"$top/slow.pid\"; exit 1");
@@ -207,7 +208,8 @@ fn fail_fast_stops_the_checks_that_run() {
 
 #[test]
 fn no_check_starts_after_the_first_failure() {
-	let mut setting = "[check.bad]\ncommand = [\"bad\"]\ninput = [\"**\"]\n".to_owned();
+	let mut setting =
+		"[check.bad]\ncommand = [\"bad\"]\nmarker = \"check.toml\"\ninput = [\"**\"]\n".to_owned();
 	for number in 0_i32..20_i32 {
 		write!(
 			setting,
@@ -230,7 +232,7 @@ fn no_check_starts_after_the_first_failure() {
 #[test]
 fn stored_failure_lets_nothing_start_with_fail_fast() {
 	let project = Project::new(
-		"[check.bad]\ncommand = [\"bad\"]\ninput = [\"**\"]\nparser = \"gcc\"\n\n[check.counted]\ncommand = [\"counted\"]\ninput = [\"**\"]\n",
+		"[check.bad]\ncommand = [\"bad\"]\nmarker = \"check.toml\"\ninput = [\"**\"]\nparser = \"gcc\"\n\n[check.counted]\ncommand = [\"counted\"]\nmarker = \"check.toml\"\ninput = [\"**\"]\n",
 	);
 	project.write("a.txt", "odd\n");
 	project.tool("bad", "echo \"a.txt:1:1: error: odd\"; exit 1");

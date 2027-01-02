@@ -13,7 +13,8 @@ pub(crate) fn idle_exclude(table: &CheckTable<'_>, check: &Check) -> Option<Stri
 		.get(EXCLUDE)
 		.filter(|_| check.unit == UnitRule::Project)?;
 	let exclude = PathChoice::read(entry).ok()?;
-	let line = InputLine::instead_of(&exclude, table, &[EVERY_FILE]);
+	let default_list: &[&str] = if check.recorded { &[] } else { &[EVERY_FILE] };
+	let line = InputLine::instead_of(&exclude, table, default_list);
 	Some(format!(
 		"{place}: check.{name}: '{EXCLUDE}' does nothing here, {goes}: {text} says which do not count{cause}",
 		cause = line.cause,

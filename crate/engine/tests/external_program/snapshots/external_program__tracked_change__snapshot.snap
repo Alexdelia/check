@@ -4,7 +4,7 @@ expression: "project.shown(&[\"run\", \"full\", \"--commit\", \"HEAD\"])"
 ---
 KO index TIME
 error: it changed index.txt, which git tracks
-help: commit what it writes, or exclude = ["index.txt"]
+help: commit what it writes, or input = ["*.md", "!index.txt"]
 log: TOP/tmp/check-1000/log/RUN/index.log
 KO 0|1/1 TIME index
 exit Some(1)

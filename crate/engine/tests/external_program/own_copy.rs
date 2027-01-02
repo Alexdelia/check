@@ -3,7 +3,8 @@ use std::fs;
 use crate::project::Project;
 
 const COMMIT: [&str; 6] = ["run", "full", "--jobs", "4", "--commit", "HEAD"];
-const SETTING: &str = "[check.a]\ncommand = [\"tool\"]\ninput = [\"*.txt\"]\n";
+const SETTING: &str =
+	"[check.a]\ncommand = [\"tool\"]\nmarker = \"check.toml\"\ninput = [\"*.txt\"]\n";
 
 fn judged_commit(project: &Project) -> String {
 	project.write("a.txt", "dirty\n");
@@ -13,7 +14,7 @@ fn judged_commit(project: &Project) -> String {
 #[test]
 fn copy_that_a_check_changed_is_filled_again_before_the_next_run() {
 	let project = Project::new(
-		"[check.innocent]\ncommand = [\"innocent\"]\ninput = [\"*.txt\"]\n\n[check.spoiler]\ncommand = [\"spoiler\"]\ninput = [\"*.txt\"]\n",
+		"[check.innocent]\ncommand = [\"innocent\"]\nmarker = \"check.toml\"\ninput = [\"*.txt\"]\n\n[check.spoiler]\ncommand = [\"spoiler\"]\nmarker = \"check.toml\"\ninput = [\"*.txt\"]\n",
 	);
 	project.tool(
 		"innocent",
@@ -62,7 +63,7 @@ fn file_with_converted_line_ends_that_the_check_touches_is_no_moved_input() {
 #[test]
 fn edit_between_the_plan_and_the_start_is_judged_once() {
 	let project = Project::new(
-		"[check.a]\ncommand = [\"edit\"]\ninput = [\"a.txt\"]\n\n[check.b]\ncommand = [\"tool\"]\ninput = [\"b.txt\"]\nafter = [\"a\"]\n",
+		"[check.a]\ncommand = [\"edit\"]\nmarker = \"check.toml\"\ninput = [\"a.txt\"]\n\n[check.b]\ncommand = [\"tool\"]\nmarker = \"check.toml\"\ninput = [\"b.txt\"]\nafter = [\"a\"]\n",
 	);
 	project.tool("edit", "echo bad >b.txt");
 	project.tool(

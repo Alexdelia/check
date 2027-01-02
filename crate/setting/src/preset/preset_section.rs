@@ -6,7 +6,7 @@ use crate::key::KeyPlace;
 use crate::merged::section;
 use crate::preset::exclude_given::ExcludeGiven;
 use crate::preset::preset_code::PresetKindName;
-use crate::{DirectoryRule, PresetUnit};
+use crate::{DirectoryRule, PresetRead, PresetUnit};
 
 const EVERY_FILE: &str = "**";
 const UNIT_LIST: [(&str, PresetUnit); 2] =
@@ -26,6 +26,7 @@ pub(super) struct PresetSection {
 	pub listing: Vec<String>,
 	pub optional_program: Vec<String>,
 	pub package_env: Vec<String>,
+	pub read: PresetRead,
 	pub shebang: Vec<String>,
 	pub start: Option<DirectoryRule>,
 	pub target_key: Vec<String>,
@@ -39,6 +40,8 @@ impl PresetSection {
 		for (key, value) in section(entry, KeyPlace::Preset)? {
 			match key {
 				"also_read" => found.also_read = value.filled_string_list()?,
+				"closed" if value.boolean()? => found.read = PresetRead::OwnFile,
+				"closed" => found.read = PresetRead::Anything,
 				"config" => {
 					found.config = value
 						.filled_string_list()?

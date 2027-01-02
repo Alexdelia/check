@@ -8,12 +8,13 @@ const RANKED_PREFIX_LIST: [&str; 2] = ["program ", "config "];
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Why<'run> {
+	pub input: Option<&'run Reason>,
 	pub is_expired: bool,
 	pub is_forced: bool,
-	pub is_outdated: bool,
 	pub last: Option<&'run RunRecord>,
 	pub record: &'run RunRecord,
 	pub run_list: &'run [PlannedUnit],
+	pub unstored: Option<&'run str>,
 }
 
 impl Why<'_> {
@@ -37,17 +38,20 @@ impl Why<'_> {
 
 	pub(crate) fn reason(&self) -> Option<Reason> {
 		let first = self.run_list.first()?;
+		if self.is_forced && self.last.is_some() {
+			return Some(Reason::Forced);
+		}
+		if let Some(cause) = self.unstored {
+			return Some(Reason::Unstored(cause.to_owned()));
+		}
 		let Some(last) = self.last else {
 			return Some(Reason::New);
 		};
-		if self.is_forced {
-			return Some(Reason::Forced);
-		}
 		if self.is_expired {
 			return Some(Reason::Expired);
 		}
-		if self.is_outdated {
-			return Some(Reason::Recorded);
+		if let Some(input) = self.input {
+			return Some(input.clone());
 		}
 		let mut part_list = self.record.changed_part(last);
 		part_list.sort_by_key(|name| rank(name));

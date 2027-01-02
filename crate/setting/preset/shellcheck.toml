@@ -6,6 +6,7 @@ parser = "shellcheck"
 stage = "commit"
 
 [preset]
+closed = true
 config = [".shellcheckrc", "shellcheckrc"]
 config_flag = "--rcfile"
 home = ["$XDG_CONFIG_HOME/shellcheckrc", ".shellcheckrc"]

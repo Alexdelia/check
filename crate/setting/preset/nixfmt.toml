@@ -3,5 +3,8 @@ format = ["nixfmt", "--filename={file}", "-"]
 file = ["*.nix"]
 stage = "commit"
 
+[preset]
+closed = true
+
 [package]
 nix = ["nixfmt"]

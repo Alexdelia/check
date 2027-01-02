@@ -103,8 +103,23 @@ impl<'run> Conclusion<'run> {
 			if self.outcome == Outcome::Passed {
 				kept_compiled(self.job, self.execution).await;
 			}
-			let end = kept(self.job, self.execution, self.judged, self.trace, self.end).await;
-			AttemptEnd::ended(end)
+			let next = self.next();
+			let found = kept(self.job, self.execution, self.judged, self.trace, self.end).await;
+			if found.moved_set.is_empty() {
+				return AttemptEnd::ended(found.end);
+			}
+			if self.job.attempt.is_last() {
+				let check = &self.job.planned.check;
+				let end = restless_end(check, found.end, &found.moved_set, Cause::Unknown);
+				return AttemptEnd::ended(end);
+			}
+			Renewal {
+				attempt: next,
+				original: self.job.original,
+				run: self.job.run,
+			}
+			.end()
+			.await
 		})
 	}
 

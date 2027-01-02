@@ -19,7 +19,8 @@ use crate::selection::{Selection, SelectionSource};
 use crate::subject::Subject;
 use crate::tool_kind::{own_command, own_format, tuned};
 use crate::{
-	CacheRule, Check, Kind, PartialExclude, Preset, PresetReach, SettingError, Stage, UnitRule,
+	CacheRule, Check, Kind, PartialExclude, Preset, PresetReach, Promise, SettingError, Stage,
+	UnitRule,
 };
 
 const NETWORK_PASS_AGE: Duration = Duration::from_hours(24);
@@ -45,9 +46,11 @@ impl CheckBuilder<'_> {
 			.network
 			.unwrap_or_else(|| preset.is_some_and(|found| found.network));
 		let given_slot = value.slot.filter(|_| !shares_free_slot(&kind));
+		let cache = cache(value.cache, preset, network);
 		Check {
 			after_list: value.after.clone().unwrap_or_default(),
-			cache: cache(value.cache, preset, network),
+			cache,
+			counted: selection.counted,
 			description: value
 				.description
 				.clone()
@@ -69,11 +72,13 @@ impl CheckBuilder<'_> {
 				.lane
 				.clone()
 				.or_else(|| preset.and_then(|found| found.lane).map(str::to_owned)),
+			left_out: selection.left_out,
 			name: name.to_owned(),
 			network,
 			own_exclude: selection.own_exclude,
 			pass_env_list: pass_env_list(value.pass_env.as_deref(), preset),
 			preset: preset.map(|found| found.name.to_owned()),
+			promise: promise(value.cache, cache),
 			recorded: selection.recorded,
 			slot: given_slot.or_else(|| preset?.slot),
 			stage,
@@ -170,6 +175,14 @@ fn pass_env_list(given: Option<&[String]>, preset: Option<&Preset>) -> Vec<Strin
 		.collect::<BTreeSet<_>>()
 		.into_iter()
 		.collect()
+}
+
+fn promise(given: Option<CacheRule>, cache: CacheRule) -> Promise {
+	if given == Some(CacheRule::Content) || matches!(cache, CacheRule::For(_)) {
+		Promise::Given
+	} else {
+		Promise::Absent
+	}
 }
 
 fn stage(

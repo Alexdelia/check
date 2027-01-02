@@ -4,12 +4,14 @@ use insta::assert_snapshot;
 
 use crate::project::Project;
 
-const TWO_FILE: &str = "[check.a]\ncommand = [\"seen\"]\ninput = [\"*.txt\"]\n";
+const TWO_FILE: &str =
+	"[check.a]\ncommand = [\"seen\"]\nmarker = \"check.toml\"\ninput = [\"*.txt\"]\n";
 
 #[test]
 fn nix_check_warns_about_the_input_that_nix_does_not_see() {
-	let project =
-		Project::new("[check.a]\ncommand = [\"nix\", \"build\"]\ninput = [\"**/*.nix\"]\n");
+	let project = Project::new(
+		"[check.a]\ncommand = [\"nix\", \"build\"]\nmarker = \"check.toml\"\ninput = [\"**/*.nix\"]\n",
+	);
 	project.tool("nix", "exit 0");
 	project.write("flake.nix", "{ }\n");
 	project.git(&["add", "flake.nix"]);

@@ -7,6 +7,7 @@ use rustix::process::{getegid, geteuid};
 
 use crate::byte_path::{is_absolute, path_buf};
 use crate::interpreter::interpreter_name;
+use crate::listing::listing_hash;
 use crate::path_use::Moment;
 use crate::watch::caller::Caller;
 use crate::watch::changed::Changed;
@@ -93,6 +94,9 @@ pub(crate) fn listed(caller: &mut Caller<'_>) -> io::Result<()> {
 				folder: folder.clone(),
 				is_begun: is_at_the_start(caller.thread, descriptor),
 			}));
+		}
+		if let Ok(found) = listing_hash(&path_buf(folder.clone())) {
+			caller.tell(Finding::Listing(folder.clone(), found));
 		}
 		caller.note(folder, Moment::List, true);
 	}

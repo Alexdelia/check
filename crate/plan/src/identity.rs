@@ -10,6 +10,7 @@ use crate::check_survey::{CheckSurvey, INPUT, might_select};
 use crate::entry_text::entry_text;
 use crate::found_config::{FoundConfig, add_given_config};
 use crate::git_history::read_history;
+use crate::literal_input::literal_map;
 use crate::named_part::NamedPart;
 use crate::outside_package::add_outside_package;
 use crate::part_draft::{FORMAT_VERSION, PartDraft, part_name};
@@ -18,7 +19,7 @@ use crate::path_text::path_text;
 const ABSENT: &str = "absent";
 const DEFINITION: &str = "definition";
 const FILE: &str = "file";
-pub(crate) const HISTORY: &str = "git history";
+const HISTORY: &str = "git history";
 const LISTING: &str = "listing";
 const LISTING_DOMAIN: &str = "check listing";
 const VERSION: &str = "version";
@@ -80,16 +81,24 @@ impl<'plan> Identity<'plan> {
 		let given_set = add_given_config(&mut draft, survey)?;
 		let named = NamedPart::of(&mut draft, survey, basis.variable_set(), given_set)?;
 		if let Some(history) = read_history(survey, named.path_list())? {
-			draft.add(HISTORY, history);
+			draft.reads_history = true;
+			if !survey.check.recorded {
+				draft.add(HISTORY, history);
+			}
 		}
 		add_outside_package(&mut draft, survey)?;
-		if survey.is_file_unit() {
-			add_input(&mut draft, survey);
+		if survey.is_file_unit()
+			&& let Some(rule) = &survey.check.input
+		{
+			add_input(&mut draft, survey, rule, &survey.literal_map);
 		}
 		add_written(&mut draft, survey, basis.own_change_set());
 		let listing = listing_rule(survey)?;
 		if let Some(rule) = &listing {
 			draft.add(LISTING, listing_text(survey, rule));
+		}
+		if let Some(rule) = &survey.check.counted {
+			add_input(&mut draft, survey, rule, &literal_map(rule, survey.survey)?);
 		}
 		Ok(Self {
 			found,
@@ -102,10 +111,12 @@ impl<'plan> Identity<'plan> {
 	}
 }
 
-fn add_input(draft: &mut PartDraft, survey: &CheckSurvey<'_>) {
-	let Some(rule) = &survey.check.input else {
-		return;
-	};
+fn add_input(
+	draft: &mut PartDraft,
+	survey: &CheckSurvey<'_>,
+	rule: &FileRule,
+	literal_map: &BTreeMap<PathBuf, String>,
+) {
 	for position in survey.survey.input_list(rule) {
 		if let Some(file) = survey.file(position) {
 			let text = survey
@@ -124,8 +135,10 @@ fn add_input(draft: &mut PartDraft, survey: &CheckSurvey<'_>) {
 				.extend(survey.link.path_list(position).iter().cloned());
 		}
 	}
-	for (path, text) in &survey.literal_map {
-		draft.add(part_name(INPUT, path), text.as_str());
+	for (path, text) in literal_map {
+		let name = part_name(INPUT, path);
+		draft.add(name.clone(), text.as_str());
+		draft.outside.insert(name, false);
 	}
 }
 

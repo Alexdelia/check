@@ -1,9 +1,10 @@
 use crate::sandbox::Sandbox;
 
-const ARGUMENT: &str = "[check.a]\ncommand = [\"tool\", \"-c\", \"! git log | tool\"]\n";
+const ARGUMENT: &str =
+	"[check.a]\ncommand = [\"tool\", \"-c\", \"! git log | tool\"]\nmarker = \"check.toml\"\n";
 const NO_WORD: &str = "[check.a]\ncommand = [\"tool\", \"digit legit_git .gitignore\"]\n[check.b]\ncommand = [\"tool\", \"note.txt\"]\n";
 const PASSED: [&str; 1] = ["a passed 1 run []"];
-const RUN: [&str; 1] = ["a passed 0 run [project]"];
+const RUN: [&str; 1] = ["a passed 0 run []"];
 
 fn passed(setting: &str) -> Sandbox {
 	let mut sandbox = Sandbox::new(
@@ -22,8 +23,8 @@ fn passed(setting: &str) -> Sandbox {
 fn command_that_names_git_reads_the_history() {
 	for setting in [
 		ARGUMENT,
-		"[check.a]\ncommand = [\"tool\", \"dx/a.sh\"]\n",
-		"[check.a]\ncommand = [\"tool\", \"--script={root}/dx/a.sh\"]\ninput = [\"check.toml\"]\n",
+		"[check.a]\ncommand = [\"tool\", \"dx/a.sh\"]\nmarker = \"check.toml\"\n",
+		"[check.a]\ncommand = [\"tool\", \"--script={root}/dx/a.sh\"]\nmarker = \"check.toml\"\ninput = [\"check.toml\"]\n",
 	] {
 		let sandbox = passed(setting);
 		assert_eq!(sandbox.outcome(), PASSED, "{setting}");

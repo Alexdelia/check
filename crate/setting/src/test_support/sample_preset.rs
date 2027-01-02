@@ -7,8 +7,8 @@ use policy::{CommitMessage, Policy, ProhibitedPattern};
 use crate::preset::{Catalog, Plain, PresetBuild, PresetJudge};
 use crate::preset_sign::{PresetSign, sign};
 use crate::{
-	CacheRule, FileArgument, Kind, Preset, PresetFile, PresetInput, PresetReach, PresetUnit, Stage,
-	Subject, TestRule, ToolCommand, ToolFormat,
+	CacheRule, FileArgument, Kind, Preset, PresetFile, PresetInput, PresetReach, PresetRead,
+	PresetUnit, Stage, Subject, TestRule, ToolCommand, ToolFormat,
 };
 
 const ANY_FILE: PresetFile = PresetFile {
@@ -44,6 +44,7 @@ const BASE: Preset = Preset {
 	network: false,
 	option: &[],
 	program: None,
+	read: PresetRead::Anything,
 	slot: None,
 	stage: Stage::Commit,
 	subject: Subject::Policy,

@@ -75,6 +75,9 @@ impl PartCall {
 						log.count(&listing.folder, self.way, 1);
 					}
 				}
+				Finding::Listing(folder, found) => {
+					log.first_listed(folder.clone(), *found, self.line);
+				}
 				Finding::Named(path, first) => log.first_used(path.clone(), *first, self.line),
 				Finding::OtherView(name) => log.unseen(Finding::unseen_behind(name)),
 				Finding::Seen(path, stamp) => {

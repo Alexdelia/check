@@ -32,6 +32,19 @@ fn input_somebody_changed_before_the_command_wrote_it_back_is_a_changed_input() 
 }
 
 #[test]
+fn lock_file_that_stays_empty_is_no_changed_input() {
+	let project = Project::with_supervisor();
+	for (write, expected) in [
+		("exec 3>>lock", None),
+		("echo >>lock", Some(project.path("lock"))),
+	] {
+		project.write("lock", "");
+		let trace = project.trace(&["-c", &format!("read -r _ <lock; {write}")]);
+		assert_eq!(project.changed_input(&trace), expected, "{write}");
+	}
+}
+
+#[test]
 fn relative_name_is_another_file_in_another_folder() {
 	let project = Project::with_supervisor();
 	project.write("one/input", "a\n");

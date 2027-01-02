@@ -12,7 +12,6 @@ url = "https://github.com/pallets/flask"
 setting = """
 [check.pytest]
 command = [".venv/bin/python", "-m", "pytest", "-p", "no:cacheprovider"]
-input = "recorded"
 stage = "commit"
 """
 
@@ -24,7 +23,6 @@ reader = "pytest"
 setting = """
 [check.pytest]
 command = [".venv/bin/python", "-m", "pytest", "-p", "no:cacheprovider", "-k", "not basic"]
-input = "recorded"
 stage = "commit"
 """
 

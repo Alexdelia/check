@@ -91,6 +91,11 @@ pub(crate) fn assert_sum(whole: &Trace, part_list: &[Part], document_folder: &Pa
 	);
 	sum.assert_path_list("seen", |one| one.first_seen_map.keys().collect(), &nothing);
 	sum.assert_path_list("own", |one| one.first_own_map.keys().collect(), &nothing);
+	sum.assert_path_list(
+		"listed",
+		|one| one.first_listing_map.keys().collect(),
+		&nothing,
+	);
 	assert_within(
 		"refused",
 		whole.refused_set.iter().collect(),

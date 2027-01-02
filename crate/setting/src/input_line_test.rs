@@ -11,19 +11,19 @@ fn exclude_without_files_tells_an_input_that_leaves_them_out() {
 	for (line_list, wanted) in [
 		(
 			"exclude = [\"log/\"]",
-			"input = [\"**\", \"!log/\"] says which do not count",
+			"input = [\"!log/\"] says which do not count",
 		),
 		(
 			"exclude = [{ regex = '^log/' }]",
-			"input = [\"**\", \"!<pattern>\"] says which do not count, with a pattern in place of each regex, 'input' takes none",
+			"input = [\"!<pattern>\"] says which do not count, with a pattern in place of each regex, 'input' takes none",
 		),
 		(
 			"exclude = [\"log/\", { regex = '^x' }]",
-			"input = [\"**\", \"!log/\", \"!<pattern>\"] says which do not count, with a pattern in place of each regex, 'input' takes none",
+			"input = [\"!log/\", \"!<pattern>\"] says which do not count, with a pattern in place of each regex, 'input' takes none",
 		),
 		(
 			"exclude = [\"log/\", \"!log/keep\"]",
-			"input = [\"**\", \"!<pattern>\"] says which do not count, with patterns that do not match 'log/keep', 'input' gives nothing back",
+			"input = [\"!<pattern>\"] says which do not count, with patterns that do not match 'log/keep', 'input' gives nothing back",
 		),
 		(
 			"input = [\"src/\", \"!log/\"]\nexclude = [\"log/\"]",

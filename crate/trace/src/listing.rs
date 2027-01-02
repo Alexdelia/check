@@ -7,6 +7,8 @@ use std::path::Path;
 use once::ContentHash;
 use serde::{Deserialize, Serialize};
 
+use crate::is_tool_state;
+
 const NAME_END: u8 = 0;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -76,5 +78,12 @@ where
 }
 
 pub fn listing_hash(folder: &Path) -> io::Result<ContentHash> {
-	listing(folder, |_| NameRole::Other).map(|name_list| name_list.whole)
+	listing(folder, |name| {
+		if is_tool_state(name.as_os_str()) {
+			NameRole::Never
+		} else {
+			NameRole::Other
+		}
+	})
+	.map(|name_list| name_list.whole)
 }

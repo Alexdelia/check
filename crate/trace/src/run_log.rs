@@ -1,4 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+
+use once::ContentHash;
 
 use crate::action::{Action, ActionKind};
 use crate::byte_path::path_buf;
@@ -15,6 +18,7 @@ const ABSTRACT: &[u8] = b"@";
 #[derive(Clone, Debug, Default)]
 pub(crate) struct RunLog {
 	daemon_set: BTreeSet<Vec<u8>>,
+	first_listing_map: BTreeMap<Vec<u8>, (u64, ContentHash)>,
 	first_use_map: BTreeMap<Vec<u8>, (u64, FirstUse)>,
 	own_socket_set: BTreeSet<Vec<u8>>,
 	path_log: PathLog,
@@ -60,6 +64,14 @@ impl RunLog {
 		}
 	}
 
+	pub(crate) fn first_listed(&mut self, folder: Vec<u8>, found: ContentHash, line: u64) {
+		let name = self.path_log.name(folder);
+		if !is_never_input(&name) {
+			let _: &mut (u64, ContentHash) =
+				self.first_listing_map.entry(name).or_insert((line, found));
+		}
+	}
+
 	pub(crate) fn first_used(&mut self, path: Vec<u8>, first: FirstUse, line: u64) {
 		let name = self.path_log.name(path);
 		if !is_never_input(&name) {
@@ -88,10 +100,12 @@ impl RunLog {
 				*known = FirstUse::default();
 			}
 		}
+		let first_listing_map = first_listing_map(&self.path_log, self.first_listing_map);
 		let mut trace = self.path_log.into_trace();
 		unseen_set.extend(trace.unseen_list.drain(..));
 		trace.unseen_list.extend(unseen_set);
 		trace.refused_set = self.refused_set;
+		trace.first_listing_map = first_listing_map;
 		for (name, first) in first_use_map {
 			let path = path_buf(name);
 			let access = trace.access_map.get(&path).copied();
@@ -118,6 +132,12 @@ impl RunLog {
 		self.unseen_set.extend(other.unseen_set);
 		for (name, first) in other.first_use_map {
 			let known = self.first_use_map.entry(name).or_insert(first);
+			if first.0 < known.0 {
+				*known = first;
+			}
+		}
+		for (name, first) in other.first_listing_map {
+			let known = self.first_listing_map.entry(name).or_insert(first);
 			if first.0 < known.0 {
 				*known = first;
 			}
@@ -161,4 +181,23 @@ impl RunLog {
 	pub(crate) fn unseen(&mut self, unseen: Unseen) {
 		let _: bool = self.unseen_set.insert(unseen);
 	}
+}
+
+fn first_listing_map(
+	path_log: &PathLog,
+	listing_map: BTreeMap<Vec<u8>, (u64, ContentHash)>,
+) -> BTreeMap<PathBuf, ContentHash> {
+	let mut found_map: BTreeMap<PathBuf, Option<ContentHash>> = BTreeMap::new();
+	for (folder, (_, found)) in listing_map {
+		let known = found_map
+			.entry(path_buf(path_log.name(folder)))
+			.or_insert(Some(found));
+		if *known != Some(found) {
+			*known = None;
+		}
+	}
+	found_map
+		.into_iter()
+		.filter_map(|(folder, found)| found.map(|hash| (folder, hash)))
+		.collect()
 }

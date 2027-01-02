@@ -20,7 +20,9 @@ fn garble(folder: &Path) {
 
 #[test]
 fn input_that_the_check_changes_inside_a_snapshot_is_red_and_never_stored() {
-	let project = Project::new("[check.a]\ncommand = [\"writer\"]\ninput = [\"*.txt\"]\n");
+	let project = Project::new(
+		"[check.a]\ncommand = [\"writer\"]\nmarker = \"check.toml\"\ninput = [\"*.txt\"]\n",
+	);
 	project.tool("writer", "pwd >>\"$top/writer.log\"; echo more >>a.txt");
 	project.write("a.txt", "a\n");
 	project.commit("text");
@@ -40,7 +42,9 @@ fn input_that_the_check_changes_inside_a_snapshot_is_red_and_never_stored() {
 
 #[test]
 fn file_the_check_does_not_read_may_change_during_the_run() {
-	let project = Project::new("[check.a]\ncommand = [\"writer\"]\ninput = [\"*.txt\"]\n");
+	let project = Project::new(
+		"[check.a]\ncommand = [\"writer\"]\nmarker = \"check.toml\"\ninput = [\"*.txt\"]\n",
+	);
 	project.tool("writer", "echo run >>\"$top/writer.log\"; echo more >>a.md");
 	project.write("a.txt", "a\n");
 
@@ -51,7 +55,9 @@ fn file_the_check_does_not_read_may_change_during_the_run() {
 
 #[test]
 fn input_put_back_before_the_end_is_still_seen() {
-	let project = Project::new("[check.a]\ncommand = [\"writer\"]\ninput = [\"*.txt\"]\n");
+	let project = Project::new(
+		"[check.a]\ncommand = [\"writer\"]\nmarker = \"check.toml\"\ninput = [\"*.txt\"]\n",
+	);
 	project.tool(
 		"writer",
 		"echo run >>\"$top/writer.log\"; echo good >a.txt; echo bad >a.txt",
@@ -108,8 +114,9 @@ fn garbage_in_the_store_is_never_a_verdict() {
 
 #[test]
 fn check_that_is_never_cached_runs_each_time() {
-	let project =
-		Project::new("[check.a]\ncommand = [\"counted\"]\ninput = [\"*.txt\"]\ncache = false\n");
+	let project = Project::new(
+		"[check.a]\ncommand = [\"counted\"]\nmarker = \"check.toml\"\ninput = [\"*.txt\"]\ncache = false\n",
+	);
 	project.tool("counted", "echo run >>\"$top/counted.log\"");
 	project.write("a.txt", "a\n");
 
@@ -121,7 +128,7 @@ fn check_that_is_never_cached_runs_each_time() {
 #[test]
 fn failure_of_a_network_check_is_never_stored() {
 	let project = Project::new(
-		"[check.a]\ncommand = [\"remote\"]\ninput = [\"*.txt\"]\nnetwork = true\nparser = \"gcc\"\n",
+		"[check.a]\ncommand = [\"remote\"]\nmarker = \"check.toml\"\ninput = [\"*.txt\"]\nnetwork = true\nparser = \"gcc\"\n",
 	);
 	project.tool(
 		"remote",

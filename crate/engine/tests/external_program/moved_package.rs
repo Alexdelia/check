@@ -7,7 +7,7 @@ use crate::project::Project;
 
 const EACH: &str = "[check.a]\ncommand = [\"gated\", \"{file}\"]\nfile = [\"*.txt\"]\ninput = []\nparser = \"gcc\"\n";
 const FORCE_IN_TURN: [&str; 5] = ["run", "full", "force", "--jobs", "1"];
-const INSTALL: &str = "[check.a]\ncommand = [\"pip\", \"install\", \"-e\", \".\"]\ninput = [\"*.txt\"]\nstage = \"commit\"\n";
+const INSTALL: &str = "[check.a]\ncommand = [\"pip\", \"install\", \"-e\", \".\"]\nmarker = \"check.toml\"\ninput = [\"*.txt\"]\nstage = \"commit\"\n";
 const IN_TURN: [&str; 4] = ["run", "full", "--jobs", "1"];
 pub(crate) const NOT_COMPARED: &str = "packages of .venv changed during the run: result not stored";
 pub(crate) const RECORD: &str = ".venv/lib/python3.13/site-packages/six-1.dist-info/RECORD";

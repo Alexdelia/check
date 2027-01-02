@@ -108,6 +108,7 @@ impl StampTable {
 		};
 		!witness.has_seen(&Stamp::of(&now))
 			&& !is_still_a_folder(used, &now, own.is_symlink())
+			&& !is_still_the_same_special_file(used, &now)
 			&& !is_listed_as_before(used)
 			&& !self.is_hard_linked_only(used, &now)
 	}
@@ -260,4 +261,12 @@ fn is_still_a_folder(used: &UsedPath, now: &Metadata, is_link: bool) -> bool {
 		&& used.first_seen.is_some_and(|first| {
 			is_folder(&first) && (!is_link || first.is_same_file(&Stamp::of(now)))
 		})
+}
+
+fn is_still_the_same_special_file(used: &UsedPath, now: &Metadata) -> bool {
+	!now.is_dir()
+		&& !now.is_file()
+		&& used
+			.first_seen
+			.is_some_and(|first| first.is_same_file(&Stamp::of(now)))
 }

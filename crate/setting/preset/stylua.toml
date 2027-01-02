@@ -12,6 +12,7 @@ file = ["*.lua", "*.luau"]
 stage = "commit"
 
 [preset]
+closed = true
 config = [".stylua.toml", "stylua.toml"]
 also_read = [".editorconfig", ".styluaignore"]
 config_flag = "--config-path"

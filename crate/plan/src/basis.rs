@@ -9,8 +9,10 @@ use trace::StampTable;
 use workspace::{Target, Workspace};
 
 use crate::PlanOption;
+use crate::check_survey::CheckSurvey;
 use crate::named_file::named_under_root;
-use crate::unrecorded_path::UnrecordedPath;
+use crate::started_call::StartedCall;
+use crate::used_place::UsedPlace;
 
 const PRIVATE_FOLDER: &str = "/check-private-folder";
 
@@ -20,7 +22,8 @@ pub struct Basis {
 	is_narrowed: bool,
 	message: Option<PathBuf>,
 	own_change_set: BTreeSet<PathBuf>,
-	unrecorded: UnrecordedPath,
+	remembered_choice: Option<String>,
+	used_place: UsedPlace,
 	variable_set: BTreeSet<PathBuf>,
 }
 
@@ -38,7 +41,7 @@ impl Basis {
 	}
 
 	pub(crate) fn new(
-		workspace: &Workspace,
+		(workspace, survey): (&Workspace, &CheckSurvey<'_>),
 		environment: &CheckEnvironment,
 		own_change_set: BTreeSet<PathBuf>,
 		stamp_table: &Arc<StampTable>,
@@ -57,7 +60,9 @@ impl Basis {
 			is_narrowed: false,
 			message: message(workspace),
 			own_change_set,
-			unrecorded: UnrecordedPath::new(workspace, &variable_list, Arc::clone(stamp_table)),
+			remembered_choice: StartedCall::new(survey, &variable_list).remembered_choice(),
+			used_place: UsedPlace::new(workspace, &variable_list, Arc::clone(stamp_table))
+				.leaving_out(&survey.check.left_out),
 			variable_set: named
 				.chain(environment.project_program_list.iter().cloned())
 				.collect(),
@@ -68,8 +73,12 @@ impl Basis {
 		&self.own_change_set
 	}
 
-	pub(crate) const fn unrecorded(&self) -> &UnrecordedPath {
-		&self.unrecorded
+	pub(crate) fn remembered_choice(&self) -> Option<&str> {
+		self.remembered_choice.as_deref()
+	}
+
+	pub(crate) const fn used_place(&self) -> &UsedPlace {
+		&self.used_place
 	}
 
 	pub(crate) const fn variable_set(&self) -> &BTreeSet<PathBuf> {

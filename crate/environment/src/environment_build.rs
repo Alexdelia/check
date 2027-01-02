@@ -4,10 +4,11 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use setting::Check;
+use setting::{Check, Promise};
 
 use crate::caller_base::CallerBase;
 use crate::caller_layer::CallerLayer;
+use crate::check_environment::unseen_text;
 use crate::check_reach::CheckReach;
 use crate::comparison::Comparison;
 use crate::config_part::ConfigPart;
@@ -23,13 +24,14 @@ use crate::python_library::user_library;
 use crate::python_package::library_text;
 use crate::shell_base::ShellBase;
 use crate::snapshot_rule::SnapshotRule;
+use crate::started_script::is_script;
 use crate::toolchain::Toolchain;
 use crate::variable_layer::VariableLayer;
 use crate::variable_name::is_reserved;
 use crate::variable_part::variable_part_map;
 use crate::{
 	CheckEnvironment, EnvironmentSearch, EnvironmentSource, EnvironmentSurvey, FoundEnvironment,
-	Recipe,
+	PackagePart, Recipe,
 };
 
 const PATH_PART: &str = "path";
@@ -56,6 +58,9 @@ impl EnvironmentBuild<'_> {
 				continue;
 			};
 			let text = identity.text(&program.path)?;
+			if need.name_list.contains(name) {
+				environment.starts_script |= is_script(&program.path);
+			}
 			drop(environment.part_map.insert(format!("program {name}"), text));
 			if let Ok(inside) = program.path.strip_prefix(self.source.root) {
 				environment.project_program_list.push(inside.to_path_buf());
@@ -65,6 +70,27 @@ impl EnvironmentBuild<'_> {
 			}
 		}
 		Ok(())
+	}
+
+	fn add_unseen(
+		&self,
+		environment: &mut CheckEnvironment,
+		need: &ProgramNeed,
+		variable: &VariableLayer,
+		comparison: &Comparison<'_>,
+	) {
+		if self.check.recorded && self.check.promise == Promise::Absent {
+			return;
+		}
+		let package_part = comparison.used.package_part();
+		let unseen_map = self.unseen_map(variable, need, comparison.planned_map, &package_part);
+		if self.check.recorded {
+			environment.unseen_text = Some(unseen_text(&unseen_map));
+		} else {
+			environment.part_map.extend(unseen_map);
+			environment.package_part = package_part;
+			environment.uncompared = comparison.lacking();
+		}
 	}
 
 	fn directory(&self) -> PathBuf {
@@ -113,15 +139,12 @@ impl EnvironmentBuild<'_> {
 		};
 		let mut environment = CheckEnvironment {
 			guessed: self.guessed(&survey),
-			package_part: used.package_part(),
-			part_map: self.part_map(&variable, &layer, &planned_map),
+			part_map: variable_part_map(&variable, &layer.unset_list()),
 			shared: used.shared(),
-			uncompared: comparison.lacking(),
 			warning_list: self.warning_list(&survey),
 			..CheckEnvironment::default()
 		};
-		let package_map = environment.package_part.text_map(self.memo(), library_text);
-		environment.part_map.extend(package_map);
+		self.add_unseen(&mut environment, &need, &variable, &comparison);
 		let identity = self.identity(search, &directory, &planned_map);
 		self.add_program(&mut environment, &need, &identity)?;
 		environment.recipe = Recipe::new(Arc::clone(&caller), variable);
@@ -162,38 +185,6 @@ impl EnvironmentBuild<'_> {
 		}
 	}
 
-	fn part_map(
-		&self,
-		variable: &VariableLayer,
-		layer: &CallerLayer<'_>,
-		planned_map: &BTreeMap<OsString, OsString>,
-	) -> BTreeMap<String, String> {
-		let mut part_map = variable_part_map(variable, &layer.unset_list());
-		let config = ConfigPart {
-			check: self.check,
-			need: layer.need,
-			reads_freely: self.reach().searches_freely(),
-			variable_map: planned_map,
-		};
-		part_map.extend(config.map());
-		if self.reach().searches_freely() {
-			let folder_list = [
-				variable.found_folder_list.as_slice(),
-				&variable.shell.env.path_list,
-				&variable.caller_folder_list,
-			]
-			.concat();
-			let path = PathPart::shared(
-				&folder_list,
-				self.source.now,
-				self.source.root,
-				self.store_folder,
-			);
-			drop(part_map.insert(PATH_PART.to_owned(), path.text.clone()));
-		}
-		part_map
-	}
-
 	const fn reach(&self) -> CheckReach<'_> {
 		CheckReach { check: self.check }
 	}
@@ -223,6 +214,39 @@ impl EnvironmentBuild<'_> {
 			root: self.source.root,
 		}
 		.survey()
+	}
+
+	fn unseen_map(
+		&self,
+		variable: &VariableLayer,
+		need: &ProgramNeed,
+		planned_map: &BTreeMap<OsString, OsString>,
+		package_part: &PackagePart,
+	) -> BTreeMap<String, String> {
+		let mut part_map = ConfigPart {
+			check: self.check,
+			need,
+			reads_freely: self.reach().searches_freely(),
+			variable_map: planned_map,
+		}
+		.map();
+		if self.reach().searches_freely() {
+			let folder_list = [
+				variable.found_folder_list.as_slice(),
+				&variable.shell.env.path_list,
+				&variable.caller_folder_list,
+			]
+			.concat();
+			let path = PathPart::shared(
+				&folder_list,
+				self.source.now,
+				self.source.root,
+				self.store_folder,
+			);
+			drop(part_map.insert(PATH_PART.to_owned(), path.text.clone()));
+		}
+		part_map.extend(package_part.text_map(self.memo(), library_text));
+		part_map
 	}
 
 	fn variable_layer(&self, layer: &CallerLayer<'_>, survey: &EnvironmentSurvey) -> VariableLayer {

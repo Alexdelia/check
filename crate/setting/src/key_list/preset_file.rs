@@ -9,6 +9,11 @@ pub(super) const LIST: &[Key] = &[
 		"shared files that count, but are no sign of use and choose no folder",
 	),
 	preset(
+		"closed",
+		ValueKind::Boolean,
+		"its files and its configuration are all it reads: stored without a trace too",
+	),
+	preset(
 		"config",
 		ValueKind::FilledTextList,
 		"files of the tool itself; `name#table`: a shared file, its own only when it holds this table",

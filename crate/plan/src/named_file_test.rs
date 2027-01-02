@@ -143,7 +143,7 @@ fn file_behind_links_counts() {
 		bench.disk.write(name, "2");
 		assert_eq!(
 			bench.outcome(),
-			[format!("a run project: changed {reason}")],
+			[format!("a run project: input {reason} changed")],
 			"{name}"
 		);
 		bench.pass();
@@ -153,14 +153,14 @@ fn file_behind_links_counts() {
 #[test]
 fn linked_folder_brings_the_check_in_scope() {
 	let mut bench = Bench::new(
-		"[check.a]\ncommand = [\"x\"]\ninput = [\"*.lnk\"]\n",
+		"[check.a]\ncommand = [\"x\"]\nmarker = \"folder.lnk\"\ninput = [\"*.lnk\"]\n",
 		&[("real/one", "1"), ("real/two", "1")],
 	);
 	bench.disk.link("folder.lnk", "real");
 	bench.as_base();
 	assert_eq!(bench.outcome(), ["a skipped Untouched"]);
 	bench.disk.remove("real/two");
-	assert_eq!(bench.outcome(), ["a run project: new"]);
+	assert_eq!(bench.outcome(), ["a run /: new"]);
 }
 
 #[test]

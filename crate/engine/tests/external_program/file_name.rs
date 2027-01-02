@@ -6,7 +6,9 @@ use crate::project::Project;
 use crate::word::word_project;
 
 fn whole_project() -> Project {
-	let project = Project::new("[check.a]\ncommand = [\"listed\"]\ninput = [\"*.txt\"]\n");
+	let project = Project::new(
+		"[check.a]\ncommand = [\"listed\"]\nmarker = \"check.toml\"\ninput = [\"*.txt\"]\n",
+	);
 	project.tool(
 		"listed",
 		"echo run >>\"$top/listed.log\"; test ! -e b.txt || exit 1",
@@ -56,7 +58,9 @@ fn odd_file_name_is_judged_like_any_other() {
 
 #[test]
 fn repository_variables_of_a_hook_do_not_reach_the_tool() {
-	let mut project = Project::new("[check.a]\ncommand = [\"told\"]\ninput = [\"**\"]\n");
+	let mut project = Project::new(
+		"[check.a]\ncommand = [\"told\"]\nmarker = \"check.toml\"\ninput = [\"**\"]\n",
+	);
 	project.tool(
 		"told",
 		"echo \"${GIT_DIR-none} ${GIT_INDEX_FILE-none} ${GIT_WORK_TREE-none}\" >\"$top/told.log\"",

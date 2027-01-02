@@ -24,10 +24,11 @@ const COMPILER_LIST: [&str; 11] = [
 	"RUSTFLAGS",
 	"RUSTUP_TOOLCHAIN",
 ];
-const FIXED_LIST: [(&str, &str); 6] = [
+const FIXED_LIST: [(&str, &str); 7] = [
 	("CARGO_TERM_COLOR", "never"),
 	("CHECK", "1"),
 	("CHECK_HOOK", "1"),
+	("GIT_OPTIONAL_LOCKS", "0"),
 	("LANG", "C.UTF-8"),
 	("NO_COLOR", "1"),
 	("TERM", "dumb"),

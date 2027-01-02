@@ -18,6 +18,7 @@ parser = "ruff"
 stage = "commit"
 
 [preset]
+closed = true
 config = [".ruff.toml", "pyproject.toml#tool.ruff", "ruff.toml"]
 config_flag = "--config"
 home = [

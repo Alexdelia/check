@@ -1,16 +1,12 @@
 use std::fs;
-use std::iter;
 use std::path::PathBuf;
-use std::time::{Duration, SystemTime};
 
-use jiff::Timestamp;
 use trace::{Access, Trace};
 
 use crate::RecordEnd;
-use crate::recorded_test::{bench, keep, trace_of};
+use crate::recorded_test::{LATER, bench, keep, trace_of};
 use crate::test_support::bench::Bench;
-
-const BEFORE_THE_START: Duration = Duration::from_millis(30);
+use crate::test_support::first_use::with_first_use;
 
 fn is_kept(
 	name: &str,
@@ -31,8 +27,6 @@ fn is_kept_with(
 	let bench = bench();
 	fs::create_dir_all(bench.disk.path("ignored")).unwrap();
 	before(&bench);
-	let started = start(&bench);
-	during(&bench);
 	let trace = Trace {
 		written_set: written_list
 			.iter()
@@ -40,34 +34,16 @@ fn is_kept_with(
 			.collect(),
 		..trace_of(&bench, &[(name, access)])
 	};
-	keep(&bench, &trace, started) == RecordEnd::Kept
+	during(&bench);
+	keep(&bench, &trace, LATER) == RecordEnd::Kept
 }
 
 fn make(bench: &Bench, name: &str) {
 	fs::create_dir_all(bench.disk.path(name)).unwrap();
 }
 
-fn now_of_the_disk(bench: &Bench) -> SystemTime {
-	bench.disk.write("ignored/clock", "");
-	fs::metadata(bench.disk.path("ignored/clock"))
-		.unwrap()
-		.modified()
-		.unwrap()
-}
-
 fn outside(bench: &Bench, name: &str) -> PathBuf {
 	bench.disk.root.parent().unwrap().join(name)
-}
-
-fn start(bench: &Bench) -> Timestamp {
-	let first = now_of_the_disk(bench);
-	let started = iter::repeat_with(|| now_of_the_disk(bench))
-		.find(|now| {
-			now.duration_since(first)
-				.is_ok_and(|age| age > BEFORE_THE_START)
-		})
-		.unwrap();
-	Timestamp::try_from(started).unwrap()
 }
 
 #[test]
@@ -85,14 +61,13 @@ fn folder_that_took_the_place_of_a_file_during_the_run_is_never_stored() {
 	}
 	let bench = bench();
 	fs::write(outside(&bench, "x"), "1").unwrap();
-	let started = start(&bench);
-	fs::remove_file(outside(&bench, "x")).unwrap();
-	fs::create_dir_all(outside(&bench, "x")).unwrap();
-	let trace = Trace {
+	let trace = with_first_use(Trace {
 		access_map: [(outside(&bench, "x"), Access::Stat)].into(),
 		..Trace::default()
-	};
-	assert_ne!(keep(&bench, &trace, started), RecordEnd::Kept);
+	});
+	fs::remove_file(outside(&bench, "x")).unwrap();
+	fs::create_dir_all(outside(&bench, "x")).unwrap();
+	assert_ne!(keep(&bench, &trace, LATER), RecordEnd::Kept);
 }
 
 #[test]

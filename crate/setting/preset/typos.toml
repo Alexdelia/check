@@ -8,6 +8,7 @@ parser = "typos"
 stage = "commit"
 
 [preset]
+closed = true
 config = [
 	".typos.toml",
 	"Cargo.toml#package.metadata.typos",

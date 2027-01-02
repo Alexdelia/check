@@ -34,6 +34,7 @@ hint = "the preset `biome` judges the format too, list 1 of them"
 stage = "commit"
 
 [preset]
+closed = true
 config = [".biome.json", ".biome.jsonc", "biome.json", "biome.jsonc"]
 also_read = [
 	".editorconfig",

@@ -32,11 +32,11 @@ pub fn used_list(trace: &Trace, started: SystemTime, place: &Place<'_>) -> Vec<U
 			let is_changed_by_the_run = trace.written_set.contains(*path)
 				|| (**access == Access::List && changed_folder_set.contains(path.as_path()));
 			let role = (place.role)(path, **access);
-			!is_changed_by_the_run && !matches!(role, Role::Never | Role::Repository)
+			!is_changed_by_the_run && role != Role::Never
 		})
 		.map(|(path, access)| UsedPath {
 			access: *access,
-			first_listing: None,
+			first_listing: trace.first_listing_map.get(path).copied(),
 			first_own: trace.first_own_map.get(path).copied(),
 			first_seen: trace
 				.first_seen_map

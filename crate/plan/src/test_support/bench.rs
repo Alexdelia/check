@@ -10,6 +10,7 @@ use jiff::Timestamp;
 use once::{Key, KeyEncoder, Store};
 use setting::{Check, FILE_NAME, Listing, Project, Stage, load_listed};
 use tempfile::TempDir;
+use trace::Trace;
 use tree::{Entry, ObjectId, WorktreeListing, plain_tree};
 use verdict::{Failure, VerdictStore};
 use workspace::{
@@ -20,7 +21,7 @@ use workspace::{
 use crate::planner::Planner;
 use crate::test_support::disk::Disk;
 use crate::test_support::outcome::outcome_list;
-use crate::{CheckChoice, Plan, PlanOption, PlanState};
+use crate::{CheckChoice, Plan, PlanOption, PlanState, PlannedCheck, RecordedOutcome, RecordedRun};
 
 pub(crate) const NOW: Timestamp = Timestamp::constant(1_700_000_000, 0);
 
@@ -32,6 +33,7 @@ pub(crate) struct Bench {
 	pub ignored_set: BTreeSet<PathBuf>,
 	pub now: Timestamp,
 	pub option: PlanOption,
+	pub records: bool,
 	pub shell: ShellState,
 	pub shell_changed: bool,
 	pub store: VerdictStore,
@@ -74,6 +76,7 @@ impl Bench {
 			ignored_set: self.ignored_set.clone(),
 			now: self.now,
 			option: self.option.clone(),
+			records: self.records,
 			shell: self.shell.clone(),
 			shell_changed: self.shell_changed,
 			store: self.store.clone(),
@@ -90,6 +93,7 @@ impl Bench {
 			.filter(|found| found.check.name == name)
 		{
 			if let PlanState::Ready(ready) = &planned.state {
+				self.record(planned, RecordedOutcome::Failed);
 				let mut memory = self.store.memory(&ready.identity, ready.age_limit).unwrap();
 				for unit in &ready.run_list {
 					memory.keep_failure(&unit.key, &Failure::default()).unwrap();
@@ -149,6 +153,7 @@ impl Bench {
 				skip_list: Vec::new(),
 				stage: Stage::Manual,
 			},
+			records: true,
 			shell: ShellState::None,
 			shell_changed: false,
 			store: VerdictStore::new(store),
@@ -170,6 +175,7 @@ impl Bench {
 				if ready.run_list.is_empty() {
 					continue;
 				}
+				self.record(planned, RecordedOutcome::Passed);
 				let key_list: Vec<Key> = ready.run_list.iter().map(|unit| unit.key).collect();
 				self.store
 					.memory(&ready.identity, ready.age_limit)
@@ -204,6 +210,27 @@ impl Bench {
 			},
 		)
 		.unwrap()
+	}
+
+	fn record(&self, planned: &PlannedCheck, outcome: RecordedOutcome) {
+		if !self.records || !planned.check.recorded {
+			return;
+		}
+		let listing = self.listing();
+		drop(
+			planned
+				.keep_recorded(&RecordedRun {
+					counts_whole_tree: planned.check.counted.is_none(),
+					now: self.now,
+					outcome,
+					run_folder_list: &[],
+					started: Timestamp::constant(4_000_000_000, 0),
+					store: &self.store,
+					trace: &Trace::default(),
+					view: &self.view(&listing),
+				})
+				.unwrap(),
+		);
 	}
 
 	pub(crate) fn setting(&self, text: &str) {

@@ -5,7 +5,7 @@ use crate::test_support::bench::Bench;
 use crate::test_support::outcome::ready;
 
 const FILE: &str = "[check.a]\ncommand = [\"x\", \"data/\"]\nfile = [\"*.txt\"]\ninput = []\n";
-const PROJECT: &str = "[check.a]\ncommand = [\"x\"]\n";
+const PROJECT: &str = "[check.a]\ncommand = [\"x\"]\ninput = [\"data\"]\n";
 
 fn linked(setting: &str) -> Bench {
 	let bench = Bench::new(
@@ -48,7 +48,7 @@ fn folder_that_git_ignores_counts_behind_a_link() {
 	bench.pass();
 	assert_eq!(bench.outcome(), ["a passed 1"]);
 	bench.disk.write("made/one", "2");
-	assert_eq!(bench.outcome(), ["a run project: changed data"]);
+	assert_eq!(bench.outcome(), ["a run project: input data changed"]);
 }
 
 #[test]
@@ -62,7 +62,11 @@ fn links_inside_the_folder_are_followed_once() {
 	assert_eq!(bench.outcome(), ["a passed 1"]);
 	for name in ["../other/three", "../data/nowhere"] {
 		bench.disk.write(name, "2");
-		assert_eq!(bench.outcome(), ["a run project: changed data"], "{name}");
+		assert_eq!(
+			bench.outcome(),
+			["a run project: input data changed"],
+			"{name}"
+		);
 		bench.pass();
 	}
 }

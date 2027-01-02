@@ -14,7 +14,11 @@ pub(crate) fn idle_glob_list(check: &Check, survey: &Survey<'_>) -> io::Result<V
 	let mut warning_list = Vec::new();
 	let mut name_list = Vec::new();
 	let mut has_match = false;
-	for glob in &check.glob_list {
+	for glob in check
+		.glob_list
+		.iter()
+		.filter(|glob| !is_only_taken(check, glob))
+	{
 		if matches_something(glob, survey)? {
 			has_match |= is_chosen_file(glob);
 		} else if is_file_name(glob) {
@@ -35,6 +39,10 @@ fn is_chosen_file(glob: &OwnGlob) -> bool {
 
 fn is_file_name(glob: &OwnGlob) -> bool {
 	is_chosen_file(glob) && !glob.pattern.contains(FOLDER_SIGN)
+}
+
+fn is_only_taken(check: &Check, glob: &OwnGlob) -> bool {
+	check.recorded && glob.pattern.starts_with(NEGATION)
 }
 
 const fn is_regex(glob: &OwnGlob) -> bool {

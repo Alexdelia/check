@@ -6,10 +6,9 @@ use crate::project::Project;
 use crate::started::Started;
 
 const FULL: [&str; 2] = ["run", "full"];
-const INDEX: &str =
-	"[check.index]\ncommand = [\"index\"]\ninput = [\"*.md\"]\nstage = \"commit\"\n";
+const INDEX: &str = "[check.index]\ncommand = [\"index\"]\nmarker = \"check.toml\"\ninput = [\"*.md\"]\nstage = \"commit\"\n";
 const INDEX_TOOL: &str = "echo run >>\"$top/index.log\"; printf '%s\\n' *.md >index.txt";
-const TWO: &str = "[check.index]\ncommand = [\"index\"]\ninput = [\"*.md\"]\n\n[check.other]\ncommand = [\"other\"]\ninput = [\"*.md\"]\n";
+const TWO: &str = "[check.index]\ncommand = [\"index\"]\nmarker = \"check.toml\"\ninput = [\"*.md\"]\n\n[check.other]\ncommand = [\"other\"]\nmarker = \"check.toml\"\ninput = [\"*.md\"]\n";
 
 fn index_project(setting: &str) -> Project {
 	let project = Project::new(setting);
@@ -91,7 +90,9 @@ fn check_beside_the_one_that_changes_a_tracked_file_is_green() {
 
 #[test]
 fn tracked_file_that_somebody_else_changes_costs_1_more_run_and_1_warning() {
-	let project = Project::new("[check.a]\ncommand = [\"gated\"]\ninput = [\"*.md\"]\n");
+	let project = Project::new(
+		"[check.a]\ncommand = [\"gated\"]\nmarker = \"check.toml\"\ninput = [\"*.md\"]\n",
+	);
 	project.tool(
 		"gated",
 		"echo run >>\"$top/gated.log\"; if mkdir \"$top/first\"; then echo go >\"$top/started\"; read -r _ <\"$top/gate\"; fi",
@@ -111,6 +112,47 @@ fn tracked_file_that_somebody_else_changes_costs_1_more_run_and_1_warning() {
 	assert_eq!(project.line_count("gated.log"), 2);
 	assert_eq!(project.code(&FULL), 0_i32);
 	assert_eq!(project.line_count("gated.log"), 2);
+}
+
+#[test]
+fn help_for_a_file_written_in_each_run_ends_the_failure() {
+	for (place, setting) in [
+		("one/out.txt", "marker = \"m.ini\"\n"),
+		(
+			"one/out.txt",
+			"marker = \"m.ini\"\ninput = [\"*.ini\", \"*.txt\"]\n",
+		),
+		("one/out.txt", "marker = \"m.ini\"\ninput = [\"*.ini\"]\n"),
+		("out.txt", "file = [\"m.ini\"]\ninput = []\n"),
+		("out.txt", "file = [\"m.ini\"]\ninput = [\"*.txt\"]\n"),
+	] {
+		let whole = format!("[check.a]\ncommand = [\"writes\"]\n{setting}");
+		let project = Project::new(&whole);
+		project.tool("writes", "cat *.txt; echo more >>out.txt");
+		project.write("one/m.ini", "a\n");
+		project.write(place, "a\n");
+		project.commit("output");
+		let shown = project.shown(&FULL);
+		let (_, advice) = shown
+			.lines()
+			.find_map(|line| line.strip_prefix("help: ")?.split_once(", or "))
+			.unwrap_or_else(|| panic!("{shown}"));
+		let key = advice.split('=').next().unwrap();
+		let kept: Vec<&str> = whole
+			.lines()
+			.filter(|line| !line.starts_with(key))
+			.collect();
+		project.write(
+			"check.toml",
+			&format!("{kept}\n{advice}\n", kept = kept.join("\n")),
+		);
+		project.commit("advice");
+
+		let followed = project.shown(&FULL);
+		assert!(followed.starts_with("OK 1|0/1"), "{advice} {followed}");
+		let again = project.shown(&FULL);
+		assert!(again.contains("CACHE 1"), "{advice} {again}");
+	}
 }
 
 #[test]

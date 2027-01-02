@@ -11,9 +11,12 @@ use clock::ManualClock;
 use environment::Caller;
 use jiff::Timestamp;
 use once::{Key, Store};
-use plan::{CheckChoice, Plan, PlanOption, PlanRequest, PlanState, plan};
+use plan::{
+	CheckChoice, Plan, PlanOption, PlanRequest, PlanState, RecordedOutcome, RecordedRun, plan,
+};
 use setting::Stage;
 use tempfile::TempDir;
+use trace::Trace;
 use verdict::{Subject, VerdictStore};
 use workspace::{CacheFolder, Host, OpenRequest, Opening, STORE_FOLDER, Target, Workspace, open};
 
@@ -113,7 +116,8 @@ impl Sandbox {
 	}
 
 	pub(crate) fn pass(&self) {
-		for planned in &self.plan().check_list {
+		let workspace = self.workspace(self.target.clone());
+		for planned in &self.plan_of(&workspace).check_list {
 			if let PlanState::Ready(ready) = &planned.state {
 				let key_list: Vec<Key> = ready.run_list.iter().map(|unit| unit.key).collect();
 				self.store
@@ -121,6 +125,22 @@ impl Sandbox {
 					.unwrap()
 					.keep_pass(&key_list, NOW)
 					.unwrap();
+				if planned.check.recorded {
+					drop(
+						planned
+							.keep_recorded(&RecordedRun {
+								counts_whole_tree: planned.check.counted.is_none(),
+								now: NOW,
+								outcome: RecordedOutcome::Passed,
+								run_folder_list: &[],
+								started: Timestamp::constant(4_000_000_000, 0),
+								store: &self.store,
+								trace: &Trace::default(),
+								view: &workspace.view(),
+							})
+							.unwrap(),
+					);
+				}
 			}
 		}
 	}

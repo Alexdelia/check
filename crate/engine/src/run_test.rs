@@ -9,7 +9,8 @@ use ui::{ChildExit, ReportShown, ReportStream, Stream};
 use crate::test_support::fake_project::{FakeProject, request};
 use crate::{Output, RunOption, RunRequest, TARGET_RUNNER, report_setting};
 
-const SETTING: &str = "[check.a]\ncommand = [\"tool\"]\ninput = [\"*.txt\"]\n";
+const SETTING: &str =
+	"[check.a]\ncommand = [\"tool\"]\nmarker = \"check.toml\"\ninput = [\"*.txt\"]\n";
 
 fn tool(exit: i32) -> ScriptedRunner {
 	let child = ScriptedChild::default()

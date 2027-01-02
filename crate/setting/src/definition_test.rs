@@ -8,12 +8,13 @@ use crate::folder_choice::marked_by;
 use crate::test_support::sample_load::{command_of, only_check};
 use crate::{
 	ArgvGroup, CacheRule, Check, CommandGroup, DirectoryRule, FileArgument, FileRule, Kind,
-	PartialExclude, Stage, ToolCommand, ToolFormat, UnitFolder, UnitRule,
+	PartialExclude, Promise, Stage, ToolCommand, ToolFormat, UnitFolder, UnitRule,
 };
 
-const CHECK_CHANGE_LIST: [fn(&mut Check); 20] = [
+const CHECK_CHANGE_LIST: [fn(&mut Check); 22] = [
 	|check| check.cache = CacheRule::Never,
 	|check| check.cache = CacheRule::For(Duration::from_secs(1)),
+	|check| check.counted = Some(rule("a")),
 	|check| check.directory = PathBuf::from("a"),
 	|check| drop(check.env_map.insert("A".to_owned(), "1".to_owned())),
 	|check| check.file = rule("a"),
@@ -36,6 +37,7 @@ const CHECK_CHANGE_LIST: [fn(&mut Check); 20] = [
 	|check| check.input = Some(rule("a")),
 	|check| check.network = true,
 	|check| check.pass_env_list.push("A".to_owned()),
+	|check| check.promise = Promise::Given,
 	|check| check.recorded = true,
 	|check| check.start = DirectoryRule::Nearest,
 	|check| check.start = DirectoryRule::Outermost,

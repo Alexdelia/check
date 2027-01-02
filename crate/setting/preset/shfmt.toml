@@ -4,6 +4,7 @@ file = ["*.bash", "*.sh", ".envrc"]
 stage = "commit"
 
 [preset]
+closed = true
 also_read = [".editorconfig"]
 home = ["$XDG_CONFIG_HOME/shfmt/editorconfig"]
 shebang = ["bash", "dash", "sh"]

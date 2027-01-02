@@ -24,6 +24,7 @@ pass_env = ["GITLEAKS_CONFIG_TOML"]
 stage = "commit"
 
 [preset]
+closed = true
 config = [".gitleaks.toml"]
 also_read = [".gitleaksignore"]
 config_flag = "--config"

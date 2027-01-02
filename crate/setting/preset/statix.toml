@@ -8,6 +8,7 @@ stage = "commit"
 warning_fails = true
 
 [preset]
+closed = true
 config = ["statix.toml"]
 config_flag = "--config"
 config_word = ["-c"]

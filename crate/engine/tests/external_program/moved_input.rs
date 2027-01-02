@@ -18,8 +18,7 @@ if mkdir "$top/first" 2>/dev/null; then
 fi
 ! grep --quiet --recursive --include='*.txt' bad "${@:-.}"
 "#;
-const PROJECT_UNIT: &str =
-	"[check.a]\ncommand = [\"gated\"]\ninput = [\"*.txt\"]\nstage = \"commit\"\n";
+const PROJECT_UNIT: &str = "[check.a]\ncommand = [\"gated\"]\nmarker = \"check.toml\"\ninput = [\"*.txt\"]\nstage = \"commit\"\n";
 
 fn gated_project(setting: &str) -> Project {
 	let project = Project::new(setting);

@@ -68,7 +68,9 @@ mod plan_state;
 mod plan_test;
 mod planned_check;
 mod planner;
+mod program_path;
 mod project_value;
+mod promise;
 mod ready_check;
 mod ready_draft;
 mod reason;
@@ -76,19 +78,29 @@ mod reason;
 mod recall_test;
 mod recipe_file;
 #[cfg(test)]
+mod recorded_address_test;
+#[cfg(test)]
 mod recorded_content_test;
 #[cfg(test)]
 mod recorded_folder_test;
 mod recorded_memory;
 #[cfg(test)]
 mod recorded_outside_test;
+mod recorded_reason;
 mod recorded_run;
 #[cfg(test)]
 mod recorded_test;
+mod remembered_choice;
+#[cfg(test)]
+mod remembered_choice_test;
 mod renewal_request;
 #[cfg(test)]
 mod renewal_test;
 mod repo_path;
+mod repository_name;
+#[cfg(test)]
+mod repository_name_test;
+mod repository_state;
 mod run_folder;
 mod scope;
 #[cfg(test)]
@@ -96,26 +108,33 @@ mod scope_test;
 mod selection_memory;
 #[cfg(test)]
 mod selection_memory_test;
-mod stored_answer;
+mod started_call;
+#[cfg(test)]
+mod started_call_test;
 mod stored_left_out;
+mod stored_record;
 mod submodule_text;
 #[cfg(test)]
 mod submodule_text_test;
 mod survey;
 #[cfg(test)]
 mod survey_test;
+mod surveyed_state;
 #[cfg(test)]
 mod test_support;
 mod tool;
+mod tool_state;
+mod traced_choice;
 mod unit;
 mod unit_folder;
 #[cfg(test)]
 mod unit_folder_test;
 mod unit_key;
 mod unread_store;
-mod unrecorded_path;
+mod unstored;
+mod used_place;
 #[cfg(test)]
-mod unrecorded_path_test;
+mod used_place_test;
 mod watched_folder;
 #[cfg(test)]
 mod watched_folder_test;
@@ -137,5 +156,6 @@ pub use ready_check::{PlannedUnit, ReadyCheck, StoredFailure};
 pub use reason::Reason;
 pub use recorded_memory::RecordedOutcome;
 pub use recorded_run::{RecordEnd, RecordedRun};
+pub use remembered_choice::remembered_choice;
 pub use renewal_request::RenewalRequest;
 pub use scope::{Scope, Whole};

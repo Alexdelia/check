@@ -1,20 +1,23 @@
-use std::fs::{self, Metadata};
+use std::collections::BTreeSet;
 use std::io;
-use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use jiff::Timestamp;
 use once::Key;
-use trace::{Access, RecordedInput, Trace, changed_input};
+use trace::{
+	Access, Place, RecordedInput, Refused, Trace, Unseen, UsedPath, changed_input, used_list,
+};
+use tree::EntryKind;
 use verdict::VerdictStore;
 use workspace::View;
 
+use crate::parallel::core_count;
 use crate::recorded_memory::{RecordedMemory, RecordedOutcome, with_place};
-use crate::unrecorded_path::UnrecordedPath;
+use crate::stored_record::{Known, StoredRecord};
+use crate::traced_choice::traced_choice;
+use crate::used_place::UsedPlace;
 use crate::whole_tree::with_whole_tree;
-
-const CLOCK_STEP: Duration = Duration::from_millis(20);
 
 #[derive(Clone, Copy, Debug)]
 pub struct RecordedRun<'run> {
@@ -32,114 +35,144 @@ pub struct RecordedRun<'run> {
 pub enum RecordEnd {
 	Kept,
 	LeftOut(String),
+	Moved(BTreeSet<PathBuf>),
+	OwnChange(PathBuf),
+	RememberedChoice(String),
 }
 
 impl RecordedRun<'_> {
-	fn is_changed_since_start(&self, path: &Path, access: Access) -> bool {
-		let used = self.view.place.join(path);
-		fs::symlink_metadata(&used).is_ok_and(|metadata| {
-			if metadata.is_dir() {
-				self.is_other_folder(&metadata)
-					|| (self.is_folder_changed(&metadata, access) && !self.is_written_into(&used))
-			} else {
-				self.is_since_start(changed_at(&metadata))
-			}
-		})
-	}
-
-	fn is_folder_changed(&self, metadata: &Metadata, access: Access) -> bool {
-		let is_moved_in =
-			(metadata.ctime(), metadata.ctime_nsec()) != (metadata.mtime(), metadata.mtime_nsec());
-		self.is_since_start(changed_at(metadata)) && (access == Access::List || is_moved_in)
+	fn is_judged_elsewhere(&self, path: &Path) -> bool {
+		!self.view.is_disk && path.starts_with(self.view.place)
 	}
 
 	fn is_made_by_itself(&self, path: &Path) -> bool {
-		let absolute = self.view.place.join(path);
-		absolute.ancestors().any(|made| {
+		path.ancestors().any(|made| {
 			self.trace.written_set.contains(made) || self.trace.created_set.contains(made)
 		})
-	}
-
-	fn is_other_folder(&self, metadata: &Metadata) -> bool {
-		let born = metadata
-			.created()
-			.ok()
-			.and_then(|time| Timestamp::try_from(time).ok());
-		self.is_since_start(born.or_else(|| changed_at(metadata)))
-	}
-
-	fn is_since_start(&self, time: Option<Timestamp>) -> bool {
-		let limit = self
-			.started
-			.saturating_sub(CLOCK_STEP)
-			.unwrap_or(self.started);
-		time.is_some_and(|moment| moment >= limit)
-	}
-
-	fn is_written_into(&self, folder: &Path) -> bool {
-		self.trace
-			.written_set
-			.iter()
-			.any(|written| written.parent() == Some(folder))
 	}
 
 	pub(crate) fn keep(
 		&self,
 		identity: &Key,
-		unrecorded: &UnrecordedPath,
+		used_place: &UsedPlace,
+		promised: bool,
 	) -> io::Result<RecordEnd> {
-		let place_unrecorded = unrecorded.at(self.view.place, self.run_folder_list);
-		match self.recorded(&place_unrecorded) {
+		let own_place = used_place.at(self.view.place, self.run_folder_list);
+		match self.recorded(&own_place, promised) {
 			Ok(recorded) => {
-				let _: Option<()> = unrecorded.stamp_table().keep().ok();
-				RecordedMemory::keep(self.store, &self.outcome.key(identity), &recorded, self.now)
+				let _: Option<()> = used_place.stamp_table().keep().ok();
+				let record = StoredRecord {
+					known: Known::Trace(recorded),
+					made: self.now,
+				};
+				RecordedMemory::keep(self.store, &self.outcome.key(identity), record)
 					.map(|()| RecordEnd::Kept)
 			}
-			Err(cause) => Ok(RecordEnd::LeftOut(cause)),
+			Err(end) => Ok(end),
 		}
 	}
 
-	fn recorded(&self, unrecorded: &UnrecordedPath) -> Result<RecordedInput, String> {
-		if let Some(unseen) = self.trace.unseen_list.first() {
-			return Err(unseen.to_string());
+	fn moved_set(&self, place: &Place<'_>, used_place: &UsedPlace) -> BTreeSet<PathBuf> {
+		let started = SystemTime::try_from(self.started).unwrap_or(UNIX_EPOCH);
+		let used_list: Vec<UsedPath> = used_list(self.trace, started, place)
+			.into_iter()
+			.filter(|used| {
+				!self.is_judged_elsewhere(&used.path)
+					&& (used.access != Access::Absent || !self.is_made_by_itself(&used.path))
+			})
+			.map(|used| self.told(used))
+			.collect();
+		used_place
+			.stamp_table()
+			.moved_list(&used_list, core_count())
+			.into_iter()
+			.map(|path| self.named(&path))
+			.collect()
+	}
+
+	fn named(&self, path: &Path) -> PathBuf {
+		path.strip_prefix(self.view.place)
+			.unwrap_or(path)
+			.to_path_buf()
+	}
+
+	fn recorded(&self, used_place: &UsedPlace, promised: bool) -> Result<RecordedInput, RecordEnd> {
+		if let Some(option) = traced_choice(self.trace) {
+			return Err(RecordEnd::RememberedChoice(option));
 		}
-		if let Some(refused) = self.trace.refused_set.first() {
-			return Err(refused.to_string());
+		if let Some(cause) = self.unknown_input(used_place, promised) {
+			return Err(RecordEnd::LeftOut(cause));
 		}
-		let modified = with_place(self.view, unrecorded, |place| {
-			changed_input(self.trace, place)
-		});
-		if let Some(path) = modified {
-			return Err(format!(
-				"the run changed its own input {path}",
-				path = path.display()
-			));
-		}
-		let whole = self
-			.counts_whole_tree
-			.then(|| with_whole_tree(self.trace, self.view))
-			.transpose()?;
-		let trace = whole.as_ref().unwrap_or(self.trace);
-		let recorded = with_place(self.view, unrecorded, |place| {
-			RecordedInput::new(trace, place)
+		with_place(self.view, used_place, |place| {
+			if let Some(path) = changed_input(self.trace, place) {
+				return Err(RecordEnd::OwnChange(self.named(&path)));
+			}
+			let whole = self
+				.counts_whole_tree
+				.then(|| with_whole_tree(self.trace, self.view))
+				.transpose()
+				.map_err(RecordEnd::LeftOut)?;
+			let recorded = RecordedInput::new(whole.as_ref().unwrap_or(self.trace), place)
+				.map_err(|error| RecordEnd::LeftOut(error.to_string()));
+			let moved_set = self.moved_set(place, used_place);
+			if moved_set.is_empty() {
+				recorded.map(|known| {
+					known.with_refused(self.trace.refused_set.iter().map(Refused::address))
+				})
+			} else {
+				Err(RecordEnd::Moved(moved_set))
+			}
 		})
-		.map_err(|error| error.to_string())?;
-		let moved = recorded
-			.path_list()
-			.filter(|(path, access)| *access != Access::Absent || !self.is_made_by_itself(path))
-			.find(|(path, access)| self.is_changed_since_start(path, *access))
-			.map(|(path, _)| path);
-		if let Some(path) = moved {
-			return Err(format!(
-				"{path} changed during the run",
-				path = path.display()
-			));
-		}
-		Ok(recorded)
 	}
-}
 
-fn changed_at(metadata: &Metadata) -> Option<Timestamp> {
-	let nanosecond = i32::try_from(metadata.ctime_nsec()).ok()?;
-	Timestamp::new(metadata.ctime(), nanosecond).ok()
+	fn told(&self, used: UsedPath) -> UsedPath {
+		let listing = self.view.listing;
+		let Ok(path) = used.path.strip_prefix(self.view.place) else {
+			return used;
+		};
+		let Some(stamp) = listing.stamp(path) else {
+			return used;
+		};
+		let is_link = listing
+			.tree
+			.get(path)
+			.is_some_and(|entry| entry.kind == EntryKind::Symlink);
+		if is_link {
+			UsedPath {
+				first_own: used.first_own.or(Some(stamp)),
+				..used
+			}
+		} else {
+			UsedPath {
+				first_seen: used.first_seen.or(Some(stamp)),
+				..used
+			}
+		}
+	}
+
+	fn unknown_input(&self, used_place: &UsedPlace, promised: bool) -> Option<String> {
+		let is_unknown = |unseen: &&Unseen| match unseen {
+			Unseen::Repository(_) => false,
+			Unseen::Daemon(_) | Unseen::Network(_) => !promised,
+			Unseen::AsyncRing | Unseen::NotFollowed(_) => true,
+		};
+		self.trace
+			.unseen_list
+			.iter()
+			.find(is_unknown)
+			.map(ToString::to_string)
+			.or_else(|| {
+				self.trace
+					.access_map
+					.keys()
+					.filter(|_| !promised)
+					.find(|path| used_place.tool_state().is_fetch_memory_of_nix(path))
+					.map(|path| {
+						format!(
+							"nix remembers in {path} what it fetched",
+							path = path.display()
+						)
+					})
+			})
+	}
 }

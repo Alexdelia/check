@@ -1,5 +1,6 @@
 use crate::check_table::CheckTable;
 use crate::idle_exclude::idle_exclude;
+use crate::idle_input::idle_input;
 use crate::key::gone;
 use crate::{Check, Kind};
 
@@ -8,6 +9,7 @@ const SLOT: &str = "slot";
 pub(crate) fn gone_key_list(table: &CheckTable<'_>, check: &Check) -> Vec<String> {
 	idle_exclude(table, check)
 		.into_iter()
+		.chain(idle_input(table, check))
 		.chain(idle_slot(table, check))
 		.collect()
 }

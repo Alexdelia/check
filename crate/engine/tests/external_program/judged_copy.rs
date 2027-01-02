@@ -3,7 +3,8 @@ use std::os::unix::fs::symlink;
 
 use crate::project::Project;
 
-const COMMAND: &str = "[check.a]\ncommand = [\"typos\"]\ninput = [\"*.txt\"]\n";
+const COMMAND: &str =
+	"[check.a]\ncommand = [\"typos\"]\nmarker = \"check.toml\"\ninput = [\"*.txt\"]\n";
 const COMMIT: [&str; 6] = ["run", "full", "--jobs", "1", "--commit", "HEAD"];
 
 fn assert_judged_once(project: &Project) {
@@ -61,7 +62,7 @@ fn link_that_is_led_into_the_copy_is_no_moved_input() {
 #[test]
 fn link_still_leads_into_the_copy_once_it_is_filled_again() {
 	let project = Project::new(
-		"[check.innocent]\ncommand = [\"innocent\"]\ninput = [\"*.txt\"]\n\n[check.spoiler]\ncommand = [\"spoiler\"]\ninput = [\"*.txt\"]\n",
+		"[check.innocent]\ncommand = [\"innocent\"]\nmarker = \"check.toml\"\ninput = [\"*.txt\"]\n\n[check.spoiler]\ncommand = [\"spoiler\"]\nmarker = \"check.toml\"\ninput = [\"*.txt\"]\n",
 	);
 	project.tool(
 		"innocent",

@@ -19,7 +19,9 @@ pub struct EnvironmentPart(RecordedPart);
 
 impl EnvironmentPart {
 	pub fn changed_list(&self, place: &Place<'_>) -> io::Result<Vec<PathBuf>> {
-		self.0.changed_list(place, &|_| true, usize::MAX)
+		self.0
+			.changed_list(place, &|_| true, usize::MAX)
+			.map(|name_list| name_list.into_iter().map(|name| name.path).collect())
 	}
 
 	#[must_use]

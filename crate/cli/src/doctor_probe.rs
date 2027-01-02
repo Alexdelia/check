@@ -235,7 +235,9 @@ fn trace_status() -> Status {
 	match probe() {
 		Ok(()) => Status::Ok,
 		Err(reason) => Status::Warned {
-			help: prose!("check audit and input = \"recorded\" need it, all else works without"),
+			help: prose!(
+				"without it an own command runs every time, and check audit does not work"
+			),
 			prose: prose!("{}", diagnostic(None, None, &reason.to_string())),
 		},
 	}

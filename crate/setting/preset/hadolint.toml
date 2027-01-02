@@ -28,6 +28,7 @@ stage = "commit"
 warning_fails = true
 
 [preset]
+closed = true
 config = [".hadolint.yaml", ".hadolint.yml"]
 config_flag = "--config"
 config_word = ["-c"]

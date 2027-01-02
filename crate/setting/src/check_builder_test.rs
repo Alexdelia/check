@@ -51,9 +51,6 @@ fn command_without_file_judges_the_project_at_push() {
 	assert!(!reads(&check, "a/b.md"));
 	assert!(!check.file.selects(Path::new("a/b")));
 	assert_eq!(command_of(check).file_argument, FileArgument::Unused);
-	let narrow = only_check("[check.x]\ncommand = [\"x\"]\ninput = [\"*.nix\"]\n");
-	assert!(reads(&narrow, "a/b.nix"));
-	assert!(!reads(&narrow, "a/b"));
 }
 
 #[test]

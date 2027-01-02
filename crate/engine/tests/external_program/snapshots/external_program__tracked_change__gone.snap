@@ -4,7 +4,7 @@ expression: project.shown(&FULL)
 ---
 KO index TIME
 error: index.txt, which git tracks, is gone since this check ran, and the check looks for it by name
-help: bring it back with git restore; if the check removes it: exclude = ["index.txt"]
+help: bring it back with git restore; if the check removes it: input = ["*.md", "!index.txt"]
 log: TOP/tmp/check-1000/log/RUN/index.log
 KO 0|1/1 TIME index
 exit Some(1)

@@ -12,6 +12,7 @@ use crate::{PackagePart, Place, Recipe, SharedPackage};
 const BUILD_DOMAIN: &str = "check build environment";
 const BUILD_VERSION: u32 = 1;
 const PROGRAM_PREFIX: &str = "program ";
+const UNSEEN_DOMAIN: &str = "check unseen environment";
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct CheckEnvironment {
@@ -23,21 +24,20 @@ pub struct CheckEnvironment {
 	pub project_program_list: Vec<PathBuf>,
 	pub recipe: Recipe,
 	pub shared: SharedPackage,
+	pub starts_script: bool,
 	pub uncompared: Option<String>,
+	pub unseen_text: Option<String>,
 	pub warning_list: Vec<String>,
 }
 
 impl CheckEnvironment {
 	#[must_use]
 	pub fn build_text(&self) -> String {
-		let mut encoder = KeyEncoder::new(BUILD_DOMAIN, BUILD_VERSION);
-		for (name, text) in &self.part_map {
-			if !name.starts_with(PROGRAM_PREFIX) {
-				encoder.push_text(name);
-				encoder.push_text(text);
-			}
-		}
-		encoder.key().to_string()
+		let without_program = self
+			.part_map
+			.iter()
+			.filter(|(name, _)| !name.starts_with(PROGRAM_PREFIX));
+		part_text(BUILD_DOMAIN, without_program)
 	}
 
 	#[must_use]
@@ -55,4 +55,20 @@ impl CheckEnvironment {
 	pub fn withheld_list(&self, text: &str) -> Vec<String> {
 		self.recipe.withheld_list(text)
 	}
+}
+
+fn part_text<'part>(
+	domain: &str,
+	part_iter: impl Iterator<Item = (&'part String, &'part String)>,
+) -> String {
+	let mut encoder = KeyEncoder::new(domain, BUILD_VERSION);
+	for (name, text) in part_iter {
+		encoder.push_text(name);
+		encoder.push_text(text);
+	}
+	encoder.key().to_string()
+}
+
+pub(crate) fn unseen_text(part_map: &BTreeMap<String, String>) -> String {
+	part_text(UNSEEN_DOMAIN, part_map.iter())
 }

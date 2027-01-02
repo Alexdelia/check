@@ -49,7 +49,7 @@ fn assert_stored(setting: &str, change: Change) {
 
 #[test]
 fn each_part_of_a_project_key_runs_it_again() {
-	let case_list: [(Change, &str); 14] = [
+	let case_list: [(Change, &str); 13] = [
 		(
 			|bench| part(bench, "program tool", "2"),
 			"program tool changed",
@@ -68,17 +68,25 @@ fn each_part_of_a_project_key_runs_it_again() {
 			|bench| bench.disk.write("dx/b.toml", "2"),
 			"file dx/b.toml changed",
 		),
-		(|bench| bench.disk.write("a.txt", "2"), "changed a.txt"),
-		(|bench| bench.disk.write("c.txt", ""), "changed c.txt"),
-		(|bench| bench.disk.remove("a.txt"), "changed a.txt"),
+		(
+			|bench| bench.disk.write("a.txt", "2"),
+			"input a.txt changed",
+		),
+		(|bench| bench.disk.write("c.txt", ""), "input c.txt changed"),
+		(|bench| bench.disk.remove("a.txt"), "input a.txt changed"),
 		(
 			|bench| bench.disk.rename("a.txt", "c.txt"),
-			"changed a.txt +1",
+			"input a.txt changed +1",
 		),
-		(|bench| bench.disk.mode("a.txt", 0o755), "changed a.txt"),
-		(|bench| bench.disk.link("a.txt", "b/b.txt"), "changed a.txt"),
-		(|bench| bench.ignore("note", "n"), "changed note"),
-		(|bench| bench.untrack("a.txt"), "changed a.txt"),
+		(
+			|bench| bench.disk.mode("a.txt", 0o755),
+			"input a.txt changed",
+		),
+		(
+			|bench| bench.disk.link("a.txt", "b/b.txt"),
+			"input a.txt changed",
+		),
+		(|bench| bench.ignore("note", "n"), "input note changed"),
 	];
 	for (change, reason) in case_list {
 		assert_runs(PROJECT, change, &format!("a run project: {reason}"));

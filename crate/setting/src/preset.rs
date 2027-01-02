@@ -127,10 +127,18 @@ pub struct Preset {
 	pub network: bool,
 	pub option: &'static [&'static str],
 	pub program: Option<&'static str>,
+	pub read: PresetRead,
 	pub slot: Option<u32>,
 	pub stage: Stage,
 	pub subject: Subject,
 	pub unit: PresetUnit,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum PresetRead {
+	#[default]
+	Anything,
+	OwnFile,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

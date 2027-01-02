@@ -12,6 +12,7 @@ hint = "a file excluded in `taplo.toml` must be excluded in `check.toml` too"
 stage = "commit"
 
 [preset]
+closed = true
 config = [".taplo.toml", "taplo.toml"]
 config_flag = "--config"
 config_word = ["-c"]

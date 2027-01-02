@@ -25,7 +25,9 @@ pub(crate) fn verify_input(
 	};
 	let judges_file = *unit == UnitRule::File;
 	match (table.entry_map.get("input"), value.input.as_ref()) {
-		(Some(entry), Some(InputValue::Recorded)) => verify_recorded(entry, table, origin, unit),
+		(Some(entry), Some(InputValue::Recorded)) => {
+			verify_recorded(entry, table.name, origin, unit)
+		}
 		(Some(entry), Some(InputValue::Pattern(pattern_list))) => {
 			verify_pattern_list(entry, pattern_list, judges_file)
 		}
@@ -90,18 +92,17 @@ fn verify_pattern_list(
 	if pattern_list.is_empty() && !judges_file {
 		return Err(entry
 			.error(format!("key '{key}' must not be empty", key = entry.key))
-			.with_help("write '**' for every file"));
+			.with_help("leave it out, or write '**' for every file"));
 	}
 	Ok(())
 }
 
 fn verify_recorded(
 	entry: &Entry<'_>,
-	table: &CheckTable<'_>,
+	name: &str,
 	origin: &Origin<'_>,
 	unit: &UnitRule,
 ) -> Result<(), SettingError> {
-	let name = table.name;
 	if let Some(preset) = origin.preset() {
 		return Err(entry
 			.error(format!(
@@ -123,20 +124,6 @@ fn verify_recorded(
 				"'recorded' needs 1 verdict for the project, 'marker' gives '{name}' 1 per folder"
 			))
 			.with_help("list the files it reads: input = [\"dx/**\"]"));
-	}
-	if let Some(network) = table.entry_map.get("network")
-		&& network.boolean()?
-	{
-		return Err(entry
-			.error("'recorded' sees which files a run reads, not what it gets from the network")
-			.with_help("remove 'network', or list the files it reads: input = [\"dx/**\"]"));
-	}
-	if let Some(exclude) = table.entry_map.get("exclude") {
-		return Err(exclude
-			.key_error(
-				"'exclude' has no meaning with input = \"recorded\", the run tells what it reads",
-			)
-			.with_help("remove it, or list the files in 'input'"));
 	}
 	Ok(())
 }

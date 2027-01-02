@@ -11,11 +11,11 @@ fn share(own: u64, job_count: u32, is_traced: bool) -> (usize, u32, usize) {
 
 #[test]
 fn few_open_files_allow_few_checks_at_the_same_time() {
-	assert_eq!(share(0x0001_0000, 64, true), (62_308, 64, 2_432));
-	assert_eq!(share(1024, 8, true), (675, 8, 225));
-	assert_eq!(share(1024, 64, true), (378, 41, 126));
-	assert_eq!(share(256, 8, true), (99, 8, 33));
-	assert_eq!(share(64, 8, true), (18, 1, 6));
+	assert_eq!(share(0x0001_0000, 64, true), (62_244, 64, 2_432));
+	assert_eq!(share(1024, 8, true), (669, 8, 223));
+	assert_eq!(share(1024, 64, true), (377, 38, 125));
+	assert_eq!(share(256, 8, true), (93, 8, 31));
+	assert_eq!(share(64, 8, true), (18, 1, 5));
 	assert_eq!(share(1024, 64, false), (459, 64, 153));
 	assert_eq!(share(64, 8, false), (14, 3, 4));
 	assert_eq!(share(0, 0, true), (1, 1, 0));

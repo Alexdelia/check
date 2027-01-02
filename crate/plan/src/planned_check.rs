@@ -1,10 +1,10 @@
 use std::collections::BTreeSet;
-use std::fs;
-use std::io::{self, ErrorKind};
+use std::io;
 use std::path::{Path, PathBuf};
 
+use jiff::Timestamp;
 use once::Key;
-use setting::{CacheRule, Check};
+use setting::{CacheRule, Check, Promise};
 use verdict::{Subject, VerdictStore};
 use workspace::{View, Workspace};
 
@@ -14,14 +14,17 @@ use crate::binary_file::BinaryFile;
 use crate::check_survey::CheckSurvey;
 use crate::held_file::HeldFile;
 use crate::identity::Identity;
-use crate::message_unit::message_unit;
+use crate::message_unit::{message_key, message_unit};
 use crate::own_change::own_change_key;
+use crate::promise::promise_text;
 use crate::ready_draft::ReadyDraft;
-use crate::recorded_memory::RecordedMemory;
+use crate::recorded_memory::{RecordedMemory, Validity};
 use crate::renewal_request::RenewalRequest;
+use crate::stored_record::{Known, StoredRecord};
 use crate::survey::Survey;
 use crate::unit::{Unit, unit_of, whole_unit_list};
 use crate::unit_key::UnitKey;
+use crate::unstored::keep_unstored;
 use crate::watched_folder::watched_folder_set;
 use crate::{OutwardDifference, PlanState, ReadyCheck, RecordEnd, RecordedOutcome, RecordedRun};
 
@@ -38,6 +41,7 @@ impl PlannedCheck {
 		store: &VerdictStore,
 		workspace: &Workspace,
 		outcome: RecordedOutcome,
+		now: Timestamp,
 	) -> io::Result<bool> {
 		let PlanState::Ready(ready) = &self.state else {
 			return Ok(false);
@@ -45,8 +49,15 @@ impl PlannedCheck {
 		if !self.check.recorded {
 			return Ok(true);
 		}
-		let trust = RecordedMemory::read(store, &ready.identity)?
-			.trust_in(workspace, self.basis.unrecorded());
+		let trust = RecordedMemory::read(store, &ready.identity)?.trust_in(
+			workspace,
+			self.basis.used_place(),
+			&Validity {
+				limit: ready.age_limit,
+				now,
+				promise: ready.promise.clone(),
+			},
+		);
 		Ok(match outcome {
 			RecordedOutcome::Failed => trust.failure,
 			RecordedOutcome::Passed => trust.pass,
@@ -61,14 +72,47 @@ impl PlannedCheck {
 		}
 	}
 
+	pub fn keep_promise(
+		&self,
+		store: &VerdictStore,
+		outcome: RecordedOutcome,
+		now: Timestamp,
+	) -> io::Result<bool> {
+		let PlanState::Ready(ready) = &self.state else {
+			return Ok(false);
+		};
+		let Some(text) = ready.promise.clone() else {
+			return Ok(false);
+		};
+		let record = StoredRecord {
+			known: Known::Promise(text),
+			made: now,
+		};
+		RecordedMemory::keep(store, &outcome.key(&ready.identity), record).map(|()| true)
+	}
+
 	pub fn keep_recorded(&self, run: &RecordedRun<'_>) -> io::Result<RecordEnd> {
 		match &self.state {
-			PlanState::Ready(ready) if self.check.recorded => {
-				run.keep(&ready.identity, self.basis.unrecorded())
-			}
+			PlanState::Ready(ready) if self.check.recorded => run.keep(
+				&ready.identity,
+				self.basis.used_place(),
+				self.check.promise == Promise::Given,
+			),
 			PlanState::Blocked(_) | PlanState::Ready(_) | PlanState::Skipped(_) => Ok(
 				RecordEnd::LeftOut("the check does not record what it reads".to_owned()),
 			),
+		}
+	}
+
+	pub fn keep_unstored(
+		&self,
+		store: &VerdictStore,
+		cause: &str,
+		now: Timestamp,
+	) -> io::Result<()> {
+		match &self.state {
+			PlanState::Ready(ready) => keep_unstored(store, &ready.identity, cause, now),
+			PlanState::Blocked(_) | PlanState::Skipped(_) => Ok(()),
 		}
 	}
 
@@ -111,7 +155,7 @@ impl PlannedCheck {
 			return Ok(None);
 		};
 		ready.outward.difference(worktree, place, &|path| {
-			self.basis.unrecorded().is_in_cargo_home(path)
+			self.basis.used_place().is_in_cargo_home(path)
 		})
 	}
 
@@ -126,6 +170,11 @@ impl PlannedCheck {
 	#[must_use]
 	pub const fn own_change_set(&self) -> &BTreeSet<PathBuf> {
 		self.basis.own_change_set()
+	}
+
+	#[must_use]
+	pub fn remembered_choice(&self) -> Option<&str> {
+		self.basis.remembered_choice()
 	}
 
 	pub fn renewed(&self, renewal: &RenewalRequest<'_>) -> io::Result<Self> {
@@ -151,14 +200,21 @@ impl PlannedCheck {
 			let held_map =
 				answer.leave_binary_out(survey, &BinaryFile::default(), &HeldFile::default())?;
 			let outside = survey.outside().with(&identity.draft.outside);
+			let promise = promise_text(
+				&self.check,
+				&ready.environment,
+				answer.run_list.first().map(|unit| &unit.key),
+			);
 			let is_same_tree = *renewal.before == renewal.view.listing.tree;
 			ReadyDraft {
 				answer,
 				environment: ready.environment.clone(),
 				held_map,
 				identity,
+				input: None,
 				is_forced: false,
 				outside: ready.outside.renewed(&outside, is_same_tree),
+				promise,
 				store: None,
 				survey,
 				work: ready.work,
@@ -235,12 +291,5 @@ impl PlannedCheck {
 		}
 		let survey = Survey::new(*view, self.basis.exclude());
 		CheckSurvey::new(&self.check, &survey).map(|known| watched_folder_set(&known))
-	}
-}
-
-fn message_key(path: &Path, unit_key: &UnitKey) -> io::Result<Option<Key>> {
-	match fs::read(path) {
-		Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-		read => read.map(|content| Some(unit_key.message(&content))),
 	}
 }

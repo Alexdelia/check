@@ -47,7 +47,10 @@ impl<'run> ContentFix<'run> {
 	) -> LocalFuture<'call, io::Result<FormatFix<'run>>> {
 		Box::pin(async move {
 			let root = &self.run.opened.workspace.root;
-			let folder = self.run.check_folder(&ready.environment.link_list).await?;
+			let folder = self
+				.run
+				.check_folder(&planned.check.name, &ready.environment.link_list)
+				.await?;
 			let attempt = Attempt::first(self.run.opened.listed);
 			let job = CheckJob {
 				attempt: &attempt,
