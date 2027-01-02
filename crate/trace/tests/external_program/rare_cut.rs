@@ -115,6 +115,25 @@ fn start_that_failed_begins_no_part() {
 }
 
 #[test]
+fn start_that_failed_begins_no_part_when_nothing_comes_after_it() {
+	let project = project();
+	for (way, last_read) in [
+		("bad in a child", "a"),
+		("bad in a vfork", "a"),
+		("bad at the end", "b"),
+		("bad in a thread", "a"),
+	] {
+		let (_, report) = divided(&project, by_start(), &format!("./rare-cut '{way}'"));
+		let [part] = report.part_list.as_slice() else {
+			panic!("{way}: {list:?}", list = report.part_list)
+		};
+		assert_eq!(part.argument_list, ["./rare-cut", way]);
+		assert!(part.is_complete(), "{way}");
+		assert!(reads(&project, part, last_read), "{way}");
+	}
+}
+
+#[test]
 fn first_call_of_a_short_life_counts_only_where_it_was_made() {
 	for way in ["child", "thread"] {
 		let project = project();

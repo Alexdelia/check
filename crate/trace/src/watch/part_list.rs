@@ -10,6 +10,12 @@ use crate::watch::part_arena::{PartArena, PartId};
 
 const WITHOUT_A_STARTER: &str = "nobody saw which process started a part of it";
 
+#[derive(Debug, Default)]
+pub(crate) struct PartedRun {
+	pub at_work_list: Vec<(u32, usize)>,
+	pub part_list: Vec<Part>,
+}
+
 type NumberList = Vec<Option<(u32, usize)>>;
 
 fn find_parents(arena: &mut PartArena, trail: &ImageTrail) {
@@ -62,7 +68,7 @@ fn number_list(arena: &PartArena) -> NumberList {
 		.collect()
 }
 
-pub(crate) fn part_list(mut arena: PartArena, trail: &ImageTrail) -> Vec<Part> {
+pub(crate) fn parted_run(mut arena: PartArena, trail: &ImageTrail) -> PartedRun {
 	arena.part_what_was_cut();
 	find_parents(&mut arena, trail);
 	join_the_undivided(&mut arena);
@@ -77,7 +83,12 @@ pub(crate) fn part_list(mut arena: PartArena, trail: &ImageTrail) -> Vec<Part> {
 	let (trace, look_map) = arena.take_log(PartId::OF_EVERYBODY).into_trace();
 	let is_everybody_followed = is_followed(&trace);
 	let shared = Arc::new(Share { look_map, trace });
-	apart_list
+	let at_work_list = apart_list
+		.iter()
+		.filter(|id| arena.entry(**id).is_some_and(|entry| entry.end.was_at_work))
+		.filter_map(|id| name_of(*id))
+		.collect();
+	let part_list = apart_list
 		.into_iter()
 		.filter_map(|id| {
 			let parent = arena.entry(id)?.parent.and_then(name_of);
@@ -86,10 +97,12 @@ pub(crate) fn part_list(mut arena: PartArena, trail: &ImageTrail) -> Vec<Part> {
 			if !is_everybody_followed {
 				own_look_map.clear();
 			}
-			let program = &arena.entry(id)?.program;
+			let entry = arena.entry(id)?;
+			let program = &entry.program;
 			Some(Part {
 				argument_list: program.argument_list.clone(),
 				directory: program.directory.clone(),
+				is_open: entry.end.is_open,
 				look_map: own_look_map,
 				number,
 				parent,
@@ -98,7 +111,11 @@ pub(crate) fn part_list(mut arena: PartArena, trail: &ImageTrail) -> Vec<Part> {
 				trace: own_trace,
 			})
 		})
-		.collect()
+		.collect();
+	PartedRun {
+		at_work_list,
+		part_list,
+	}
 }
 
 fn share_what_nobody_started(arena: &mut PartArena, apart_list: &[PartId]) {

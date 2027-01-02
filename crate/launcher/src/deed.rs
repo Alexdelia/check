@@ -5,6 +5,9 @@ use crate::handing_over::HANDING_OVER;
 use crate::place::{Follow, Place};
 
 const ADDRESS_OF_SENDTO: usize = 4;
+pub const CLONE_FILES: u32 = 0x0400;
+pub const CLONE_PARENT: u32 = 0x8000;
+pub const CLONE_THREAD: u32 = 0x0001_0000;
 const DESCRIPTOR_OF_WRITE: usize = 0;
 const FLAG_OF_SENDMSG: usize = 2;
 const OPERATION_OF_PRCTL: usize = 0;
@@ -31,6 +34,7 @@ pub enum Deed {
 	Make(Place),
 	Mount,
 	MoveTree,
+	NewProcess(ProcessFlag),
 	NewRoot,
 	NewSession,
 	Open(Place, OpenFlag),
@@ -54,6 +58,12 @@ pub enum Post {
 pub enum OpenFlag {
 	Argument(usize),
 	OfCreat,
+	Structure(usize),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ProcessFlag {
+	Argument(usize),
 	Structure(usize),
 }
 
@@ -81,14 +91,12 @@ impl Deed {
 				argument: FLAG_OF_SENDMSG,
 				value: HANDING_OVER.bits(),
 			},
-			Self::ProcessOption if matches!(extent, Extent::Divided) => Condition::WhenEither {
-				argument: OPERATION_OF_PRCTL,
-				value_list: [PR_SET_SECCOMP, PR_SET_CHILD_SUBREAPER],
+			Self::NewProcess(ProcessFlag::Argument(argument)) => Condition::WhenAnyBit {
+				argument,
+				unless: CLONE_THREAD,
+				wanted: CLONE_FILES | CLONE_PARENT,
 			},
-			Self::ProcessOption => Condition::When {
-				argument: OPERATION_OF_PRCTL,
-				value: PR_SET_SECCOMP,
-			},
+			Self::ProcessOption => option_condition(extent),
 			Self::WriteError => Condition::When {
 				argument: DESCRIPTOR_OF_WRITE,
 				value: STANDARD_ERROR,
@@ -102,10 +110,25 @@ impl Deed {
 			| Self::List
 			| Self::Mount
 			| Self::MoveTree
+			| Self::NewProcess(ProcessFlag::Structure(_))
 			| Self::NewRoot
 			| Self::NewSession
 			| Self::Send(Post::WithHeaderList)
 			| Self::SocketCall => Condition::Always,
+		}
+	}
+}
+
+const fn option_condition(extent: Extent) -> Condition {
+	if matches!(extent, Extent::Divided) {
+		Condition::WhenEither {
+			argument: OPERATION_OF_PRCTL,
+			value_list: [PR_SET_SECCOMP, PR_SET_CHILD_SUBREAPER],
+		}
+	} else {
+		Condition::When {
+			argument: OPERATION_OF_PRCTL,
+			value: PR_SET_SECCOMP,
 		}
 	}
 }

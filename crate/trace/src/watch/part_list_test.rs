@@ -5,7 +5,7 @@ use crate::action::Action;
 use crate::path_use::Moment;
 use crate::watch::image_trail::{Image, ImageTrail};
 use crate::watch::part_arena::{PartArena, PartId};
-use crate::watch::part_list::part_list;
+use crate::watch::part_list::parted_run;
 use crate::watch::program::Program;
 use crate::{Access, Unseen};
 
@@ -33,7 +33,8 @@ fn number_of_a_process_id_given_out_twice_goes_on() {
 		let child = arena.add_child(PartId::OF_THE_COMMAND, TWICE, program());
 		let _last = arena.add_after(child);
 	}
-	let name_list: Vec<(u32, usize)> = part_list(arena, &ImageTrail::default())
+	let name_list: Vec<(u32, usize)> = parted_run(arena, &ImageTrail::default())
+		.part_list
 		.iter()
 		.map(|part| (part.process, part.number))
 		.collect();
@@ -50,7 +51,7 @@ fn orphan_without_a_trail_counts_for_every_part() {
 	let orphan = arena.add_orphan(IMAGE, 11, program());
 	read(&mut arena, orphan, "/a");
 	read(&mut arena, second, "/b");
-	let found = part_list(arena, &ImageTrail::default());
+	let found = parted_run(arena, &ImageTrail::default()).part_list;
 	assert_eq!(found.len(), 2);
 	for part in &found {
 		assert_eq!(part.access(Path::new("/a")), Some(Access::Read));
@@ -69,7 +70,7 @@ fn orphan_of_an_orphan_goes_where_both_come_from() {
 	for part in [second, first, last] {
 		trail.add(IMAGE, part, &program());
 	}
-	let found = part_list(arena, &trail);
+	let found = parted_run(arena, &trail).part_list;
 	let reader_list: Vec<u32> = found
 		.iter()
 		.filter(|part| part.trace.access_map.contains_key(Path::new("/a")))
@@ -88,7 +89,7 @@ fn what_counts_for_every_part_is_kept_once() {
 	for at in 0..1_000_usize {
 		read(&mut arena, orphan, &format!("/{at}"));
 	}
-	let found = part_list(arena, &ImageTrail::default());
+	let found = parted_run(arena, &ImageTrail::default()).part_list;
 	assert_eq!(found.len(), 2_000);
 	for part in &found {
 		assert!(Arc::ptr_eq(&part.shared, &found[0].shared));
@@ -111,7 +112,7 @@ fn socket_is_known_to_what_comes_after_and_below() {
 			arena.log(part).name_socket(false, name.as_bytes().to_vec());
 		}
 	}
-	let found = part_list(arena, &ImageTrail::default());
+	let found = parted_run(arena, &ImageTrail::default()).part_list;
 	let unseen_list = |process, number| {
 		let part = found
 			.iter()
@@ -137,7 +138,7 @@ fn many_parts_with_a_socket_end_soon() {
 		last = arena.add_after(last);
 		arena.log(last).name_socket(false, name);
 	}
-	let found = part_list(arena, &ImageTrail::default());
+	let found = parted_run(arena, &ImageTrail::default()).part_list;
 	assert_eq!(found.len(), MANY + 1);
 	assert!(found.iter().all(|part| part.trace.unseen_list.is_empty()));
 }
@@ -158,7 +159,7 @@ fn cut_that_is_taken_back_leaves_no_part_in_any_order() {
 			for at in order.iter().take(taken_back_count) {
 				arena.rejoin(list[*at], list[*at + 1]);
 			}
-			let found = part_list(arena, &ImageTrail::default());
+			let found = parted_run(arena, &ImageTrail::default()).part_list;
 			let left = order.len() - taken_back_count;
 			let expected = if left == 0 { 1 } else { left + 2 };
 			assert_eq!(found.len(), expected, "{order:?} {taken_back_count}");

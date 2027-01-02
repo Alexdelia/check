@@ -9,6 +9,7 @@ use crate::path_use::Moment;
 use crate::watch::cut::{Cut, Division};
 use crate::watch::doubt::{Doubt, DoubtList, Sign};
 use crate::watch::finding::Finding;
+use crate::watch::halt::Halt;
 use crate::watch::part_call::PartCall;
 use crate::watch::partition::Partition;
 use crate::watch::process_state::Underway;
@@ -53,7 +54,7 @@ fn thread_that_may_be_in_a_call() -> u32 {
 #[test]
 fn write_that_may_be_under_way_at_a_cut_hides_no_later_read() {
 	let command = process::id();
-	let mut partition = Partition::new(command, &by_document()).unwrap();
+	let mut partition = Partition::new(command, &by_document(), &Halt::default()).unwrap();
 	let writer = thread_that_may_be_in_a_call();
 	let document = Finding::Document(format!("{command}.json").into_bytes());
 	let doubt_list = DoubtList::default();
@@ -61,8 +62,9 @@ fn write_that_may_be_under_way_at_a_cut_hides_no_later_read() {
 	partition.prepare_a_cut(command, &doubt_list);
 	drop(partition.note(call(command, 2, document), &doubt_list));
 	drop(partition.note(call(command, 3, noted(Moment::Read)), &doubt_list));
-	let (_, part_list) = partition.into_list();
-	let found_list: Vec<bool> = part_list
+	let (_, parted_run) = partition.into_list();
+	let found_list: Vec<bool> = parted_run
+		.part_list
 		.iter()
 		.map(|part| made_is_an_input(&part.trace))
 		.collect();
@@ -75,7 +77,7 @@ fn write_that_may_be_under_way_at_a_mark_hides_no_later_read() {
 		cut: None,
 		mark: Some(b"mark".to_vec()),
 	};
-	let mut partition = Partition::new(process::id(), &division).unwrap();
+	let mut partition = Partition::new(process::id(), &division, &Halt::default()).unwrap();
 	let thread = thread_that_may_be_in_a_call();
 	let doubt_list = DoubtList::default();
 	drop(partition.note(call(thread, 1, noted(Moment::Write)), &doubt_list));
@@ -95,7 +97,7 @@ fn change_that_is_settled_is_not_under_way_at_a_cut() {
 		sign: Sign::Made(MADE.as_bytes().to_vec()),
 	});
 	for (finding, expected) in [(doubt, Vec::new()), (noted(Moment::Write), vec![writer])] {
-		let mut partition = Partition::new(command, &by_document()).unwrap();
+		let mut partition = Partition::new(command, &by_document(), &Halt::default()).unwrap();
 		let doubt_list = DoubtList::default();
 		drop(partition.note(call(writer, 1, finding), &doubt_list));
 		partition.prepare_a_cut(command, &doubt_list);

@@ -11,6 +11,7 @@ use crate::watch::start_trial::StartTrial;
 #[derive(Clone, Debug)]
 pub(crate) struct ProcessKin {
 	pub adopts_orphans: Option<bool>,
+	pub gives_descriptors: bool,
 	pub image: Option<Image>,
 	pub listing_set: BTreeSet<i32>,
 	pub parent: u32,
@@ -25,6 +26,7 @@ impl ProcessKin {
 	pub(crate) fn new(row: Option<&ProcessRow>, part: PartId, program: Arc<Program>) -> Self {
 		Self {
 			adopts_orphans: None,
+			gives_descriptors: false,
 			image: row.map(Image::of),
 			listing_set: BTreeSet::new(),
 			parent: row.map_or(0, |known| known.parent),

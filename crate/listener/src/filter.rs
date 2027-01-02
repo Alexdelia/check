@@ -6,6 +6,7 @@ const ALLOW: sock_filter = step(RETURN, SECCOMP_RET_ALLOW);
 const ARCHITECTURE: u32 = 4;
 const FEW: usize = 3;
 const FIRST_ARGUMENT: usize = 16;
+const IF_ANY_BIT: u16 = 0x45;
 const IF_EQUAL: u16 = 0x15;
 const IF_FROM: u16 = 0x35;
 const JUMP: u16 = 0x05;
@@ -29,6 +30,11 @@ pub enum Condition {
 	When {
 		argument: usize,
 		value: u32,
+	},
+	WhenAnyBit {
+		argument: usize,
+		unless: u32,
+		wanted: u32,
 	},
 	WhenEither {
 		argument: usize,
@@ -96,6 +102,17 @@ impl Condition {
 			Self::When { argument, value } => vec![
 				step(LOAD, low_word(argument)),
 				jump(IF_EQUAL, value, 0, 1),
+				NOTIFY,
+				ALLOW,
+			],
+			Self::WhenAnyBit {
+				argument,
+				unless,
+				wanted,
+			} => vec![
+				step(LOAD, low_word(argument)),
+				jump(IF_ANY_BIT, unless, 2, 0),
+				jump(IF_ANY_BIT, wanted, 0, 1),
 				NOTIFY,
 				ALLOW,
 			],

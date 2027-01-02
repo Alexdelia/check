@@ -9,9 +9,11 @@ use ui::ChildLine;
 
 use crate::brief_helper::BriefHelper;
 use crate::call_program::call_program;
+use crate::part_end::{RunEnd, part_list_after};
 use crate::report_wait::ReportWait;
 use crate::step_end::step_end;
 use crate::step_lane::{Refused, StepLane};
+use crate::stop_warning::warned_before_a_stop;
 
 pub(crate) struct LaneRun<'lane, 'run> {
 	pub changed_list: RefCell<Vec<Changed>>,
@@ -58,17 +60,18 @@ impl<'lane, 'run> LaneRun<'lane, 'run> {
 			};
 			let program = call_program(&call).tell_launcher(word_list);
 			let running = self.lane.stopwatch.running();
+			let label = self.lane.label(step.label);
+			let session = self.lane.run.session;
 			let ended = self
-				.lane
-				.run
-				.session
-				.run_bounded(self.lane.label(step.label), None, program, bound)
+				.told_of_a_stop(
+					limit,
+					supervised.as_ref(),
+					session.run_bounded(label, None, program, bound),
+				)
 				.await;
 			drop(running);
-			let was_cut = ended.as_ref().map_or(true, |run| run.stop.is_some());
-			if let Some(known) = supervised {
-				self.keep_report(known, was_cut).await;
-			}
+			let end = ended.as_ref().ok().map(|run| (run.stop, run.finished.end));
+			self.keep_report(supervised, end).await;
 			let mut run = ended.ok()?;
 			let left_list = brief_helper.without(mem::take(&mut run.leftover_list));
 			self.lane.leftover_list.borrow_mut().extend(left_list);
@@ -103,8 +106,12 @@ impl<'lane, 'run> LaneRun<'lane, 'run> {
 		})
 	}
 
-	fn keep_report(&self, supervised: Supervised, was_cut: bool) -> LocalFuture<'_, ()> {
+	fn keep_report(&self, watched: Option<Supervised>, end: Option<RunEnd>) -> LocalFuture<'_, ()> {
 		Box::pin(async move {
+			let Some(supervised) = watched else {
+				return;
+			};
+			let was_cut = end.is_none_or(|(stop, _)| stop.is_some());
 			let wait = ReportWait {
 				clock: self.lane.run.session.clock(),
 				stop: self.lane.stop,
@@ -121,7 +128,8 @@ impl<'lane, 'run> LaneRun<'lane, 'run> {
 			self.changed_list
 				.borrow_mut()
 				.extend_from_slice(&report.changed_list);
-			self.part_list.borrow_mut().append(&mut report.part_list);
+			let part_list = part_list_after(&mut report, end);
+			self.part_list.borrow_mut().extend(part_list);
 			self.lane.trace_report.borrow_mut().add(report, was_cut);
 		})
 	}
@@ -132,6 +140,40 @@ impl<'lane, 'run> LaneRun<'lane, 'run> {
 			cut,
 			lane,
 			part_list: RefCell::new(Vec::new()),
+		}
+	}
+
+	fn stop(&self, limit: Duration) -> LocalFuture<'_, ()> {
+		Box::pin(async move {
+			let session = self.lane.run.session;
+			tokio::select! {
+				biased;
+				() = session.cancelled() => {}
+				() = self.lane.stop.stopped() => {}
+				() = session.clock().sleep(limit) => {}
+			}
+		})
+	}
+
+	fn told_of_a_stop<'step, Ended>(
+		&'step self,
+		limit: Duration,
+		supervised: Option<&Supervised>,
+		running: LocalFuture<'step, Ended>,
+	) -> LocalFuture<'step, Ended>
+	where
+		Ended: 'step,
+	{
+		let halt = supervised
+			.filter(|_| self.cut.is_some())
+			.map(Supervised::halt);
+		match halt {
+			Some(known) => Box::pin(warned_before_a_stop(
+				self.stop(limit),
+				move || known.tell(),
+				running,
+			)),
+			None => running,
 		}
 	}
 }

@@ -11,13 +11,10 @@ fn called(call_count: u64, changed_list: Vec<Changed>, was_cut: bool) -> TraceRe
 	let mut known = TraceReport::default();
 	known.add(
 		Report {
-			after_mark: None,
 			call_count,
 			changed_list,
-			ended_list: Vec::new(),
-			not_started: None,
-			part_list: Vec::new(),
 			trace: Ok(()),
+			..Report::not_traced(Reason::Gone, None)
 		},
 		was_cut,
 	);

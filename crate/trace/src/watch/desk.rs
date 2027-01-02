@@ -16,7 +16,6 @@ use crate::watch::pace::Pace;
 use crate::watch::process_state::is_alive;
 use crate::watch::question::Question;
 
-const ENDED_EARLY: &str = "`check` ended it before its end";
 const UNDECIDED: &str = "`check` could not tell where a program it started belongs";
 
 #[derive(Debug)]
@@ -72,8 +71,8 @@ impl Desk {
 			.book
 			.into_inner()
 			.unwrap_or_else(PoisonError::into_inner);
-		if has_ended_early {
-			book.tell_parts(&Unseen::NotFollowed(ENDED_EARLY.to_owned()));
+		if has_ended_early && let Some(known) = book.partition() {
+			known.end_early();
 		}
 		book.into_notes()
 	}
@@ -117,6 +116,12 @@ impl Desk {
 			let _alone = self.gate.write().unwrap_or_else(PoisonError::into_inner);
 			self.known_look_set.forget();
 			self.book().mark(question.found());
+		} else if let Some(flag) = question.process_flag(memory) {
+			let mut book = self.book();
+			book.pass(question.found());
+			if let Some(known) = book.partition() {
+				known.expect_child(question.found().thread, flag);
+			}
 		} else if question.is_error_text() {
 			self.book().pass(question.found());
 		} else {
@@ -176,11 +181,14 @@ impl Desk {
 		line: u64,
 		memory: &mut Memory,
 	) -> NotedCall {
-		let process = self.book().process_behind(question.found().thread);
+		let process = self
+			.book()
+			.partition()
+			.and_then(|known| known.process_behind(question.found().thread));
 		let start = self
 			.cutter
 			.start(question, &finding_list, memory, |thread| {
-				self.book().kin_of(thread)
+				self.book().partition()?.kin_of(thread)
 			})
 			.unwrap_or_else(|Undecided| {
 				self.book()

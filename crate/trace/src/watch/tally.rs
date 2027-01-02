@@ -1,11 +1,15 @@
 use std::collections::BTreeSet;
 
+use crate::watch::halt::Halt;
+
 const LONGEST_GAP: u64 = 1_000_000;
 
 #[derive(Debug, Default)]
 pub(crate) struct Tally {
 	end: Option<u64>,
 	first: Option<u64>,
+	halt: Halt,
+	halted: Option<u64>,
 	is_broken: bool,
 	missing_set: BTreeSet<u64>,
 	next: u64,
@@ -13,6 +17,9 @@ pub(crate) struct Tally {
 
 impl Tally {
 	pub(crate) fn count(&mut self, id: u64) {
+		if self.halt.is_told() {
+			let _: &mut u64 = self.halted.get_or_insert(self.next);
+		}
 		let at = self.place_of(id);
 		if at < self.next {
 			let _: bool = self.missing_set.remove(&at);
@@ -30,15 +37,31 @@ impl Tally {
 	}
 
 	pub(crate) fn is_whole(&self) -> bool {
-		!self.is_broken
-			&& self
-				.end
-				.is_some_and(|end| self.missing_set.range(..end).next().is_none())
+		self.is_whole_before(self.end)
+	}
+
+	fn is_whole_before(&self, last: Option<u64>) -> bool {
+		!self.is_broken && last.is_some_and(|end| self.missing_set.range(..end).next().is_none())
+	}
+
+	pub(crate) fn is_whole_until_the_halt(&self) -> bool {
+		if self.halt.is_told() {
+			self.is_whole_before(self.halted.or(Some(self.next)))
+		} else {
+			self.is_whole()
+		}
 	}
 
 	pub(crate) fn lose(&mut self, id: u64) {
 		let at = self.place_of(id);
 		let _: bool = self.missing_set.insert(at);
+	}
+
+	pub(crate) fn new(halt: Halt) -> Self {
+		Self {
+			halt,
+			..Self::default()
+		}
 	}
 
 	fn place_of(&mut self, id: u64) -> u64 {

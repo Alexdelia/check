@@ -1,14 +1,14 @@
 use std::io::{self, ErrorKind};
 use std::mem;
 
-use launcher::{Architecture, Call, Deed, OpenFlag, Place};
+use launcher::{Architecture, CLONE_FILES, CLONE_PARENT, Call, Deed, OpenFlag, Place, ProcessFlag};
 use listener::{MARK, Notification};
 use rustix::fs::OFlags;
 
 use crate::byte_path::{has_parent_step, is_absolute, joined};
 use crate::part_log::CountWay;
 use crate::unseen::Unseen;
-use crate::watch::caller::{Caller, WORKING_FOLDER, descriptor_of, place_link};
+use crate::watch::caller::{Caller, WORKING_FOLDER, descriptor_of, number, place_link};
 use crate::watch::cut::PartView;
 use crate::watch::door::folder_behind;
 use crate::watch::finding::Finding;
@@ -22,6 +22,7 @@ const CHANGES: OFlags = OFlags::CREATE
 	.union(OFlags::TRUNC)
 	.union(OFlags::WRONLY);
 const READS_NO_FILE: OFlags = OFlags::DIRECTORY.union(OFlags::PATH).union(OFlags::WRONLY);
+const FLAG_LENGTH: usize = 8;
 const OWN_LIST: [&[u8]; 3] = [b"/dev", b"/proc", b"//"];
 
 #[derive(Clone, Copy, Debug)]
@@ -155,6 +156,24 @@ impl Question {
 		let is_same_for_all =
 			!OWN_LIST.iter().any(|own| whole.starts_with(own)) && !has_parent_step(&whole);
 		is_same_for_all.then_some(Look { folder, path, way })
+	}
+
+	pub(crate) fn process_flag(&self, memory: &mut Memory) -> Option<u32> {
+		let Some(Deed::NewProcess(flag)) = self.deed() else {
+			return None;
+		};
+		let mut caller = self.caller(memory, None, false);
+		let bit_set = match flag {
+			ProcessFlag::Argument(at) => caller.argument(at),
+			ProcessFlag::Structure(at) => {
+				let address = caller.argument(at);
+				caller.byte_list(address, FLAG_LENGTH).map_or_else(
+					|_| u64::from(CLONE_FILES | CLONE_PARENT),
+					|text| number(&text),
+				)
+			}
+		};
+		u32::try_from(bit_set & u64::from(u32::MAX)).ok()
 	}
 
 	pub(crate) fn program(&self, memory: &mut Memory) -> io::Result<Program> {

@@ -150,6 +150,32 @@ static void start_what_is_no_program(void) {
 	look("a");
 }
 
+static void fail_to_start(const char *way) {
+	char *argument_list[] = {"./bad", "#bad", NULL};
+	int is_forked = !strcmp(way, "bad in a child");
+	look("b");
+	pid_t child = is_forked ? fork() : !strcmp(way, "bad in a vfork") ? vfork() : 0;
+	if (child == 0) {
+		execve("./bad", argument_list, environ);
+		_exit(0);
+	}
+	await_all();
+	look("a");
+}
+
+static void *start_and_end(void *nothing) {
+	char *argument_list[] = {"./bad", "#bad", NULL};
+	execve("./bad", argument_list, environ);
+	return nothing;
+}
+
+static void fail_to_start_in_a_thread(void) {
+	pthread_t other;
+	require(pthread_create(&other, NULL, start_and_end, NULL) == 0, "pthread_create");
+	pthread_join(other, NULL);
+	look("a");
+}
+
 static void *remove_file(void *name) {
 	require(unlink(name) == 0, name);
 	return NULL;
@@ -194,6 +220,10 @@ int main(int count, char **argument_list) {
 		rest();
 	} else if (!strcmp(way, "bad")) {
 		start_what_is_no_program();
+	} else if (!strcmp(way, "bad in a thread")) {
+		fail_to_start_in_a_thread();
+	} else if (!strncmp(way, "bad ", 4)) {
+		fail_to_start(way);
 	} else {
 		change_in_short_lives(number, !strcmp(way, "thread"));
 	}

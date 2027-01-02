@@ -67,7 +67,7 @@ fn only_a_mark_adds_a_call_and_only_for_the_error_text() {
 }
 
 #[test]
-fn only_a_divided_command_tells_who_adopts_orphans() {
+fn only_a_divided_command_tells_who_adopts_orphans_and_what_a_child_shares() {
 	let usual = rule_list(Extent::Usual);
 	let changed_list: Vec<(u32, Condition)> = rule_list(Extent::Divided)
 		.into_iter()
@@ -77,8 +77,16 @@ fn only_a_divided_command_tells_who_adopts_orphans() {
 		argument: 0,
 		value_list: [22, 36],
 	};
-	assert_eq!(changed_list, [(157, expected)]);
-	assert_eq!(rule_list(Extent::Divided).len(), usual.len());
+	let shares = Condition::WhenAnyBit {
+		argument: 0,
+		unless: 0x0001_0000,
+		wanted: 0x8400,
+	};
+	assert_eq!(
+		changed_list,
+		[(157, expected), (56, shares), (435, Condition::Always)]
+	);
+	assert_eq!(rule_list(Extent::Divided).len(), usual.len() + 2);
 }
 
 #[test]

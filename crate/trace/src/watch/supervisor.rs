@@ -16,6 +16,7 @@ use crate::watch::bell::Bell;
 use crate::watch::cut::{Cut, Division};
 use crate::watch::ending::Ending;
 use crate::watch::guard_post::GuardPost;
+use crate::watch::halt::Halt;
 use crate::watch::journal::Journal;
 use crate::watch::session_set::SessionSet;
 use crate::watch::supervised::Supervised;
@@ -65,11 +66,13 @@ impl Supervisor {
 		let unit = self.next_unit.fetch_add(1, Ordering::Relaxed);
 		let (sender, receiver) = channel();
 		let ending = Ending::default();
+		let halt = Halt::default();
 		let session_set = SessionSet::guarded_by(Arc::clone(&self.room.guard_post));
 		let extent = division.extent();
 		let expected = Expected {
 			division,
 			ending: ending.clone(),
+			halt: halt.clone(),
 			journal: journal.clone(),
 			sender,
 			session_set: session_set.clone(),
@@ -83,6 +86,7 @@ impl Supervisor {
 		Supervised::new(
 			Arc::clone(&self.room.bell),
 			ending,
+			halt,
 			receiver,
 			session_set,
 			unit,

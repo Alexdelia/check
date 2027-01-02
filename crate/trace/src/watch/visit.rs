@@ -14,6 +14,7 @@ use crate::watch::cutter::Cutter;
 use crate::watch::desk::Desk;
 use crate::watch::ending::Ending;
 use crate::watch::guard_post::GuardPost;
+use crate::watch::halt::Halt;
 use crate::watch::journal::Journal;
 use crate::watch::memory::Memory;
 use crate::watch::report::Report;
@@ -29,6 +30,7 @@ const PAUSE: Timespec = Timespec {
 pub(crate) struct Expected {
 	pub division: Division,
 	pub ending: Ending,
+	pub halt: Halt,
 	pub journal: Journal,
 	pub sender: Sender<Tidings>,
 	pub session_set: SessionSet,
@@ -153,6 +155,7 @@ impl Visit<'_> {
 			number,
 			self.hello.is_restricted,
 			division,
+			self.expected.halt.clone(),
 			self.expected.journal.clone(),
 			self.expected.session_set.clone(),
 		);
@@ -166,6 +169,7 @@ impl Visit<'_> {
 		let not_started = self.not_started();
 		self.tell(Tidings::Report(Box::new(Report {
 			after_mark: notes.after_mark,
+			at_work_list: notes.at_work_list,
 			call_count: notes.call_count,
 			changed_list: notes.changed_list,
 			ended_list: notes.ended_list,

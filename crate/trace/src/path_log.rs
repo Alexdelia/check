@@ -105,11 +105,15 @@ impl PathLog {
 	}
 
 	pub(crate) fn own_child_list(&self, folder: &[u8]) -> Vec<Vec<u8>> {
-		self.use_map.own_child_list(&self.name(folder.to_vec()))
+		self.use_map.own_child_list(&self.place(folder.to_vec()))
+	}
+
+	fn place(&self, path: Vec<u8>) -> Vec<u8> {
+		self.link_way(path, false).end
 	}
 
 	pub(crate) fn remove(&mut self, path: Vec<u8>, line: u64) {
-		let name = self.name(path);
+		let name = self.place(path);
 		self.own_link_map.forget(&name);
 		self.leave(name, line);
 	}
@@ -122,8 +126,8 @@ impl PathLog {
 		line: u64,
 		child_list: &[Vec<u8>],
 	) {
-		let from = self.name(source);
-		let to = self.name(target);
+		let from = self.place(source);
+		let to = self.place(target);
 		for child in child_list {
 			self.arrive(joined(&to, child), line);
 		}
@@ -139,7 +143,7 @@ impl PathLog {
 	}
 
 	pub(crate) fn symlink(&mut self, path: Vec<u8>, target: Vec<u8>, line: u64) {
-		let name = self.name(path);
+		let name = self.place(path);
 		self.own_link_map.add(name.clone(), target);
 		self.appear(name, line);
 	}

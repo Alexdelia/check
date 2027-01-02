@@ -7,6 +7,7 @@ mod command_line;
 #[cfg(test)]
 mod command_line_test;
 mod deed;
+mod division_call;
 mod extent;
 mod file_limit;
 mod filtered;
@@ -49,7 +50,10 @@ mod witness;
 pub use architecture::Architecture;
 pub use call::Call;
 pub use command_line::{LAUNCHER, launcher_argument_list};
-pub use deed::{Deed, OpenFlag, PR_SET_CHILD_SUBREAPER, Post};
+pub use deed::{
+	CLONE_FILES, CLONE_PARENT, CLONE_THREAD, Deed, OpenFlag, PR_SET_CHILD_SUBREAPER, Post,
+	ProcessFlag,
+};
 pub use extent::Extent;
 pub use file_limit::FileLimit;
 pub use known_session::KnownSession;

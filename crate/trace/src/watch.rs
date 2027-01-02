@@ -10,9 +10,10 @@ mod caller;
 mod change_deed;
 mod changed;
 mod child_list;
+#[cfg(test)]
+mod child_list_test;
 mod cut;
 mod cutter;
-mod descriptor_table;
 mod desk;
 mod document_trial;
 mod door;
@@ -30,6 +31,7 @@ mod family;
 mod filter_deed;
 mod finding;
 mod guard_post;
+mod halt;
 mod handed_over;
 #[cfg(test)]
 mod handed_over_test;
@@ -39,6 +41,7 @@ mod kinship;
 mod known_look;
 #[cfg(test)]
 mod known_look_test;
+mod known_thread;
 mod landing;
 mod left;
 #[cfg(test)]
@@ -47,6 +50,7 @@ mod link_view;
 mod listening;
 #[cfg(test)]
 mod listening_test;
+mod living_set;
 mod look_deed;
 #[cfg(test)]
 mod look_deed_test;
@@ -116,11 +120,13 @@ mod underway_test;
 mod visit;
 mod wake;
 mod watcher;
+mod work_end;
 
 pub use changed::Changed;
 pub use cut::Cut;
 pub use ended::Ended;
 pub use ending::Ending;
+pub use halt::Halt;
 pub use journal::Journal;
 pub use report::Report;
 pub use start_rule::{ProgramStart, StartRule};

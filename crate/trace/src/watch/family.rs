@@ -3,21 +3,22 @@ use std::sync::Arc;
 
 use crate::action::Action;
 use crate::first_use::FirstUse;
-use crate::part::Part;
 use crate::part_log::PartLog;
 use crate::path_use::Moment;
 use crate::watch::document_trial::DocumentTrial;
 use crate::watch::finding::Finding;
+use crate::watch::halt::Halt;
 use crate::watch::kinship::Kinship;
 use crate::watch::noted_call::Start;
 use crate::watch::part_arena::{PartArena, PartId};
 use crate::watch::part_call::PartCall;
-use crate::watch::part_list::part_list;
+use crate::watch::part_list::{PartedRun, parted_run};
 use crate::watch::start_trial::StartTrial;
 
 #[derive(Debug)]
 pub(crate) struct Family {
 	arena: PartArena,
+	halt: Halt,
 	kinship: Kinship,
 }
 
@@ -28,8 +29,7 @@ impl Family {
 			return vec![before];
 		};
 		let earlier = Arc::clone(&known.program);
-		let next = started
-			.is_apart
+		let next = (started.is_apart && !self.has_halted())
 			.then(|| self.arena.add_start(before, process, Arc::clone(&program)));
 		if next.is_none() {
 			self.arena.tell_program(before, process, &program);
@@ -45,6 +45,10 @@ impl Family {
 		iter::once(before).chain(next).collect()
 	}
 
+	pub(crate) fn command_ended(&mut self) {
+		self.kinship.command_ended();
+	}
+
 	pub(crate) fn divided(&mut self, process: u32) -> Option<DocumentTrial> {
 		let before = self.kinship.of(process)?.part;
 		let next = self.arena.add_after(before);
@@ -54,6 +58,16 @@ impl Family {
 			next,
 			process,
 		})
+	}
+
+	pub(crate) fn expect_child(&mut self, thread: u32, flag: u32) {
+		if let Some(process) = self.process_behind(thread) {
+			self.kinship.expect_child(process, flag, &mut self.arena);
+		}
+	}
+
+	pub(crate) fn has_halted(&self) -> bool {
+		self.halt.is_told()
 	}
 
 	pub(crate) fn home_of(&mut self, process: u32, call: &mut PartCall) -> Vec<PartId> {
@@ -78,8 +92,9 @@ impl Family {
 		}
 	}
 
-	pub(crate) fn into_part_list(self) -> Vec<Part> {
-		part_list(self.arena, &self.kinship.into_trail())
+	pub(crate) fn into_parted_run(mut self) -> PartedRun {
+		let trail = self.kinship.into_trail(&mut self.arena);
+		parted_run(self.arena, &trail)
 	}
 
 	pub(crate) fn kin_of(&mut self, thread: u32) -> Option<(u32, u32)> {
@@ -97,10 +112,11 @@ impl Family {
 		Some(process)
 	}
 
-	pub(crate) fn new(command: u32, decides_later: bool) -> Self {
+	pub(crate) fn new(command: u32, decides_later: bool, halt: Halt) -> Self {
 		Self {
 			arena: PartArena::new(command),
-			kinship: Kinship::new(command, decides_later),
+			halt: halt.clone(),
+			kinship: Kinship::new(command, decides_later, halt),
 		}
 	}
 

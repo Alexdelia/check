@@ -1,35 +1,43 @@
 use std::collections::BTreeMap;
+use std::mem;
+use std::path::PathBuf;
 use std::process;
 use std::sync::Arc;
 
-use launcher::ProcessRow;
-use rustix::fs::{AtFlags, CWD, StatxFlags, statx};
+use launcher::{CLONE_FILES, CLONE_PARENT, CLONE_THREAD, ProcessRow};
 
+use crate::unseen::Unseen;
 use crate::watch::child_list::child_list;
-use crate::watch::descriptor_table::have_the_same_descriptors;
+use crate::watch::halt::Halt;
 use crate::watch::image_trail::{Image, ImageTrail};
+use crate::watch::known_thread::{KnownThread, ThreadInode};
 use crate::watch::part_arena::{PartArena, PartId};
 use crate::watch::process_kin::ProcessKin;
 use crate::watch::program::Program;
 use crate::watch::start_seed::start_seed;
 use crate::watch::start_trial::{StartOutcome, StartTrial};
 use crate::watch::thread_status::{is_first_of_a_namespace, process_of};
+use crate::watch::work_end::WorkEnd;
 
 const LONGEST_LINE: usize = 64;
 const MOST_LOOKS: usize = 8;
+const UNKNOWN_CHILDREN: &str = "the system does not tell which processes it started";
 
 #[derive(Debug)]
 pub(crate) struct Kinship {
 	decides_later: bool,
+	gives_descriptors: bool,
+	known_thread: KnownThread,
 	process_map: BTreeMap<u32, ProcessKin>,
-	thread_map: BTreeMap<u32, Seen>,
 	trail: ImageTrail,
+	work_end: WorkEnd,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct Seen {
-	inode: u64,
-	process: u32,
+#[derive(Clone, Debug)]
+struct Starter {
+	gives_descriptors: bool,
+	part: PartId,
+	program: Arc<Program>,
 }
 
 impl Kinship {
@@ -40,6 +48,17 @@ impl Kinship {
 			arena.take_back_start(known.part, number, &other);
 			arena.doubt_start(known.part, known.start_trial.as_ref());
 		}
+	}
+
+	pub(crate) fn command_ended(&mut self) {
+		self.work_end.command_ended();
+	}
+
+	fn conclude(&self, number: u32, known: &ProcessKin, arena: &mut PartArena) {
+		if let Some(trial) = &known.start_trial {
+			arena.take_back_start(known.part, number, trial);
+		}
+		arena.tell_last(&self.work_end.last_part(number, known));
 	}
 
 	pub(crate) fn enter(&mut self, number: u32, part: PartId) {
@@ -62,7 +81,28 @@ impl Kinship {
 		}
 	}
 
-	pub(crate) fn into_trail(self) -> ImageTrail {
+	pub(crate) fn expect_child(&mut self, starter: u32, flag: u32, arena: &mut PartArena) {
+		if flag & CLONE_THREAD != 0 {
+			return;
+		}
+		if flag & CLONE_FILES != 0
+			&& let Some(known) = self.process_map.get_mut(&starter)
+		{
+			known.gives_descriptors = true;
+			known.shares_descriptors = true;
+			self.gives_descriptors = true;
+		}
+		if flag & CLONE_PARENT != 0
+			&& let Some(row) = ProcessRow::of(starter)
+		{
+			self.let_adopt(row.parent, arena);
+		}
+	}
+
+	pub(crate) fn into_trail(mut self, arena: &mut PartArena) -> ImageTrail {
+		for (number, known) in mem::take(&mut self.process_map) {
+			self.conclude(number, &known, arena);
+		}
 		self.trail
 	}
 
@@ -70,6 +110,16 @@ impl Kinship {
 		self.process_map
 			.get(&row.number)
 			.is_some_and(|known| known.start == row.start)
+	}
+
+	fn let_adopt(&mut self, parent: u32, arena: &mut PartArena) {
+		if is_outside(parent) || self.meet(parent, arena, 0).is_none() {
+			return;
+		}
+		self.meet_children(parent, arena);
+		if let Some(known) = self.process_map.get_mut(&parent) {
+			known.adopts_orphans = Some(true);
+		}
 	}
 
 	fn meet(&mut self, number: u32, arena: &mut PartArena, depth: usize) -> Option<()> {
@@ -88,25 +138,33 @@ impl Kinship {
 			}
 			starter = None;
 		}
-		let shares_descriptors =
-			starter.is_some() && self.shares_descriptors_with(row.parent, number);
+		let shares_descriptors = starter
+			.as_ref()
+			.map_or(self.gives_descriptors, |known| known.gives_descriptors);
 		let (part, program) = self.place(&row, starter, arena);
 		self.trail.add(Image::of(&row), part, &program);
 		let kin = ProcessKin {
 			shares_descriptors,
 			..ProcessKin::new(Some(&row), part, program)
 		};
-		drop(self.process_map.insert(number, kin));
+		if let Some(former) = self.process_map.insert(number, kin) {
+			self.conclude(number, &former, arena);
+		}
 		Some(())
 	}
 
 	pub(crate) fn meet_children(&mut self, process: u32, arena: &mut PartArena) {
-		for child in child_list(process) {
+		let thread_folder = PathBuf::from(format!("/proc/{process}/task"));
+		let Ok(child_set) = child_list(&thread_folder) else {
+			let unseen = Unseen::NotFollowed(UNKNOWN_CHILDREN.to_owned());
+			return arena.everybody.unseen(unseen);
+		};
+		for child in child_set {
 			let _: Option<()> = self.meet(child, arena, 0);
 		}
 	}
 
-	pub(crate) fn new(command: u32, decides_later: bool) -> Self {
+	pub(crate) fn new(command: u32, decides_later: bool, halt: Halt) -> Self {
 		let first = ProcessKin::new(
 			ProcessRow::of(command).as_ref(),
 			PartId::OF_THE_COMMAND,
@@ -114,9 +172,11 @@ impl Kinship {
 		);
 		Self {
 			decides_later,
+			gives_descriptors: false,
+			known_thread: KnownThread::default(),
 			process_map: BTreeMap::from([(command, first)]),
-			thread_map: BTreeMap::new(),
 			trail: ImageTrail::default(),
+			work_end: WorkEnd::new(command, halt),
 		}
 	}
 
@@ -127,11 +187,12 @@ impl Kinship {
 	fn place(
 		&mut self,
 		row: &ProcessRow,
-		starter: Option<(PartId, Arc<Program>)>,
+		starter: Option<Starter>,
 		arena: &mut PartArena,
 	) -> (PartId, Arc<Program>) {
 		let image = Image::of(row);
-		if let Some((above, program)) = starter {
+		if let Some(known) = starter {
+			let (above, program) = (known.part, known.program);
 			self.trail.add(image, above, &program);
 			let part = if self.decides_later {
 				arena.add_child(above, row.number, Arc::clone(&program))
@@ -147,10 +208,9 @@ impl Kinship {
 	}
 
 	pub(crate) fn process_behind(&mut self, thread: u32, arena: &mut PartArena) -> Option<u32> {
-		let inode = inode_of(thread);
-		let seen = self.thread_map.get(&thread).copied();
-		let process = match seen.filter(|known| inode.is_none_or(|now| now == known.inode)) {
-			Some(known) => known.process,
+		let inode = ThreadInode::of(thread);
+		let process = match self.known_thread.process(thread, inode) {
+			Some(known) => known,
 			None => self.process_met(thread, inode, arena)?,
 		};
 		self.settle_start(process, Some(thread), arena);
@@ -160,18 +220,12 @@ impl Kinship {
 	fn process_met(
 		&mut self,
 		thread: u32,
-		inode: Option<u64>,
+		inode: ThreadInode,
 		arena: &mut PartArena,
 	) -> Option<u32> {
 		let process = process_of(thread);
 		self.meet(process, arena, 0)?;
-		if let Some(known) = inode {
-			let seen = Seen {
-				inode: known,
-				process,
-			};
-			let _: Option<Seen> = self.thread_map.insert(thread, seen);
-		}
+		self.known_thread.keep(thread, inode, process);
 		Some(process)
 	}
 
@@ -199,14 +253,6 @@ impl Kinship {
 		}
 	}
 
-	fn shares_descriptors_with(&mut self, parent: u32, child: u32) -> bool {
-		let is_shared = have_the_same_descriptors(parent, child);
-		if is_shared && let Some(known) = self.process_map.get_mut(&parent) {
-			known.shares_descriptors = true;
-		}
-		is_shared
-	}
-
 	fn start(&mut self, number: u32, image: Image) {
 		let Some(known) = self.process_map.get_mut(&number) else {
 			return;
@@ -216,6 +262,7 @@ impl Kinship {
 		};
 		known.image = Some(image);
 		known.program = trial.program;
+		known.gives_descriptors = false;
 		known.shares_descriptors = false;
 		let part = trial.next.unwrap_or(known.part);
 		if trial.next.is_some() {
@@ -225,13 +272,8 @@ impl Kinship {
 		}
 	}
 
-	fn starter(
-		&mut self,
-		parent: u32,
-		arena: &mut PartArena,
-		depth: usize,
-	) -> Option<(PartId, Arc<Program>)> {
-		if parent <= 1 || parent == process::id() || depth >= LONGEST_LINE {
+	fn starter(&mut self, parent: u32, arena: &mut PartArena, depth: usize) -> Option<Starter> {
+		if is_outside(parent) || depth >= LONGEST_LINE {
 			return None;
 		}
 		self.meet(parent, arena, depth.saturating_add(1))?;
@@ -240,13 +282,14 @@ impl Kinship {
 		let adopts_orphans = known
 			.adopts_orphans
 			.get_or_insert_with(|| is_first_of_a_namespace(parent));
-		(!*adopts_orphans).then(|| (known.part, Arc::clone(&known.program)))
+		(!*adopts_orphans).then(|| Starter {
+			gives_descriptors: known.gives_descriptors,
+			part: known.part,
+			program: Arc::clone(&known.program),
+		})
 	}
 }
 
-fn inode_of(number: u32) -> Option<u64> {
-	let name = format!("/proc/{number}");
-	statx(CWD, name, AtFlags::empty(), StatxFlags::INO)
-		.ok()
-		.map(|found| found.stx_ino)
+fn is_outside(process: u32) -> bool {
+	process <= 1 || process == process::id()
 }

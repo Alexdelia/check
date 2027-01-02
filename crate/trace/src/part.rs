@@ -16,6 +16,7 @@ pub struct LookCount {
 pub struct Part {
 	pub argument_list: Vec<OsString>,
 	pub directory: PathBuf,
+	pub is_open: bool,
 	pub look_map: BTreeMap<PathBuf, LookCount>,
 	pub number: usize,
 	pub parent: Option<(u32, usize)>,
@@ -60,6 +61,10 @@ impl Part {
 				count.add(other);
 				count
 			})
+	}
+
+	pub(crate) const fn name(&self) -> (u32, usize) {
+		(self.process, self.number)
 	}
 
 	#[must_use]

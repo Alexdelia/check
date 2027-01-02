@@ -15,7 +15,6 @@ use crate::check_job::JOB_VARIABLE;
 use crate::check_run::CheckRun;
 use crate::interpreter::LostInterpreter;
 use crate::lane_run::LaneRun;
-use crate::part_end::part_list_after;
 use crate::program_path::{ProgramFound, ProgramSearch};
 use crate::slot_holding::SlotHolding;
 use crate::step_end::end_text;
@@ -182,11 +181,10 @@ impl TracedStep for StepLane<'_> {
 			}
 			let run = LaneRun::new(self, Some(cut));
 			let end = run.ended(step.step).await;
-			let part_list = part_list_after(run.part_list.into_inner(), &end);
 			PartedEnd {
 				changed_list: run.changed_list.into_inner(),
 				end,
-				part_list,
+				part_list: run.part_list.into_inner(),
 			}
 		})
 	}

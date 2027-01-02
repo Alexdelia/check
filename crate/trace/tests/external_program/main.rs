@@ -1,6 +1,8 @@
 #[cfg(test)]
 mod attack;
 #[cfg(test)]
+mod clone_cut;
+#[cfg(test)]
 mod closed_door;
 #[cfg(test)]
 mod disk_state;
@@ -29,7 +31,11 @@ mod other_view;
 #[cfg(test)]
 mod outside_writer;
 #[cfg(test)]
+mod own_link_change;
+#[cfg(test)]
 mod own_link_cut;
+#[cfg(test)]
+mod own_link_random;
 #[cfg(test)]
 mod part_model;
 #[cfg(test)]
@@ -58,6 +64,8 @@ mod same_as_strace;
 mod start_cut;
 #[cfg(test)]
 mod started_script;
+#[cfg(test)]
+mod stop_cut;
 #[cfg(test)]
 mod stopped_half_way;
 #[cfg(test)]

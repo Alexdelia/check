@@ -6,6 +6,7 @@ use launcher::Reason;
 
 use crate::watch::bell::Bell;
 use crate::watch::ending::Ending;
+use crate::watch::halt::Halt;
 use crate::watch::report::Report;
 use crate::watch::session_set::SessionSet;
 use crate::watch::visit::Tidings;
@@ -14,6 +15,7 @@ use crate::watch::visit::Tidings;
 pub struct Supervised {
 	bell: Arc<Bell>,
 	ending: Ending,
+	halt: Halt,
 	is_seen: bool,
 	receiver: Receiver<Tidings>,
 	report: Option<Report>,
@@ -26,6 +28,11 @@ impl Supervised {
 	#[must_use]
 	pub fn ending(&self) -> Ending {
 		self.ending.clone()
+	}
+
+	#[must_use]
+	pub fn halt(&self) -> Halt {
+		self.halt.clone()
 	}
 
 	#[must_use]
@@ -51,6 +58,7 @@ impl Supervised {
 	pub(crate) const fn new(
 		bell: Arc<Bell>,
 		ending: Ending,
+		halt: Halt,
 		receiver: Receiver<Tidings>,
 		session_set: SessionSet,
 		unit: u64,
@@ -59,6 +67,7 @@ impl Supervised {
 		Self {
 			bell,
 			ending,
+			halt,
 			is_seen: false,
 			receiver,
 			report: None,

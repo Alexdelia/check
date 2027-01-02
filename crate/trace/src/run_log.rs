@@ -46,10 +46,10 @@ impl RunLog {
 		let target = action.target;
 		match action.kind {
 			ActionKind::Bind => {
-				self.name_socket(true, path.clone());
+				self.name_socket(true, self.link_way(path.clone(), true).end);
 				self.path_log.bind(path, line);
 			}
-			ActionKind::Connect => self.name_socket(false, path),
+			ActionKind::Connect => self.name_socket(false, self.link_way(path, true).end),
 			ActionKind::Note(moment, follows) => {
 				self.path_log.note(path, moment, follows, line);
 			}

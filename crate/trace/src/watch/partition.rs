@@ -1,7 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 
-use crate::part::Part;
 use crate::part_log::PartLog;
 use crate::trace_text::Trace;
 use crate::unseen::Unseen;
@@ -10,11 +9,14 @@ use crate::watch::document_trial::DocumentTrial;
 use crate::watch::doubt::{DoubtList, Settled};
 use crate::watch::family::Family;
 use crate::watch::finding::Finding;
+use crate::watch::halt::Halt;
 use crate::watch::look_memo::LookMemo;
 use crate::watch::part_arena::PartId;
 use crate::watch::part_call::{PartCall, write_what_was_done};
+use crate::watch::part_list::PartedRun;
 use crate::watch::process_state::{is_alive, may_be_under_way};
 
+const ENDED_EARLY: &str = "`check` ended it before its end";
 const FEW: usize = 64;
 
 #[derive(Debug)]
@@ -36,6 +38,12 @@ pub(crate) struct Home {
 }
 
 impl Partition {
+	pub(crate) fn command_ended(&mut self) {
+		if let Some(family) = &mut self.family {
+			family.command_ended();
+		}
+	}
+
 	pub(crate) fn conclude_document(&mut self, settled: &mut Settled) {
 		let trial = self.document_trial_map.remove(&settled.thread);
 		if let Some(known) = trial.filter(|_| settled.has_failed)
@@ -50,6 +58,9 @@ impl Partition {
 		let Some(family) = &mut self.family else {
 			return Home::default();
 		};
+		if family.has_halted() {
+			return Home::default();
+		}
 		let Some(trial) = family.divided(process) else {
 			return Home::default();
 		};
@@ -91,13 +102,25 @@ impl Partition {
 		}
 	}
 
-	pub(crate) fn into_list(mut self) -> (Option<Trace>, Vec<Part>) {
+	pub(crate) fn end_early(&mut self) {
+		if !self.family.as_ref().is_some_and(Family::has_halted) {
+			self.tell_everybody(&Unseen::NotFollowed(ENDED_EARLY.to_owned()));
+		}
+	}
+
+	pub(crate) fn expect_child(&mut self, thread: u32, flag: u32) {
+		if let Some(family) = &mut self.family {
+			family.expect_child(thread, flag);
+		}
+	}
+
+	pub(crate) fn into_list(mut self) -> (Option<Trace>, PartedRun) {
 		if let Some(family) = &mut self.family {
 			self.look_memo.tell(family);
 		}
 		let after_mark = self.after_mark.map(|log| log.into_trace().0);
-		let part_list = self.family.map_or_default(Family::into_part_list);
-		(after_mark, part_list)
+		let parted_run = self.family.map_or_default(Family::into_parted_run);
+		(after_mark, parted_run)
 	}
 
 	fn keep_last(&mut self, process: u32, call: PartCall) {
@@ -138,14 +161,14 @@ impl Partition {
 		self.after_mark = Some(log);
 	}
 
-	pub(crate) fn new(command: u32, division: &Division) -> Option<Self> {
+	pub(crate) fn new(command: u32, division: &Division, halt: &Halt) -> Option<Self> {
 		division.is_any().then(|| Self {
 			after_mark: None,
 			document_trial_map: BTreeMap::new(),
 			family: division
 				.cut
 				.as_ref()
-				.map(|cut| Family::new(command, cut.document_folder.is_some())),
+				.map(|cut| Family::new(command, cut.document_folder.is_some(), halt.clone())),
 			known_count: 0,
 			last_call_map: BTreeMap::new(),
 			lasting_set: BTreeSet::new(),

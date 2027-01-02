@@ -1,6 +1,6 @@
 use libc::{
-	BPF_ABS, BPF_JA, BPF_JEQ, BPF_JGE, BPF_JMP, BPF_K, BPF_LD, BPF_RET, BPF_W, SECCOMP_RET_ALLOW,
-	SECCOMP_RET_USER_NOTIF, sock_filter,
+	BPF_ABS, BPF_JA, BPF_JEQ, BPF_JGE, BPF_JMP, BPF_JSET, BPF_K, BPF_LD, BPF_RET, BPF_W,
+	SECCOMP_RET_ALLOW, SECCOMP_RET_USER_NOTIF, sock_filter,
 };
 
 use crate::filter::{Condition, MARK, Machine, Rule, code};
@@ -24,6 +24,7 @@ fn answer(code_list: &[sock_filter], data: &[u32]) -> (u32, usize) {
 			}
 			code if code == BPF_JMP | BPF_JEQ | BPF_K => jump(held == step.k),
 			code if code == BPF_JMP | BPF_JGE | BPF_K => jump(held >= step.k),
+			code if code == BPF_JMP | BPF_JSET | BPF_K => jump(held & step.k != 0),
 			code if code == BPF_JMP | BPF_JA => usize::try_from(step.k).unwrap(),
 			code if code == BPF_RET | BPF_K => return (step.k, step_count),
 			code => panic!("unknown code {code}"),
@@ -74,6 +75,11 @@ fn machine_list() -> [Machine; 2] {
 		argument: 1,
 		value_list: [22, 36],
 	};
+	let bit = Condition::WhenAnyBit {
+		argument: 0,
+		unless: 0b1000,
+		wanted: 0b0110,
+	};
 	let own_list = [
 		(3, Condition::Always),
 		(4, Condition::UnlessNull { argument: 1 }),
@@ -81,6 +87,7 @@ fn machine_list() -> [Machine; 2] {
 		(6, unless),
 		(7, either),
 		(9, Condition::Always),
+		(10, bit),
 	];
 	[
 		machine(ONE, &own_list),
@@ -115,6 +122,24 @@ fn value_of_an_argument_decides() {
 	assert!(is_told(ONE, 6, [0, 0, 8, 0, 0, 0]));
 	for (value, expected) in [(0, false), (22, true), (23, false), (36, true)] {
 		assert_eq!(is_told(ONE, 7, [0, value, 0, 0, 0, 0]), expected, "{value}");
+	}
+}
+
+#[test]
+fn bit_of_an_argument_decides() {
+	for (value, expected) in [
+		(0b0001, false),
+		(0b0010, true),
+		(0b0101, true),
+		(0b1000, false),
+		(0b1110, false),
+		(0b0010 << 32_u32, false),
+	] {
+		assert_eq!(
+			is_told(ONE, 10, [value, 0, 0, 0, 0, 0]),
+			expected,
+			"{value:b}"
+		);
 	}
 }
 

@@ -70,6 +70,9 @@ mod part;
 mod part_log;
 #[cfg(test)]
 mod part_test;
+mod parted_end;
+#[cfg(test)]
+mod parted_end_test;
 mod path_log;
 mod path_use;
 mod place;
@@ -155,6 +158,7 @@ pub use environment_part::EnvironmentPart;
 pub use launcher::{Reason, probe};
 pub use listing::listing_hash;
 pub use part::{LookCount, Part, Share};
+pub use parted_end::PartedEnd;
 pub use place::Place;
 pub use project_root::ProjectRoot;
 pub use recorded_input::RecordedInput;
@@ -163,11 +167,11 @@ pub use repository::is_repository_place;
 pub use role::Role;
 pub use stamp_table::StampTable;
 pub use trace_text::Trace;
-pub use traced_step::{PartStep, PartedEnd, TracedStep};
+pub use traced_step::{PartStep, TracedStep};
 pub use tracer::tracer_argument_list;
 pub use unseen::Unseen;
 pub use used_path::{UsedPath, used_list};
 pub use watch::{
-	Changed, Cut, Ended, Ending, Journal, KEPT_FILE_COUNT, ProgramStart, Report, StartRule,
+	Changed, Cut, Ended, Ending, Halt, Journal, KEPT_FILE_COUNT, ProgramStart, Report, StartRule,
 	Supervised, Supervisor,
 };

@@ -12,6 +12,7 @@ use crate::watch::doubt::{DoubtList, Settled};
 use crate::watch::effect::Effect;
 use crate::watch::ended::{Ended, ended};
 use crate::watch::finding::Finding;
+use crate::watch::halt::Halt;
 use crate::watch::journal::{Journal, Page};
 use crate::watch::left::Household;
 use crate::watch::link_view::{action_seen_through, seen_through};
@@ -44,6 +45,7 @@ pub(crate) struct Book {
 #[derive(Debug)]
 pub(crate) struct Notes {
 	pub after_mark: Option<Trace>,
+	pub at_work_list: Vec<(u32, usize)>,
 	pub call_count: u64,
 	pub changed_list: Vec<Changed>,
 	pub ended_list: Vec<Ended>,
@@ -121,26 +123,25 @@ impl Book {
 		self.close_every_doubt();
 		if !self.tally.is_whole() {
 			self.changed_list.push(Changed::Signal);
+		}
+		if !self.tally.is_whole_until_the_halt() {
 			self.tell_parts(&Unseen::NotFollowed(LOST_CALL.to_owned()));
 		}
-		let (after_mark, part_list) = self
+		let (after_mark, parted_run) = self
 			.partition
 			.map_or_else(Default::default, Partition::into_list);
 		Notes {
 			after_mark,
+			at_work_list: parted_run.at_work_list,
 			call_count: self.call_count,
 			changed_list: self.changed_list,
 			ended_list: self.ended_list,
-			part_list,
+			part_list: parted_run.part_list,
 		}
 	}
 
 	pub(crate) const fn is_lost(&self) -> bool {
 		self.is_lost
-	}
-
-	pub(crate) fn kin_of(&mut self, thread: u32) -> Option<(u32, u32)> {
-		self.partition.as_mut()?.kin_of(thread)
 	}
 
 	pub(crate) fn line_alone(&mut self, found: &Notification) -> u64 {
@@ -170,7 +171,7 @@ impl Book {
 		if let (Some(known), Some(finding_list)) = (&mut self.partition, seen_list) {
 			let process = known.process_behind(found.thread);
 			let call = PartCall {
-				finding_list: seen_through(finding_list, &self.journal.page().run_log),
+				finding_list: seen_through(finding_list, &mut self.journal.page().run_log),
 				is_repeated: true,
 				line,
 				one: Underway::of(found),
@@ -211,6 +212,7 @@ impl Book {
 		command: u32,
 		is_restricted: bool,
 		division: &Division,
+		halt: Halt,
 		journal: Journal,
 		session_set: SessionSet,
 	) -> Self {
@@ -223,8 +225,8 @@ impl Book {
 			is_lost: false,
 			is_restricted,
 			journal,
-			partition: Partition::new(command, division),
-			tally: Tally::default(),
+			partition: Partition::new(command, division, &halt),
+			tally: Tally::new(halt),
 			underway_map: UnderwayMap::default(),
 		}
 	}
@@ -240,7 +242,7 @@ impl Book {
 		let home = self
 			.partition
 			.as_mut()
-			.map(|known| known.note(PartCall::of(&call, &page.run_log), &self.doubt_list));
+			.map(|known| known.note(PartCall::of(&call, &mut page.run_log), &self.doubt_list));
 		for finding in call.finding_list {
 			self.apply(finding, call.one, call.line, &mut page);
 		}
@@ -248,6 +250,10 @@ impl Book {
 			self.doubt_list
 				.count_for(&known.shared_by, &known.part_list);
 		}
+	}
+
+	pub(crate) const fn partition(&mut self) -> Option<&mut Partition> {
+		self.partition.as_mut()
 	}
 
 	pub(crate) fn pass(&mut self, found: &Notification) {
@@ -260,10 +266,6 @@ impl Book {
 		}
 	}
 
-	pub(crate) fn process_behind(&mut self, thread: u32) -> Option<u32> {
-		self.partition.as_mut()?.process_behind(thread)
-	}
-
 	fn settle(&mut self, settled_list: Vec<Settled>) {
 		let mut page = self.journal.page();
 		for mut settled in settled_list {
@@ -273,7 +275,7 @@ impl Book {
 			for action in &settled.action_list {
 				let child_list = page.run_log.child_list(action);
 				if let Some(known) = &mut self.partition {
-					let finding_list = action_seen_through(action, &page.run_log);
+					let finding_list = action_seen_through(action, &mut page.run_log);
 					known.done(&settled, &finding_list, &child_list);
 				}
 				page.run_log

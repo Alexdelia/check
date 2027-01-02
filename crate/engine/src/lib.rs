@@ -166,6 +166,9 @@ mod start_mark;
 mod step_end;
 mod step_lane;
 mod step_record;
+mod stop_warning;
+#[cfg(test)]
+mod stop_warning_test;
 mod stopwatch;
 mod stored;
 #[cfg(test)]

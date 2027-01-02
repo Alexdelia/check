@@ -134,6 +134,9 @@ impl<'visit> Watcher<'visit> {
 							told(self.left_list());
 						}
 					} else {
+						if let Some(known) = self.desk.book().partition() {
+							known.command_ended();
+						}
 						let _: Option<()> = guest.say_that_the_command_has_ended().ok();
 					}
 				}

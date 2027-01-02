@@ -4,6 +4,7 @@ use listener::{Machine, Rule};
 
 use crate::call::Call;
 use crate::change_call::CHANGE_LIST;
+use crate::division_call::DIVISION_LIST;
 use crate::extent::Extent;
 use crate::look_call::LOOK_LIST;
 use crate::mark_call::MARK_LIST;
@@ -21,7 +22,9 @@ pub enum Architecture {
 impl Architecture {
 	#[must_use]
 	pub fn call(self, number: u32) -> Option<&'static Call> {
-		call_list(Extent::Marked).find(|call| call.number(self) == Some(number))
+		call_list(Extent::Divided)
+			.chain(&MARK_LIST)
+			.find(|call| call.number(self) == Some(number))
 	}
 
 	const fn code(self) -> u32 {
@@ -69,16 +72,16 @@ impl Architecture {
 }
 
 pub(crate) fn call_list(extent: Extent) -> impl Iterator<Item = &'static Call> {
-	let mark_list: &[Call] = if extent == Extent::Marked {
-		&MARK_LIST
-	} else {
-		&[]
+	let own_list: &[Call] = match extent {
+		Extent::Divided => &DIVISION_LIST,
+		Extent::Marked => &MARK_LIST,
+		Extent::Usual => &[],
 	};
 	LOOK_LIST
 		.iter()
 		.chain(&CHANGE_LIST)
 		.chain(&SIDE_LIST)
-		.chain(mark_list)
+		.chain(own_list)
 }
 
 pub(crate) fn machine_list(architecture_list: &[Architecture], extent: Extent) -> Vec<Machine> {

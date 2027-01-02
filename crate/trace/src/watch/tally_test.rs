@@ -1,3 +1,4 @@
+use crate::watch::halt::Halt;
 use crate::watch::tally::Tally;
 
 fn is_whole(id_list: &[u64], end: u64) -> bool {
@@ -35,4 +36,21 @@ fn call_whose_answer_found_nobody_is_missing() {
 	tally.count(4);
 	tally.end_at(4);
 	assert!(!tally.is_whole());
+}
+
+#[test]
+fn call_lost_after_the_halt_does_not_matter_until_it() {
+	for (before, after, expected) in [(vec![3, 4], vec![6], true), (vec![3, 5], vec![6], false)] {
+		let halt = Halt::default();
+		let mut tally = Tally::new(halt.clone());
+		for id in before {
+			tally.count(id);
+		}
+		halt.tell();
+		for id in after {
+			tally.count(id);
+		}
+		assert!(!tally.is_whole());
+		assert_eq!(tally.is_whole_until_the_halt(), expected);
+	}
 }

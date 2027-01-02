@@ -72,7 +72,7 @@ impl PartCall {
 			.any(|finding| matches!(finding, Finding::Listed(_)))
 	}
 
-	pub(crate) fn of(call: &NotedCall, run_log: &RunLog) -> Self {
+	pub(crate) fn of(call: &NotedCall, run_log: &mut RunLog) -> Self {
 		Self {
 			finding_list: seen_through(call.finding_list.as_slice().into(), run_log),
 			is_repeated: false,

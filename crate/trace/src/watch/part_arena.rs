@@ -22,6 +22,7 @@ pub(crate) struct PartArena {
 #[derive(Debug, Default)]
 pub(crate) struct Entry {
 	pub before: Option<PartId>,
+	pub end: PartEnd,
 	pub is_apart: bool,
 	pub is_started_apart: bool,
 	pub is_taken_back: bool,
@@ -30,6 +31,19 @@ pub(crate) struct Entry {
 	pub parent: Option<PartId>,
 	pub process: u32,
 	pub program: Arc<Program>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct LastPart {
+	pub end: PartEnd,
+	pub part: PartId,
+	pub process: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct PartEnd {
+	pub is_open: bool,
+	pub was_at_work: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -197,16 +211,26 @@ impl PartArena {
 	}
 
 	pub(crate) fn take_back_start(&mut self, before: PartId, process: u32, trial: &StartTrial) {
-		if let Some(next) = trial.next {
-			drop(self.take_log(next));
-			self.rejoin(before, next);
-		} else {
-			self.tell_program(before, process, &trial.before);
-		}
+		let Some(next) = trial.next else {
+			if !trial.before.argument_list.is_empty() {
+				self.tell_program(before, process, &trial.before);
+			}
+			return;
+		};
+		drop(self.take_log(next));
+		self.rejoin(before, next);
 	}
 
 	pub(crate) fn take_log(&mut self, id: PartId) -> PartLog {
 		mem::take(self.log(id))
+	}
+
+	pub(crate) fn tell_last(&mut self, last: &LastPart) {
+		if let Some(entry) = self.entry_mut(last.part)
+			&& entry.process == last.process
+		{
+			entry.end = last.end;
+		}
 	}
 
 	pub(crate) fn tell_program(&mut self, part: PartId, process: u32, program: &Arc<Program>) {
