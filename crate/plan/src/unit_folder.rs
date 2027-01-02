@@ -13,7 +13,7 @@ pub(crate) fn outside_unit_text(check: &Check, survey: &Survey<'_>) -> Option<St
 	let UnitRule::Directory(folder) = &check.unit else {
 		return None;
 	};
-	if folder.rule != DirectoryRule::Outermost {
+	if folder.rule != DirectoryRule::Outermost || check.folder_set.is_empty() {
 		return None;
 	}
 	let outside_list: Vec<&Path> = survey

@@ -43,6 +43,22 @@ fn check_leaves_out_what_its_user_took_away() {
 }
 
 #[test]
+fn check_by_folder_leaves_out_only_what_its_input_takes_away() {
+	let folder = only_check(concat!(
+		"[check.x]\n",
+		"command = [\"x\"]\n",
+		"marker = \"app.toml\"\n",
+		"input = [\"**\", \"!one/log\"]\n",
+		"exclude = [\"one/gen/\", \"two/\"]\n",
+	));
+
+	assert_eq!(
+		left_out(&folder, &["one/gen/a", "one/log", "two/a"]),
+		["one/log"]
+	);
+}
+
+#[test]
 fn file_that_a_preset_takes_away_is_not_left_out() {
 	let preset = only_check("[check.shell-lint]\nexclude = [\"old/**\"]\n");
 

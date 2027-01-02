@@ -43,7 +43,7 @@ impl Display for Definition<'_> {
 				field_list.push(("folder", &check.folder_set));
 			}
 		}
-		if matches!(check.unit, UnitRule::Directory(_)) && !check.own_exclude.is_empty() {
+		if self.file.is_some() && check.is_by_folder() && !check.own_exclude.is_empty() {
 			field_list.push(("exclude", &TAKES_FOLDER));
 		}
 		for (key, value) in field_list {

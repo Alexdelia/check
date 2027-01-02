@@ -138,7 +138,8 @@ impl PlannedCheck {
 
 	#[must_use]
 	pub fn leaves_out(&self, path: &Path) -> bool {
-		self.basis.exclude().excludes(path)
+		let is_excluded = !self.check.is_by_folder() && self.basis.exclude().excludes(path);
+		is_excluded
 			|| self
 				.check
 				.exclude_list

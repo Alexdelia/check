@@ -64,10 +64,12 @@ fn file_in_no_folder_is_told() {
 			"check.a: judges one/, two/, 3 files are in none of them: check.toml +2; [check.a] directory = \".\" judges all"
 		]
 	);
-	assert_eq!(
-		outermost_plan(&bench, &["one", "two"], DirectoryRule::Nearest).1,
-		[""; 0]
-	);
+	for (folder_list, rule) in [
+		(&["one", "two"][..], DirectoryRule::Nearest),
+		(&[], DirectoryRule::Outermost),
+	] {
+		assert_eq!(outermost_plan(&bench, folder_list, rule).1, [""; 0]);
+	}
 }
 
 #[test]
@@ -108,7 +110,7 @@ fn exclude_that_takes_no_folder_away_is_told_once() {
 	assert_eq!(
 		bench.plan().warning_list,
 		[
-			"check.toml:6: check.a: 'new/gen.json' in 'exclude' takes no judged folder away: take it out, exclude it in the configuration of the tool",
+			"check.toml:6: check.a: 'new/gen.json' in 'exclude' takes no judged folder away: take it out, leave the files out or allow their findings in the configuration of the tool or in the file itself",
 			"check.toml:6: check.a: 'never/' matches no file"
 		]
 	);

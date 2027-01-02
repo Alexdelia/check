@@ -6,7 +6,7 @@ use app::Exit;
 use capture::{LocalFuture, on_thread};
 use once::Key;
 use plan::{PlanState, PlannedCheck, SkipReason};
-use setting::Check;
+use setting::{Check, UnitRule};
 
 use crate::cargo_folder::{DOC, cargo_folder};
 use crate::check_end::{CheckEnd, Verdict};
@@ -77,12 +77,36 @@ impl IdleSource<'_> {
 	}
 
 	fn is_exception(&self, path: &Path) -> bool {
-		self.run
-			.opened
-			.check_list
-			.iter()
-			.filter(|planned| cargo_folder(&planned.check).is_some())
-			.any(|planned| planned.leaves_out(path) || is_left_out(&planned.check, path))
+		self.run.opened.workspace.project.exclude.excludes(path)
+			|| self
+				.run
+				.opened
+				.check_list
+				.iter()
+				.filter(|planned| cargo_folder(&planned.check).is_some())
+				.any(|planned| {
+					planned.leaves_out(path)
+						|| is_left_out(&planned.check, path)
+						|| self.is_taken_away(&planned.check, path)
+				})
+	}
+
+	fn is_taken_away(&self, check: &Check, path: &Path) -> bool {
+		let UnitRule::Directory(unit) = &check.unit else {
+			return false;
+		};
+		let tree = &self.run.opened.workspace.listing.tree;
+		let is_marked = |folder: &Path| {
+			unit.marker_list
+				.iter()
+				.any(|marker| tree.contains(&folder.join(&marker.path)))
+		};
+		let is_judged = path
+			.ancestors()
+			.skip(1)
+			.find(|folder| check.folder_set.contains(*folder) || is_marked(folder))
+			.is_some_and(|folder| check.folder_set.contains(folder));
+		!is_judged && check.own_exclude.excludes(path)
 	}
 
 	fn planned(&self, check: &Check) -> Option<&PlannedCheck> {

@@ -2,9 +2,9 @@ use std::fs;
 
 use crate::project::Project;
 
-const HELP: &str = "help: 'exclude' does not reach inside of a judged folder: exclude these files in the configuration of the tool\n";
+const HELP: &str = "help: 'exclude' does not reach inside of a judged folder: leave these files out or allow the finding, in the configuration of the tool or in the file itself\n";
 const SETTING: &str = "[check.a]\ncommand = [\"tool\"]\nfix = [\"repair\"]\nmarker = \"app.toml\"\nparser = \"gcc\"\nhint = \"read the guide\"\n";
-const WARNING: &str = "warning: check.toml:8: check.a: 'one/gen/' in 'exclude' takes no judged folder away: take it out, exclude it in the configuration of the tool\n";
+const WARNING: &str = "warning: check.toml:8: check.a: 'one/gen/' in 'exclude' takes no judged folder away: take it out, leave the files out or allow their findings in the configuration of the tool or in the file itself\n";
 const TOOL: &str = "
 for file in src/b.txt gen/a.txt; do
 	if [ -e \"$file\" ] && ! grep --quiet \"$file\" app.toml && grep --quiet bad \"$file\"; then
@@ -46,6 +46,52 @@ fn red_tool_is_red_and_its_help_names_the_way_out() {
 	let followed = project.shown(&["run", "full"]);
 	assert!(followed.contains("OK "), "{followed}");
 	assert!(!followed.contains("warning"), "{followed}");
+}
+
+#[test]
+fn tool_that_fails_without_a_finding_keeps_its_hint() {
+	let setting = SETTING.replace("parser = \"gcc\"\n", "");
+	for exclude in [
+		"exclude = [\"one\", \"!one/gen/\"]\n",
+		"exclude = [{ regex = '^one$' }]\n",
+	] {
+		for whole in [format!("{setting}{exclude}"), format!("{exclude}{setting}")] {
+			let project = project("one/gen/");
+			project.write("check.toml", &whole);
+			project.tool("tool", "echo 'config error: unknown key x'; exit 2");
+			let shown = project.shown(&["run", "full"]);
+			assert!(
+				shown.contains("error: one: config error"),
+				"{whole} {shown}"
+			);
+			assert!(shown.contains("help: read the guide\n"), "{whole} {shown}");
+		}
+	}
+}
+
+#[test]
+fn folder_that_stays_is_answered_from_the_store_when_exclude_changes() {
+	let setting =
+		"[check.a]\ncommand = [\"tool\"]\nmarker = \"app.toml\"\ninput = [\"one/\", \"two/\"]\n";
+	let project = Project::new(setting);
+	project.tool("tool", "basename \"$PWD\" >>\"$top/run.log\"");
+	for folder in ["one", "two", "three"] {
+		project.write(&format!("{folder}/app.toml"), "");
+		project.write(&format!("{folder}/gen/a.txt"), "");
+	}
+	assert_eq!(project.code(&["run", "full"]), 0_i32);
+	assert_eq!(project.line_count("run.log"), 3);
+	for whole in [
+		format!("{setting}exclude = [\"three/\"]\n"),
+		format!("{setting}exclude = [\"three/\", \"two/gen/\"]\n"),
+		format!("{setting}exclude = [{{ regex = '^three/' }}, \"one/gen/\"]\n"),
+		format!("exclude = [\"three/\", \"!three/b\"]\n{setting}"),
+		setting.to_owned(),
+	] {
+		project.write("check.toml", &whole);
+		assert_eq!(project.code(&["run", "full"]), 0_i32, "{whole}");
+		assert_eq!(project.line_count("run.log"), 3, "{whole}");
+	}
 }
 
 #[test]

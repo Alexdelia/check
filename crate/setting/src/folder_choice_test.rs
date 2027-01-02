@@ -115,6 +115,23 @@ fn unit_is_the_outermost_configured_folder_or_the_root() {
 }
 
 #[test]
+fn root_stands_in_only_for_a_project_without_a_marked_folder() {
+	let file_list = [("one/solve.ini", ""), ("two/solve.ini", ""), ("a.py", "")];
+	for setting in [
+		"[check.solve]\nexclude = [\"one/\", \"two/\"]\n",
+		"exclude = [\"one/\", \"two/\"]\n[check.solve]\n",
+		"exclude = [\"one/\"]\n[check.solve]\nexclude = [\"two/\"]\n",
+	] {
+		assert_eq!(folder_list(setting, &file_list), [""; 0], "{setting}");
+	}
+	let excluding = "[check.solve]\nexclude = [\"one/\"]\n";
+	assert_eq!(folder_list(excluding, &file_list), ["two"]);
+	assert_eq!(folder_list(excluding, &[("one/a.py", "")]), [""]);
+	let of_preset = [("sample/solve.ini", ""), ("a.py", "")];
+	assert_eq!(folder_list(excluding, &of_preset), [""]);
+}
+
+#[test]
 fn target_is_left_to_a_configuration_that_names_it() {
 	let file_list = [
 		("one/solve.ini", "[solve]\nstrict = true\n"),

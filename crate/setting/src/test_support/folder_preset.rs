@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 use crate::load::load_with;
 use crate::preset::{Catalog, parsed};
 use crate::project_view::ProjectView;
-use crate::{Check, FILE_NAME, Listing, Preset, SettingError};
+use crate::{Check, FILE_NAME, Listing, Preset, Project, SettingError};
 
 const CATALOG: Catalog = Catalog {
 	find: |name| preset_list().iter().find(|preset| preset.name == name),
@@ -46,6 +46,7 @@ start = "outermost"
 		r#"
 description = "types of a whole folder"
 command = ["solve", "--strict"]
+exclude = ["sample/"]
 file = ["*.py"]
 argument = ["--own"]
 parser = "gcc"
@@ -79,6 +80,13 @@ pub(crate) fn folder_check(
 	setting: &str,
 	file_list: &[(&str, &str)],
 ) -> Result<Check, SettingError> {
+	folder_project(setting, file_list).map(|mut project| project.check_list.remove(0))
+}
+
+pub(crate) fn folder_project(
+	setting: &str,
+	file_list: &[(&str, &str)],
+) -> Result<Project, SettingError> {
 	let content = |path: &Path| {
 		file_list
 			.iter()
@@ -101,7 +109,6 @@ pub(crate) fn folder_check(
 		ProjectView::new(&|path| Ok(content(path)), Some(listing)),
 		CATALOG,
 	)
-	.map(|mut project| project.check_list.remove(0))
 }
 
 fn preset_list() -> &'static [Preset] {

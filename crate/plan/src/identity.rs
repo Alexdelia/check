@@ -171,7 +171,7 @@ fn definition(survey: &CheckSurvey<'_>) -> String {
 			text = check.file.text
 		)
 	} else {
-		check.definition()
+		check.judged_definition()
 	}
 }
 

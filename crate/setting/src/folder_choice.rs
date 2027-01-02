@@ -42,12 +42,15 @@ impl FolderSource<'_> {
 		}
 		let kept = self.kept(exclude)?;
 		let taken_set = taken_folder_set(&kept, &unit_folder, self.project);
-		let mut folder_set =
+		let folder_set =
 			config_folder_set(&unit_folder.marker_list, rule, self.project, |folder| {
 				!taken_set.contains(folder)
 			});
-		if folder_set.is_empty() && rule == DirectoryRule::Outermost {
-			let _: bool = folder_set.insert(PathBuf::new());
+		if folder_set.is_empty()
+			&& rule == DirectoryRule::Outermost
+			&& !self.has_marked_folder(&unit_folder)?
+		{
+			return Ok(BTreeSet::from([PathBuf::new()]));
 		}
 		Ok(folder_set)
 	}
@@ -58,7 +61,24 @@ impl FolderSource<'_> {
 			.is_some_and(|tool| is_given_config(tool, self.value, self.project))
 	}
 
+	fn has_marked_folder(self, unit: &UnitFolder) -> Result<bool, String> {
+		let kept = self.kept_beside(&PathChoice::default(), &Arc::default())?;
+		let taken_set = taken_folder_set(&kept, unit, self.project);
+		let marked_set = config_folder_set(&unit.marker_list, unit.rule, self.project, |folder| {
+			!taken_set.contains(folder)
+		});
+		Ok(!marked_set.is_empty())
+	}
+
 	pub(crate) fn kept(self, exclude: &PathChoice) -> Result<FileRule, String> {
+		self.kept_beside(exclude, self.global_exclude)
+	}
+
+	fn kept_beside(
+		self,
+		exclude: &PathChoice,
+		global_exclude: &Arc<PartialExclude>,
+	) -> Result<FileRule, String> {
 		let of_preset = self
 			.preset
 			.map_or(&[][..], |preset| preset.file.exclude)
@@ -69,7 +89,7 @@ impl FolderSource<'_> {
 			self.cache,
 			&[EVERY_FILE.to_owned()],
 			&[&PathChoice::from(of_preset), exclude],
-			self.global_exclude,
+			global_exclude,
 		)
 	}
 

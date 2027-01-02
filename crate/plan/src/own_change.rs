@@ -15,7 +15,7 @@ const DOMAIN: &str = "own change";
 pub(crate) fn own_change_key(work: &Key, check: &Check) -> Key {
 	let mut encoder = KeyEncoder::new(DOMAIN, FORMAT_VERSION);
 	encoder.push_key(work);
-	encoder.push_text(&check.definition());
+	encoder.push_text(&check.judged_definition());
 	encoder.key()
 }
 

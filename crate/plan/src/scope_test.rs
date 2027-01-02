@@ -99,6 +99,21 @@ fn folder_is_judged_when_an_input_is_touched_even_a_deleted_one() {
 }
 
 #[test]
+fn folder_that_exclude_gives_back_is_in_scope() {
+	let setting = "[check.a]\ncommand = [\"x\"]\nmarker = \"m\"\ninput = [\"*/a.txt\"]\n";
+	let file_list = [("one/m", ""), ("one/a.txt", ""), ("two/m", "")];
+	for excluding in [
+		format!("{setting}exclude = [\"one/\"]\n"),
+		format!("exclude = [\"one/\"]\n{setting}"),
+	] {
+		let bench = based(&excluding, &file_list);
+		assert_eq!(bench.outcome(), ["a skipped Untouched"]);
+		bench.setting(setting);
+		assert_eq!(bench.outcome(), ["a run one/ run two/: new"]);
+	}
+}
+
+#[test]
 fn input_of_a_project_is_no_limit() {
 	let setting = "[check.a]\ncommand = [\"x\"]\ninput = [\"*.txt\"]\n";
 	let bench = based(setting, &FILE_LIST);

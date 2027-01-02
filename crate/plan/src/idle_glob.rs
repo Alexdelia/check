@@ -38,7 +38,7 @@ pub(crate) fn idle_glob_list(check: &Check, survey: &Survey<'_>) -> io::Result<V
 
 fn idle_folder_warning(check: &Check, glob: &OwnGlob) -> String {
 	format!(
-		"{place}: check.{name}: '{pattern}' in '{key}' takes no judged folder away: take it out, exclude it in the configuration of the tool",
+		"{place}: check.{name}: '{pattern}' in '{key}' takes no judged folder away: take it out, leave the files out or allow their findings in the configuration of the tool or in the file itself",
 		key = glob.key,
 		name = check.name,
 		pattern = shown_pattern(glob),

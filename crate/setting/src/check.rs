@@ -93,6 +93,20 @@ impl Check {
 	}
 
 	#[must_use]
+	pub const fn is_by_folder(&self) -> bool {
+		matches!(self.unit, UnitRule::Directory(_))
+	}
+
+	#[must_use]
+	pub fn judged_definition(&self) -> String {
+		if self.is_by_folder() && !self.kind.is_given_file() {
+			self.file_definition()
+		} else {
+			self.definition()
+		}
+	}
+
+	#[must_use]
 	pub fn own_folder_of(&self, file: &Path) -> Option<&Path> {
 		nearest_of(&self.folder_set, file)
 	}

@@ -3,12 +3,30 @@ use std::path::PathBuf;
 use finding::Parser;
 use policy::Policy;
 
+use crate::FILE_PLACEHOLDER;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
 	Command(ToolCommand),
 	Format(ToolFormat),
 	Policy(Policy),
 	Test(TestRule),
+}
+
+impl Kind {
+	pub(crate) fn is_given_file(&self) -> bool {
+		let Self::Command(command) = self else {
+			return false;
+		};
+		command
+			.argv_group_list
+			.iter()
+			.map(|group| &group.argv)
+			.chain(&command.variant_list)
+			.chain([&command.argv])
+			.flatten()
+			.any(|argument| argument == FILE_PLACEHOLDER)
+	}
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]

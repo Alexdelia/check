@@ -19,12 +19,18 @@ pub(crate) fn lost_folder(
 	if !check.folder_set.is_empty() {
 		return None;
 	}
-	let lost = taken_folder_set(&check.file, unit, project).pop_first()?;
-	let entry = table
-		.entry_map
-		.get(EXCLUDE)
-		.filter(|_| takes_any_name(lost, |path| check.own_exclude.excludes(path)))
-		.or_else(|| global_list.first())?;
+	let lost_set = taken_folder_set(&check.file, unit, project);
+	if lost_set.is_empty() {
+		return None;
+	}
+	let takes_one = lost_set
+		.iter()
+		.any(|folder| takes_any_name(folder, |path| check.own_exclude.excludes(path)));
+	let own = table.entry_map.get(EXCLUDE);
+	let entry = own
+		.filter(|_| takes_one)
+		.or_else(|| global_list.first())
+		.or(own)?;
 	let marker_list: Vec<&str> = unit.marker_list.iter().map(ConfigName::name).collect();
 	Some(format!(
 		"{place}: check.{name}: '{EXCLUDE}' takes away every folder with {marker}: nothing is judged",

@@ -5,6 +5,7 @@ use std::time::Duration;
 use finding::Parser;
 
 use crate::folder_choice::marked_by;
+use crate::test_support::folder_preset::folder_check;
 use crate::test_support::sample_load::{command_of, only_check};
 use crate::{
 	ArgvGroup, CacheRule, Check, CommandGroup, DirectoryRule, FileArgument, FileRule, Kind,
@@ -208,6 +209,36 @@ fn exclude_by_folder_is_part_of_it() {
 		let definition = only_check(&setting).definition();
 		assert_eq!(definition.contains(line), expected, "{setting}");
 	}
+}
+
+#[test]
+fn verdict_of_a_folder_does_not_depend_on_exclude() {
+	let folder = "[check.x]\ncommand = [\"x\"]\nmarker = \"a\"\n";
+	let plain = only_check(folder);
+	for setting in [
+		format!("{folder}exclude = [\"b\"]\n"),
+		format!("{folder}exclude = [\"b\", \"!b/c\", {{ regex = 'd' }}]\n"),
+		format!("exclude = [\"b\", {{ regex = 'd' }}]\n{folder}"),
+	] {
+		let check = only_check(&setting);
+		assert_eq!(
+			check.judged_definition(),
+			plain.judged_definition(),
+			"{setting}"
+		);
+		assert_ne!(check.definition(), plain.definition(), "{setting}");
+	}
+	assert_ne!(plain.judged_definition(), plain.definition());
+	let by_file = only_check(SAMPLE);
+	assert_eq!(by_file.judged_definition(), by_file.definition());
+	let given = |exclude: &str| {
+		let setting = format!("[check.lock]\nexclude = [\"{exclude}\"]\n");
+		folder_check(&setting, &[("one/lock.toml", "")]).unwrap()
+	};
+	assert_ne!(
+		given("one/a").judged_definition(),
+		given("one/b").judged_definition()
+	);
 }
 
 #[test]

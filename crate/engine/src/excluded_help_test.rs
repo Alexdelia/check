@@ -10,7 +10,8 @@ use crate::excluded_help::excluded_help;
 const FOLDER: &str = "command = [\"a\"]\nmarker = \"app.toml\"\n";
 
 fn is_told(setting: &str, path_list: &[Option<&str>]) -> bool {
-	let project = loaded(setting);
+	let mut project = loaded(setting);
+	project.check_list[0].folder_set = [PathBuf::from("gen")].into();
 	let end = CheckEnd::judged(&[Failure {
 		finding_list: path_list
 			.iter()
@@ -33,13 +34,15 @@ fn loaded(setting: &str) -> Project {
 
 #[test]
 fn help_is_for_findings_that_all_lie_in_excluded_files() {
-	let setting = format!("exclude = [\"old/\"]\n[check.a]\n{FOLDER}exclude = [\"gen/\"]\n");
+	let setting =
+		format!("exclude = [\"old/\"]\n[check.a]\n{FOLDER}exclude = [\"gen\", \"!gen/lib/\"]\n");
 	for (path_list, expected) in [
 		(&[Some("gen/a")][..], true),
 		(&[Some("gen/a"), Some("old/b c")], true),
 		(&[Some("gen/a"), Some("src/b")], false),
 		(&[Some("gen/a"), None], false),
 		(&[], false),
+		(&[Some("gen")], false),
 	] {
 		assert_eq!(is_told(&setting, path_list), expected, "{path_list:?}");
 	}

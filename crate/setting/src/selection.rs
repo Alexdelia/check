@@ -56,14 +56,15 @@ impl SelectionSource<'_> {
 		self.input_rule(self.given(), &[]).map(Some)
 	}
 
-	fn exclude_list(self, recorded: bool) -> Result<Vec<PartialExclude>, String> {
+	fn exclude_list(self, unit: &UnitRule, recorded: bool) -> Result<Vec<PartialExclude>, String> {
+		let takes_folder = matches!(unit, UnitRule::Directory(_));
 		let taken = without_sign(self.named_list().iter().chain(self.given()));
 		[
 			PathChoice::from(taken),
 			self.value
 				.exclude
 				.clone()
-				.filter(|_| !recorded)
+				.filter(|_| !recorded && !takes_folder)
 				.unwrap_or_default(),
 		]
 		.iter()
@@ -141,7 +142,7 @@ impl SelectionSource<'_> {
 				.counted(recorded)
 				.map_err(|cause| table.place.error(cause))?,
 			exclude_list: self
-				.exclude_list(recorded)
+				.exclude_list(&unit, recorded)
 				.map_err(|cause| table.place.error(cause))?,
 			file,
 			glob_list: own_glob_list(self.cache, table, self.value, &unit)?,

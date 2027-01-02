@@ -156,16 +156,39 @@ fn help_for_a_file_written_in_each_run_ends_the_failure() {
 }
 
 #[test]
-fn excluded_file_may_be_written() {
+fn exclude_does_not_allow_a_check_by_folder_to_write_a_tracked_file() {
 	for setting in [
+		INDEX.to_owned(),
 		format!("exclude = [\"index.txt\"]\n\n{INDEX}"),
 		format!("{INDEX}exclude = [\"index.txt\"]\n"),
+	] {
+		for argument_list in [&FULL[..], &["run", "full", "staged"]] {
+			let project = index_project(&setting);
+			staged(&project);
+			let shown = project.shown(argument_list);
+
+			assert!(
+				shown.contains("it changed index.txt, which git tracks"),
+				"{setting} {shown}"
+			);
+			assert!(shown.ends_with("exit Some(1)\n"), "{setting} {shown}");
+		}
+	}
+}
+
+#[test]
+fn file_taken_away_from_the_check_may_be_written() {
+	let by_file = INDEX.replace("marker = \"check.toml\"\ninput", "input = []\nfile");
+	for (setting, count) in [
+		(INDEX.replace("\"*.md\"", "\"*.md\", \"!index.txt\""), 1),
+		(format!("exclude = [\"index.txt\"]\n\n{by_file}"), 2),
+		(format!("{by_file}exclude = [\"index.txt\"]\n"), 2),
 	] {
 		let project = index_project(&setting);
 		staged(&project);
 
 		assert_eq!(project.code(&FULL), 0_i32, "{setting}");
-		assert_eq!(project.line_count("index.log"), 1, "{setting}");
+		assert_eq!(project.line_count("index.log"), count, "{setting}");
 	}
 }
 

@@ -51,6 +51,41 @@ fn file_that_the_check_excludes_or_another_platform_compiles_is_no_failure() {
 }
 
 #[test]
+fn exclude_of_a_check_by_folder_hides_an_idle_file_only_with_its_folder() {
+	let setting = "[check.clippy]\nmarker = \"Cargo.toml\"\n";
+	for (global, exclude, is_told) in [
+		("", "", true),
+		("", "exclude = [\"one/src/gated.rs\"]\n", true),
+		("exclude = [\"one/src/gated.rs\"]\n", "", false),
+		("", "exclude = [\"one/\"]\n", false),
+	] {
+		let project = cargo_project(&format!("{global}{setting}{exclude}"));
+		project.write(
+			"Cargo.toml",
+			"[workspace]\nmembers = [\"one\"]\nresolver = \"3\"\n",
+		);
+		project.write(
+			"one/Cargo.toml",
+			"[package]\nname = \"sample\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[features]\nextra = []\n",
+		);
+		project.write("one/src/lib.rs", GATED);
+		project.write("one/src/gated.rs", "");
+		let shown = project.shown(&["run", "full"]);
+
+		assert_eq!(
+			shown.contains("compiled by nothing: one/src/gated.rs"),
+			is_told,
+			"{exclude} {shown}"
+		);
+		assert_eq!(
+			shown.ends_with("exit Some(1)\n"),
+			is_told,
+			"{exclude} {shown}"
+		);
+	}
+}
+
+#[test]
 fn check_that_did_not_run_leaves_the_question_open() {
 	let project = cargo_project("preset = [\"clippy\", \"test\"]\n");
 	project.write("src/lost.rs", "");

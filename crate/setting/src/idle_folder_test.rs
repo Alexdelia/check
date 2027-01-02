@@ -35,6 +35,7 @@ fn entry_that_takes_no_folder_is_known() {
 		("'ours/'", &[]),
 		("{ regex = '^vendor/' }", &[]),
 		("'vendor/*', 'vendor/*/**'", &[]),
+		("{ regex = '^vendor/[^.]*$' }, { regex = '[.]' }", &[]),
 		("'vendor/', '!vendor/lib/'", &[]),
 		("'vendor/', '!app.lock'", &["vendor/"]),
 		("'app/gen/'", &["app/gen/"]),
@@ -49,6 +50,24 @@ fn entry_that_takes_no_folder_is_known() {
 }
 
 #[test]
+fn of_2_entries_that_do_the_same_only_1_is_idle() {
+	let file_list = [("one/app.lock", ""), ("one/deep/a.py", "")];
+	for (exclude, expected) in [
+		("'one/*', 'one/*/**', 'one/*/*'", &["one/*/**"][..]),
+		("'one/*', 'one/*/*'", &[]),
+		(
+			"'one/*/**', 'one/*', { regex = '^one/deep/' }",
+			&["one/*/**"],
+		),
+		("'one/*/**', 'one/', 'one/*/**'", &["one/*/**", "one/*/**"]),
+	] {
+		let check = folder_check(&format!("{OWN}exclude = [{exclude}]\n"), &file_list).unwrap();
+		assert_eq!(check.folder_set.len(), 0, "{exclude}");
+		assert_eq!(idle_list(&check), expected, "{exclude}");
+	}
+}
+
+#[test]
 fn entry_for_a_folder_inside_of_the_outermost_one_is_idle() {
 	let file_list = [
 		("one/solve.ini", ""),
@@ -59,6 +78,11 @@ fn entry_for_a_folder_inside_of_the_outermost_one_is_idle() {
 	let setting = "[check.solve]\nexclude = [\"one/deep/\", \"two/\"]\n";
 	let check = folder_check(setting, &file_list).unwrap();
 	assert_eq!(idle_list(&check), ["one/deep/"]);
+	let every = "[check.solve]\nexclude = [\"one/\", \"two/\"]\n";
+	assert_eq!(
+		idle_list(&folder_check(every, &file_list).unwrap()),
+		[""; 0]
+	);
 	let fixed = folder_check(&format!("{setting}directory = \"one\"\n"), &file_list).unwrap();
 	assert_eq!(idle_list(&fixed), ["one/deep/", "two/"]);
 }
