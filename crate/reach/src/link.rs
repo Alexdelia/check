@@ -4,10 +4,12 @@ use std::io;
 use std::ops::Range;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use object::library_name;
+use object::{AtomTable, library_name};
 use once::{Key, KeyEncoder};
 
+use crate::content_reader::{content_table, must_know_toolchain_file};
 use crate::key::VERSION;
 use crate::link_input::{input, library_name_list};
 use crate::link_reader::read_link;
@@ -24,6 +26,7 @@ pub struct Link {
 	pub content_map: BTreeMap<PathBuf, Key>,
 	pub descriptor_line: Option<Range<usize>>,
 	pub input_list: Vec<LinkInput>,
+	pub known_list: Vec<Arc<AtomTable>>,
 	pub library_name_set: BTreeSet<OsString>,
 	pub output: Option<PathBuf>,
 	pub unfound_list: Vec<OsString>,
@@ -39,6 +42,13 @@ impl Link {
 		let mut next = 0;
 		while let Some(found) = self.input_list.get(next).cloned() {
 			next = next.saturating_add(1);
+			if let LinkInput::Toolchain(path) = &found
+				&& must_know_toolchain_file(self, path)
+				&& let Ok(content) = read(path)
+			{
+				self.known_list
+					.extend(content_table(&content).map(Arc::new));
+			}
 			let (LinkInput::NameFile(path) | LinkInput::Shared(path)) = &found else {
 				continue;
 			};
@@ -51,6 +61,10 @@ impl Link {
 			let mut encoder = KeyEncoder::new("check-reach-file", VERSION);
 			encoder.push_byte_list(&content);
 			let _: Option<Key> = self.content_map.insert(path.clone(), encoder.key());
+			if let Some(table) = content_table(&content) {
+				self.known_list.push(Arc::new(table));
+				continue;
+			}
 			if content.starts_with(PROGRAM_MAGIC) {
 				let name = library_name(&content).map_or(path.as_os_str(), OsStr::from_bytes);
 				self.library_name_set.extend(file_name(name));

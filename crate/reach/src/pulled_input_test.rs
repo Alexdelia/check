@@ -16,11 +16,31 @@ fn name_that_pulls_a_member_is_found_in_every_spelling() {
 		"-Wl,--undefined=value",
 		"-Wl,--undefined,value",
 		"-Xlinker -require-defined=value",
+		"-Wl,-e,value",
+		"-evalue",
+		"-Wl,--entry=value",
+		"-Wl,-init=value",
+		"-Wl,-fini,value",
+		"-Wl,--export-dynamic-symbol=value",
+		"-Wl,--undefined-glob=value",
 	] {
-		assert_eq!(pulled_name_list(&link(text)), [b"value"], "{text}");
+		let link = link(text);
+		let [pulled] = pulled_name_list(&link)[..] else {
+			panic!("{text}");
+		};
+		assert!(pulled.fits(b"value"), "{text}");
+		assert!(!pulled.fits(b"values"), "{text}");
 	}
 	for text in ["-Wl,-u", "-Wl,--undefined-version", "-lvalue"] {
 		assert!(pulled_name_list(&link(text)).is_empty(), "{text}");
+	}
+	for text in [
+		"-Wl,--undefined-glob=val*",
+		"-Wl,--undefined-glob,val[a-z]e",
+		"-Wl,--export-dynamic-symbol=*",
+	] {
+		let link = link(text);
+		assert!(pulled_name_list(&link)[0].fits(b"value"), "{text}");
 	}
 }
 

@@ -3,9 +3,9 @@ use crate::memo_reader::{
 	CODE_BIT, FLAGGED_BIT, HARNESS_BIT, INDIRECT_BIT, MemoReader, NO_PLACE, UNWIND_BIT,
 };
 use crate::number::index;
-use crate::{Digest, Encoder};
+use crate::{AimTarget, Digest, Encoder};
 
-const FORMAT: &[u8] = b"check-object-table-4";
+const FORMAT: &[u8] = b"check-object-table-5";
 
 fn push_anchor_list(body: &mut Encoder, table: &AtomTable) {
 	body.push_count(table.anchor_list.len());
@@ -22,8 +22,13 @@ fn push_anchor_list(body: &mut Encoder, table: &AtomTable) {
 		for aim in &print.aim_list {
 			body.push_small(aim.at);
 			body.push_tag(u8::from(aim.is_relative));
-			body.push_small(aim.print);
 			body.push_number(aim.shift);
+			let (tag, place) = match aim.target {
+				AimTarget::Name(name) => (0, name),
+				AimTarget::Print(at) => (1, at),
+			};
+			body.push_tag(tag);
+			body.push_small(place);
 		}
 		body.push_digest(print.content);
 		body.push_count(print.hole_list.len());
@@ -120,7 +125,10 @@ fn is_whole(table: &AtomTable) -> bool {
 			.print_list
 			.iter()
 			.flat_map(|print| &print.aim_list)
-			.all(|aim| has_print(Some(aim.print)))
+			.all(|aim| match aim.target {
+				AimTarget::Name(name) => has_name(name),
+				AimTarget::Print(print) => has_print(Some(print)),
+			})
 		&& table
 			.part_list
 			.iter()

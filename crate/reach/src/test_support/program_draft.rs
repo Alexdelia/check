@@ -13,6 +13,7 @@ pub(crate) fn program(held_list: &[(&'static str, &'static str)]) -> LinkedProgr
 		found.name_list.push(PlacedName {
 			address,
 			file: None,
+			is_hidden: false,
 			is_local: false,
 			name: name.as_bytes(),
 			size,

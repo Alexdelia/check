@@ -1,7 +1,7 @@
 use crate::atom_table::{Anchor, AtomTable, Definition, Part, Sample, Target};
 use crate::number::{index, small};
 use crate::table_builder::TableBuilder;
-use crate::{Aim, Print, Unreadable};
+use crate::{Aim, AimTarget, Print, Unreadable};
 
 struct Move {
 	first_atom: u32,
@@ -104,7 +104,10 @@ pub(crate) fn add_member(builder: &mut TableBuilder, table: &AtomTable) -> Resul
 			.iter()
 			.map(|aim| {
 				Ok(Aim {
-					print: moved.print(aim.print)?,
+					target: match aim.target {
+						AimTarget::Name(name) => AimTarget::Name(moved.name(name)?),
+						AimTarget::Print(at) => AimTarget::Print(moved.print(at)?),
+					},
 					..*aim
 				})
 			})

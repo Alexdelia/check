@@ -17,6 +17,7 @@ pub(crate) enum SymbolPlace {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Symbol<'content> {
 	pub binding: u8,
+	pub is_hidden: bool,
 	pub kind: u8,
 	pub name: &'content [u8],
 	pub place: SymbolPlace,

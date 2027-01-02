@@ -5,6 +5,7 @@ use crate::Unreadable;
 use crate::dynamic::dynamic;
 use crate::dynamic_name::dynamic_name;
 use crate::elf::{PROGRAM_KIND_LIST, RawSection, named_list, raw_section_list, section_table};
+use crate::relocated::relocated_list;
 use crate::section::Section;
 use crate::start_slot::{StartSlot, slot_list};
 use crate::symbol::{Symbol, SymbolPlace};
@@ -20,6 +21,7 @@ pub struct LinkedProgram<'content> {
 	pub imported_set: BTreeSet<&'content [u8]>,
 	pub name_list: Vec<PlacedName<'content>>,
 	pub needed_list: Vec<&'content [u8]>,
+	pub relocated_list: Vec<u64>,
 	pub section_list: Vec<PlacedSection<'content>>,
 	pub slot_list: Vec<StartSlot<'content>>,
 	pub thread_gap: Range<u64>,
@@ -29,6 +31,7 @@ pub struct LinkedProgram<'content> {
 pub struct PlacedName<'content> {
 	pub address: u64,
 	pub file: Option<&'content [u8]>,
+	pub is_hidden: bool,
 	pub is_local: bool,
 	pub name: &'content [u8],
 	pub size: u64,
@@ -58,6 +61,7 @@ pub fn linked_program(content: &[u8]) -> Result<LinkedProgram<'_>, Unreadable> {
 		imported_set: dynamic_name.imported_set,
 		name_list: name_list(&symbol_list, thread_start(&raw_list)),
 		needed_list: found.needed_list,
+		relocated_list: relocated_list(&raw_list)?,
 		section_list: placed_list(&raw_list, &section_list),
 		slot_list: slot_list(&raw_list, &section_list, &mut text)?,
 		thread_gap: thread_gap(&raw_list),
@@ -86,6 +90,7 @@ fn name_list<'content>(
 		found.push(PlacedName {
 			address: symbol.value.wrapping_add(base),
 			file: file.filter(|_| symbol.is_local()),
+			is_hidden: symbol.is_hidden,
 			is_local: symbol.is_local(),
 			name: symbol.name,
 			size: symbol.size,

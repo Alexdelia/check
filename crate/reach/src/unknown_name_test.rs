@@ -27,10 +27,14 @@ fn held_name_that_no_read_file_defines_is_undecided() {
 	let held = shared(&[("main", "main"), ("value", "other")]);
 
 	assert_eq!(told(&held), unknown("value"));
-	for name in ["floorf", "__umodti3", "unasked"] {
-		let program = shared(&[("main", "main"), (name, "other")]);
+	for name in ["floorf", "__umodti3"] {
+		let mut program = shared(&[("main", "main"), (name, "other")]);
+		assert_eq!(told(&program), unknown(name));
+		program.name_list[1].is_hidden = true;
 		assert_eq!(told(&program), Ok(()), "{name}");
 	}
+	let unasked = shared(&[("main", "main"), ("unasked", "other")]);
+	assert_eq!(told(&unasked), Ok(()));
 	assert_eq!(
 		told(&LinkedProgram {
 			needed_list: Vec::new(),
@@ -84,5 +88,4 @@ fn name_a_shared_library_can_take_is_undecided_when_no_read_file_defines_it() {
 
 	assert_eq!(with("who"), unknown("who"));
 	assert_eq!(with("main"), Ok(()));
-	assert_eq!(with("floorf"), Ok(()));
 }

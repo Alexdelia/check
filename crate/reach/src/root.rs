@@ -11,6 +11,7 @@ use crate::held_name::Holding;
 use crate::key::VERSION;
 use crate::link_option::push_link;
 use crate::listed_order::push_listed;
+use crate::name_origin::NameOrigin;
 use crate::start_name::MAIN;
 use crate::start_order::push_start;
 use crate::table_print::TablePrint;
@@ -35,7 +36,8 @@ pub(crate) fn root_key(
 	graph: &AtomGraph<'_>,
 	fold: &mut Fold<'_, '_>,
 ) -> Result<Key, Undecided> {
-	no_unread_library(link, program, graph)?;
+	let origin = NameOrigin::new(link, program, graph.held());
+	no_unread_library(link, program, graph, &origin)?;
 	let mut encoder = KeyEncoder::new("check-reach-root", VERSION);
 	push_link(&mut encoder, link)?;
 	if counts_as_a_whole(program, graph) {
@@ -49,9 +51,9 @@ pub(crate) fn root_key(
 	for name in &program.adopted_list {
 		encoder.push_byte_list(name);
 	}
-	push_start(&mut encoder, program, graph, fold)?;
+	push_start(&mut encoder, program, graph, fold, &origin)?;
 	push_listed(&mut encoder, program, graph, fold)?;
-	push_name_list(&mut encoder, graph, fold)?;
+	push_name_list(&mut encoder, graph, fold, &origin)?;
 	Ok(encoder.key())
 }
 
@@ -71,6 +73,18 @@ fn is_free_name(name: &[u8]) -> bool {
 			.any(|part| part == MOVED_MARK)
 }
 
+fn is_unknown(
+	graph: &AtomGraph<'_>,
+	origin: &NameOrigin<'_>,
+	name: Digest,
+	found: &RootName<'_>,
+) -> bool {
+	origin.is_open()
+		&& found.print_list.iter().all(Option::is_some)
+		&& !origin.is_shared(found.text)
+		&& origin.is_unknown(graph.held().place_list(name))
+}
+
 pub(crate) fn push_digest(encoder: &mut KeyEncoder, digest: Digest) {
 	encoder.push_byte_list(&digest.to_byte_array());
 }
@@ -79,13 +93,16 @@ fn push_name_list(
 	encoder: &mut KeyEncoder,
 	graph: &AtomGraph<'_>,
 	fold: &mut Fold<'_, '_>,
+	origin: &NameOrigin<'_>,
 ) -> Result<(), Undecided> {
 	for (name, found) in root_name_map(graph, fold)? {
-		let holding = if found.is_shim {
-			Holding::Foreign
-		} else {
-			graph.held().holding(name, &found.print_list)
-		};
+		let mut holding = graph.held().holding(name, &found.print_list);
+		if holding == Holding::Foreign && is_unknown(graph, origin, name, &found) {
+			return Err(origin.undecided(found.text));
+		}
+		if found.is_shim {
+			holding = Holding::Foreign;
+		}
 		let mut told_list = match holding {
 			Holding::Absent => continue,
 			Holding::Foreign => found.reach_list,

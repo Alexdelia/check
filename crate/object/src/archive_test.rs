@@ -1,5 +1,5 @@
 use crate::test_support::{ObjectFile, SectionDraft, archive_file, sample_object};
-use crate::{Unreadable, archive_table, object_table, table_from_memo, table_memo};
+use crate::{AimTarget, Unreadable, archive_table, object_table, table_from_memo, table_memo};
 
 const fn section(name: &'static str, content: Vec<u8>, flag: u64) -> SectionDraft {
 	SectionDraft {
@@ -52,15 +52,17 @@ fn print_of_a_member_aims_at_data_of_this_member() {
 	.bytes();
 	let count = u32::try_from(object_table(&object).unwrap().print_list.len()).unwrap();
 	let found = archive_table(&archive_file(&[("a.o/", &object), ("b.o/", &object)])).unwrap();
-	let aimed_list: Vec<u32> = found
+	let aimed_list: Vec<AimTarget> = found
 		.print_list
 		.iter()
 		.flat_map(|print| &print.aim_list)
-		.map(|aim| aim.print)
+		.map(|aim| aim.target)
 		.collect();
 
-	assert_eq!(aimed_list.len(), 2);
-	assert_eq!(aimed_list[1], aimed_list[0].strict_add(count));
+	let [AimTarget::Print(one), AimTarget::Print(two)] = aimed_list[..] else {
+		panic!("{aimed_list:?}");
+	};
+	assert_eq!(two, one.strict_add(count));
 }
 
 #[test]

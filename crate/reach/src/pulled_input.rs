@@ -6,23 +6,64 @@ use crate::linker_option::named_value;
 use crate::plain_argument::joined;
 
 const LIBRARY_OPTION: &[u8] = b"-l";
-const NAME_OPTION_LIST: [&[u8]; 3] = [b"require-defined", b"u", b"undefined"];
-const SHORT_NAME_OPTION: &[u8] = b"-u";
+const NAME_OPTION_LIST: [&[u8]; 8] = [
+	b"e",
+	b"entry",
+	b"export-dynamic-symbol",
+	b"fini",
+	b"init",
+	b"require-defined",
+	b"u",
+	b"undefined",
+];
+const PATTERN_MARK: &[u8] = b"*?[{\\";
+const PATTERN_OPTION_LIST: [&[u8]; 2] = [b"export-dynamic-symbol", b"undefined-glob"];
+const SHORT_NAME_OPTION_LIST: [&[u8]; 2] = [b"-e", b"-u"];
 
-pub(crate) fn pulled_name_list(link: &Link) -> Vec<&[u8]> {
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct PulledName<'link> {
+	is_start: bool,
+	text: &'link [u8],
+}
+
+impl<'link> PulledName<'link> {
+	pub(crate) fn fits(&self, name: &[u8]) -> bool {
+		if self.is_start {
+			name.starts_with(self.text)
+		} else {
+			name == self.text
+		}
+	}
+
+	fn new(text: &'link [u8], is_pattern: bool) -> Self {
+		let end = text
+			.iter()
+			.position(|letter| is_pattern && PATTERN_MARK.contains(letter));
+		Self {
+			is_start: end.is_some(),
+			text: end.and_then(|at| text.get(..at)).unwrap_or(text),
+		}
+	}
+}
+
+pub(crate) fn pulled_name_list(link: &Link) -> Vec<PulledName<'_>> {
 	let mut rest = link
 		.argument_list
 		.iter()
 		.map(|argument| argument.as_bytes());
 	let mut found = Vec::new();
 	while let Some(argument) = rest.next() {
-		let name = match named_value(argument) {
-			Some((option, value)) if NAME_OPTION_LIST.contains(&option) => {
+		let option = named_value(argument);
+		let is_pattern = option.is_some_and(|(name, _)| PATTERN_OPTION_LIST.contains(&name));
+		let text = match option {
+			Some((name, value)) if is_pattern || NAME_OPTION_LIST.contains(&name) => {
 				value.or_else(|| rest.next())
 			}
-			_ => argument.strip_prefix(SHORT_NAME_OPTION),
+			_ => SHORT_NAME_OPTION_LIST
+				.iter()
+				.find_map(|short| argument.strip_prefix(*short)),
 		};
-		found.extend(name);
+		found.extend(text.map(|name| PulledName::new(name, is_pattern)));
 	}
 	found
 }

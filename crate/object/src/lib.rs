@@ -16,6 +16,9 @@ mod encoder;
 mod harness_name;
 #[cfg(test)]
 mod harness_name_test;
+mod held_aim;
+#[cfg(test)]
+mod held_aim_test;
 mod held_print;
 #[cfg(test)]
 mod held_print_test;
@@ -49,6 +52,7 @@ mod program_content;
 #[cfg(test)]
 mod program_content_test;
 mod reference;
+mod relocated;
 mod relocation;
 mod sample;
 mod section;
@@ -75,11 +79,12 @@ pub use digest::Digest;
 pub use digest_map::{DigestHasher, DigestMap};
 pub use encoder::Encoder;
 pub use harness_name::is_harness_call;
+pub use held_aim::{AimState, HeldAim};
 pub use library_name::library_name;
 pub use linked_program::{LinkedProgram, PlacedName, PlacedSection, linked_program};
 pub use name::{is_mangled, screen_path, without_crate_hash};
 pub use object_table::object_table;
-pub use print::{Aim, Hole, Print};
+pub use print::{Aim, AimTarget, Hole, Print};
 pub use program_content::program_content;
 pub use start_slot::{SlotTarget, StartSlot};
 pub use table_memo::{table_from_memo, table_memo};

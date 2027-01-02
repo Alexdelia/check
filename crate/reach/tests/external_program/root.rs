@@ -101,10 +101,10 @@ fn order_of_constructors_counts() {
 #[test]
 fn constructors_that_only_their_place_tells_apart_are_undecided() {
 	let workshop = Workshop::new();
-	let part = |value: u32| {
+	let part = |text: &str| {
 		let source = format!(
-			"extern void put(const int *); static const int own[2] = {{{value}, 3}};
-			__attribute__((constructor)) static void run(void) {{ put(own); }}"
+			"extern void put(const char *);
+			__attribute__((constructor)) static void run(void) {{ put(\"{text}\"); }}"
 		);
 		workshop.compiled_c("same", &source)
 	};
@@ -115,13 +115,13 @@ fn constructors_that_only_their_place_tells_apart_are_undecided() {
 			.decided(None)
 			.map(|found| found.root)
 	};
-	let one = part(1);
+	let one = part("one");
 
 	assert_eq!(
-		linked([&one, &part(2)]),
+		linked([&one, &part("two")]),
 		Err(Undecided::Ambiguous("run".to_owned()))
 	);
-	assert_eq!(linked([&one, &part(1)]), linked([&part(1), &one]));
+	assert_eq!(linked([&one, &part("one")]), linked([&part("one"), &one]));
 }
 
 #[test]

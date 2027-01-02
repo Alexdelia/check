@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use object::{AtomTable, Binding, Digest, DigestMap, LinkedProgram, PlacedName, Target};
+use object::{
+	AimState, AtomTable, Binding, Digest, DigestMap, HeldAim, LinkedProgram, PlacedName, Target,
+};
 
 use crate::c_library::needed_digest;
 use crate::table_print::TablePrint;
@@ -9,6 +11,7 @@ const MOST_PAIR: usize = 4096;
 
 #[derive(Debug)]
 pub(crate) struct HeldName<'program> {
+	aim: HeldAim<'program>,
 	place_map: DigestMap<Vec<&'program PlacedName<'program>>>,
 	program: &'program LinkedProgram<'program>,
 }
@@ -28,6 +31,23 @@ pub(crate) struct PlaceCount {
 }
 
 impl<'program> HeldName<'program> {
+	fn best_state(&self, known: TablePrint<'_>, place_list: &[&PlacedName<'_>]) -> AimState {
+		let state_list: Vec<AimState> = place_list
+			.iter()
+			.filter(|place| self.program.holds(known.print, place.address))
+			.map(|place| self.aim.state(known.table, known.print, place.address))
+			.collect();
+		[AimState::Holds, AimState::Unknown]
+			.into_iter()
+			.find(|state| state_list.contains(state))
+			.unwrap_or(AimState::Fails)
+	}
+
+	pub(crate) fn fits(&self, known: TablePrint<'_>, address: u64) -> bool {
+		self.program.holds(known.print, address)
+			&& self.aim.state(known.table, known.print, address) != AimState::Fails
+	}
+
 	pub(crate) const fn has_name_table(&self) -> bool {
 		self.program.has_name_table
 	}
@@ -62,7 +82,7 @@ impl<'program> HeldName<'program> {
 			})
 			.collect();
 		keep_best(&mut found, |print| self.is_exact(print, &place_list));
-		keep_best(&mut found, |print| self.is_aimed(print, &place_list));
+		self.keep_aimed(&mut found, &place_list);
 		if found.is_empty() {
 			Holding::Foreign
 		} else {
@@ -70,19 +90,26 @@ impl<'program> HeldName<'program> {
 		}
 	}
 
-	fn is_aimed(&self, known: TablePrint<'_>, place_list: &[&PlacedName<'_>]) -> bool {
-		place_list.iter().any(|place| {
-			self.program.holds(known.print, place.address)
-				&& self
-					.program
-					.holds_what_it_aims_at(known.table, known.print, place.address)
-		})
-	}
-
 	fn is_exact(&self, known: TablePrint<'_>, place_list: &[&PlacedName<'_>]) -> bool {
 		place_list.iter().any(|place| {
 			place.size == known.print.size && self.program.holds(known.print, place.address)
 		})
+	}
+
+	fn keep_aimed(&self, found: &mut Vec<(usize, TablePrint<'_>)>, place_list: &[&PlacedName<'_>]) {
+		let state_list: Vec<AimState> = found
+			.iter()
+			.map(|(_, print)| self.best_state(*print, place_list))
+			.collect();
+		let is_kept = |state: AimState| {
+			if state_list.contains(&AimState::Holds) {
+				state == AimState::Holds
+			} else {
+				state_list.contains(&AimState::Unknown)
+			}
+		};
+		let mut waiting = state_list.iter();
+		found.retain(|_| waiting.next().is_some_and(|state| is_kept(*state)));
 	}
 
 	pub(crate) fn needed(&self) -> Digest {
@@ -119,16 +146,24 @@ impl<'program> HeldName<'program> {
 				list.push(place);
 			}
 		}
-		Self { place_map, program }
+		Self {
+			aim: HeldAim::new(program),
+			place_map,
+			program,
+		}
 	}
 
 	pub(crate) fn place_count(&self, name: Digest) -> PlaceCount {
-		let place_list = self.place_map.get(&name).map_or(&[][..], Vec::as_slice);
+		let place_list = self.place_list(name);
 		let local = place_list.iter().filter(|place| place.is_local).count();
 		PlaceCount {
 			local,
 			shared: place_list.len().saturating_sub(local),
 		}
+	}
+
+	pub(crate) fn place_list(&self, name: Digest) -> &[&'program PlacedName<'program>] {
+		self.place_map.get(&name).map_or(&[], Vec::as_slice)
 	}
 }
 

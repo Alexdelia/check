@@ -12,8 +12,14 @@ const WIDEST_HOLE: u64 = 16;
 pub struct Aim {
 	pub at: u32,
 	pub is_relative: bool,
-	pub print: u32,
 	pub shift: u64,
+	pub target: AimTarget,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AimTarget {
+	Name(u32),
+	Print(u32),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

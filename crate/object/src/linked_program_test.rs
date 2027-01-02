@@ -25,6 +25,7 @@ fn names_are_placed_with_their_file_and_without_their_version() {
 	let name = |address, file, is_local, name| PlacedName {
 		address,
 		file,
+		is_hidden: false,
 		is_local,
 		name,
 		size: 0,

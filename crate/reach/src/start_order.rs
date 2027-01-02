@@ -4,9 +4,10 @@ use object::{Digest, LinkedProgram, PartRole, SlotTarget, without_crate_hash};
 use once::KeyEncoder;
 
 use crate::Undecided;
-use crate::anchor_map::{AnchorMap, NameMap, is_start, same};
+use crate::anchor_map::{AnchorMap, NameMap, ambiguous, is_start, same};
 use crate::atom_graph::AtomGraph;
 use crate::fold::Fold;
+use crate::name_origin::NameOrigin;
 use crate::root::push_digest;
 
 const CODE_SECTION_LIST: [&[u8]; 2] = [b".fini", b".init"];
@@ -16,6 +17,7 @@ pub(crate) fn push_start(
 	program: &LinkedProgram<'_>,
 	graph: &AtomGraph<'_>,
 	fold: &mut Fold<'_, '_>,
+	origin: &NameOrigin<'_>,
 ) -> Result<(), Undecided> {
 	let content_list = content_list(graph, fold)?;
 	encoder.push_count(content_list.len());
@@ -30,7 +32,7 @@ pub(crate) fn push_start(
 			Err(Undecided::NoNameTable)
 		};
 	}
-	let anchor_map = AnchorMap::new(graph, program, |part, _| is_start(part))?;
+	let anchor_map = AnchorMap::new(graph, |part, _| is_start(part))?;
 	let name_map = name_map(program);
 	encoder.push_count(program.slot_list.len());
 	for slot in &program.slot_list {
@@ -43,8 +45,12 @@ pub(crate) fn push_start(
 				let candidate_list = anchor_map.candidate_list(address, name_list)?;
 				if let Some(reach) = same(&candidate_list, fold, first)? {
 					push_digest(encoder, reach);
-				} else {
+				} else if !origin.is_unknown_start(name_list) {
 					encoder.push_byte_list(&without_crate_hash(first));
+				} else if name_list.is_empty() {
+					return Err(ambiguous(slot.section));
+				} else {
+					return Err(origin.undecided(first));
 				}
 			}
 		}

@@ -76,7 +76,7 @@ impl Writer<'_> {
 			.transpose()?;
 		let print = anchor
 			.print
-			.map(|print| self.builder.add_print(print))
+			.map(|print| self.write_print(print, anchor.place, anchor.start))
 			.transpose()?;
 		self.builder.table.anchor_list.push(Anchor {
 			file: anchor.file.map(Digest::of),
@@ -138,7 +138,7 @@ impl Writer<'_> {
 			.add_name(Digest::of(symbol.name), symbol.name)?;
 		let atom = self.place(index(found.atom))?;
 		let print = definition_print(self.content.elf, &symbol)
-			.map(|print| self.write_print(print, &symbol))
+			.map(|print| self.write_print(print, symbol.place, symbol.value))
 			.transpose()?;
 		self.builder.table.definition_list.push(Definition {
 			atom,
@@ -183,17 +183,17 @@ impl Writer<'_> {
 		Ok(())
 	}
 
-	fn write_print(&mut self, print: Print, symbol: &Symbol<'_>) -> Result<u32, Unreadable> {
-		let SymbolPlace::Section(section) = symbol.place else {
+	fn write_print(
+		&mut self,
+		print: Print,
+		place: SymbolPlace,
+		start: u64,
+	) -> Result<u32, Unreadable> {
+		let SymbolPlace::Section(section) = place else {
 			return self.builder.add_print(print);
 		};
-		let aim_list = self.aim_reader.aim_list(
-			self.content.elf,
-			&mut self.builder,
-			section,
-			(symbol.value, u64::from(print.length)),
-		)?;
-		self.builder.add_print(Print { aim_list, ..print })
+		self.aim_reader
+			.add_print(self.content.elf, &mut self.builder, print, (section, start))
 	}
 }
 

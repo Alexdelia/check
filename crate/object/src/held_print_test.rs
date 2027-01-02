@@ -1,4 +1,4 @@
-use crate::{Aim, AtomTable, LinkedProgram, PlacedSection, Print};
+use crate::{LinkedProgram, PlacedSection, Print};
 
 const CODE: [u8; 8] = [0x90, 0, 0, 0x10, 0, 0, 0, 0xc3];
 
@@ -17,40 +17,6 @@ fn program<'content>(code: &'content [u8], data: &'content [u8]) -> LinkedProgra
 		],
 		thread_gap: 0x1030..0x1038,
 		..LinkedProgram::default()
-	}
-}
-
-#[test]
-fn place_an_instruction_points_to_is_compared_with_its_own_data() {
-	let data = [0, 0, 0, 0, 1, 2, 3, 4];
-	let table = |content: &[u8]| AtomTable {
-		print_list: vec![Print::new(content, Vec::new(), 4)],
-		..AtomTable::default()
-	};
-	let holds = |aim: Aim, content: &[u8]| {
-		let print = Print {
-			aim_list: vec![aim],
-			..Print::default()
-		};
-		program(&CODE, &data).holds_what_it_aims_at(&table(content), &print, 0x1000)
-	};
-	let relative = Aim {
-		at: 3,
-		is_relative: true,
-		print: 0,
-		shift: 0_u64.wrapping_sub(1),
-	};
-	let absolute = Aim {
-		is_relative: false,
-		shift: 0_u64.wrapping_sub(0x1004),
-		..relative
-	};
-
-	for aim in [relative, absolute] {
-		assert!(holds(aim, &[1, 2, 3, 4]), "{aim:?}");
-		assert!(!holds(aim, &[1, 2, 3, 5]), "{aim:?}");
-		assert!(!holds(Aim { print: 1, ..aim }, &[1, 2, 3, 4]), "{aim:?}");
-		assert!(!holds(Aim { at: 6, ..aim }, &[1, 2, 3, 4]), "{aim:?}");
 	}
 }
 

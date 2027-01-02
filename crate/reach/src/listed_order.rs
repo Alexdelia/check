@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::ops::Range;
 use std::sync::Arc;
 
 use object::{AtomTable, Digest, LinkedProgram, PartRole, PlacedSection};
@@ -11,6 +12,7 @@ use crate::fold::Fold;
 use crate::root::push_digest;
 
 const EDGE_PREFIX_LIST: [&[u8]; 2] = [b"__start_", b"__stop_"];
+const POINTER_SIZE: u64 = 8;
 
 struct Element {
 	align: u64,
@@ -34,7 +36,7 @@ pub(crate) fn push_listed(
 	if !program.has_name_table {
 		return Err(Undecided::NoNameTable);
 	}
-	let anchor_map = AnchorMap::new(graph, program, |part, section| {
+	let anchor_map = AnchorMap::new(graph, |part, section| {
 		part.role == PartRole::Listed && read_map.contains_key(&section)
 	})?;
 	let mut section_map: SectionMap<'_> = BTreeMap::new();
@@ -48,9 +50,10 @@ pub(crate) fn push_listed(
 		encoder.push_count(section_list.len());
 		for section in section_list {
 			let element_list = element_list(section, *digest, &anchor_map, &name_map, fold)?;
-			if !is_whole(section, &element_list) {
+			if !is_whole(program, section, &element_list) {
 				return Err(ambiguous(name));
 			}
+			encoder.push_byte_list(&section.size.to_le_bytes());
 			encoder.push_count(element_list.len());
 			for element in &element_list {
 				push_digest(encoder, element.reach);
@@ -87,22 +90,46 @@ fn element_list(
 	Ok(found)
 }
 
-fn is_whole(section: &PlacedSection<'_>, element_list: &[Element]) -> bool {
+fn is_blank(program: &LinkedProgram<'_>, section: &PlacedSection<'_>, gap: Range<u64>) -> bool {
+	let place = |address: u64| {
+		let offset = address.saturating_sub(section.address);
+		usize::try_from(offset).unwrap_or(usize::MAX)
+	};
+	let first = program
+		.relocated_list
+		.partition_point(|address| address.saturating_add(POINTER_SIZE) <= gap.start);
+	let is_relocated = program
+		.relocated_list
+		.get(first)
+		.is_some_and(|address| *address < gap.end);
+	let is_zero = section.content.is_empty()
+		|| section
+			.content
+			.get(place(gap.start)..place(gap.end))
+			.is_some_and(|content| content.iter().all(|byte| *byte == 0));
+	gap.is_empty() || is_zero && !is_relocated
+}
+
+fn is_whole(
+	program: &LinkedProgram<'_>,
+	section: &PlacedSection<'_>,
+	element_list: &[Element],
+) -> bool {
 	let mut ready = section.address;
 	let mut align = 1;
 	for element in element_list {
 		let gap = element.start.checked_sub(ready);
-		if gap.is_none_or(|size| size >= element.align) {
+		if gap.is_none_or(|size| size >= element.align)
+			|| !is_blank(program, section, ready..element.start)
+		{
 			return false;
 		}
 		ready = element.start.saturating_add(element.size);
 		align = element.align;
 	}
-	section
-		.address
-		.saturating_add(section.size)
-		.checked_sub(ready)
-		.is_some_and(|rest| rest < align)
+	let end = section.address.saturating_add(section.size);
+	end.checked_sub(ready).is_some_and(|rest| rest < align)
+		&& is_blank(program, section, ready..end)
 }
 
 fn name_map<'program>(

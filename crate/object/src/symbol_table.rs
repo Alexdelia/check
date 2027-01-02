@@ -10,11 +10,13 @@ const COMMON_INDEX: u16 = 0xfff2;
 pub(crate) const ENTRY_SIZE: usize = 24;
 const EXTENDED_INDEX: u16 = 0xffff;
 const EXTENDED_KIND: u32 = 18;
+const HIDDEN_LIST: [u8; 2] = [1, 2];
 const KIND_MASK: u8 = 0xf;
 const LINK_TIME_CODE_NAME: &[u8] = b"__gnu_lto_slim";
 const RESERVED_INDEX: u16 = 0xff00;
 pub(crate) const SYMBOL_TABLE_KIND: u32 = 2;
 const VERSION_MARK: u8 = b'@';
+const VISIBILITY_MASK: u8 = 0x3;
 
 pub(crate) fn has_symbol_table(raw_list: &[RawSection<'_>]) -> bool {
 	raw_list
@@ -56,10 +58,11 @@ pub(crate) fn symbol_list<'content>(
 			if name == LINK_TIME_CODE_NAME {
 				return Err(Unreadable::LinkTimeCode);
 			}
-			let [.., mark, _, _, _] = *entry.first_chunk::<8>().ok_or(Unreadable::Broken)?;
+			let [.., mark, other, _, _] = *entry.first_chunk::<8>().ok_or(Unreadable::Broken)?;
 			let place = place(u16_at(entry, 6)?, extended, position, raw_list.len())?;
 			Ok(Symbol {
 				binding: mark >> BINDING_SHIFT,
+				is_hidden: HIDDEN_LIST.contains(&(other & VISIBILITY_MASK)),
 				kind: mark & KIND_MASK,
 				name: if place == SymbolPlace::Undefined {
 					name

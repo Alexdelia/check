@@ -1,9 +1,15 @@
 #[cfg(test)]
+mod aimed;
+#[cfg(test)]
 mod choice;
 #[cfg(test)]
 mod compiled;
 #[cfg(test)]
 mod entry;
+#[cfg(test)]
+mod foreign;
+#[cfg(test)]
+mod gap;
 #[cfg(test)]
 mod harness;
 #[cfg(test)]

@@ -37,14 +37,22 @@ fn library_without_a_file_is_undecided_only_when_the_program_took_from_it() {
 	assert_eq!(told("-lv", &[], &[], &["who"]), unread("-lv"));
 	assert_eq!(told("-lc", &[], &["value"], &["who"]), Ok(()));
 	assert_eq!(told("-lv", &[], &[], &["main"]), Ok(()));
-	assert_eq!(
-		told("-lv", &[], &["__umodti3", "__start_items", "who"], &[]),
-		Ok(())
-	);
+	assert_eq!(told("-lv", &[], &["who"], &[]), Ok(()));
+	for name in ["__umodti3", "__start_items"] {
+		assert_eq!(told("-lv", &[], &[name], &[]), unread("-lv"), "{name}");
+	}
 	assert_eq!(
 		told("-Wl,-Bstatic -lv", &[], &["value"], &[]),
 		unread("-l:libv.a")
 	);
+}
+
+#[test]
+fn name_that_nobody_asks_for_counts_beside_a_shared_c_library() {
+	let with = |library| told(library, &["libc.so.6"], &["who"], &[]);
+
+	assert_eq!(with("-lv"), Err(Undecided::UnknownFile("-lv".to_owned())));
+	assert_eq!(with("-lc"), Ok(()));
 }
 
 #[test]

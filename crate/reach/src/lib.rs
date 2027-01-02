@@ -7,6 +7,7 @@ mod change;
 mod compiler_name;
 #[cfg(test)]
 mod compiler_name_test;
+mod content_reader;
 mod definition_map;
 mod flag_map;
 mod fold;
@@ -16,6 +17,7 @@ mod group;
 mod harness;
 mod held_name;
 mod key;
+mod known_content;
 mod label;
 mod link;
 mod link_input;
@@ -27,10 +29,17 @@ mod link_option_test;
 mod link_reader;
 #[cfg(test)]
 mod link_test;
+mod linker_name;
+#[cfg(test)]
+mod linker_name_test;
 mod linker_option;
 mod linker_script;
 mod listed_order;
+mod name_origin;
+#[cfg(test)]
+mod name_origin_test;
 mod number;
+mod number_name;
 mod own_program;
 mod plain_argument;
 mod program_reach;
@@ -50,6 +59,7 @@ mod table_print;
 #[cfg(test)]
 mod test_support;
 mod undecided;
+mod unfound_library;
 mod unknown_name;
 #[cfg(test)]
 mod unknown_name_test;

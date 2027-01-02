@@ -3,7 +3,7 @@ use std::iter;
 use crate::atom_table::{
 	Anchor, Atom, AtomKind, Binding, Definition, Part, PartRole, Sample, Target,
 };
-use crate::{Aim, Digest, Hole, Print};
+use crate::{Aim, AimTarget, Digest, Hole, Print};
 
 pub(crate) const CODE_BIT: u8 = 1;
 pub(crate) const FLAGGED_BIT: u8 = 2;
@@ -21,9 +21,19 @@ impl<'memo> MemoReader<'memo> {
 		Some(Aim {
 			at: self.small()?,
 			is_relative: self.tag()? != 0,
-			print: self.small()?,
 			shift: self.number()?,
+			target: self.aim_target()?,
 		})
+	}
+
+	fn aim_target(&mut self) -> Option<AimTarget> {
+		let tag = self.tag()?;
+		let place = self.small()?;
+		match tag {
+			0 => Some(AimTarget::Name(place)),
+			1 => Some(AimTarget::Print(place)),
+			_ => None,
+		}
 	}
 
 	pub(crate) fn anchor(&mut self) -> Option<Anchor> {

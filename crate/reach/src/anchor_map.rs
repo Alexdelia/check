@@ -1,17 +1,19 @@
 use std::collections::BTreeMap;
 
-use object::{Anchor, Digest, DigestMap, LinkedProgram, Part, PartRole, PlacedName, Print};
+use object::{Anchor, Digest, DigestMap, Part, PartRole, PlacedName};
 
 use crate::Undecided;
 use crate::atom_graph::AtomGraph;
 use crate::fold::Fold;
+use crate::held_name::HeldName;
+use crate::table_print::TablePrint;
 
 const MOST_NAMESAKE: usize = 256;
 
 pub(crate) struct AnchorMap<'graph> {
+	held: &'graph HeldName<'graph>,
 	named_map: DigestMap<Vec<Found<'graph>>>,
 	nameless_list: Vec<Found<'graph>>,
-	program: &'graph LinkedProgram<'graph>,
 }
 
 #[derive(Clone, Copy)]
@@ -19,7 +21,7 @@ pub(crate) struct Found<'graph> {
 	pub anchor: Anchor,
 	pub node: u32,
 	pub part: Part,
-	pub print: Option<&'graph Print>,
+	pub print: Option<TablePrint<'graph>>,
 	pub section: Digest,
 }
 
@@ -86,18 +88,17 @@ impl<'graph> AnchorMap<'graph> {
 	fn holds(&self, known: &Found<'_>, address: u64) -> bool {
 		known
 			.print
-			.is_none_or(|print| self.program.holds(print, address))
+			.is_none_or(|print| self.held.fits(print, address))
 	}
 
 	pub(crate) fn new(
-		graph: &AtomGraph<'graph>,
-		program: &'graph LinkedProgram<'graph>,
+		graph: &'graph AtomGraph<'graph>,
 		is_wanted: impl Fn(&Part, Digest) -> bool,
 	) -> Result<Self, Undecided> {
 		let mut found = Self {
+			held: graph.held(),
 			named_map: DigestMap::default(),
 			nameless_list: Vec::new(),
-			program,
 		};
 		for (at, table) in graph.table_list().iter().enumerate() {
 			for anchor in &table.anchor_list {
@@ -113,7 +114,7 @@ impl<'graph> AnchorMap<'graph> {
 					anchor: *anchor,
 					node: graph.node(at, part.atom).ok_or(Undecided::TooLarge)?,
 					part: *part,
-					print: table.print(anchor.print),
+					print: TablePrint::new(table, anchor.print),
 					section,
 				};
 				match anchor.name.and_then(|name| table.name(name)) {

@@ -12,7 +12,9 @@ pub(crate) struct ObjectAnchor<'content> {
 	pub name: Option<&'content [u8]>,
 	pub offset: u64,
 	pub part: usize,
+	pub place: SymbolPlace,
 	pub print: Option<Print>,
+	pub start: u64,
 }
 
 struct NamedPlace<'elf, 'content> {
@@ -35,7 +37,9 @@ impl<'content> NamedPlace<'_, 'content> {
 			name: Some(symbol.name),
 			offset,
 			part,
+			place: symbol.place,
 			print,
+			start: symbol.value,
 		})
 	}
 
@@ -101,7 +105,9 @@ impl<'content> NamedPlace<'_, 'content> {
 					name: None,
 					offset: relocation.offset,
 					part,
+					place: found.place,
 					print: Some(symbol_print(self.elf, section, start, 0)),
+					start,
 				})
 			},
 			|symbol| self.anchor(*symbol, part, relocation.offset),
