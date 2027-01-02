@@ -29,14 +29,26 @@ An active environment that lies beside the one used is told: `venv311 is active,
 
 Without an environment the packages of the Python on the `PATH` and of your own site folder (`~/.local/lib`) count, behind a pyenv, asdf or mise shim those of every version installed there. A shim that does not show where they lie: the result is not stored. Packages that change while a check runs: `packages of .venv changed during the run: result not stored`. A traced command is judged again then.
 
-A commit that differs from the worktree is judged in a copy, and the copy uses the environment of the worktree:
+A commit that differs from the worktree is judged in a copy of what the commit holds. Beside that the copy has:
 
-- an own command, or a check that imports the packages of the project, is not judged when that environment holds an editable install of the worktree and a file below the installed folder differs from the commit: it would judge the code of the worktree. An edit elsewhere does not matter. `uv run` as the command itself makes an environment in the copy and needs none of this
-  - a new file: `git add` it, or move it away
-  - an edit: `git stash store $(git stash create) && git restore :/` keeps the edits in a stash entry and leaves the index and a merge in progress as they are. After the commit `git restore --source=stash :/` brings each file back as it was, also when the same line has a staged and an unstaged edit, and `git stash drop` removes the entry. `git stash push --keep-index` would lose the merge
-- a command that installs into that environment, or without one into your site folder or the system (`pip install`, `uv pip install`, `poetry install`) does not start there. One hidden in a `Makefile` or script is seen after it ran: `KO`, with the package that changed and the command that repairs it, and again at the next commit until it is repaired
-- Hatch names its environments by the path of the project, so it makes 1 more for the copy, in its own folder, and uses it again for later commits
+- the environments of the worktree (`.venv`, ..), in place, so the packages are there without an install. An editable install leads to the code of the commit: its path files and finders are moved for the copy, in front of the ones of the environment
+- a file git ignores that the check used in an earlier run, or that a command or `input` names. A first run that fails and asked for one is run again with it, and the second result counts. 1 warning per check, also beside a stored result: `src/app/lib/x.py is ignored by git, the commit does not hold it`. It is green here and red in each clone. `input` with the path ends the warning for a file that is made on each machine; a `Cargo.lock` or `pubspec.lock` git ignores gives none
+- what a command reaches with `../` beside the repository, as a link
+- `.dart_tool`, `.mypy_cache`, `.tox` and the `build/test_cache` of Flutter from the last copy; `--force` takes them away
+- not: a new file without `git add`. A check that needs it fails
+
+What a traced command does there:
+
+- it used a file of the worktree with another content than the commit: no verdict, `used src/proj/core.py of the worktree, not of the commit`. The line under it gives the way out, usually `env = { PYTHONPATH = "{root}/src" }`
+- it writes into the worktree, or into the environment it was given: the write is refused as on a read-only disk, the file stays as it is, and the check ends without a verdict: `tried to change .venv of the worktree: lib/python3.13/site-packages/proj.pth`. Compiled Python (`__pycache__`) is let through. `uv run` gets `UV_NO_SYNC=1`, so it takes the packages as they are
+- it cannot be traced (Linux before 5.9, a container without `seccomp`): it runs in the worktree when that is the commit, else there is no verdict: `not judged: test needs .venv, 3 edits are not in the commit, and kernel 5.4 cannot keep them apart`. `git stash push --keep-index --include-untracked`, commit, then `git stash pop`; with a merge in progress the line under the message keeps the merge
+
+Also:
+
+- a command that installs (`pip install`, `uv pip install`, `poetry install`) does not start in a copy
 - `uv` is not told of an active environment there, of conda neither
+- Hatch names its environments by the path of the project, so it makes 1 more for the copy, in its own folder, and uses it again for later commits
 - Poetry and Pipenv with their environment in the home start with an empty one there, so such a check fails until the rest is put aside or the environment is `.venv`
+- a run by hand counts for a commit of all or a part of it, when the files it used are the same there
 
 A run by hand in a terminal, and `check hook install`, keep the folders of `PATH`, the folders of tools and of the user (`XDG_*`), the certificates and the active environment (its folder, its conda name) in `terminal.json` of the cache folder, no other variable. A run without a terminal, such as the hook of an editor, takes from there what it lacks.

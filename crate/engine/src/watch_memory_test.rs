@@ -13,6 +13,7 @@ fn change(kind: ChangeKind, outcome: Outcome) -> Change {
 	Change {
 		cause: CAUSE.to_owned(),
 		first: FirstRun {
+			copied_list: Vec::new(),
 			outcome,
 			root: "/a".into(),
 			started: SystemClock::start().now(),

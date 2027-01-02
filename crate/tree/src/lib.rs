@@ -16,6 +16,7 @@ mod checkout_form_test;
 mod content;
 #[cfg(test)]
 mod content_test;
+mod copy_folder;
 mod default_branch;
 #[cfg(test)]
 mod default_branch_test;
@@ -65,6 +66,9 @@ mod index_stamp;
 mod kept_file;
 #[cfg(test)]
 mod kept_file_test;
+mod kept_state;
+#[cfg(test)]
+mod kept_state_test;
 mod kept_tree;
 #[cfg(test)]
 mod known_attribute_test;
@@ -200,6 +204,7 @@ mod worktree_untracked_test;
 pub use attribute::ByteRule;
 pub use base::{Base, BaseSource};
 pub use content::Content;
+pub use copy_folder::ABOVE_FOLDER;
 pub use draft_ledger::DraftLedger;
 pub use draft_name::{DRAFT_RANDOM_LENGTH, HELD_DRAFT_SUFFIX, draft_prefix, is_draft_name};
 pub use draft_page::DraftPage;

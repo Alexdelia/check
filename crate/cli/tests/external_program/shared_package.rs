@@ -2,14 +2,9 @@ use std::env;
 use std::fs;
 use std::path::Path;
 
-use assert_cmd::Command;
+use crate::found_environment::{installed, short_path};
+use crate::project::{Ended, Project};
 
-use crate::found_environment::{committed, installed, short_path};
-use crate::project::{Ended, Project, ended, program_on_path};
-
-const ASIDE: &str = "git stash store $(git stash create) && git restore :/, commit, \
-	then git restore --source=stash :/";
-const IMPORTED: &str = "not judged: .venv imports src of the worktree, not of the commit";
 const MOVING_SETTING: &str = "\
 [check.sync]
 command = [\"bash\", \"-c\", \"echo 20 >.venv/lib/python3.13/site-packages/six-1.dist-info/RECORD\"]
@@ -20,6 +15,7 @@ after = [\"sync\"]
 ";
 const SETTING: &str = "[check.own]\ncommand = [\"own-tool\"]\nstage = \"commit\"\n";
 const SITE: &str = ".venv/lib/python3.13/site-packages";
+const USED: &str = "used src/own.py of the worktree, not of the commit";
 
 fn all_text(ended: &Ended) -> String {
 	[ended.output.as_str(), &ended.error].concat()
@@ -40,16 +36,6 @@ fn hooked(program: &str) -> Project {
 	project
 }
 
-fn set_aside(project: &Project) {
-	let command = ASIDE.split(", commit,").next().unwrap();
-	let told = ended(
-		project
-			.sandboxed(Command::new(program_on_path("bash")), &project.root())
-			.args(["-c", command]),
-	);
-	assert_eq!(told.code, Some(0_i32), "{told:?}");
-}
-
 fn imports_the_worktree(project: &Project) {
 	let source = project.root().canonicalize().unwrap().join("src");
 	project.write(&format!("{SITE}/own.pth"), source.to_str().unwrap());
@@ -63,21 +49,26 @@ fn partly_committed(project: &Project, search_path: &Path) -> Ended {
 }
 
 #[test]
-fn commit_is_not_judged_with_the_code_of_the_worktree() {
-	let project = hooked("exit 0\n");
+fn commit_is_judged_with_its_own_code_and_not_the_one_of_the_worktree() {
+	let project = hooked("test \"$(<\"${PYTHONPATH##*:}/own.py\")\" = \"one = 2\"\n");
 	let short = short_path(&project);
 	imports_the_worktree(&project);
-	let refused = partly_committed(&project, &short);
+	let judged = partly_committed(&project, &short);
+	assert_eq!(judged.code, Some(0_i32), "{judged:?}");
+	assert_eq!(project.read("src/own.py"), "one = 3\n");
+}
+
+#[test]
+fn commit_is_not_judged_by_a_command_that_reads_the_code_of_the_worktree() {
+	let project = hooked("read -r _ <\"$VIRTUAL_ENV/../src/own.py\"\n");
+	let refused = partly_committed(&project, &short_path(&project));
 	assert_ne!(refused.code, Some(0_i32), "{refused:?}");
 	let text = all_text(&refused);
-	assert!(text.contains(IMPORTED) && text.contains(ASIDE), "{text}");
-	set_aside(&project);
-	let judged = project.git_end_with(&short, &["commit", "--message", "next"]);
-	assert_eq!(judged.code, Some(0_i32), "{judged:?}");
-	project.git(&["restore", "--source=stash", ":/"]);
-	assert_eq!(project.read("src/own.py"), "one = 3\n");
-	let whole = committed(&project, "two\n", &short);
-	assert_eq!(whole.code, Some(0_i32), "{whole:?}");
+	assert!(text.contains(USED), "{text}");
+	assert!(
+		text.contains("env = { PYTHONPATH = \"{root}/src\" }"),
+		"{text}"
+	);
 }
 
 #[test]
@@ -89,11 +80,14 @@ fn check_that_changes_the_environment_from_a_snapshot_fails() {
 	let text = all_text(&refused);
 	assert!(
 		text.contains(
-			"changed .venv from the copy of the commit: lib/python3.13/site-packages/own.pth"
+			"tried to change .venv of the worktree: lib/python3.13/site-packages/own.pth"
 		),
 		"{text}"
 	);
-	assert!(text.contains("in the worktree: pip install -e ."), "{text}");
+	assert!(
+		text.contains("take the install out of the command"),
+		"{text}"
+	);
 }
 
 #[test]
@@ -117,8 +111,8 @@ fn failure_names_the_environment_that_was_only_guessed() {
 }
 
 #[test]
-fn advice_during_a_merge_keeps_the_merge() {
-	let project = hooked("exit 0\n");
+fn merge_beside_an_edit_is_judged_and_keeps_the_edit() {
+	let project = hooked("test \"$(<\"${PYTHONPATH##*:}/own.py\")\" = \"one = 1\"\n");
 	let short = short_path(&project);
 	imports_the_worktree(&project);
 	project.git(&["switch", "--quiet", "--create", "other"]);
@@ -127,48 +121,20 @@ fn advice_during_a_merge_keeps_the_merge() {
 	project.git(&["switch", "--quiet", "main"]);
 	project.write("src/own.py", "one = 3\n");
 	let merged = project.git_end_with(&short, &["merge", "--no-ff", "--no-edit", "other"]);
-	assert_ne!(merged.code, Some(0_i32), "{merged:?}");
-	let text = all_text(&merged);
-	assert!(text.contains(IMPORTED) && text.contains(ASIDE), "{text}");
-	set_aside(&project);
-	let judged = project.git_end_with(&short, &["commit", "--no-edit"]);
-	assert_eq!(judged.code, Some(0_i32), "{judged:?}");
-	project.git(&["restore", "--source=stash", ":/"]);
+	assert_eq!(merged.code, Some(0_i32), "{merged:?}");
 	assert_eq!(project.read("src/own.py"), "one = 3\n");
-	project.git(&["rev-parse", "--verify", "--quiet", "HEAD^2"]);
 }
 
 #[test]
-fn commit_beside_an_edit_nothing_imports_is_judged() {
-	let project = hooked("exit 0\n");
+fn commit_beside_a_new_file_does_not_see_it() {
+	let project = hooked("! test -e \"${PYTHONPATH##*:}/new.py\"\n");
 	let short = short_path(&project);
 	imports_the_worktree(&project);
-	project.write("todo.txt", "later\n");
-	let judged = project.git_end_with(&short, &["commit", "--allow-empty", "--message", "next"]);
-	assert_eq!(judged.code, Some(0_i32), "{judged:?}");
 	project.write("data.txt", "two\n");
 	project.git(&["add", "data.txt"]);
 	project.write("src/new.py", "");
-	let refused = project.git_end_with(&short, &["commit", "--message", "next"]);
-	assert_ne!(refused.code, Some(0_i32), "{refused:?}");
-	let text = all_text(&refused);
-	assert!(
-		text.contains("git add src/new.py, or move it away"),
-		"{text}"
-	);
-}
-
-#[test]
-fn commit_of_the_past_tells_an_unfinished_merge() {
-	let project = hooked("exit 0\n");
-	imports_the_worktree(&project);
-	project.write("src/own.py", "one = 3\n");
-	let judged = ["--commit", "HEAD", "--force"];
-	let text = all_text(&project.check(&judged));
-	assert!(text.contains("then git stash pop --index"), "{text}");
-	project.write(".git/MERGE_HEAD", "");
-	let told = all_text(&project.check(&judged));
-	assert!(told.contains("commit the merge first"), "{told}");
+	let judged = project.git_end_with(&short, &["commit", "--message", "next"]);
+	assert_eq!(judged.code, Some(0_i32), "{judged:?}");
 }
 
 #[test]
@@ -218,7 +184,7 @@ fn pass_with_packages_that_changed_before_its_start_counts_for_what_it_read() {
 }
 
 #[test]
-fn edit_of_imported_code_while_a_copy_is_judged_is_seen() {
+fn edit_of_the_worktree_by_a_check_of_a_copy_is_refused() {
 	let project = hooked("");
 	let edited = project.root().join("src/own.py");
 	drop(project.fake_program(
@@ -230,5 +196,9 @@ fn edit_of_imported_code_while_a_copy_is_judged_is_seen() {
 	project.write("todo.txt", "later\n");
 	let refused = project.git_end_with(&short, &["commit", "--allow-empty", "--message", "next"]);
 	assert_ne!(refused.code, Some(0_i32), "{refused:?}");
-	assert!(all_text(&refused).contains(IMPORTED), "{refused:?}");
+	assert!(
+		all_text(&refused).contains("tried to change src/own.py of the worktree"),
+		"{refused:?}"
+	);
+	assert_eq!(project.read("src/own.py"), "one = 1\n");
 }

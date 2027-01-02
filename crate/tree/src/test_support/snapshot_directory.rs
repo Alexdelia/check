@@ -3,6 +3,7 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
 use super::Repository;
+use crate::copy_folder::copy_folder;
 use crate::{ObjectId, Snapshot, Tree, plain_tree};
 
 #[derive(Debug)]
@@ -12,7 +13,7 @@ pub(crate) struct SnapshotDirectory {
 
 impl SnapshotDirectory {
 	pub(crate) fn answer(&self, repository: &Repository, argument_list: &[&str]) -> String {
-		repository.answer_in(&self.path.join("tree"), argument_list)
+		repository.answer_in(&copy_folder(&self.path), argument_list)
 	}
 
 	pub(crate) fn assert_holds(&self, repository: &Repository, commit: &ObjectId) {
@@ -22,7 +23,7 @@ impl SnapshotDirectory {
 	}
 
 	pub(crate) fn file(&self, path: &str) -> PathBuf {
-		self.path.join("tree").join(path)
+		copy_folder(&self.path).join(path)
 	}
 
 	pub(crate) fn new(repository: &Repository) -> Self {
@@ -51,6 +52,6 @@ impl SnapshotDirectory {
 	}
 
 	pub(crate) fn tree(&self) -> Tree {
-		plain_tree(&self.path.join("tree")).unwrap()
+		plain_tree(&copy_folder(&self.path)).unwrap()
 	}
 }

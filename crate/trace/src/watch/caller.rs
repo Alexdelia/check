@@ -254,15 +254,15 @@ fn first_use(path: &[u8], sight: &Sight) -> Option<FirstUse> {
 	let Some(thing) = sight.thing() else {
 		return Some(FirstUse::leads_nowhere(stamp_at(path)));
 	};
-	if thing.real.as_deref() != Some(path) {
+	if is_link(&thing.stamp) {
 		return Some(FirstUse {
-			own: stamp_at(path),
-			seen: Some(thing.stamp),
+			own: Some(thing.stamp),
+			seen: followed_stamp_at(path).or(Some(thing.stamp)),
 		});
 	}
-	is_link(&thing.stamp).then(|| FirstUse {
-		own: Some(thing.stamp),
-		seen: followed_stamp_at(path).or(Some(thing.stamp)),
+	(thing.real.as_deref() != Some(path)).then(|| FirstUse {
+		own: stamp_at(path),
+		seen: Some(thing.stamp),
 	})
 }
 

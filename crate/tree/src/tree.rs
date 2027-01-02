@@ -11,6 +11,29 @@ pub struct Tree {
 }
 
 impl Tree {
+	pub fn below(&self, folder: &Path) -> impl Iterator<Item = (&Path, &Entry)> {
+		let start = if folder.as_os_str().is_empty() {
+			PathBuf::new()
+		} else {
+			folder.join("")
+		};
+		let position = self
+			.entry_list
+			.partition_point(|located| by_byte(&located.0, &start).is_lt());
+		self.entry_list
+			.get(position..)
+			.unwrap_or_default()
+			.iter()
+			.take_while(move |located| {
+				located
+					.0
+					.as_os_str()
+					.as_bytes()
+					.starts_with(start.as_os_str().as_bytes())
+			})
+			.map(|located| (located.0.as_path(), &located.1))
+	}
+
 	#[must_use]
 	pub fn contains(&self, path: &Path) -> bool {
 		self.get(path).is_some()

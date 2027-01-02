@@ -1,3 +1,5 @@
+use std::iter::once;
+
 use crate::byte_path::{is_absolute, joined};
 use crate::path_log::Landing;
 use crate::path_use::Moment;
@@ -33,6 +35,11 @@ impl ActionKind {
 }
 
 impl Action {
+	pub(crate) fn changed_list(&self) -> impl Iterator<Item = &[u8]> {
+		let target = self.is_rename().then_some(self.target.as_slice());
+		once(self.path.as_slice()).chain(target)
+	}
+
 	pub(crate) fn is_absolute(&self) -> bool {
 		is_absolute(&self.path) && (!self.is_rename() || is_absolute(&self.target))
 	}

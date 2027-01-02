@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -6,7 +7,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use jiff::Timestamp;
 use once::Key;
 use trace::{
-	Access, Place, RecordedInput, Refused, Trace, Unseen, UsedPath, changed_input, used_list,
+	Access, Annex, Place, RecordedInput, Refused, Trace, Unseen, UsedPath, changed_input,
+	foreign_input, used_list,
 };
 use tree::EntryKind;
 use verdict::VerdictStore;
@@ -21,6 +23,7 @@ use crate::whole_tree::with_whole_tree;
 
 #[derive(Clone, Copy, Debug)]
 pub struct RecordedRun<'run> {
+	pub copied_list: &'run [(PathBuf, PathBuf)],
 	pub counts_whole_tree: bool,
 	pub now: Timestamp,
 	pub outcome: RecordedOutcome,
@@ -41,6 +44,12 @@ pub enum RecordEnd {
 }
 
 impl RecordedRun<'_> {
+	pub(crate) fn foreign_input(&self, used_place: &UsedPlace) -> io::Result<Option<PathBuf>> {
+		with_place(self.view, &self.own_place(used_place), |place| {
+			foreign_input(self.trace, place)
+		})
+	}
+
 	fn is_judged_elsewhere(&self, path: &Path) -> bool {
 		!self.view.is_disk && path.starts_with(self.view.place)
 	}
@@ -57,7 +66,7 @@ impl RecordedRun<'_> {
 		used_place: &UsedPlace,
 		promised: bool,
 	) -> io::Result<RecordEnd> {
-		let own_place = used_place.at(self.view.place, self.run_folder_list);
+		let own_place = self.own_place(used_place);
 		match self.recorded(&own_place, promised) {
 			Ok(recorded) => {
 				let _: Option<()> = used_place.stamp_table().keep().ok();
@@ -72,9 +81,14 @@ impl RecordedRun<'_> {
 		}
 	}
 
-	fn moved_set(&self, place: &Place<'_>, used_place: &UsedPlace) -> BTreeSet<PathBuf> {
+	fn moved_set(
+		&self,
+		trace: &Trace,
+		place: &Place<'_>,
+		used_place: &UsedPlace,
+	) -> BTreeSet<PathBuf> {
 		let started = SystemTime::try_from(self.started).unwrap_or(UNIX_EPOCH);
-		let used_list: Vec<UsedPath> = used_list(self.trace, started, place)
+		let used_list: Vec<UsedPath> = used_list(trace, started, place)
 			.into_iter()
 			.filter(|used| {
 				!self.is_judged_elsewhere(&used.path)
@@ -96,6 +110,12 @@ impl RecordedRun<'_> {
 			.to_path_buf()
 	}
 
+	fn own_place(&self, used_place: &UsedPlace) -> UsedPlace {
+		used_place
+			.at(self.view.place, self.run_folder_list)
+			.with_copied(self.copied_list)
+	}
+
 	fn recorded(&self, used_place: &UsedPlace, promised: bool) -> Result<RecordedInput, RecordEnd> {
 		if let Some(option) = traced_choice(self.trace) {
 			return Err(RecordEnd::RememberedChoice(option));
@@ -103,18 +123,30 @@ impl RecordedRun<'_> {
 		if let Some(cause) = self.unknown_input(used_place, promised) {
 			return Err(RecordEnd::LeftOut(cause));
 		}
+		if let Some(path) = used_place
+			.annex()
+			.and_then(|annex| self.unseen_above(annex))
+		{
+			return Err(RecordEnd::LeftOut(format!(
+				"its copy of the files does not see {path}",
+				path = path.display()
+			)));
+		}
+		let annexed = used_place
+			.annex()
+			.map_or_else(|| self.trace.clone(), |annex| self.trace.annexed(annex));
 		with_place(self.view, used_place, |place| {
 			if let Some(path) = changed_input(self.trace, place) {
 				return Err(RecordEnd::OwnChange(self.named(&path)));
 			}
 			let whole = self
 				.counts_whole_tree
-				.then(|| with_whole_tree(self.trace, self.view))
+				.then(|| with_whole_tree(&annexed, self.view))
 				.transpose()
 				.map_err(RecordEnd::LeftOut)?;
-			let recorded = RecordedInput::new(whole.as_ref().unwrap_or(self.trace), place)
+			let recorded = RecordedInput::new(whole.as_ref().unwrap_or(&annexed), place)
 				.map_err(|error| RecordEnd::LeftOut(error.to_string()));
-			let moved_set = self.moved_set(place, used_place);
+			let moved_set = self.moved_set(&annexed, place, used_place);
 			if moved_set.is_empty() {
 				recorded.map(|known| {
 					known.with_refused(self.trace.refused_set.iter().map(Refused::address))
@@ -174,5 +206,13 @@ impl RecordedRun<'_> {
 						)
 					})
 			})
+	}
+
+	fn unseen_above(&self, annex: &Annex) -> Option<PathBuf> {
+		let is_there = |place: &Path| fs::symlink_metadata(place).is_ok();
+		self.trace.access_map.keys().find_map(|path| {
+			let origin = annex.above(path)?;
+			(is_there(&origin) && !is_there(path)).then_some(origin)
+		})
 	}
 }

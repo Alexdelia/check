@@ -3,6 +3,8 @@ mod attack;
 #[cfg(test)]
 mod closed_door;
 #[cfg(test)]
+mod denied_write;
+#[cfg(test)]
 mod disk_state;
 #[cfg(test)]
 mod document_cut;

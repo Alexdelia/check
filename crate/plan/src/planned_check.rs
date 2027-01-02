@@ -26,7 +26,7 @@ use crate::unit::{Unit, unit_of, whole_unit_list};
 use crate::unit_key::UnitKey;
 use crate::unstored::keep_unstored;
 use crate::watched_folder::watched_folder_set;
-use crate::{OutwardDifference, PlanState, ReadyCheck, RecordEnd, RecordedOutcome, RecordedRun};
+use crate::{PlanState, ReadyCheck, RecordEnd, RecordedOutcome, RecordedRun};
 
 #[derive(Clone, Debug)]
 pub struct PlannedCheck {
@@ -144,19 +144,6 @@ impl PlannedCheck {
 				.exclude_list
 				.iter()
 				.any(|exclude| exclude.excludes(path))
-	}
-
-	pub fn outward_difference(
-		&self,
-		worktree: &Path,
-		place: &Path,
-	) -> io::Result<Option<OutwardDifference>> {
-		let PlanState::Ready(ready) = &self.state else {
-			return Ok(None);
-		};
-		ready.outward.difference(worktree, place, &|path| {
-			self.basis.used_place().is_in_cargo_home(path)
-		})
 	}
 
 	#[must_use]

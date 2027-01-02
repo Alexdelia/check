@@ -84,10 +84,10 @@ fn install_is_refused_when_the_second_run_goes_to_a_copy() {
 }
 
 #[test]
-fn environment_that_the_second_run_changes_from_its_copy_is_told() {
+fn environment_that_the_second_run_would_change_from_its_copy_is_told() {
 	let project = python_project(
 		WHOLE,
-		&format!("if [ ! -e .venv ]; then echo 2 >\"$top/work/{RECORD}\"; fi"),
+		&format!("if [ ! . -ef \"$top/work\" ]; then echo 2 >\"$top/work/{RECORD}\"; fi"),
 	);
 	project.write("a.txt", "staged\n");
 	project.git(&["add", "a.txt"]);
@@ -96,7 +96,9 @@ fn environment_that_the_second_run_changes_from_its_copy_is_told() {
 
 	assert_eq!(captured.code, Some(1_i32), "{shown}");
 	assert!(
-		shown.contains("changed .venv from the copy of the commit"),
+		shown.contains(
+			"tried to change .venv of the worktree: lib/python3.13/site-packages/six-1.dist-info/RECORD"
+		),
 		"{shown}"
 	);
 	assert_eq!(project.line_count(LOG), 2, "{shown}");
@@ -136,8 +138,11 @@ fn file_judged_with_other_packages_is_not_stored_when_it_ends() {
 }
 
 #[test]
-fn file_judged_with_other_imported_code_is_not_stored_when_it_ends() {
-	let project = python_project(EACH, "if [ \"$1\" = b.txt ]; then sleep 0.1; fi");
+fn file_judged_in_a_copy_imports_the_code_of_the_commit() {
+	let project = python_project(
+		EACH,
+		"[ \"$(<\"${PYTHONPATH##*:}/app.py\")\" = \"value = 1\" ]",
+	);
 	let source = project.root().join("src");
 	project.write(
 		".venv/lib/python3.13/site-packages/own.pth",
@@ -150,13 +155,12 @@ fn file_judged_with_other_imported_code_is_not_stored_when_it_ends() {
 		project.write("src/app.py", "value = 2\n");
 	});
 	let shown = project.masked(&captured);
-	assert_eq!(captured.code, Some(1_i32), "{shown}");
-	assert!(shown.contains("imports src of the worktree"), "{shown}");
+	assert_eq!(captured.code, Some(0_i32), "{shown}");
 
 	project.write("src/app.py", "value = 1\n");
 	let known = project.line_count(LOG);
 	assert_eq!(project.code(&STAGED_IN_TURN), 0_i32);
-	assert_eq!(project.line_count(LOG), known.saturating_add(2));
+	assert_eq!(project.line_count(LOG), known);
 }
 
 #[test]

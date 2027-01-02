@@ -18,6 +18,15 @@ pub(crate) struct StoredRecord {
 	pub made: Timestamp,
 }
 
+impl Known {
+	pub(crate) const fn trace(&self) -> Option<&RecordedInput> {
+		match self {
+			Self::Promise(_) => None,
+			Self::Trace(recorded) => Some(recorded),
+		}
+	}
+}
+
 impl StoredRecord {
 	pub(crate) fn is_fresh(&self, limit: Option<Duration>, now: Timestamp) -> bool {
 		limit.is_none_or(|known| {

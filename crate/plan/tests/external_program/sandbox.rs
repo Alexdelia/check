@@ -129,6 +129,7 @@ impl Sandbox {
 					drop(
 						planned
 							.keep_recorded(&RecordedRun {
+								copied_list: &[],
 								counts_whole_tree: planned.check.counted.is_none(),
 								now: NOW,
 								outcome: RecordedOutcome::Passed,

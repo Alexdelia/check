@@ -45,7 +45,7 @@ fn answer<'unit>(
 		}
 	};
 	let mut answer = Answer::of(unit_list, memory.as_ref(), planner.now, trust)?;
-	if recorded.is_some() && trust.pass && planner.survey.view.is_disk {
+	if recorded.is_some() && trust.pass {
 		answer.pass_all();
 	}
 	Ok(answer)

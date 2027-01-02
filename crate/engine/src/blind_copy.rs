@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use capture::{LocalFuture, on_thread};
-use plan::OutwardDifference;
+use plan::{OutwardDifference, outward_difference};
 
 use crate::check_job::CheckJob;
 use crate::workplace::Workplace;
@@ -24,7 +24,7 @@ pub(crate) fn blind_text<'call>(
 		let planned = Arc::clone(job.planned);
 		let worktree: PathBuf = job.run.opened.workspace.root.clone();
 		let root = place.root.clone();
-		on_thread(move || planned.outward_difference(&worktree, &root))
+		on_thread(move || outward_difference(&planned, &worktree, &root))
 			.await
 			.flatten()
 			.map_or_else(

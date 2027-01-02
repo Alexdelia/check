@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
 
+use crate::copy_folder::TREE_FOLDER;
 use crate::removal::{removed, unlocked, unlocked_alone};
 
 const FILLING_FOLDER: &str = "filling";
@@ -46,7 +47,7 @@ impl Filling {
 
 	fn start_over(&self, root: &Path) -> io::Result<()> {
 		unlocked_alone(root)?;
-		fs::rename(root, self.place.path().join("tree"))?;
+		fs::rename(root, self.place.path().join(TREE_FOLDER))?;
 		fs::create_dir_all(root)
 	}
 }

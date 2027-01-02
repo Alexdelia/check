@@ -1,6 +1,9 @@
 mod absent_inside;
 mod access;
 mod action;
+mod annex;
+#[cfg(test)]
+mod annex_test;
 mod answer;
 mod argument;
 mod byte_path;
@@ -17,6 +20,9 @@ mod changed_input_test;
 mod changed_name;
 #[cfg(test)]
 mod changed_name_test;
+mod copied_stamp;
+#[cfg(test)]
+mod copied_stamp_test;
 mod counted_path;
 mod cursor;
 mod environment_part;
@@ -31,8 +37,15 @@ mod first_use;
 mod fixture_test;
 #[cfg(test)]
 mod fold_test;
+mod foreign_input;
+#[cfg(test)]
+mod foreign_input_test;
 mod inode;
 mod interpreter;
+mod judged;
+mod judged_state;
+#[cfg(test)]
+mod judged_state_test;
 mod known_content;
 mod known_trace;
 #[cfg(test)]
@@ -130,6 +143,7 @@ mod traced_step_test;
 mod tracer;
 #[cfg(test)]
 mod tracer_test;
+mod unread_state;
 mod unseen;
 mod unusable_input;
 #[cfg(test)]
@@ -151,9 +165,12 @@ mod write_back;
 mod write_back_test;
 
 pub use access::Access;
+pub use annex::Annex;
 pub use changed_input::changed_input;
 pub use changed_name::ChangedName;
 pub use environment_part::EnvironmentPart;
+pub use foreign_input::foreign_input;
+pub use judged::{Judged, JudgedKind, JudgedTree};
 pub use launcher::{Reason, probe};
 pub use listing::listing_hash;
 pub use part::{LookCount, Part};
@@ -172,5 +189,5 @@ pub use unseen::Unseen;
 pub use used_path::{UsedPath, used_list};
 pub use watch::{
 	Changed, Cut, Ended, Ending, Journal, KEPT_FILE_COUNT, ProgramStart, Report, StartRule,
-	Supervised, Supervisor, refuses,
+	Supervised, Supervisor, WriteGuard, refuses,
 };

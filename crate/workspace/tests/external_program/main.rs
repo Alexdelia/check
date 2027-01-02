@@ -23,6 +23,8 @@ mod nix_setting;
 #[cfg(test)]
 mod pinned;
 #[cfg(test)]
+mod placed_folder;
+#[cfg(test)]
 mod remembered_setting;
 #[cfg(test)]
 mod removed_setting;
@@ -40,6 +42,8 @@ mod shell_change;
 mod shell_command;
 #[cfg(test)]
 mod snapshot;
+#[cfg(test)]
+mod snapshot_link;
 #[cfg(test)]
 mod submodule_setting;
 #[cfg(test)]

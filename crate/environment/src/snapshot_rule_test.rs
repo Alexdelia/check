@@ -174,3 +174,22 @@ fn folder_of_the_project_is_the_one_of_the_snapshot_when_it_holds_it() {
 		Some(sandbox.path("work/one/ignored").as_path())
 	);
 }
+
+#[test]
+fn uv_never_installs_through_the_links_of_a_snapshot() {
+	let sandbox = Sandbox::new();
+	for argv in [["uv", "run", "pytest"].as_slice(), &["make"]] {
+		assert_eq!(value(&in_snapshot(&sandbox, argv), "UV_NO_SYNC"), None);
+	}
+	drop(sandbox.python("work/one/.venv"));
+	for argv in [["uv", "run", "pytest"].as_slice(), &["make"]] {
+		assert_eq!(
+			value(&in_snapshot(&sandbox, argv), "UV_NO_SYNC"),
+			Some(Path::new("1"))
+		);
+		assert_eq!(
+			value(&sandbox.variable_map(&command(argv)), "UV_NO_SYNC"),
+			None
+		);
+	}
+}

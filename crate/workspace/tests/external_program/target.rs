@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use workspace::{BaseRule, OpenErrorKind, OpenRequest, ShellState, Target};
+use workspace::{BaseRule, CopyRequest, OpenErrorKind, OpenRequest, ShellState, Target};
 
 use crate::sandbox::{PLAIN, Sandbox, based, name_list, staged, targeted, worktree};
 
@@ -114,7 +114,7 @@ fn repository_without_a_commit_is_read_from_the_disk_and_from_the_index() {
 	});
 	assert!(index.base.is_none());
 	assert_eq!(index.listing.tree.len(), 1);
-	let snapshot = index.snapshot(&[]).unwrap().unwrap();
+	let snapshot = index.snapshot(&CopyRequest::default()).unwrap().unwrap();
 	assert!(snapshot.root().join("check.toml").exists());
 }
 

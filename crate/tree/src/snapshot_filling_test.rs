@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use capture::{Call, Capture, Captured};
 
+use crate::copy_folder::copy_folder;
 use crate::test_support::{IsolatedCapture, Repository, SnapshotDirectory};
 use crate::{Git, ObjectId, Snapshot};
 
@@ -43,7 +44,7 @@ fn git_left_behind_by_a_killed_process_never_writes_in_the_next_snapshot() {
 	fs::create_dir_all(&left).unwrap();
 	fs::rename(directory.path().join("index"), left.join("index")).unwrap();
 	fs::write(left.join("index.lock"), "partial").unwrap();
-	let folder_of_the_orphan = File::open(directory.path().join("tree")).unwrap();
+	let folder_of_the_orphan = File::open(copy_folder(directory.path())).unwrap();
 	let orphan = OrphanAtWork {
 		capture: repository.capture(),
 		index: left.join("index"),
@@ -73,5 +74,5 @@ fn nothing_but_the_layout_stays_after_an_interruption() {
 		.map(|entry| entry.unwrap().file_name())
 		.collect();
 	name_list.sort();
-	assert_eq!(name_list, ["index", "lock", "tree"]);
+	assert_eq!(name_list, ["index", "lock", "up"]);
 }

@@ -5,11 +5,10 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 use trace::{Access, Trace, Unseen};
-use workspace::Target;
 
 use crate::test_support::bench::Bench;
 use crate::test_support::first_use::with_first_use;
-use crate::test_support::outcome::{outcome_list, planned, ready};
+use crate::test_support::outcome::{planned, ready};
 use crate::used_place::UsedPlace;
 use crate::{RecordEnd, RecordedOutcome, RecordedRun};
 
@@ -41,6 +40,7 @@ pub(crate) fn keep_with(
 	let run_folder = bench.disk.path("../run");
 	planned(&bench.plan(), "a")
 		.keep_recorded(&RecordedRun {
+			copied_list: &[],
 			counts_whole_tree,
 			now: bench.now,
 			outcome,
@@ -154,17 +154,6 @@ fn expired_verdict_is_not_saved_by_its_records() {
 	assert_eq!(bench.outcome(), ["a passed 1"]);
 	bench.now = bench.now.checked_add(Duration::from_hours(25)).unwrap();
 	assert_eq!(bench.outcome(), ["a run project: expired"]);
-}
-
-#[test]
-fn records_of_the_worktree_say_nothing_of_the_index() {
-	let mut bench = kept(&[("a.txt", Access::Read)]);
-	bench.target = Target::Index(None);
-	let staged = bench.workspace();
-	bench.disk.write("a.txt", "2");
-	assert!(outcome_list(&bench.plan_of(&staged).unwrap())[0].starts_with("a run "));
-	bench.disk.write("a.txt", "a");
-	assert!(outcome_list(&bench.plan_of(&staged).unwrap())[0].starts_with("a run "));
 }
 
 #[test]

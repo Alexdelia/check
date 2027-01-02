@@ -1,7 +1,7 @@
 use std::fs;
 
-use crate::test_support::{Sandbox, command, of_kind, preset_command};
-use crate::{ImportedSource, PackageChange, SharedPackage};
+use crate::test_support::{Sandbox, command};
+use crate::{PackageChange, SharedPackage};
 
 const SITE: &str = "work/one/.venv/lib/python3.13/site-packages";
 const USER_SITE: &str = "home/.local/lib/python3.13/site-packages";
@@ -19,28 +19,6 @@ fn editable() -> Sandbox {
 
 fn shared(sandbox: &Sandbox, argv: &[&str]) -> SharedPackage {
 	sandbox.environment(&command(argv)).shared
-}
-
-#[test]
-fn code_of_the_worktree_is_told_for_what_imports_it() {
-	let sandbox = editable();
-	let expected = ImportedSource {
-		label: ".venv".to_owned(),
-		source: "src".into(),
-	};
-	assert_eq!(shared(&sandbox, &["pytest"]).imported_list(), [expected]);
-	assert_eq!(
-		shared(&sandbox, &["uv", "run", "pytest"]).imported_list(),
-		[]
-	);
-	let mut typed = preset_command(&["ty"]);
-	assert_eq!(sandbox.environment(&typed).shared.imported_list(), []);
-	if let setting::Kind::Command(tool) = &mut typed.kind {
-		tool.package_env = vec!["VIRTUAL_ENV".to_owned()];
-	}
-	assert_eq!(sandbox.environment(&typed).shared.imported_list().len(), 1);
-	let test = of_kind(setting::Kind::Test(setting::TestRule::default()));
-	assert_eq!(sandbox.environment(&test).shared.imported_list(), []);
 }
 
 #[test]
@@ -155,14 +133,5 @@ fn first_package_of_a_library_is_a_change() {
 	assert_eq!(
 		shared.change(&before).unwrap().help,
 		"in the worktree: pip install -e ."
-	);
-	let source = sandbox.root.to_str().unwrap().to_owned();
-	drop(sandbox.write(&format!("{USER_SITE}/own.pth"), &source));
-	assert_eq!(
-		sandbox
-			.environment(&command(&["make"]))
-			.shared
-			.imported_list(),
-		[]
 	);
 }

@@ -2,7 +2,7 @@ use std::io;
 use std::os::fd::{AsFd, AsRawFd as _, BorrowedFd, FromRawFd as _, OwnedFd};
 
 use libc::{
-	ENOSYS, SECCOMP_FILTER_FLAG_NEW_LISTENER, SECCOMP_FILTER_FLAG_SPEC_ALLOW,
+	ENOSYS, EROFS, SECCOMP_FILTER_FLAG_NEW_LISTENER, SECCOMP_FILTER_FLAG_SPEC_ALLOW,
 	SECCOMP_FILTER_FLAG_WAIT_KILLABLE_RECV, SECCOMP_IOCTL_NOTIF_RECV, SECCOMP_IOCTL_NOTIF_SEND,
 	SECCOMP_IOCTL_NOTIF_SET_FLAGS, SECCOMP_SET_MODE_FILTER, SYS_seccomp, c_int, c_long, c_ulong,
 	ioctl, seccomp_data, seccomp_notif, seccomp_notif_resp, sock_fprog, syscall,
@@ -48,6 +48,10 @@ impl Listener {
 			)
 		};
 		done(c_long::from(code)).map(drop)
+	}
+
+	pub fn deny_writing(&self, id: u64) -> io::Result<()> {
+		self.answer(id, EROFS.saturating_neg(), 0)
 	}
 
 	pub fn go_on(&self, id: u64) -> io::Result<()> {

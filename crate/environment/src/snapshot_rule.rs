@@ -10,6 +10,7 @@ use crate::tool_folder::is_tool_folder_name;
 use crate::variable_name::HOME;
 
 const ACTIVE_LIST: [&str; 3] = [CONDA_NAME_VARIABLE, CONDA_VARIABLE, PYTHON_VARIABLE];
+const NO_SYNC: &str = "UV_NO_SYNC";
 const OWN_FOLDER_LIST: [(&str, &str); 2] = [
 	("pipenv", "WORKON_HOME"),
 	("poetry", "POETRY_VIRTUALENVS_PATH"),
@@ -18,6 +19,7 @@ const OWN_FOLDER_LIST: [(&str, &str); 2] = [
 #[derive(Clone, Default, Eq, PartialEq)]
 pub(crate) struct SnapshotRule {
 	pub has_environment: bool,
+	pub is_placed: bool,
 	pub launcher: Launcher,
 	pub searches_freely: bool,
 }
@@ -35,6 +37,9 @@ impl SnapshotRule {
 			.is_some_and(|folder| folder.is_absolute() && !folder.starts_with(place.root));
 		if is_shared {
 			drop(variable_map.remove(OsStr::new(UV_VARIABLE)));
+		}
+		if self.is_placed {
+			drop(variable_map.insert(NO_SYNC.into(), "1".into()));
 		}
 		if !self.has_environment {
 			let own_list = OWN_FOLDER_LIST

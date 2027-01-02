@@ -3,9 +3,7 @@ use std::sync::Arc;
 use listener::Notification;
 
 use crate::first_use::FirstUse;
-use crate::part::Part;
 use crate::part_log::CountWay;
-use crate::trace_text::Trace;
 use crate::unseen::Unseen;
 use crate::watch::changed::Changed;
 use crate::watch::cut::Division;
@@ -16,6 +14,7 @@ use crate::watch::finding::Finding;
 use crate::watch::journal::{Journal, Page};
 use crate::watch::left::Household;
 use crate::watch::noted_call::NotedCall;
+use crate::watch::notes::Notes;
 use crate::watch::part_call::PartCall;
 use crate::watch::partition::Partition;
 use crate::watch::process_state::Underway;
@@ -39,15 +38,6 @@ pub(crate) struct Book {
 	partition: Option<Partition>,
 	tally: Tally,
 	underway_map: UnderwayMap,
-}
-
-#[derive(Debug)]
-pub(crate) struct Notes {
-	pub after_mark: Option<Trace>,
-	pub call_count: u64,
-	pub changed_list: Vec<Changed>,
-	pub ended_list: Vec<Ended>,
-	pub part_list: Vec<Part>,
 }
 
 impl Book {
@@ -113,6 +103,10 @@ impl Book {
 	pub(crate) fn close_every_doubt(&mut self) {
 		let settled_list = self.doubt_list.close_all();
 		self.settle(settled_list);
+	}
+
+	pub(crate) fn denies(&self, finding_list: &[Finding]) -> bool {
+		self.journal.denies(finding_list)
 	}
 
 	pub(crate) fn end(&mut self, process: u32) {

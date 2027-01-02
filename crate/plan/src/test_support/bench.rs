@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use clock::ManualClock;
 use environment::{Caller, CheckEnvironment};
@@ -220,6 +220,7 @@ impl Bench {
 		drop(
 			planned
 				.keep_recorded(&RecordedRun {
+					copied_list: &[],
 					counts_whole_tree: planned.check.counted.is_none(),
 					now: self.now,
 					outcome,
@@ -262,6 +263,7 @@ impl Bench {
 			base: self.base.clone(),
 			cache: CacheFolder::new(top.join("cache")),
 			caller: Caller::default(),
+			disk_at_start: OnceLock::new(),
 			git: None,
 			head: None,
 			is_default_branch: false,

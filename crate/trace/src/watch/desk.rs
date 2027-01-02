@@ -4,7 +4,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError, RwLock};
 use listener::Listener;
 
 use crate::unseen::Unseen;
-use crate::watch::book::{Book, Notes};
+use crate::watch::book::Book;
 use crate::watch::cutter::{Cutter, Undecided};
 use crate::watch::effect::{Effect, effect_of};
 use crate::watch::ending::Ending;
@@ -12,6 +12,7 @@ use crate::watch::finding::Finding;
 use crate::watch::known_look::{KnownLookSet, Look};
 use crate::watch::memory::Memory;
 use crate::watch::noted_call::NotedCall;
+use crate::watch::notes::Notes;
 use crate::watch::pace::Pace;
 use crate::watch::process_state::is_alive;
 use crate::watch::question::Question;
@@ -32,9 +33,11 @@ pub(crate) struct Desk {
 }
 
 impl Desk {
-	fn answered(&self, question: &Question, book: &mut Book) -> bool {
+	fn answered(&self, question: &Question, is_denied: bool, book: &mut Book) -> bool {
 		let id = question.found().id;
-		let answered = if question.is_refused() {
+		let answered = if is_denied {
+			self.listener.deny_writing(id)
+		} else if question.is_refused() {
 			self.listener.refuse(id)
 		} else {
 			self.listener.go_on(id)
@@ -222,7 +225,11 @@ impl Desk {
 		let mut book = self.book();
 		self.known_look_set.forget();
 		let line = book.line_alone(question.found());
-		let finding_list = self.finding_list(question, memory, book.is_lost());
+		let mut finding_list = self.finding_list(question, memory, book.is_lost());
+		let is_denied = book.denies(&finding_list);
+		if is_denied {
+			finding_list.clear();
+		}
 		if effect_of(&finding_list) == Effect::Moves {
 			book.await_others(Effect::Moves);
 		}
@@ -235,7 +242,7 @@ impl Desk {
 		drop(book);
 		let call = self.noted(question, finding_list, line, memory);
 		let mut again = self.book();
-		if self.answered(question, &mut again) {
+		if self.answered(question, is_denied, &mut again) {
 			again.note(call);
 		}
 	}

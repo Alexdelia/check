@@ -116,7 +116,7 @@ impl RecordedPart {
 		Self {
 			input_map,
 			own_set: own_set.iter().filter(is_listed).cloned().collect(),
-			root,
+			root: survey.root().origin().to_path_buf(),
 		}
 	}
 

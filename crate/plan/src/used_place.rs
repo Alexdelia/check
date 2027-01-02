@@ -6,10 +6,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use setting::LeftOut;
-use trace::{Access, ProjectRoot, Role, StampTable, is_repository_place};
+use trace::{Access, Annex, ProjectRoot, Role, StampTable, is_repository_place};
 use tree::{EntryKind, Git, Tree};
 use workspace::{OWN_TARGET_FOLDER, Workspace};
 
+use crate::copy_annex::CopyAnnex;
 use crate::entry_text::entry_text;
 use crate::program_path::ProgramPath;
 use crate::repository_name::is_repository_name;
@@ -18,6 +19,7 @@ use crate::tool_state::ToolState;
 const CARGO_FOLDER: &str = ".cargo";
 const CARGO_HOME: &str = "CARGO_HOME";
 const CARGO_STATE_LIST: [&[u8]; 2] = [b".global-cache", b".package-cache"];
+const EXCLUDE_FILE: &str = "info/exclude";
 const HIDDEN: &[u8] = b".";
 const HOME: &str = "HOME";
 const PATH: &str = "PATH";
@@ -25,7 +27,9 @@ const REPOSITORY: &str = ".git";
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct UsedPlace {
+	annex: Option<Annex>,
 	cargo_home_list: Vec<PathBuf>,
+	copy_annex: CopyAnnex,
 	fixed_list: Vec<PathBuf>,
 	folder_list: Vec<PathBuf>,
 	home: Option<PathBuf>,
@@ -38,9 +42,15 @@ pub(crate) struct UsedPlace {
 }
 
 impl UsedPlace {
+	pub(crate) const fn annex(&self) -> Option<&Annex> {
+		self.annex.as_ref()
+	}
+
 	pub(crate) fn at(&self, place: &Path, run_folder_list: &[PathBuf]) -> Self {
 		Self {
+			annex: (place != self.worktree).then(|| self.copy_annex.at(place, &[])),
 			cargo_home_list: self.cargo_home_list.clone(),
+			copy_annex: self.copy_annex.clone(),
 			fixed_list: self.fixed_list.clone(),
 			folder_list: iter::once(place.join(OWN_TARGET_FOLDER))
 				.chain(self.folder_list.iter().cloned())
@@ -62,6 +72,15 @@ impl UsedPlace {
 		let is_in =
 			|folder_list: &[PathBuf]| folder_list.iter().any(|folder| path.starts_with(folder));
 		is_in(&self.folder_list) || self.is_cargo_state(path)
+	}
+
+	pub(crate) fn environment_name_list(&self) -> Vec<PathBuf> {
+		self.copy_annex.name_list()
+	}
+
+	fn foreign_name<'path>(&self, path: &'path Path) -> Option<&'path Path> {
+		let annex = self.annex.as_ref()?;
+		path.strip_prefix(&annex.origin).ok()
 	}
 
 	pub(crate) fn home(&self) -> &Path {
@@ -140,6 +159,7 @@ impl UsedPlace {
 			.map(Path::to_path_buf);
 		let home = folder_of(HOME);
 		Self {
+			annex: None,
 			cargo_home_list: [
 				folder_of(CARGO_HOME),
 				home.as_ref().map(|folder| folder.join(CARGO_FOLDER)),
@@ -147,6 +167,14 @@ impl UsedPlace {
 			.into_iter()
 			.flatten()
 			.collect(),
+			copy_annex: CopyAnnex {
+				environment_list: Vec::new(),
+				exclude_file: workspace
+					.git
+					.as_ref()
+					.map(|git| git.common_dir().join(EXCLUDE_FILE)),
+				worktree: workspace.root.clone(),
+			},
 			fixed_list: fixed_list(&workspace.root, variable_list),
 			folder_list: vec![workspace.repository.temporary()],
 			left_out: LeftOut::default(),
@@ -182,6 +210,13 @@ impl UsedPlace {
 		if self.is_repository_state(absolute, access, root) {
 			return Role::Repository;
 		}
+		if let Some(name) = self.foreign_name(&path) {
+			return if self.tool_state.is_known_by_name(name) {
+				Role::Never
+			} else {
+				Role::Foreign(name.to_path_buf())
+			};
+		}
 		if let Some(entry) = tree.get(&path) {
 			let is_file = matches!(entry.kind, EntryKind::Executable | EntryKind::File);
 			let id = is_file.then(|| entry_text(entry));
@@ -211,12 +246,30 @@ impl UsedPlace {
 		}
 	}
 
+	pub(crate) fn sharing(self, environment_list: &[PathBuf]) -> Self {
+		Self {
+			copy_annex: CopyAnnex {
+				environment_list: environment_list.to_vec(),
+				..self.copy_annex
+			},
+			..self
+		}
+	}
+
 	pub(crate) fn stamp_table(&self) -> &StampTable {
 		&self.stamp_table
 	}
 
 	pub(crate) const fn tool_state(&self) -> &ToolState {
 		&self.tool_state
+	}
+
+	pub(crate) fn with_copied(self, copied_list: &[(PathBuf, PathBuf)]) -> Self {
+		let annex = self
+			.annex
+			.as_ref()
+			.map(|known| self.copy_annex.at(&known.place, copied_list));
+		Self { annex, ..self }
 	}
 }
 

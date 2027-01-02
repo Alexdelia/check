@@ -26,11 +26,16 @@ mod comparison;
 mod compiled_source;
 mod conclusion;
 mod content_fix;
+mod copy_request;
 mod cut_line;
 #[cfg(test)]
 mod cut_line_test;
+mod denied_write;
+#[cfg(test)]
+mod denied_write_test;
 mod disabled_row;
 mod document;
+mod editable_install;
 mod engine_host;
 mod execution;
 mod finding_notice;
@@ -45,6 +50,7 @@ mod folder_removal;
 mod folder_watch;
 #[cfg(test)]
 mod folder_watch_test;
+mod foreign_use;
 mod forwarded;
 mod free_place;
 mod hook_difference;
@@ -57,9 +63,6 @@ mod idle_memo;
 #[cfg(test)]
 mod idle_memo_test;
 mod idle_source;
-mod imported_source;
-#[cfg(test)]
-mod imported_source_test;
 mod index_guard;
 mod input_stamp;
 #[cfg(test)]
@@ -183,6 +186,9 @@ mod trace_report;
 #[cfg(test)]
 mod trace_report_test;
 mod tracing;
+mod unheld_use;
+#[cfg(test)]
+mod unheld_use_test;
 mod unit_flow;
 #[cfg(test)]
 mod unit_flow_test;
@@ -194,6 +200,9 @@ mod unowned_change_test;
 mod unproven_read;
 mod unstored_note;
 mod untracked_input;
+mod unwatched_place;
+#[cfg(test)]
+mod unwatched_place_test;
 mod verdict_end;
 mod watch_learning;
 mod watch_memory;

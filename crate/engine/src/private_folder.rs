@@ -28,6 +28,7 @@ pub(crate) struct PrivateFolder {
 #[derive(Clone, Debug)]
 pub(crate) struct CheckFolder {
 	pub home: PathBuf,
+	pub import: PathBuf,
 	pub lease: Arc<LeasedFolder>,
 	pub link: PathBuf,
 	pub scratch: PathBuf,
@@ -43,6 +44,7 @@ impl CheckFolder {
 		let top = run_folder.join(number.to_string());
 		let folder = Self {
 			home: top.join("home"),
+			import: top.join("import"),
 			lease,
 			link: top.join("link"),
 			scratch: top.join("scratch"),

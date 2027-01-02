@@ -7,7 +7,9 @@ use crate::attempt::AttemptEnd;
 use crate::check_end::{CheckEnd, Warning};
 use crate::check_job::CheckJob;
 use crate::conclusion::Conclusion;
+use crate::denied_write::denied_end;
 use crate::execution::Execution;
+use crate::foreign_use::foreign_end;
 use crate::judged::Judged;
 use crate::kept::share;
 use crate::known_failure::with_failure_list;
@@ -19,6 +21,7 @@ use crate::retrial::{RunEnd, retrial};
 use crate::ruling::Outcome;
 use crate::shared_package::{broken_end, changed_package};
 use crate::tracing::{RunTrace, run_trace};
+use crate::unheld_use::{again_with_unheld, run_warning};
 use crate::unit_flow::kept_ended;
 use crate::untracked_input::untracked_warning;
 use crate::verdict_end::{outcome, verdict_end};
@@ -34,11 +37,11 @@ pub(crate) fn concluded<'call>(
 		if job.is_stopped() {
 			return stopped(job, execution, &judged).await;
 		}
-		if let Some(end) = package_end(job, execution).await {
-			return AttemptEnd::ended(end);
+		if let Some(refused) = refused_end(job, execution).await {
+			return AttemptEnd::ended(refused);
 		}
 		let ended = job.run.session.clock().now();
-		let end = warned_end(job, execution, &judged);
+		let mut end = warned_end(job, execution, &judged);
 		let Some(outcome) = outcome(&judged.judgment, &end) else {
 			return without_outcome(job, execution, &judged.judgment.end, end).await;
 		};
@@ -47,15 +50,17 @@ pub(crate) fn concluded<'call>(
 			Err(error) => return AttemptEnd::ended(unsure_end(end, &error)),
 		};
 		let trace = run_trace(job, execution).await;
-		let retry = retrial(
-			job,
-			execution,
-			RunEnd {
-				is_over_limit: false,
-				outcome,
-				trace: Some(&trace),
-			},
-		);
+		if let Some(copy_end) = copy_end(job, execution, &trace, outcome).await {
+			return copy_end;
+		}
+		end.warning_list
+			.extend(run_warning(job, execution, &trace).await);
+		let run_end = RunEnd {
+			is_over_limit: false,
+			outcome,
+			trace: Some(&trace),
+		};
+		let retry = retrial(job, execution, run_end);
 		let movement = seen_movement(job, execution, whole_movement, &trace);
 		let writer = match found_writer(job, execution, &movement, &trace).await {
 			Ok(writer) => writer,
@@ -76,6 +81,20 @@ pub(crate) fn concluded<'call>(
 		}
 		.ruled()
 		.await
+	})
+}
+
+fn copy_end<'call>(
+	job: &'call CheckJob<'call>,
+	execution: &'call Execution<'call>,
+	trace: &'call io::Result<RunTrace>,
+	outcome: Outcome,
+) -> LocalFuture<'call, Option<AttemptEnd>> {
+	Box::pin(async move {
+		if let Some(foreign) = foreign_end(job, execution, trace).await {
+			return Some(foreign);
+		}
+		again_with_unheld(job, execution, trace, outcome).await
 	})
 }
 
@@ -166,6 +185,20 @@ fn seen_movement(
 		}
 		Ok(_) | Err(_) => whole,
 	}
+}
+
+fn refused_end<'call>(
+	job: &'call CheckJob<'call>,
+	execution: &'call Execution<'call>,
+) -> LocalFuture<'call, Option<CheckEnd>> {
+	Box::pin(async move {
+		if let Some(package) = package_end(job, execution).await {
+			return Some(package);
+		}
+		let denied = denied_end(job, execution)?;
+		share(job, execution, &denied, None).await;
+		Some(denied)
+	})
 }
 
 fn stopped<'call>(

@@ -1,7 +1,10 @@
 use std::collections::BTreeMap;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::EditablePath;
+use crate::editable_path::EditableSearch;
 use crate::editable_source::EditableSource;
 use crate::installer::Installation;
 use crate::python_package::package_map;
@@ -21,12 +24,6 @@ pub struct PackageChange {
 	pub message: String,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ImportedSource {
-	pub label: String,
-	pub source: PathBuf,
-}
-
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PackageState {
 	package_map: BTreeMap<PathBuf, String>,
@@ -43,7 +40,6 @@ pub(crate) struct SharedLibrary {
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct SharedPackage {
-	imports_the_project: bool,
 	installation: Installation,
 	library_list: Vec<SharedLibrary>,
 	worktree: PathBuf,
@@ -93,31 +89,26 @@ impl SharedPackage {
 		})
 	}
 
-	fn help(&self, shared: &SharedLibrary) -> String {
-		format!("in the worktree: {command}", command = self.repair(shared))
+	pub fn editable_path(&self, snapshot: &Path, copy_folder: &Path) -> io::Result<EditablePath> {
+		let search = EditableSearch {
+			copy_folder,
+			snapshot,
+			worktree: &self.worktree,
+		};
+		let mut whole = EditablePath::default();
+		for shared in self.library_list.iter().filter(|shared| shared.is_imported) {
+			let found = search.find(&shared.library, &shared.root)?;
+			whole.copied_list.extend(found.copied_list);
+			whole.path_list.extend(found.path_list);
+		}
+		if !whole.copied_list.is_empty() {
+			whole.path_list.insert(0, copy_folder.to_path_buf());
+		}
+		Ok(whole)
 	}
 
-	#[must_use]
-	pub fn imported_list(&self) -> Vec<ImportedSource> {
-		if !self.imports_the_project {
-			return Vec::new();
-		}
-		self.library_list
-			.iter()
-			.filter(|shared| shared.is_imported)
-			.flat_map(|shared| {
-				EditableSource {
-					environment: &shared.root,
-					worktree: &self.worktree,
-				}
-				.find_list(&shared.library)
-				.into_iter()
-				.map(|source| ImportedSource {
-					label: shared.label.clone(),
-					source,
-				})
-			})
-			.collect()
+	fn help(&self, shared: &SharedLibrary) -> String {
+		format!("in the worktree: {command}", command = self.repair(shared))
 	}
 
 	#[must_use]
@@ -146,14 +137,20 @@ impl SharedPackage {
 		))
 	}
 
+	#[must_use]
+	pub fn label(&self) -> Option<&str> {
+		self.library_list
+			.iter()
+			.find(|shared| shared.is_environment)
+			.map(|shared| shared.label.as_str())
+	}
+
 	pub(crate) const fn new(
 		worktree: PathBuf,
 		library_list: Vec<SharedLibrary>,
-		imports_the_project: bool,
 		installation: Installation,
 	) -> Self {
 		Self {
-			imports_the_project,
 			installation,
 			library_list,
 			worktree,

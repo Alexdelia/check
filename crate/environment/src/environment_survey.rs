@@ -186,6 +186,16 @@ impl EnvironmentSurvey {
 			.any(|found| found.holds_package() && !found.is_conda_base())
 	}
 
+	pub(crate) fn holds_package(&self) -> bool {
+		self.found_list.iter().any(FoundEnvironment::holds_package)
+	}
+
+	pub(crate) fn is_placed_in(&self, project: &Path) -> bool {
+		self.package_root_list()
+			.iter()
+			.any(|root| root.starts_with(project))
+	}
+
 	#[must_use]
 	pub fn left_out_text(&self, root: &Path) -> Option<String> {
 		self.left_out.as_ref().map(|(active, used)| {
@@ -195,6 +205,15 @@ impl EnvironmentSurvey {
 				used = folder_label(used, root)
 			)
 		})
+	}
+
+	pub(crate) fn package_root_list(&self) -> Vec<PathBuf> {
+		self.found_list
+			.iter()
+			.chain(&self.beside_list)
+			.filter(|found| found.holds_package())
+			.map(|found| found.root.clone())
+			.collect()
 	}
 
 	#[must_use]

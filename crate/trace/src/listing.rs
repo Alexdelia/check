@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::fs::{self, FileType};
 use std::io;
 use std::os::unix::ffi::OsStringExt as _;
@@ -7,7 +8,7 @@ use std::path::Path;
 use once::ContentHash;
 use serde::{Deserialize, Serialize};
 
-use crate::is_tool_state;
+use crate::{JudgedKind, is_tool_state};
 
 const NAME_END: u8 = 0;
 
@@ -50,6 +51,21 @@ fn kind(file_type: FileType) -> u8 {
 	} else {
 		b'f'
 	}
+}
+
+pub(crate) fn known_hash(entry_iter: impl Iterator<Item = (OsString, JudgedKind)>) -> ContentHash {
+	hash(
+		entry_iter
+			.map(|(name, known)| {
+				let kind = match known {
+					JudgedKind::File => b'f',
+					JudgedKind::Folder => b'd',
+					JudgedKind::Link => b'l',
+				};
+				(name.into_vec(), kind)
+			})
+			.collect(),
+	)
 }
 
 pub(crate) fn listing<Judged>(folder: &Path, role: Judged) -> io::Result<NameList>

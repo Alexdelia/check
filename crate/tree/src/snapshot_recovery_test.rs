@@ -4,6 +4,7 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 
 use crate::ObjectId;
+use crate::copy_folder::copy_folder;
 use crate::test_support::{Repository, SnapshotDirectory};
 
 fn opened() -> (Repository, SnapshotDirectory, ObjectId) {
@@ -81,6 +82,6 @@ fn missing_index_or_tree_is_rebuilt() {
 	let (repository, directory, commit) = opened();
 	fs::remove_file(directory.path().join("index")).unwrap();
 	directory.assert_holds(&repository, &commit);
-	fs::remove_dir_all(directory.path().join("tree")).unwrap();
+	fs::remove_dir_all(copy_folder(directory.path())).unwrap();
 	directory.assert_holds(&repository, &commit);
 }

@@ -15,7 +15,6 @@ use crate::config_part::ConfigPart;
 use crate::environment_use::EnvironmentUse;
 use crate::folder_label::folder_label;
 use crate::launcher::Launcher;
-use crate::memo::Memo;
 use crate::path_part::PathPart;
 use crate::program_identity::ProgramIdentity;
 use crate::program_need::ProgramNeed;
@@ -138,6 +137,8 @@ impl EnvironmentBuild<'_> {
 			used,
 		};
 		let mut environment = CheckEnvironment {
+			environment_list: survey.package_root_list(),
+			follows_import: self.reach().imports_the_project() && survey.holds_package(),
 			guessed: self.guessed(&survey),
 			part_map: variable_part_map(&variable, &layer.unset_list()),
 			shared: used.shared(),
@@ -166,22 +167,15 @@ impl EnvironmentBuild<'_> {
 		planned_map: &'identity BTreeMap<OsString, OsString>,
 	) -> ProgramIdentity<'identity> {
 		ProgramIdentity {
-			memo: self.memo(),
+			memo: self.source.memo(),
 			search,
 			store_folder: self.store_folder,
 			toolchain: Toolchain {
 				capture: self.source.capture,
 				directory,
-				memo: self.memo(),
+				memo: self.source.memo(),
 				variable_map: planned_map,
 			},
-		}
-	}
-
-	const fn memo(&self) -> Memo<'_> {
-		Memo {
-			now: self.source.now,
-			store: self.source.store,
 		}
 	}
 
@@ -245,7 +239,7 @@ impl EnvironmentBuild<'_> {
 			);
 			drop(part_map.insert(PATH_PART.to_owned(), path.text.clone()));
 		}
-		part_map.extend(package_part.text_map(self.memo(), library_text));
+		part_map.extend(package_part.text_map(self.source.memo(), library_text));
 		part_map
 	}
 
@@ -276,6 +270,7 @@ impl EnvironmentBuild<'_> {
 				.map_or_default(|shell| ShellBase::shared(shell, self.source.root)),
 			snapshot: SnapshotRule {
 				has_environment: survey.has_joined(),
+				is_placed: survey.is_placed_in(self.source.root),
 				launcher: layer.launcher.clone(),
 				searches_freely: self.reach().searches_freely(),
 			},

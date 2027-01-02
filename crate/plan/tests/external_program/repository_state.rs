@@ -26,6 +26,7 @@ fn keep(sandbox: &Sandbox, path: PathBuf, wanted: Access) -> RecordEnd {
 	let plan = sandbox.plan_of(&workspace);
 	plan.check_list[0]
 		.keep_recorded(&RecordedRun {
+			copied_list: &[],
 			counts_whole_tree: false,
 			now: LATER,
 			outcome: RecordedOutcome::Passed,

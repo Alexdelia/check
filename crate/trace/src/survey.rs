@@ -3,8 +3,6 @@ use std::fs::{self, Metadata};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use tree::Stamp;
-
 use crate::counted_path::CountedPath;
 use crate::execute_bit::{execute_bit_set, execute_bit_set_of_git};
 use crate::listing::{NameRole, listing};
@@ -12,9 +10,10 @@ use crate::never_input::is_in_store;
 use crate::project_root::{ProjectRoot, below};
 use crate::state::{Fingerprint, State};
 use crate::stored_path::StoredPath;
+use crate::unread_state::{refused_or, unreachable_state};
 use crate::used_name::{NameKind, UsedName};
 use crate::way::{Way, WayTable};
-use crate::{Access, Place, Role};
+use crate::{Access, JudgedTree, Place, Role};
 
 #[derive(Debug)]
 pub(crate) struct Survey<'place> {
@@ -63,6 +62,9 @@ impl<'place> Survey<'place> {
 				State::Special
 			};
 			return Ok(Fingerprint::new(access, state));
+		}
+		if let Some(judged) = self.judged(name, access, own_set) {
+			return Ok(judged);
 		}
 		let Some(absolute) = self.absolute(name) else {
 			return Ok(Fingerprint::new(access, State::Absent));
@@ -129,7 +131,14 @@ impl<'place> Survey<'place> {
 		})
 	}
 
+	pub(crate) const fn judged_tree(&self) -> Option<JudgedTree<'place>> {
+		self.place.judged
+	}
+
 	pub(crate) fn link(&self, name: &UsedName) -> Fingerprint {
+		if let Some(judged) = self.judged(name, Access::Stat, &BTreeSet::new()) {
+			return judged;
+		}
 		let found = self.absolute(name).map(fs::read_link);
 		let state = match &found {
 			Some(Ok(_)) => State::Link,
@@ -167,7 +176,7 @@ impl<'place> Survey<'place> {
 		)
 	}
 
-	fn name_role(&self, path_list: &[PathBuf]) -> NameRole {
+	pub(crate) fn name_role(&self, path_list: &[PathBuf]) -> NameRole {
 		let role_list: Vec<Role> = path_list
 			.iter()
 			.map(|path| self.role(path, Access::List))
@@ -195,7 +204,7 @@ impl<'place> Survey<'place> {
 	pub(crate) fn new(place: &'place Place<'place>) -> Self {
 		Self {
 			place,
-			root: ProjectRoot::new(place.root),
+			root: ProjectRoot::of(place),
 			way_table: WayTable::default(),
 		}
 	}
@@ -258,38 +267,5 @@ impl<'place> Survey<'place> {
 
 	pub(crate) fn way(&mut self, absolute: &Path) -> Way {
 		self.way_table.through(absolute)
-	}
-}
-
-pub(crate) fn is_missing(error: &io::Error) -> bool {
-	matches!(error.kind(), ErrorKind::NotADirectory | ErrorKind::NotFound)
-}
-
-pub(crate) fn named_error(path: &Path, error: &io::Error) -> io::Error {
-	io::Error::new(
-		error.kind(),
-		format!("{path}: {error}", path = path.display()),
-	)
-}
-
-fn refused_or(path: &Path, error: &io::Error, metadata: &Metadata) -> io::Result<State> {
-	if is_missing(error) {
-		Ok(State::Absent)
-	} else if error.kind() == ErrorKind::PermissionDenied {
-		Ok(if metadata.is_dir() {
-			State::UnreadableFolder(execute_bit_set(metadata))
-		} else {
-			State::UnreadableFile(Stamp::of(metadata))
-		})
-	} else {
-		Err(named_error(path, error))
-	}
-}
-
-fn unreachable_state(error: &io::Error) -> State {
-	if is_missing(error) {
-		State::Absent
-	} else {
-		State::Unreadable
 	}
 }

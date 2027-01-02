@@ -1,13 +1,20 @@
 use std::collections::BTreeSet;
 use std::fs::{self, Permissions};
-use std::os::unix::fs::{PermissionsExt as _, symlink};
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::thread;
 
-use workspace::Target;
+use workspace::CopyRequest;
 
-use crate::sandbox::{PLAIN, Sandbox, staged, targeted, worktree};
+use crate::sandbox::{PLAIN, Sandbox, staged, worktree};
+
+fn ignored<const COUNT: usize>(ignored_list: [PathBuf; COUNT]) -> CopyRequest {
+	CopyRequest {
+		ignored_list: ignored_list.into(),
+		..CopyRequest::default()
+	}
+}
 
 #[test]
 fn snapshot_holds_the_target_and_the_ignored_files_that_were_asked() {
@@ -28,7 +35,7 @@ fn snapshot_holds_the_target_and_the_ignored_files_that_were_asked() {
 
 	let snapshot = sandbox
 		.ready(&staged())
-		.snapshot(&[
+		.snapshot(&ignored([
 			"./dx/tool.env".into(),
 			"gone.env".into(),
 			"check.toml/below".into(),
@@ -36,7 +43,7 @@ fn snapshot_holds_the_target_and_the_ignored_files_that_were_asked() {
 			sandbox.path("outside.env"),
 			"folder".into(),
 			"a.txt".into(),
-		])
+		]))
 		.unwrap()
 		.unwrap();
 
@@ -60,7 +67,10 @@ fn worktree_has_no_snapshot() {
 	let sandbox = Sandbox::new();
 	sandbox.write("check.toml", PLAIN);
 
-	let error = sandbox.ready(&worktree()).snapshot(&[]).unwrap_err();
+	let error = sandbox
+		.ready(&worktree())
+		.snapshot(&CopyRequest::default())
+		.unwrap_err();
 
 	assert!(error.to_string().contains("not of the worktree"), "{error}");
 }
@@ -72,7 +82,12 @@ fn two_snapshots_at_the_same_time_are_two_folders_and_one_after_the_other_is_one
 	sandbox.commit("first");
 	let workspace = sandbox.ready(&staged());
 
-	let snapshot = || workspace.snapshot(&[]).unwrap().unwrap();
+	let snapshot = || {
+		workspace
+			.snapshot(&CopyRequest::default())
+			.unwrap()
+			.unwrap()
+	};
 
 	let first = snapshot();
 	let second = snapshot();
@@ -94,7 +109,11 @@ fn five_wanting_a_snapshot_at_once_get_four_folders_and_nothing() {
 	thread::scope(|scope| {
 		for _ in 0_i32..5_i32 {
 			let own_sender = sender.clone();
-			drop(scope.spawn(move || own_sender.send(workspace.snapshot(&[]).unwrap()).unwrap()));
+			drop(scope.spawn(move || {
+				own_sender
+					.send(workspace.snapshot(&CopyRequest::default()).unwrap())
+					.unwrap();
+			}));
 		}
 	});
 	drop(sender);
@@ -108,7 +127,10 @@ fn five_wanting_a_snapshot_at_once_get_four_folders_and_nothing() {
 	assert_eq!(root_set.len(), 4);
 	assert_eq!(found_list.iter().flatten().count(), 4);
 	drop(found_list);
-	let next = workspace.snapshot(&[]).unwrap().unwrap();
+	let next = workspace
+		.snapshot(&CopyRequest::default())
+		.unwrap()
+		.unwrap();
 	assert!(next.root().join("check.toml").exists());
 	assert!(root_set.contains(next.root()));
 }
@@ -122,14 +144,17 @@ fn ignored_file_of_an_earlier_snapshot_is_gone() {
 	sandbox.write("dx/tool.env", "tool");
 	let workspace = sandbox.ready(&staged());
 	let placed = workspace
-		.snapshot(&["dx/tool.env".into()])
+		.snapshot(&ignored(["dx/tool.env".into()]))
 		.unwrap()
 		.unwrap();
 	let place = placed.root().join("dx/tool.env");
 	assert!(place.exists());
 	drop(placed);
 
-	let next = workspace.snapshot(&[]).unwrap().unwrap();
+	let next = workspace
+		.snapshot(&CopyRequest::default())
+		.unwrap()
+		.unwrap();
 
 	assert!(!place.exists());
 	assert!(place.starts_with(next.root()));
@@ -144,15 +169,15 @@ fn snapshot_that_is_filled_again_holds_the_target_and_the_ignored_files_of_now()
 	sandbox.commit("first");
 	sandbox.write("tool.env", "old");
 	let workspace = sandbox.ready(&staged());
-	let ignored_list = [PathBuf::from("tool.env")];
-	let snapshot = workspace.snapshot(&ignored_list).unwrap().unwrap();
+	let request = ignored([PathBuf::from("tool.env")]);
+	let snapshot = workspace.snapshot(&request).unwrap().unwrap();
 	let place = |name: &str| snapshot.root().join(name);
 	fs::write(place("a.txt"), "changed").unwrap();
 	fs::write(place("made.txt"), "made").unwrap();
 	fs::remove_file(place("check.toml")).unwrap();
 	sandbox.write("tool.env", "new");
 
-	workspace.refill(&snapshot, &ignored_list).unwrap();
+	workspace.refill(&snapshot, &request).unwrap();
 
 	let read = |name: &str| fs::read_to_string(place(name)).ok();
 	assert_eq!(read("a.txt").as_deref(), Some("a"));
@@ -166,10 +191,12 @@ fn shell_waits_for_any_copy_of_the_files_and_says_so() {
 	let sandbox = Sandbox::with_shell("export MARK=one");
 	let workspace = sandbox.ready(&staged());
 	for _ in 0_i32..4_i32 {
-		sandbox
-			.held_list
-			.borrow_mut()
-			.push(workspace.snapshot(&[]).unwrap().unwrap());
+		sandbox.held_list.borrow_mut().push(
+			workspace
+				.snapshot(&CopyRequest::default())
+				.unwrap()
+				.unwrap(),
+		);
 	}
 	sandbox.write("flake.nix", "staged");
 	sandbox.run(&["add", "flake.nix"]);
@@ -185,90 +212,4 @@ fn shell_waits_for_any_copy_of_the_files_and_says_so() {
 			.iter()
 			.any(|text| text == "waiting for a free copy of the files, other runs use them all")
 	);
-}
-
-#[test]
-fn link_into_the_repository_leads_to_the_snapshot() {
-	let sandbox = Sandbox::new();
-	sandbox.write("check.toml", PLAIN);
-	sandbox.write("dx/rc", "staged");
-	sandbox.write("a/plain", "");
-	for (link, target) in [
-		("absolute", sandbox.root.join("dx/rc")),
-		("a/deep", sandbox.root.join("dx")),
-		("around", "../work/dx/rc".into()),
-		("inside", "dx/rc".into()),
-		("outside", sandbox.path("outside")),
-	] {
-		symlink(target, sandbox.root.join(link)).unwrap();
-	}
-	fs::write(sandbox.path("outside"), "outside").unwrap();
-	sandbox.commit("first");
-	sandbox.write("dx/rc", "disk");
-	let workspace = sandbox.ready(&staged());
-
-	for _ in 0..2_u8 {
-		let snapshot = workspace.snapshot(&[]).unwrap().unwrap();
-		let read = |name: &str| fs::read_to_string(snapshot.root().join(name)).unwrap();
-		for name in ["absolute", "a/deep/rc", "around", "inside"] {
-			assert_eq!(read(name), "staged", "{name}");
-		}
-		assert_eq!(read("outside"), "outside");
-	}
-	assert!(
-		sandbox
-			.root
-			.join("absolute")
-			.read_link()
-			.unwrap()
-			.is_absolute()
-	);
-}
-
-#[test]
-fn link_to_what_git_ignores_is_left_alone() {
-	let sandbox = Sandbox::new();
-	sandbox.write("check.toml", PLAIN);
-	sandbox.write(".gitignore", ".store/\n");
-	sandbox.write(".store/x", "ignored");
-	sandbox.write("venv/.gitignore", "*\n");
-	sandbox.write("venv/x", "ignored");
-	for (link, target) in [
-		("alias", ".store".into()),
-		("folder", sandbox.root.join(".store")),
-		("file", sandbox.root.join(".store/x")),
-		("own", sandbox.root.join("venv")),
-		("through", sandbox.root.join("alias")),
-	] {
-		symlink(target, sandbox.root.join(link)).unwrap();
-	}
-	sandbox.commit("first");
-
-	let snapshot = sandbox.ready(&staged()).snapshot(&[]).unwrap().unwrap();
-
-	for name in ["folder/x", "file", "own/x", "through/x"] {
-		let read = fs::read_to_string(snapshot.root().join(name));
-		assert_eq!(read.ok().as_deref(), Some("ignored"), "{name}");
-	}
-}
-
-#[test]
-fn link_to_a_file_the_commit_lacks_leads_nowhere() {
-	let sandbox = Sandbox::new();
-	sandbox.write("check.toml", PLAIN);
-	sandbox.write("real/x", "forgotten");
-	for (link, target) in [("folder", "real"), ("file", "real/x")] {
-		symlink(sandbox.root.join(target), sandbox.root.join(link)).unwrap();
-	}
-	sandbox.run(&["add", "check.toml", "folder", "file"]);
-	sandbox.run(&["commit", "--quiet", "--message", "first"]);
-
-	for request in [staged(), targeted(Target::Commit("HEAD".to_owned()))] {
-		let snapshot = sandbox.ready(&request).snapshot(&[]).unwrap().unwrap();
-		for name in ["folder/x", "file"] {
-			assert!(!snapshot.root().join(name).exists(), "{name}");
-		}
-		drop(snapshot);
-		sandbox.run(&["add", "real"]);
-	}
 }

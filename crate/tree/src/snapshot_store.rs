@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use capture::Call;
 
 use crate::git_env::{Config, INDEX_FILE};
+use crate::kept_state::kept_state_list;
 use crate::removal::{emptied, removed, unlocked};
 use crate::snapshot_leftover::remove_meaningful_leftover;
 use crate::snapshot_repository::SnapshotRepository;
@@ -38,6 +39,17 @@ impl<'capture> SnapshotStore<'capture> {
 		snapshot_call(&self.git, &self.index, argument_list)
 	}
 
+	fn clean(&self, expected: &Tree) -> Result<(), GitError> {
+		let kept_list = kept_state_list(expected);
+		let mut argument_list = vec!["clean", "-d", "-x", "--force", "--force", "--quiet"];
+		argument_list.extend(
+			kept_list
+				.iter()
+				.flat_map(|kept| ["--exclude", kept.as_str()]),
+		);
+		self.run(&argument_list)
+	}
+
 	fn fill(&self, tree: &ObjectId, expected: &Tree) -> Result<(), GitError> {
 		remove_meaningful_leftover(&self.root, expected)?;
 		let id = tree.to_string();
@@ -46,7 +58,7 @@ impl<'capture> SnapshotStore<'capture> {
 		}
 		self.read_tree(&id)?;
 		self.run(&["checkout-index", "--all", "--force", "--index"])?;
-		self.run(&["clean", "-d", "-x", "--force", "--force", "--quiet"])?;
+		self.clean(expected)?;
 		self.fill_submodule_list(expected)?;
 		self.repository.hold(tree, &self.index)
 	}

@@ -85,7 +85,10 @@ impl OutwardInput {
 		for path in &self.path_set {
 			let known = Found::at(&disk, &worktree.join(path))?;
 			let seen = Found::at(&disk, &place.join(path))?;
-			if known == seen && known != Found::Folder {
+			if known == seen
+				&& (known != Found::Folder
+					|| is_same_place(&worktree.join(path), &place.join(path)))
+			{
 				continue;
 			}
 			return Ok(Some(if known == Found::Absent {
@@ -96,6 +99,36 @@ impl OutwardInput {
 		}
 		Ok(None)
 	}
+
+	pub(crate) fn neighbor_list(
+		&self,
+		worktree: &Path,
+		cache: &Path,
+		is_known: &dyn Fn(&Path) -> bool,
+	) -> Vec<PathBuf> {
+		let mut neighbor_list: Vec<PathBuf> = self.path_set.iter().cloned().collect();
+		let mut step = PathBuf::new();
+		for folder in worktree.ancestors().skip(1) {
+			step.push("..");
+			if cache.starts_with(folder) {
+				continue;
+			}
+			let found_list = self
+				.above_set
+				.iter()
+				.filter(|name| !is_known(&folder.join(name)) && folder.join(name).exists())
+				.map(|name| step.join(name));
+			neighbor_list.extend(found_list);
+		}
+		neighbor_list
+	}
+}
+
+fn is_same_place(left: &Path, right: &Path) -> bool {
+	fs::canonicalize(left)
+		.ok()
+		.zip(fs::canonicalize(right).ok())
+		.is_some_and(|(one, other)| one == other)
 }
 
 fn above_list(

@@ -49,6 +49,7 @@ pub(crate) fn retrial(
 
 fn first_run(execution: &Execution<'_>, end: RunEnd<'_>) -> FirstRun {
 	FirstRun {
+		copied_list: execution.prepared.copied_list.clone(),
 		outcome: end.outcome,
 		root: execution.admission.place.root.clone(),
 		started: execution.prepared.started,

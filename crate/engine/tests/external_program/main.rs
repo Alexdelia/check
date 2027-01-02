@@ -3,6 +3,8 @@ mod blind_copy;
 #[cfg(test)]
 mod cargo_project;
 #[cfg(test)]
+mod copied_environment;
+#[cfg(test)]
 mod copy_wait;
 #[cfg(test)]
 mod dev_shell;
@@ -128,6 +130,8 @@ mod trace_limit;
 mod traced_run;
 #[cfg(test)]
 mod tracked_change;
+#[cfg(test)]
+mod unheld_file;
 #[cfg(test)]
 mod unstored;
 #[cfg(test)]

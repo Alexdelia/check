@@ -9,6 +9,7 @@ use setting::Check;
 use shell::ShellEnv;
 
 use crate::environment_build::EnvironmentBuild;
+use crate::memo::Memo;
 use crate::{Caller, CheckEnvironment};
 
 const STORE_FOLDER: &str = "/nix/store";
@@ -41,5 +42,12 @@ impl EnvironmentSource<'_> {
 			store_folder: Path::new(STORE_FOLDER),
 		}
 		.environment()
+	}
+
+	pub(crate) const fn memo(&self) -> Memo<'_> {
+		Memo {
+			now: self.now,
+			store: self.store,
+		}
 	}
 }

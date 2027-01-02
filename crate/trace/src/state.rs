@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use once::ContentHash;
 use serde::{Deserialize, Serialize};
 use tree::Stamp;
 
@@ -20,6 +21,7 @@ pub(crate) enum State {
 	Absent,
 	Content(String),
 	Folder,
+	KnownListing(ContentHash),
 	Link,
 	Listing(NameList),
 	ProgramContent(u32, String),
@@ -60,10 +62,12 @@ impl Fingerprint {
 	}
 
 	fn lists_the_same(&self, now: &Self) -> bool {
-		let (State::Listing(known), State::Listing(found)) = (&self.state, &now.state) else {
-			return false;
+		let is_same = match (&self.state, &now.state) {
+			(State::Listing(known), State::Listing(found)) => known.whole == found.whole,
+			(State::Listing(known), State::KnownListing(found)) => known.known == *found,
+			_ => false,
 		};
-		self.access == now.access && self.link == now.link && known.whole == found.whole
+		is_same && self.access == now.access && self.link == now.link
 	}
 
 	pub(crate) const fn new(access: Access, state: State) -> Self {

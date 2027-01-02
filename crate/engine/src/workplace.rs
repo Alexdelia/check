@@ -1,5 +1,5 @@
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -151,13 +151,7 @@ impl PlaceChoice {
 			let is_target = on_thread(move || holds_target(&known, &planned, &disk))
 				.await
 				.unwrap_or(false);
-			is_target.then(|| Workplace {
-				kind: PlaceKind::StandIn,
-				listed,
-				listing: JudgedListing::new(workspace, Some(listing)),
-				root: workspace.root.clone(),
-				target: workspace.root.join(OWN_TARGET_FOLDER),
-			})
+			is_target.then(|| Workplace::stand_in(workspace, listed, listing))
 		})
 	}
 
@@ -187,11 +181,22 @@ impl Workplace {
 			kind: PlaceKind::Snapshot,
 			listed: job.attempt.listed,
 			listing: job.listing(),
-			target: root
-				.parent()
-				.unwrap_or_else(|| Path::new("/"))
-				.join(TARGET_FOLDER),
+			target: snapshot.directory().join(TARGET_FOLDER),
 			root,
+		}
+	}
+
+	pub(crate) fn stand_in(
+		workspace: &Arc<Workspace>,
+		listed: Timestamp,
+		listing: Arc<WorktreeListing>,
+	) -> Self {
+		Self {
+			kind: PlaceKind::StandIn,
+			listed,
+			listing: JudgedListing::new(workspace, Some(listing)),
+			root: workspace.root.clone(),
+			target: workspace.root.join(OWN_TARGET_FOLDER),
 		}
 	}
 
@@ -219,6 +224,10 @@ fn holds_target(workspace: &Workspace, planned: &PlannedCheck, listing: &Worktre
 	let PlanState::Ready(ready) = &planned.state else {
 		return false;
 	};
+	let reads_more = planned.check.recorded || ready.environment.follows_import;
+	if reads_more && !workspace.is_judged_tree(listing) {
+		return false;
+	}
 	planned
 		.key_list(&workspace.view_of(listing, &workspace.root))
 		.is_ok_and(|key_list| holds_same_key(ready, &key_list))

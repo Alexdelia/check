@@ -1,4 +1,5 @@
 use std::io;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use capture::{LocalFuture, on_thread};
@@ -8,15 +9,18 @@ use crate::attempt::TraceWish;
 use crate::check_end::Warning;
 use crate::check_job::CheckJob;
 use crate::check_run::CheckRun;
+use crate::denied_write::write_guard;
 use crate::execution::Execution;
 use crate::kept::stored;
 use crate::unproven_read::{needs_a_trace, refusal_warning};
 use crate::watch_memory::WatchMemory;
+use crate::workplace::Workplace;
 
 const UNKNOWN: &str = "it ran without a trace";
 
 #[derive(Clone, Debug)]
 pub(crate) struct Tracer {
+	is_proof: bool,
 	journal: Journal,
 	supervisor: Arc<Supervisor>,
 }
@@ -38,11 +42,19 @@ pub(crate) enum RunTrace {
 }
 
 impl Tracer {
+	pub(crate) fn denied_path(&self) -> Option<PathBuf> {
+		self.journal.denied_path()
+	}
+
 	pub(crate) fn expect(&self, cut: Option<Cut>) -> Supervised {
 		cut.map_or_else(
 			|| self.supervisor.expect(&self.journal),
 			|known| self.supervisor.expect_in_parts(&self.journal, known),
 		)
+	}
+
+	pub(crate) const fn is_proof(&self) -> bool {
+		self.is_proof
 	}
 }
 
@@ -114,11 +126,13 @@ fn tell_refusal(run: &CheckRun<'_>, reason: &str) {
 
 pub(crate) fn tracing<'call>(
 	job: &'call CheckJob<'call>,
+	place: &'call Workplace,
 	wish: TraceWish,
 ) -> LocalFuture<'call, Tracing> {
 	Box::pin(async move {
 		let is_recorded = job.planned.check.recorded;
-		if !is_recorded && wish != TraceWish::Proof {
+		let is_guarded = place.is_snapshot() && job.ready.environment.follows_import;
+		if !is_recorded && !is_guarded && wish != TraceWish::Proof {
 			return untraced(job).await;
 		}
 		if wish == TraceWish::Never {
@@ -143,7 +157,8 @@ pub(crate) fn tracing<'call>(
 		}
 		match job.run.supervisor().await {
 			Ok(supervisor) => Tracing::By(Tracer {
-				journal: Journal::default(),
+				is_proof: wish == TraceWish::Proof,
+				journal: Journal::guarded_by(write_guard(job, place)),
 				supervisor,
 			}),
 			Err(reason) => {
@@ -171,7 +186,7 @@ fn untraced<'call>(job: &'call CheckJob<'call>) -> LocalFuture<'call, Tracing> {
 	})
 }
 
-fn watch_memory<'call>(job: &'call CheckJob<'call>) -> LocalFuture<'call, WatchMemory> {
+pub(crate) fn watch_memory<'call>(job: &'call CheckJob<'call>) -> LocalFuture<'call, WatchMemory> {
 	Box::pin(async move {
 		let store = job.run.opened.store.clone();
 		let identity = job.ready.identity;

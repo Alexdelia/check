@@ -13,6 +13,7 @@ mod choice_test;
 mod config_name_index;
 #[cfg(test)]
 mod config_test;
+mod copy_annex;
 mod disk_file;
 mod entry_text;
 mod found_config;
@@ -25,6 +26,9 @@ mod idle_choice;
 mod idle_glob;
 #[cfg(test)]
 mod idle_glob_test;
+mod judged_disk;
+#[cfg(test)]
+mod judged_disk_test;
 #[cfg(test)]
 mod key_list_test;
 #[cfg(test)]
@@ -67,6 +71,12 @@ mod plan_state;
 #[cfg(test)]
 mod plan_test;
 mod planned_check;
+mod planned_outward;
+#[cfg(test)]
+mod planned_outward_test;
+mod planned_unheld;
+#[cfg(test)]
+mod planned_unheld_test;
 mod planner;
 mod program_path;
 mod project_value;
@@ -125,6 +135,7 @@ mod test_support;
 mod tool;
 mod tool_state;
 mod traced_choice;
+mod unheld_file;
 mod unit;
 mod unit_folder;
 #[cfg(test)]
@@ -152,6 +163,8 @@ pub use plan::{Plan, plan};
 pub use plan_request::{CheckChoice, PlanOption, PlanRequest};
 pub use plan_state::{Block, PlanState, SkipReason};
 pub use planned_check::PlannedCheck;
+pub use planned_outward::{foreign_input, neighbor_list, outward_difference};
+pub use planned_unheld::{unheld_list, unheld_recorded, unheld_used, unheld_wanted};
 pub use ready_check::{PlannedUnit, ReadyCheck, StoredFailure};
 pub use reason::Reason;
 pub use recorded_memory::RecordedOutcome;

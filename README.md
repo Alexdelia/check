@@ -298,7 +298,7 @@ A result is reused only when all of this is the same: content of the inputs, con
 
 ## Environment of a check
 
-A check finds what the same command finds in your terminal: `HOME`, your git config, the folders of your tools, and the environment of a Python or Flutter project, active or not. `check doctor` tells which one is used. A variable it needs beside them goes in `pass_env`. In a commit that differs from the worktree, a check that would judge the code of the worktree, or change an environment of yours, is not judged.
+A check finds what the same command finds in your terminal: `HOME`, your git config, the folders of your tools, and the environment of a Python or Flutter project, active or not. `check doctor` tells which one is used. A variable it needs beside them goes in `pass_env`. A commit that differs from the worktree is judged in a copy with its own code and your environment; a check that used other code of the worktree, or tried to change the worktree or your environment there, gets no verdict.
 
 All rules: [doc/environment.md](doc/environment.md)
 
@@ -340,6 +340,7 @@ A Rust workspace of 22 test binaries, 27 checks with clippy and 100% coverage, 8
 ## Hooks
 
 - `pre-commit` judges the index, repairs formatting and stages it again (`[hook] fix = false` to refuse)
+- a hook sees what the commit holds, not the worktree: a new file without `git add` is missing, an edit that is not staged does not count, `.venv` and the other environments are there, and a file git ignores that a check used is there with 1 warning: [doc/environment.md](doc/environment.md)
 - `commit-msg` judges the message with the settings of the index
 - `pre-push` judges the last commit of each pushed branch; normally everything is stored already
 - a hook that was there before is kept and runs first; files of prek, pre-commit and lefthook are replaced
@@ -438,7 +439,7 @@ Not seen, so a stored result can be too old. `check audit <name>` finds most of 
 - in the home, a configuration file of a tool `check` does not know, and what a git `include.path` leads to; the content of a folder of a tool (`PUB_CACHE`). The global version of pyenv, rbenv, asdf, mise, nvm, fvm and rustup is seen, the one of another version manager is not
 - a file edited by hand in an installed Python package; the source of an editable install outside of the repository
 - Hatch, tox or nox behind a `Makefile` or script beside a `.venv`: the packages they use are not compared
-- a Rust test that starts Python in a commit hook: an editable install shows it the code of the worktree
+- a Rust test of the preset that starts Python in a commit hook is not traced there: code of the worktree it reaches by a fixed path is not told
 - a file named only by a variable, or inside a shell string
 - a script or program behind the script a command names: what it starts, and the git history it reads; the word `git` in a `Makefile`, `justfile`, `Rakefile`, `package.json` that the command runs is seen
 - a dev shell that reads its flake as a whole: a bare `./.`, `self.rev`, `readDir ./.`; `[shell] input` closes it, and `--force` builds the shell again. A path joined to `self` or `./.` is seen; one joined to a value that is not understood takes every file, so the shell is built again after each edit: `[shell] input` closes that too
@@ -451,6 +452,7 @@ Not seen, so a stored result can be too old. `check audit <name>` finds most of 
 
 Also:
 
+- a commit hook: a check that writes beside the repository (`../other`) changes it, as by hand; only the worktree and its environments are guarded. A first run that fails takes an ignored file with it up to 1 MiB, and an ignored folder up to 200 files; `input` names a larger one
 - `check` traces by itself, no `strace` is needed: Linux 5.9 or later, x86_64 or aarch64. Where it cannot (an older kernel, a container that forbids `seccomp`, `check` inside of a traced `check`) the result counts, but only a check with `cache = true` or a time, or a preset that reads nothing beside its files and its configuration (`ruff`, `shellcheck`, `nixfmt`, `typos`, ..), is stored; every other command runs each time, and 1 warning, `check doctor` and `--plan` say why
 - a traced program gets no rights of another user (`sudo`, `ping` with file capabilities), no `io_uring`, and cannot trace or filter others. A check that needs one of these is run once more without a trace and that result counts, not stored; it is remembered and runs without a trace for 1, 2, 4, 8, then 16 runs before it is traced again; `check --force <name>` traces it at once. A check whose program asks for `io_uring` (node) runs 2 times, traced and without a trace, each time it has to run. The same result both times is stored, and every file of the repository counts as its input, because the traced run may read less; a file outside of it that is read only with `io_uring` is not seen. Another result only without a trace counts, is not stored, and says so
 - what a command leaves running is ended after it and named: `left running: postgres (pid 4711), ended`. What ends by itself within 100 ms, and the helpers of `multiprocessing` in Python, are not named. A daemon that made its own session is found only when the check is traced

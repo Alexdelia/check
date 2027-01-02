@@ -15,8 +15,10 @@ use crate::{Git, GitError, ObjectFormat, ObjectId};
 
 const ALTERNATE_FILE: &str = "objects/info/alternates";
 const CONFIG_FILE: &str = "config";
+const EXCLUDE_FILE: &str = "info/exclude";
 const HEAD_FILE: &str = "HEAD";
 const INDEX_FILE_NAME: &str = "index";
+const INFORMATION_FOLDER: &str = "info";
 const LOOSE_PREFIX_SIZE: usize = 2;
 const OBJECT_FOLDER: &str = "objects";
 const REFERENCE_FOLDER: &str = "refs";
@@ -28,6 +30,7 @@ pub(crate) struct SnapshotRepository<'capture> {
 	alternate: Vec<u8>,
 	config: String,
 	directory: PathBuf,
+	exclude: Option<Vec<u8>>,
 	git: Git<'capture>,
 	keeps_commit: bool,
 	root: PathBuf,
@@ -40,7 +43,7 @@ impl<'capture> SnapshotRepository<'capture> {
 		}
 		let mut found_map = folder_map(&self.directory)?;
 		let index_is_folder = found_map.remove(&OsString::from(INDEX_FILE_NAME));
-		let expected_map = BTreeMap::from(
+		let mut expected_map = BTreeMap::from(
 			[
 				(CONFIG_FILE, Kind::File),
 				(HEAD_FILE, Kind::File),
@@ -49,6 +52,9 @@ impl<'capture> SnapshotRepository<'capture> {
 			]
 			.map(|(name, kind)| (OsString::from(name), kind)),
 		);
+		if self.exclude.is_some() {
+			let _: Option<Kind> = expected_map.insert(INFORMATION_FOLDER.into(), Kind::Folder);
+		}
 		Ok(found_map == expected_map
 			&& index_is_folder.is_none_or(|kind| kind == Kind::File)
 			&& self.has_no_reference()?)
@@ -78,12 +84,19 @@ impl<'capture> SnapshotRepository<'capture> {
 		})
 	}
 
+	fn holds_exclude(&self) -> io::Result<bool> {
+		self.exclude.as_ref().map_or(Ok(true), |expected| {
+			fs::read(self.directory.join(EXCLUDE_FILE)).map(|found| found == *expected)
+		})
+	}
+
 	fn is_of(&self, tree: &ObjectId) -> io::Result<bool> {
 		let read = |name: &str| fs::read(self.directory.join(name));
 		let commit = expected_commit(self.git.format(), tree);
 		Ok(self.has_layout()?
 			&& read(CONFIG_FILE)? == self.config.as_bytes()
 			&& read(ALTERNATE_FILE)? == self.alternate
+			&& self.holds_exclude()?
 			&& read(HEAD_FILE)? == head_text(&commit).as_bytes()
 			&& self.loose_path(&commit).is_file())
 	}
@@ -111,6 +124,12 @@ impl<'capture> SnapshotRepository<'capture> {
 		drop(self.git.passed(&scrubbed(call))?);
 		self.write(CONFIG_FILE, self.config.as_bytes())?;
 		self.write(ALTERNATE_FILE, &self.alternate)?;
+		if let Some(exclude) = &self.exclude {
+			GitError::at(&self.directory.join(INFORMATION_FOLDER), |folder| {
+				fs::create_dir_all(folder)
+			})?;
+			self.write(EXCLUDE_FILE, exclude)?;
+		}
 		let commit = if self.keeps_commit {
 			*tree
 		} else {
@@ -124,6 +143,7 @@ impl<'capture> SnapshotRepository<'capture> {
 		Self {
 			alternate: alternate_line(&source.common_dir().join(OBJECT_FOLDER)),
 			config: config_text(source.format()),
+			exclude: fs::read(source.common_dir().join(EXCLUDE_FILE)).ok(),
 			git: Git::new(
 				source.capture(),
 				source.format(),

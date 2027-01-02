@@ -11,6 +11,9 @@ mod check_reach;
 mod comparison;
 mod config_part;
 mod content_text;
+mod editable_path;
+#[cfg(test)]
+mod editable_path_test;
 mod editable_source;
 #[cfg(test)]
 mod editable_source_test;
@@ -123,6 +126,7 @@ mod withheld_test;
 pub use account_home::account_home;
 pub use caller::Caller;
 pub use check_environment::CheckEnvironment;
+pub use editable_path::EditablePath;
 pub use environment_source::EnvironmentSource;
 pub use environment_survey::{EnvironmentSearch, EnvironmentSurvey};
 pub use found_environment::{ACTIVE_ENVIRONMENT_LIST, EnvironmentKind, FoundEnvironment};
@@ -134,5 +138,5 @@ pub use place::Place;
 pub use program_need::needed_program_list;
 pub use program_origin::program_origin;
 pub use recipe::Recipe;
-pub use shared_package::{ImportedSource, PackageChange, PackageState, SharedPackage};
+pub use shared_package::{PackageChange, PackageState, SharedPackage};
 pub use terminal_variable::terminal_variable_map;

@@ -11,6 +11,8 @@ mod base_tree;
 mod cache_folder;
 #[cfg(test)]
 mod cache_folder_test;
+mod copy_request;
+mod dart_state;
 mod definition_file;
 #[cfg(test)]
 mod definition_file_test;
@@ -65,6 +67,7 @@ mod open_error;
 mod open_request;
 #[cfg(test)]
 mod open_test;
+mod opened_setting;
 mod opener;
 mod other_worktree;
 #[cfg(test)]
@@ -77,6 +80,8 @@ mod pinned_opening;
 mod pinned_program;
 #[cfg(test)]
 mod pinned_program_test;
+mod placed_folder;
+mod placed_neighbor;
 mod project_path;
 #[cfg(test)]
 mod project_path_test;
@@ -129,6 +134,7 @@ mod workspace;
 pub use absent_shell::AbsentShell;
 pub use base_tree::{BaseDefinition, BaseTree};
 pub use cache_folder::CacheFolder;
+pub use copy_request::CopyRequest;
 pub use disk_listing::OWN_TARGET_FOLDER;
 pub use found_setting::FoundSetting;
 pub use host::Host;
@@ -139,6 +145,7 @@ pub use open_cause::OpenCause;
 pub use open_error::{OpenError, OpenErrorKind};
 pub use open_request::{BaseRule, OpenRequest, Target};
 pub use own_path::own_path;
+pub use placed_neighbor::above_level_list;
 pub use project_place::{ProjectPlace, configured_folder};
 pub use repository_error::repository_error;
 pub use repository_folder::RepositoryFolder;

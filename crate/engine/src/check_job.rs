@@ -23,6 +23,7 @@ use crate::execution::executed;
 use crate::flight_turn::{FlightTurn, flight_turn};
 use crate::free_place::refilled;
 use crate::judged_listing::JudgedListing;
+use crate::unwatched_place::{UnwatchedPlace, unwatched_place};
 use crate::workplace::Workplace;
 
 pub(crate) const JOB_VARIABLE: &str = "CARGO_BUILD_JOBS";
@@ -76,6 +77,15 @@ impl CheckJob<'_> {
 					FlightTurn::Answered(end) => return Ok(Admitted::Answered(end)),
 					FlightTurn::Led(lead) => lead,
 				};
+				let unwatched = unwatched_place(self).await?;
+				match unwatched {
+					UnwatchedPlace::Any => {}
+					UnwatchedPlace::Refused(end) => return Ok(Admitted::Answered(end)),
+					UnwatchedPlace::Worktree(place) => {
+						let admission = self.admission(lead, *place).await?;
+						return Ok(Admitted::Running(Box::new(admission)));
+					}
+				}
 				let free = self.run.place.free(self).await?;
 				if let Some(place) = free {
 					let admission = self.admission(lead, place).await?;

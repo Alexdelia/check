@@ -5,6 +5,7 @@ use std::thread;
 
 use lockfile::LockFile;
 
+use crate::copy_folder::copy_folder;
 use crate::test_support::{Repository, SnapshotDirectory};
 use crate::{ObjectId, Snapshot};
 
@@ -37,7 +38,7 @@ fn snapshot_holds_exactly_the_files() {
 		directory.assert_holds(&repository, commit);
 	}
 	let snapshot = directory.open(&repository, &first);
-	assert_eq!(snapshot.root(), directory.path().join("tree"));
+	assert_eq!(snapshot.root(), copy_folder(directory.path()));
 	assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 3);
 }
 
@@ -146,5 +147,5 @@ fn unusable_directory_is_an_error_naming_it() {
 	let first = first_commit(&repository);
 	let git = repository.git();
 	let error = Snapshot::open(&git, &first, &repository.path("changed")).unwrap_err();
-	assert!(error.to_string().contains("changed/tree"), "{error}");
+	assert!(error.to_string().contains("changed/"), "{error}");
 }

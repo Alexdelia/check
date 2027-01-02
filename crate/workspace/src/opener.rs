@@ -1,3 +1,5 @@
+use std::sync::OnceLock;
+
 use capture::both;
 use setting::{NixSetting, Project, ShellSetting, lenient_shell};
 use tree::{Tree, WorktreeListing};
@@ -9,10 +11,10 @@ use crate::dev_shell::DevShell;
 use crate::edited_definition::edited_definition_warning;
 use crate::given_setting::GivenSetting;
 use crate::idle_shell::idle_shell_warning;
-use crate::nested_setting::nested_warning;
+use crate::opened_setting::OpenedSetting;
 use crate::pinned_opening::pinned_opening;
 use crate::project_reader::{ProjectReader, setting_text};
-use crate::setting_choice::{ChosenSetting, SettingChoice};
+use crate::setting_choice::SettingChoice;
 use crate::setting_source::{SettingSource, staged_beside_message};
 use crate::shared_content::SharedContent;
 use crate::shell_change::{ShellSide, is_shell_changed};
@@ -46,26 +48,6 @@ struct Judged {
 	is_default_branch: bool,
 	shell_changed: bool,
 	warning: Option<String>,
-}
-
-struct UsedSetting {
-	file: SettingFile,
-	project: Project,
-	warning_list: Vec<String>,
-}
-
-impl UsedSetting {
-	fn new(view: &View<'_>, project: Project, chosen: ChosenSetting) -> Self {
-		Self {
-			warning_list: chosen
-				.warning
-				.into_iter()
-				.chain(nested_warning(view, &project, &chosen.file))
-				.collect(),
-			file: chosen.file,
-			project,
-		}
-	}
 }
 
 impl Opener<'_> {
@@ -122,7 +104,7 @@ impl Opener<'_> {
 		let judged = self.judged(&judged_view, &project, &shell, reading);
 		let edited = edited_definition_warning(&judged_view, &project.shell);
 		keep_used_setting(self.repository, self.place, self.request, &chosen.file);
-		let mut used = UsedSetting::new(&view, project, chosen);
+		let mut used = OpenedSetting::new(&view, project, chosen);
 		used.warning_list.extend(edited);
 		Ok(Opening::Ready(Box::new(
 			self.workspace(target, used, shell, judged),
@@ -266,7 +248,7 @@ impl Opener<'_> {
 	fn workspace(
 		&self,
 		target: &TargetTree,
-		used: UsedSetting,
+		used: OpenedSetting,
 		shell: ShellState,
 		judged: Judged,
 	) -> Workspace {
@@ -284,6 +266,7 @@ impl Opener<'_> {
 			base: judged.base,
 			cache: self.host.cache.clone(),
 			caller: self.host.caller.clone(),
+			disk_at_start: OnceLock::new(),
 			git: self.place.git.clone(),
 			head: target.head,
 			is_default_branch: judged.is_default_branch,

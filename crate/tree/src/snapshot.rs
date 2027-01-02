@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf, absolute};
 
 use lockfile::LockFile;
 
+use crate::copy_folder::{TREE_FOLDER, copy_folder};
+use crate::removal::{removed, unlocked};
 use crate::snapshot_filling::{Filling, kept_index};
 use crate::snapshot_store::SnapshotStore;
 use crate::{Git, GitError, ObjectId, Tree, WorktreeListing, placement, worktree};
@@ -21,12 +23,25 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+	#[must_use]
+	pub fn directory(&self) -> &Path {
+		&self.directory
+	}
+
 	pub fn fill(&self, git: &Git<'_>) -> Result<(), GitError> {
 		let filling = GitError::at(&self.directory, |path| Filling::start(path, &self.root))?;
 		SnapshotStore::new(git, self.root.clone(), filling.index())
 			.hold(&self.tree, &self.tracked)?;
 		GitError::at(&self.directory, |_| filling.keep())?;
 		self.lead()
+	}
+
+	pub fn forget_state(&self) -> Result<(), GitError> {
+		GitError::at(&self.root, |root| {
+			unlocked(root)?;
+			removed(root)?;
+			fs::create_dir_all(root)
+		})
 	}
 
 	fn is_led(&self, link: &Path) -> bool {
@@ -72,7 +87,13 @@ impl Snapshot {
 	pub fn open(git: &Git<'_>, tree: &ObjectId, directory: &Path) -> Result<Self, GitError> {
 		let tracked = git.commit_tree(tree)?;
 		let place = GitError::at(directory, |path| absolute(path))?;
-		let root = place.join("tree");
+		let root = copy_folder(&place);
+		GitError::at(&place.join(TREE_FOLDER), |former| {
+			if former.exists() {
+				unlocked(former)?;
+			}
+			removed(former)
+		})?;
 		GitError::at(&root, |path| fs::create_dir_all(path))?;
 		let snapshot = Self {
 			_lock: GitError::at(&place.join("lock"), LockFile::exclusive)?,

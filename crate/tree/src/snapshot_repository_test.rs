@@ -1,6 +1,7 @@
 use std::fs;
 use std::os::unix::fs::symlink;
 
+use crate::copy_folder::copy_folder;
 use crate::snapshot_commit::expected_commit;
 use crate::test_support::{Repository, SnapshotDirectory};
 use crate::{Git, ObjectFormat, ObjectId, Snapshot};
@@ -12,7 +13,7 @@ fn assert_own_repository(
 ) {
 	let answer = |argument_list: &[&str]| directory.answer(repository, argument_list);
 	let tree = repository.git().tree_id(commit).unwrap();
-	let root = directory.path().join("tree");
+	let root = copy_folder(directory.path());
 	assert_eq!(
 		answer(&["rev-parse", "--show-toplevel"]),
 		root.to_str().unwrap()
@@ -109,7 +110,7 @@ fn same_tree_is_the_same_commit_in_every_snapshot() {
 	let tree = git.tree_id(&commit).unwrap();
 	let expected = expected_commit(ObjectFormat::Sha1, &tree).to_string();
 	assert_eq!(
-		repository.answer_in(&other.join("tree"), &["rev-parse", "HEAD"]),
+		repository.answer_in(&copy_folder(&other), &["rev-parse", "HEAD"]),
 		expected
 	);
 	assert_eq!(
@@ -179,7 +180,7 @@ fn configuration_that_filled_the_snapshot_is_the_one_of_its_repository() {
 	let capture = repository
 		.fresh_capture()
 		.inheriting("GIT_CONFIG_GLOBAL", hostile);
-	let git = Git::discover(&capture, &directory.path().join("tree"))
+	let git = Git::discover(&capture, &copy_folder(directory.path()))
 		.unwrap()
 		.unwrap();
 	for (key, value) in [

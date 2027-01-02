@@ -55,6 +55,7 @@ mod memory;
 #[cfg(test)]
 mod memory_test;
 mod noted_call;
+mod notes;
 mod open_deed;
 mod orphan_parent;
 mod pace;
@@ -105,6 +106,7 @@ mod underway_test;
 mod visit;
 mod wake;
 mod watcher;
+mod write_guard;
 
 pub use changed::Changed;
 pub use cut::Cut;
@@ -117,3 +119,4 @@ pub use start_rule::{ProgramStart, StartRule};
 pub use supervised::Supervised;
 pub use supervisor::Supervisor;
 pub use watcher::KEPT_FILE_COUNT;
+pub use write_guard::WriteGuard;

@@ -1,8 +1,7 @@
-use std::fs::{self, Metadata};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use crate::execute_bit::execute_bit_set_of_git;
+use crate::foreign_input::{is_the_judged_one, regular_metadata};
 use crate::project_root::ProjectRoot;
 use crate::used_name::{NameKind, UsedName};
 use crate::{Access, Place, Role};
@@ -27,21 +26,10 @@ impl CountedPath {
 		place: &Place<'_>,
 		root: &ProjectRoot,
 	) -> io::Result<Self> {
-		let Some(metadata) = fs::metadata(absolute).ok().filter(Metadata::is_file) else {
+		let Some(metadata) = regular_metadata(absolute) else {
 			return Ok(Self::environment(NameKind::Path, absolute.to_path_buf()));
 		};
-		let judged = root.path(&path);
-		let is_the_judged_one = fs::metadata(&judged)
-			.ok()
-			.filter(|own| {
-				own.is_file() && execute_bit_set_of_git(own) == execute_bit_set_of_git(&metadata)
-			})
-			.map(|own| (place.content)(&judged, &own))
-			.transpose()?
-			.is_some_and(|own| {
-				(place.content)(absolute, &metadata).is_ok_and(|content| content == own)
-			});
-		if is_the_judged_one {
+		if is_the_judged_one(absolute, &metadata, &path, place, root)? {
 			Ok(Self::tree(path))
 		} else {
 			Err(foreign_content(&path))

@@ -90,6 +90,10 @@ fn push_state(encoder: &mut KeyEncoder, state: &State) {
 		}
 		State::Folder => encoder.push_text("folder"),
 		State::Link => encoder.push_text("link"),
+		State::KnownListing(known) => {
+			encoder.push_text("known listing");
+			encoder.push_text(&known.to_string());
+		}
 		State::Listing(name_list) => {
 			encoder.push_text("listing");
 			encoder.push_text(&name_list.whole.to_string());

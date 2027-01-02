@@ -1,7 +1,7 @@
 use std::fs::Metadata;
 use std::os::unix::fs::PermissionsExt as _;
 
-const ALL: u32 = 0o111;
+pub(crate) const ALL: u32 = 0o111;
 const OWNER: u32 = 0o100;
 
 pub(crate) fn execute_bit_set(metadata: &Metadata) -> u32 {

@@ -20,6 +20,7 @@ use crate::open_file::OpenFileBudget;
 use crate::policy_job::PolicyJob;
 use crate::row_end::RowTeller;
 use crate::settled::settled_end;
+use crate::unheld_use::with_stored_warning;
 
 pub(crate) struct CheckGraph<'run> {
 	end_map: RefCell<BTreeMap<String, Rc<CheckEnd>>>,
@@ -164,7 +165,7 @@ impl<'run> CheckGraph<'run> {
 		if self.run.option.fail_fast && end.is_failure() {
 			self.run.is_failed_fast.set(true);
 		}
-		let logged = written(self.run, name, end);
+		let logged = written(self.run, name, with_stored_warning(self.run, planned, end));
 		let row = self
 			.row_map
 			.borrow_mut()

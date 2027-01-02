@@ -44,7 +44,10 @@ fn assert_rebuilt(repository: &Repository, directory: &SnapshotDirectory, commit
 		.map(|entry| entry.unwrap().file_name())
 		.collect();
 	name_list.sort();
-	assert_eq!(name_list, ["HEAD", "config", "index", "objects", "refs"]);
+	assert_eq!(
+		name_list,
+		["HEAD", "config", "index", "info", "objects", "refs"]
+	);
 }
 
 fn opened() -> (Repository, SnapshotDirectory, ObjectId) {

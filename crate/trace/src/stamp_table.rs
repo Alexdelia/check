@@ -16,7 +16,7 @@ use crate::known_content::KnownContent;
 use crate::learned_content::{KnownMap, LearnedContent};
 use crate::listing::listing_hash;
 use crate::stamp_form::{read_form, written_form};
-use crate::survey::is_missing;
+use crate::unread_state::is_missing;
 use crate::witness::{Witness, is_folder};
 use crate::write_back::{SETTING_FOLDER, SHORTEST_DISTANCE, written_back_after};
 use crate::{Access, UsedPath};

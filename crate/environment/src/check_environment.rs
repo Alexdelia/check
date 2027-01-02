@@ -16,6 +16,8 @@ const UNSEEN_DOMAIN: &str = "check unseen environment";
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct CheckEnvironment {
+	pub environment_list: Vec<PathBuf>,
+	pub follows_import: bool,
 	pub guessed: Option<String>,
 	pub link_list: Vec<PathBuf>,
 	pub missing_list: Vec<String>,

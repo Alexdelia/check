@@ -1,7 +1,7 @@
-use std::path::PathBuf;
-
 use crate::test_support::PlainFolder;
-use crate::{BaseRule, OpenErrorKind, OpenRequest, Opening, ShellState, Target, Workspace};
+use crate::{
+	BaseRule, CopyRequest, OpenErrorKind, OpenRequest, Opening, ShellState, Target, Workspace,
+};
 
 const SETTING: &str = "[check.a]\ncommand = [\"true\"]\n";
 
@@ -45,7 +45,7 @@ fn new_listing_shows_what_changed_since() {
 	assert_eq!(listing.tree.difference(&workspace.listing.tree).len(), 1);
 	let view = workspace.view_of(&listing, &workspace.root);
 	assert_eq!(view.read("new".as_ref()).unwrap(), Some(b"text".to_vec()));
-	let error = workspace.snapshot(&[PathBuf::from("new")]).unwrap_err();
+	let error = workspace.snapshot(&CopyRequest::default()).unwrap_err();
 	assert!(error.to_string().contains("not of the worktree"), "{error}");
 }
 

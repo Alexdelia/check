@@ -4,12 +4,14 @@ use std::fs::Metadata;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use crate::{Access, Role};
+use crate::{Access, Annex, JudgedTree, Role};
 
 #[derive(Clone, Copy)]
 pub struct Place<'place> {
+	pub annex: Option<&'place Annex>,
 	pub content: &'place dyn Fn(&Path, &Metadata) -> io::Result<String>,
 	pub fixed: &'place dyn Fn(&Path) -> bool,
+	pub judged: Option<JudgedTree<'place>>,
 	pub program: &'place dyn Fn(&OsStr) -> Option<PathBuf>,
 	pub refuses: &'place dyn Fn(&OsStr) -> bool,
 	pub repository: &'place dyn Fn(&Path) -> io::Result<String>,
@@ -25,8 +27,10 @@ impl<'place> Place<'place> {
 		content: &'place dyn Fn(&Path, &Metadata) -> io::Result<String>,
 	) -> Self {
 		Self {
+			annex: None,
 			content,
 			fixed: &|_| false,
+			judged: None,
 			program: &|_| None,
 			refuses: &|_| false,
 			repository: &|path| Err(unknown_repository(path)),

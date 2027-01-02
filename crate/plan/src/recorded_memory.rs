@@ -6,11 +6,12 @@ use std::time::Duration;
 use jiff::Timestamp;
 use once::{Key, KeyEncoder};
 use setting::Check;
-use trace::{ChangedName, Place, ProjectRoot, refuses};
+use trace::{Access, ChangedName, JudgedTree, Place, ProjectRoot, RecordedInput, refuses};
 use verdict::VerdictStore;
 use workspace::{View, Workspace};
 
 use crate::answer::Trust;
+use crate::judged_disk::JudgedDisk;
 use crate::repository_state::RepositoryState;
 use crate::stored_record::{Known, StoredRecord};
 use crate::unread_store::UnreadStore;
@@ -61,10 +62,10 @@ impl RecordedMemory {
 		let Some(Known::Trace(recorded)) = self.newest().map(|record| &record.known) else {
 			return Vec::new();
 		};
-		let own_place = used_place.at(&workspace.root, &[]);
-		with_place(&workspace.view(), &own_place, |place| {
+		with_judged(workspace, used_place, |place| {
 			recorded.changed_name_list(place).unwrap_or_default()
 		})
+		.unwrap_or_default()
 	}
 
 	fn holds_beyond_the_tree(&self, workspace: &Workspace, used_place: &UsedPlace) -> bool {
@@ -77,8 +78,7 @@ impl RecordedMemory {
 					.flatten()
 					.any(|known| known.contains(path) || known.has_folder(path))
 		};
-		let own_place = used_place.at(&workspace.root, &[]);
-		with_place(&workspace.view(), &own_place, |place| {
+		with_judged(workspace, used_place, |place| {
 			self.passed_list.iter().any(|record| match &record.known {
 				Known::Promise(_) => false,
 				Known::Trace(recorded) => {
@@ -86,6 +86,7 @@ impl RecordedMemory {
 				}
 			})
 		})
+		.unwrap_or(false)
 	}
 
 	pub(crate) fn keep(store: &VerdictStore, key: &Key, record: StoredRecord) -> io::Result<()> {
@@ -99,6 +100,10 @@ impl RecordedMemory {
 			.into_iter()
 			.chain(self.passed_list.first())
 			.max_by_key(|record| record.made)
+	}
+
+	pub(crate) fn newest_trace(&self) -> Option<&RecordedInput> {
+		self.newest()?.known.trace()
 	}
 
 	pub(crate) fn of(
@@ -155,24 +160,29 @@ impl RecordedMemory {
 		}) || !self.holds_beyond_the_tree(workspace, used_place)
 	}
 
-	fn trust(&self, view: &View<'_>, used_place: &UsedPlace, validity: &Validity) -> Trust {
-		with_place(view, used_place, |place| {
-			let holds = |record_list: &[StoredRecord], limit: Option<Duration>| {
-				record_list.iter().any(|record| {
-					record.is_fresh(limit, validity.now)
-						&& match &record.known {
-							Known::Promise(text) => Some(text) == validity.promise.as_ref(),
-							Known::Trace(recorded) => {
-								matches!(recorded.difference(place), Ok(None))
-							}
+	pub(crate) fn trace_iter(&self) -> impl Iterator<Item = &RecordedInput> {
+		self.failed_list
+			.iter()
+			.chain(&self.passed_list)
+			.filter_map(|record| record.known.trace())
+	}
+
+	fn trust(&self, place: &Place<'_>, validity: &Validity) -> Trust {
+		let holds = |record_list: &[StoredRecord], limit: Option<Duration>| {
+			record_list.iter().any(|record| {
+				record.is_fresh(limit, validity.now)
+					&& match &record.known {
+						Known::Promise(text) => Some(text) == validity.promise.as_ref(),
+						Known::Trace(recorded) => {
+							matches!(recorded.difference(place), Ok(None))
 						}
-				})
-			};
-			Trust {
-				failure: holds(&self.failed_list, None),
-				pass: holds(&self.passed_list, validity.limit),
-			}
-		})
+					}
+			})
+		};
+		Trust {
+			failure: holds(&self.failed_list, None),
+			pass: holds(&self.passed_list, validity.limit),
+		}
 	}
 
 	pub(crate) fn trust_in(
@@ -184,22 +194,35 @@ impl RecordedMemory {
 		if self.failed_list.is_empty() && self.passed_list.is_empty() {
 			return Trust::default();
 		}
-		let own_place = used_place.at(&workspace.root, &[]);
-		if workspace.is_worktree() {
-			return self.trust(&workspace.view(), &own_place, validity);
-		}
-		workspace
-			.disk()
-			.ok()
-			.filter(|disk| disk.tree == workspace.listing.tree)
-			.map_or_else(Trust::default, |disk| {
-				self.trust(
-					&workspace.view_of(&disk, &workspace.root),
-					&own_place,
-					validity,
-				)
-			})
+		with_judged(workspace, used_place, |place| self.trust(place, validity)).unwrap_or_default()
 	}
+}
+
+fn with_judged<Output>(
+	workspace: &Workspace,
+	used_place: &UsedPlace,
+	act: impl FnOnce(&Place<'_>) -> Output,
+) -> Option<Output> {
+	let own_place = used_place.at(&workspace.root, &[]);
+	if workspace.is_worktree() {
+		return Some(with_place(&workspace.view(), &own_place, act));
+	}
+	let disk = workspace.disk_at_start()?;
+	let folder_list = used_place.environment_name_list();
+	let known = JudgedDisk {
+		disk: &disk.tree,
+		folder_list: &folder_list,
+		judged: &workspace.listing.tree,
+	};
+	let view = workspace.view_of(&workspace.listing, &workspace.root);
+	Some(with_place(&view, &own_place, |place| {
+		act(&Place {
+			judged: Some(JudgedTree(&|name: &Path, access: Access| {
+				known.of(name, access)
+			})),
+			..*place
+		})
+	}))
 }
 
 pub(crate) fn with_place<Output>(
@@ -208,9 +231,11 @@ pub(crate) fn with_place<Output>(
 	act: impl FnOnce(&Place<'_>) -> Output,
 ) -> Output {
 	let tree = &view.listing.tree;
-	let root = ProjectRoot::new(view.place);
+	let annex = used_place.annex();
+	let root = ProjectRoot::new(view.place).with_annex(annex.cloned().unwrap_or_default());
 	let repository = RepositoryState::new(view);
 	act(&Place {
+		annex,
 		fixed: &|path: &Path| used_place.is_fixed(path),
 		program: &|name| used_place.program_path().path(name),
 		refuses: &|address| refuses(address),

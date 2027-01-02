@@ -17,6 +17,7 @@ use crate::cargo_folder::cargo_folder;
 use crate::check_end::CheckEnd;
 use crate::check_job::CheckJob;
 use crate::check_log::log_head;
+use crate::editable_install::{editable_install, with_python_path};
 use crate::folder_watch::FolderWatch;
 use crate::input_stamp::InputStamp;
 use crate::judged::judged;
@@ -31,11 +32,12 @@ use crate::stale_python::remove_stale;
 use crate::start_mark::start_time;
 use crate::step_lane::StepLane;
 use crate::stopwatch::Stopwatch;
-use crate::tracing::{Tracing, tracing};
+use crate::tracing::{Tracer, Tracing, tracing};
 use crate::unit_flow::{UnitFlow, judged_beside_store};
 
 pub(crate) struct Prepared {
 	pub blind_text: Option<String>,
+	pub copied_list: Vec<(PathBuf, PathBuf)>,
 	pub env_list: Vec<(OsString, OsString)>,
 	pub folder: CheckFolder,
 	pub folder_watch: Arc<FolderWatch>,
@@ -56,7 +58,7 @@ pub(crate) struct Execution<'run> {
 
 impl Execution<'_> {
 	pub(crate) fn is_watched(&self, job: &CheckJob<'_>) -> bool {
-		self.prepared.tracing.tracer().is_some() && !job.planned.check.recorded
+		self.prepared.tracing.tracer().is_some_and(Tracer::is_proof) && !job.planned.check.recorded
 	}
 }
 
@@ -160,24 +162,27 @@ pub(crate) fn prepared<'call>(
 			.await?;
 		let target_dir = job.target_dir(admission);
 		let root = &admission.place.root;
-		let env_list = environment
+		let given_list = environment
 			.variable_list(&folder.place(root))
 			.into_iter()
 			.chain(job.cargo_variable_list(admission.held(), target_dir.as_ref()))
 			.collect();
+		let editable = editable_install(job, &admission.place, &folder).await?;
+		let env_list = with_python_path(given_list, &editable.path_list)?;
 		let package_state = package_state(job, &admission.place).await?;
 		remove_stale(job, &admission.place).await?;
 		quiet_start(job, &admission.place).await?;
 		let mark = start_time(&folder.scratch)?;
 		Ok(Prepared {
 			blind_text: blind_text(job, &admission.place).await,
+			copied_list: editable.copied_list,
 			env_list,
 			folder_watch: folder_watch(job, root.clone(), mark).await?,
 			package_state,
 			stamp: stamped(job, root.clone()).await?,
 			started: Timestamp::try_from(mark).map_err(io::Error::other)?,
 			target_dir,
-			tracing: tracing(job, wish).await,
+			tracing: tracing(job, &admission.place, wish).await,
 			folder,
 		})
 	})

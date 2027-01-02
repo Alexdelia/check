@@ -125,7 +125,6 @@ impl EnvironmentUse<'_> {
 		SharedPackage::new(
 			self.root.to_path_buf(),
 			library_list,
-			self.reach().imports_the_project() && !self.launcher.is_apart(),
 			Installation::of(self.check, self.launcher),
 		)
 	}

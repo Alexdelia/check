@@ -24,6 +24,18 @@ fn committed(setting: &str, tool: (&str, &str)) -> Project {
 	project
 }
 
+fn assert_judged_and_stored(project: &Project, above: &str) {
+	fs::write(project.path(above), "foo\n").unwrap();
+	assert_ne!(project.code(&COMMIT), 0_i32);
+	fs::write(project.path(above), "bar\n").unwrap();
+	let shown = project.shown(&COMMIT);
+	assert!(shown.ends_with("exit Some(0)\n"), "{shown}");
+	assert!(!shown.contains("warning"), "{shown}");
+	let known = project.line_count("tool.log");
+	assert_eq!(project.code(&COMMIT), 0_i32);
+	assert_eq!(project.line_count("tool.log"), known);
+}
+
 fn assert_never_stored(project: &Project, told: &str) {
 	for _ in 0..2_u8 {
 		let known = project.line_count("tool.log");
@@ -35,19 +47,11 @@ fn assert_never_stored(project: &Project, told: &str) {
 }
 
 #[test]
-fn configuration_above_the_repository_is_missing_in_the_copy_of_a_commit() {
+fn configuration_above_the_repository_counts_for_the_commit() {
 	let mut project = committed(PRESET, ("typos", CLIMBING));
 	let cache = TempDir::new().unwrap();
 	project.set("CHECK_CACHE_DIR", cache.path());
-	fs::write(project.path("typos.toml"), "foo\n").unwrap();
-
-	assert_never_stored(
-		&project,
-		"its copy of the files does not see ../typos.toml: result not stored",
-	);
-	project.write("a.txt", "foo\n");
-
-	assert_ne!(project.code(&FULL), 0_i32);
+	assert_judged_and_stored(&project, "typos.toml");
 }
 
 #[test]
@@ -77,21 +81,12 @@ fn configuration_above_both_counts_for_the_commit_and_is_stored() {
 }
 
 #[test]
-fn file_named_beside_the_repository_is_missing_in_the_copy_of_a_commit() {
-	let project = committed(NAMED, ("denied", READING));
-	fs::write(project.path("deny"), "foo\n").unwrap();
-
-	assert_never_stored(
-		&project,
-		"its copy of the files does not see ../deny: result not stored",
-	);
-	project.write("a.txt", "foo\n");
-
-	assert_eq!(project.code(&FULL), 1_i32);
+fn file_named_beside_the_repository_counts_for_the_commit() {
+	assert_judged_and_stored(&committed(NAMED, ("denied", READING)), "deny");
 }
 
 #[test]
-fn binary_from_a_copy_that_misses_a_configuration_is_not_stored() {
+fn binary_from_a_copy_is_built_with_the_configuration_above_the_repository() {
 	let mut project = cargo_project("preset = [\"test\"]\n");
 	let elsewhere = TempDir::new().unwrap();
 	project.set("CHECK_CACHE_DIR", elsewhere.path().join("cache"));
@@ -109,29 +104,25 @@ fn binary_from_a_copy_that_misses_a_configuration_is_not_stored() {
 	project.commit("told");
 	project.write("src/lib.rs", "");
 
-	let shown = project.shown(&PATIENT_COMMIT);
-	assert!(shown.ends_with("exit Some(0)\n"), "{shown}");
-	assert!(
-		shown.contains("its copy of the files does not see ../.cargo/config.toml"),
-		"{shown}"
-	);
-
+	assert_eq!(project.code(&PATIENT_COMMIT), 1_i32);
 	project.git(&["checkout", "--quiet", "--", "src/lib.rs"]);
 	assert_eq!(project.code(&PATIENT), 1_i32);
 }
 
 #[test]
 fn run_that_waited_for_a_blind_copy_judges_itself() {
-	let project = committed(
-		NAMED,
+	let mut project = committed(
+		PRESET,
 		(
-			"denied",
+			"typos",
 			&format!(
-				"if mkdir \"$top/first\"; then echo go >\"$top/started\"; read -r _ <\"$top/gate\"; fi 2>/dev/null; {READING}"
+				"if mkdir \"$top/first\"; then echo go >\"$top/started\"; read -r _ <\"$top/gate\"; fi 2>/dev/null; {CLIMBING}"
 			),
 		),
 	);
-	fs::write(project.path("deny"), "foo\n").unwrap();
+	let above = TempDir::new().unwrap();
+	project.set("CHECK_CACHE_DIR", above.path().join("cache"));
+	fs::write(above.path().join("typos.toml"), "foo\n").unwrap();
 	drop(project.fifo("started"));
 	drop(project.fifo("gate"));
 	let blind = Started::new(&project, "blind", &COMMIT);
@@ -141,6 +132,6 @@ fn run_that_waited_for_a_blind_copy_judges_itself() {
 	wait_until(&|| waiting.is_waiting(&project));
 	fs::write(project.path("gate"), "go\n").unwrap();
 
-	assert_eq!(blind.end().code, Some(0_i32));
-	assert_eq!(waiting.end().code, Some(1_i32));
+	assert_eq!(blind.end().code, Some(1_i32));
+	assert_eq!(waiting.end().code, Some(0_i32));
 }

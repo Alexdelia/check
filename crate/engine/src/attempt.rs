@@ -32,6 +32,12 @@ pub(crate) enum TraceWish {
 	Record,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum UnheldFile {
+	Copied,
+	Missing,
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Attempt {
 	pub change: Option<Change>,
@@ -43,9 +49,11 @@ pub(crate) struct Attempt {
 	pub listing: Option<Arc<WorktreeListing>>,
 	pub log_head: String,
 	pub number: u32,
+	pub return_count: u32,
 	pub settled_set: BTreeSet<Key>,
 	pub stirred_set: BTreeSet<PathBuf>,
 	pub trace: TraceWish,
+	pub unheld: UnheldFile,
 	pub wish: PlaceWish,
 	pub writer: Writer,
 	pub written_set: BTreeSet<PathBuf>,
@@ -109,9 +117,11 @@ impl Attempt {
 			listing: None,
 			log_head: String::new(),
 			number: FIRST,
+			return_count: 0,
 			settled_set: BTreeSet::new(),
 			stirred_set: BTreeSet::new(),
 			trace: TraceWish::Record,
+			unheld: UnheldFile::Missing,
 			wish: PlaceWish::Free,
 			writer: Writer::default(),
 			written_set: BTreeSet::new(),
@@ -123,12 +133,14 @@ impl Attempt {
 			change: self.change.clone(),
 			has_failed: self.has_failed,
 			log_head: self.log_head.clone(),
+			return_count: self.return_count.saturating_add(1),
 			settled_set: self.settled_set.clone(),
 			stirred_set: self.stirred_set.clone(),
 			trace: match self.trace {
 				TraceWish::Again | TraceWish::Never => self.trace,
 				TraceWish::Proof | TraceWish::Record => TraceWish::Record,
 			},
+			unheld: self.unheld,
 			wish: PlaceWish::Snapshot,
 			..Self::first(self.listed)
 		}

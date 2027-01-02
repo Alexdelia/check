@@ -81,6 +81,20 @@ fn link_moved_only_when_it_was_replaced() {
 }
 
 #[test]
+fn link_behind_a_linked_folder_moved_only_when_it_was_replaced() {
+	let project = Project::with_supervisor();
+	project.write("input", "good\n");
+	project.write("folder/other", "good\n");
+	project.link("../input", "folder/link");
+	project.link("folder", "way");
+	let trace = project.trace(&["-c", "[ -L way/link ]"]);
+	assert_eq!(project.moved_list(&trace), Vec::<String>::new());
+	fs::remove_file(project.path("folder/link")).unwrap();
+	project.link("other", "folder/link");
+	assert!(!project.moved_list(&trace).is_empty());
+}
+
+#[test]
 fn file_that_became_a_link_to_itself_and_a_link_that_became_its_file_moved() {
 	let project = Project::with_supervisor();
 	project.write("file", "good\n");

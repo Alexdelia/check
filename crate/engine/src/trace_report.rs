@@ -30,6 +30,7 @@ pub(crate) enum ChangeKind {
 
 #[derive(Clone, Debug)]
 pub(crate) struct FirstRun {
+	pub copied_list: Vec<(PathBuf, PathBuf)>,
 	pub outcome: Outcome,
 	pub root: PathBuf,
 	pub started: Timestamp,

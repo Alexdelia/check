@@ -5,8 +5,8 @@ use proptest::prelude::{Just, Strategy, prop_oneof};
 use proptest::sample::select;
 
 use crate::Access;
-use crate::survey::is_missing;
 use crate::test_support::Sandbox;
+use crate::unread_state::is_missing;
 
 pub(crate) const NAME_LIST: [&str; 7] = ["a", "b", "d", "d/a", "d/b", "../a", "../d/a"];
 
