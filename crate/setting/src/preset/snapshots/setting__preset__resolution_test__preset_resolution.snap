@@ -268,6 +268,42 @@ biome-format
     check.toml:2:1: key 'fix' has no meaning on the preset 'biome-format'   help: remove it, a formatter repairs what it reports
   variant
     check.toml:2:1: key 'variant' has no meaning on the preset 'biome-format'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout
+byte-order-mark
+  alone
+    cache: Content
+    file: ["**"] [] [] true
+    stage: Commit
+    unit: File
+    description: Some("no byte order mark at the start of a file")
+    timeout: Some(540s)
+    policy: ByteOrderMark
+  in a project
+  argument
+    check.toml:2:1: preset 'byte-order-mark' takes no 'argument'   help: remove 'argument'
+  config
+    check.toml:2:1: preset 'byte-order-mark' takes no 'config'   help: remove 'config'
+  directory
+    check.toml:2:1: key 'directory' has no meaning on the policy 'byte-order-mark'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  exclude
+    file: ["**", "!old/"] [] [] true
+  file
+    file: ["*.own"] [] [] true
+  input
+    check.toml:2:1: key 'input' has no meaning on the policy 'byte-order-mark'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  marker
+    check.toml:2:1: key 'marker' has no meaning on the policy 'byte-order-mark'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  network
+    check.toml:2:1: key 'network' has no meaning on the policy 'byte-order-mark'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  own
+    check.toml:5:1: key 'env' has no meaning on the policy 'byte-order-mark'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the policy 'byte-order-mark'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  program
+    check.toml:2:1: key 'program' has no meaning on the policy 'byte-order-mark'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the policy 'byte-order-mark'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the policy 'byte-order-mark'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
 clippy
   alone
     cache: Content
@@ -342,44 +378,42 @@ commit-message
     file: [] [] [] false
     stage: Message
     unit: File
-    description: Some("commit message of 1 short ASCII line, shape by `pattern`")
+    description: Some("first line of the commit message: its length, its form")
     timeout: Some(540s)
-    policy: CommitMessage(CommitMessage { ascii: true, body: false, limit: 80, pattern: None })
+    policy: CommitMessage(CommitMessage { ascii: false, body: true, convention: None, limit: 100, pattern: None })
   in a project
   argument
-    check.toml:2:1: preset 'commit-message' takes no 'argument'   help: remove 'argument', its own keys: ascii, body, limit, pattern
+    check.toml:2:1: preset 'commit-message' takes no 'argument'   help: remove 'argument', its own keys: ascii, body, convention, limit, pattern, scope, type
   config
-    check.toml:2:1: preset 'commit-message' takes no 'config'   help: remove 'config', its own keys: ascii, body, limit, pattern
+    check.toml:2:1: preset 'commit-message' takes no 'config'   help: remove 'config', its own keys: ascii, body, convention, limit, pattern, scope, type
   directory
-    check.toml:2:1: key 'directory' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, limit, pattern
+    check.toml:2:1: key 'directory' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, convention, limit, pattern, scope, type
   exclude
-    check.toml:2:1: key 'exclude' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, limit, pattern
+    check.toml:2:1: key 'exclude' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, convention, limit, pattern, scope, type
   file
-    check.toml:2:1: key 'file' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, limit, pattern
+    check.toml:2:1: key 'file' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, convention, limit, pattern, scope, type
   input
-    check.toml:2:1: key 'input' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, limit, pattern
+    check.toml:2:1: key 'input' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, convention, limit, pattern, scope, type
   marker
-    check.toml:2:1: key 'marker' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, limit, pattern
+    check.toml:2:1: key 'marker' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, convention, limit, pattern, scope, type
   network
-    check.toml:2:1: key 'network' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, limit, pattern
+    check.toml:2:1: key 'network' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, convention, limit, pattern, scope, type
   own
-    check.toml:5:1: key 'env' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, limit, pattern
+    check.toml:5:1: key 'env' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, convention, limit, pattern, scope, type
   parser
-    check.toml:2:1: key 'parser' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, limit, pattern
+    check.toml:2:1: key 'parser' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, convention, limit, pattern, scope, type
   program
-    check.toml:2:1: key 'program' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, limit, pattern
+    check.toml:2:1: key 'program' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, convention, limit, pattern, scope, type
   fix
-    check.toml:2:1: key 'fix' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, limit, pattern
+    check.toml:2:1: key 'fix' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, convention, limit, pattern, scope, type
   variant
-    check.toml:2:1: key 'variant' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, limit, pattern
+    check.toml:2:1: key 'variant' has no meaning on the policy 'commit-message'   help: keys: after, cache, description, enable, hint, lane, preset, slot, stage, timeout, ascii, body, convention, limit, pattern, scope, type
   ascii
-    policy: CommitMessage(CommitMessage { ascii: false, body: false, limit: 80, pattern: None })
   body
-    policy: CommitMessage(CommitMessage { ascii: true, body: true, limit: 80, pattern: None })
   limit
-    policy: CommitMessage(CommitMessage { ascii: true, body: false, limit: 7, pattern: None })
+    policy: CommitMessage(CommitMessage { ascii: false, body: true, convention: None, limit: 7, pattern: None })
   pattern
-    policy: CommitMessage(CommitMessage { ascii: true, body: false, limit: 80, pattern: Some("other") })
+    policy: CommitMessage(CommitMessage { ascii: false, body: true, convention: None, limit: 100, pattern: Some("other") })
 coverage
   alone
     cache: Content
@@ -614,6 +648,78 @@ doctest
   variant
     argv: cargo test --doc --locked --workspace {variant}
     variant: [["--one"], ["--two"]]
+executable
+  alone
+    cache: Content
+    file: ["**"] [] [] true
+    stage: Commit
+    unit: File
+    description: Some("an executable text file starts with `#!`")
+    timeout: Some(540s)
+    policy: Executable { shebang: false }
+  in a project
+  argument
+    check.toml:2:1: preset 'executable' takes no 'argument'   help: remove 'argument', its own keys: shebang
+  config
+    check.toml:2:1: preset 'executable' takes no 'config'   help: remove 'config', its own keys: shebang
+  directory
+    check.toml:2:1: key 'directory' has no meaning on the policy 'executable'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, shebang
+  exclude
+    file: ["**", "!old/"] [] [] true
+  file
+    file: ["*.own"] [] [] true
+  input
+    check.toml:2:1: key 'input' has no meaning on the policy 'executable'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, shebang
+  marker
+    check.toml:2:1: key 'marker' has no meaning on the policy 'executable'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, shebang
+  network
+    check.toml:2:1: key 'network' has no meaning on the policy 'executable'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, shebang
+  own
+    check.toml:5:1: key 'env' has no meaning on the policy 'executable'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, shebang
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the policy 'executable'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, shebang
+  program
+    check.toml:2:1: key 'program' has no meaning on the policy 'executable'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, shebang
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the policy 'executable'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, shebang
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the policy 'executable'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, shebang
+file-name
+  alone
+    cache: Content
+    file: ["**"] [] [] false
+    stage: Commit
+    unit: File
+    description: Some("names every system can hold: no 2 that differ only by case, none Windows refuses")
+    timeout: Some(540s)
+    policy: FileName
+  in a project
+  argument
+    check.toml:2:1: preset 'file-name' takes no 'argument'   help: remove 'argument'
+  config
+    check.toml:2:1: preset 'file-name' takes no 'config'   help: remove 'config'
+  directory
+    check.toml:2:1: key 'directory' has no meaning on the policy 'file-name'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  exclude
+    file: ["**", "!old/"] [] [] false
+  file
+    file: ["*.own"] [] [] false
+  input
+    check.toml:2:1: key 'input' has no meaning on the policy 'file-name'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  marker
+    check.toml:2:1: key 'marker' has no meaning on the policy 'file-name'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  network
+    check.toml:2:1: key 'network' has no meaning on the policy 'file-name'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  own
+    check.toml:5:1: key 'env' has no meaning on the policy 'file-name'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the policy 'file-name'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  program
+    check.toml:2:1: key 'program' has no meaning on the policy 'file-name'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the policy 'file-name'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the policy 'file-name'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
 file-size
   alone
     cache: Content
@@ -846,6 +952,78 @@ large-file
     check.toml:2:1: key 'variant' has no meaning on the policy 'large-file'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, limit
   limit
     policy: LargeFile { limit: 7 }
+line-ending
+  alone
+    cache: Content
+    file: ["**", "!*.ambr", "!*.diff", "!*.golden", "!*.patch", "!*.snap", "!*.snapshot"] [] [] true
+    stage: Commit
+    unit: File
+    description: Some("every line of a file ends the same way")
+    timeout: Some(540s)
+    policy: LineEnding { ending: None }
+  in a project
+  argument
+    check.toml:2:1: preset 'line-ending' takes no 'argument'   help: remove 'argument', its own keys: ending
+  config
+    check.toml:2:1: preset 'line-ending' takes no 'config'   help: remove 'config', its own keys: ending
+  directory
+    check.toml:2:1: key 'directory' has no meaning on the policy 'line-ending'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, ending
+  exclude
+    file: ["**", "!*.ambr", "!*.diff", "!*.golden", "!*.patch", "!*.snap", "!*.snapshot", "!old/"] [] [] true
+  file
+    file: ["*.own", "!*.ambr", "!*.diff", "!*.golden", "!*.patch", "!*.snap", "!*.snapshot"] [] [] true
+  input
+    check.toml:2:1: key 'input' has no meaning on the policy 'line-ending'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, ending
+  marker
+    check.toml:2:1: key 'marker' has no meaning on the policy 'line-ending'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, ending
+  network
+    check.toml:2:1: key 'network' has no meaning on the policy 'line-ending'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, ending
+  own
+    check.toml:5:1: key 'env' has no meaning on the policy 'line-ending'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, ending
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the policy 'line-ending'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, ending
+  program
+    check.toml:2:1: key 'program' has no meaning on the policy 'line-ending'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, ending
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the policy 'line-ending'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, ending
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the policy 'line-ending'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout, ending
+link
+  alone
+    cache: Content
+    file: ["**"] [] [] false
+    stage: Commit
+    unit: File
+    description: Some("links have a target and stay links")
+    timeout: Some(540s)
+    policy: Link
+  in a project
+  argument
+    check.toml:2:1: preset 'link' takes no 'argument'   help: remove 'argument'
+  config
+    check.toml:2:1: preset 'link' takes no 'config'   help: remove 'config'
+  directory
+    check.toml:2:1: key 'directory' has no meaning on the policy 'link'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  exclude
+    file: ["**", "!old/"] [] [] false
+  file
+    file: ["*.own"] [] [] false
+  input
+    check.toml:2:1: key 'input' has no meaning on the policy 'link'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  marker
+    check.toml:2:1: key 'marker' has no meaning on the policy 'link'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  network
+    check.toml:2:1: key 'network' has no meaning on the policy 'link'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  own
+    check.toml:5:1: key 'env' has no meaning on the policy 'link'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the policy 'link'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  program
+    check.toml:2:1: key 'program' has no meaning on the policy 'link'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the policy 'link'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the policy 'link'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
 machete
   alone
     cache: Content
@@ -1729,6 +1907,44 @@ shfmt
     check.toml:2:1: key 'fix' has no meaning on the preset 'shfmt'   help: remove it, a formatter repairs what it reports
   variant
     check.toml:2:1: key 'variant' has no meaning on the preset 'shfmt'   help: keys: after, argument, cache, config, description, directory, enable, env, exclude, file, hint, input, lane, network, pass_env, preset, program, slot, stage, timeout
+sorted
+  alone
+    check.toml:1:8: 'sorted' needs the key 'file'   help: say which files it judges: file = ["requirements.txt"]
+  in a project
+    check.toml:1:8: 'sorted' needs the key 'file'   help: say which files it judges: file = ["requirements.txt"]
+  argument
+    check.toml:2:1: preset 'sorted' takes no 'argument'   help: remove 'argument'
+  config
+    check.toml:2:1: preset 'sorted' takes no 'config'   help: remove 'config'
+  directory
+    check.toml:2:1: key 'directory' has no meaning on the policy 'sorted'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  exclude
+    check.toml:1:8: 'sorted' needs the key 'file'   help: say which files it judges: file = ["requirements.txt"]
+  file
+    cache: Content
+    file: ["*.own"] [] [] true
+    stage: Commit
+    unit: File
+    description: Some("lines are sorted, requirements by name")
+    timeout: Some(540s)
+    policy: Sorted
+    error: gone
+  input
+    check.toml:2:1: key 'input' has no meaning on the policy 'sorted'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  marker
+    check.toml:2:1: key 'marker' has no meaning on the policy 'sorted'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  network
+    check.toml:2:1: key 'network' has no meaning on the policy 'sorted'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  own
+    check.toml:5:1: key 'env' has no meaning on the policy 'sorted'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  parser
+    check.toml:2:1: key 'parser' has no meaning on the policy 'sorted'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  program
+    check.toml:2:1: key 'program' has no meaning on the policy 'sorted'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  fix
+    check.toml:2:1: key 'fix' has no meaning on the policy 'sorted'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
+  variant
+    check.toml:2:1: key 'variant' has no meaning on the policy 'sorted'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
 statix
   alone
     cache: Content
@@ -1845,10 +2061,10 @@ stylua
 syntax
   alone
     cache: Content
-    file: ["*.json", "*.toml"] [] [] false
+    file: ["*.cff", "*.geojson", "*.ipynb", "*.json", "*.jsonld", "*.toml", "*.webmanifest", "*.yaml", "*.yml", ".ansible-lint", ".clang-format", ".clang-tidy", ".salt-lint", ".yamllint", "Cargo.lock", "Pipfile", "Pipfile.lock", "flake.lock", "pdm.lock", "poetry.lock", "uv.lock"] [] [] false
     stage: Commit
     unit: File
-    description: Some("TOML and JSON files parse")
+    description: Some("JSON, TOML and YAML files parse, no key is there twice")
     timeout: Some(540s)
     policy: Syntax
   in a project
@@ -1859,7 +2075,7 @@ syntax
   directory
     check.toml:2:1: key 'directory' has no meaning on the policy 'syntax'   help: keys: after, cache, description, enable, exclude, file, hint, lane, preset, slot, stage, timeout
   exclude
-    file: ["*.json", "*.toml", "!old/"] [] [] false
+    file: ["*.cff", "*.geojson", "*.ipynb", "*.json", "*.jsonld", "*.toml", "*.webmanifest", "*.yaml", "*.yml", ".ansible-lint", ".clang-format", ".clang-tidy", ".salt-lint", ".yamllint", "Cargo.lock", "Pipfile", "Pipfile.lock", "flake.lock", "pdm.lock", "poetry.lock", "uv.lock", "!old/"] [] [] false
   file
     file: ["*.own"] [] [] false
   input

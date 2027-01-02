@@ -12,6 +12,7 @@ use ui::OutputOption;
 use workspace::Target;
 
 use crate::absent_tool::absent_tool_text;
+use crate::branch_guard::protected_error;
 use crate::fix_pass::RepairRule;
 use crate::opened::{Opened, Opening, ProjectSource};
 use crate::pinned::PinnedRun;
@@ -34,6 +35,7 @@ pub(crate) struct Start<'run> {
 	pub host: &'run EngineHost<'run>,
 	pub needs_setting: bool,
 	pub option: OutputOption,
+	pub protects_branch: bool,
 	pub ref_name: RefName<'run>,
 	pub repair: RepairRule,
 	pub request: &'run RunRequest,
@@ -89,6 +91,9 @@ impl<'run> Start<'run> {
 						.run(context.stdio)
 						.unwrap_or_else(|error| self.refused(context, &error)),
 				))
+			}
+			Ok(Opening::Ready(opened)) if let Some(error) = self.protected_error(&opened) => {
+				Err(StartEnd::Ran(self.refused(context, &error)))
 			}
 			Ok(Opening::Ready(opened)) if self.is_without_format(&opened) => Err(StartEnd::Ran({
 				let _: Option<()> = context.stdio.machine().err(NOTHING_FORMATS).ok();
@@ -163,6 +168,12 @@ impl<'run> Start<'run> {
 			plan_text(hint, &warning_list)
 		};
 		printed(context, &text, Exit::Ok)
+	}
+
+	fn protected_error(&self, opened: &Opened) -> Option<RunError> {
+		self.protects_branch
+			.then(|| protected_error(&opened.workspace))
+			.flatten()
 	}
 
 	pub(crate) fn refused(&self, context: &mut Context<'_>, error: &RunError) -> Exit {
@@ -264,6 +275,7 @@ pub fn run(
 		host,
 		needs_setting: true,
 		option,
+		protects_branch: false,
 		ref_name: RefName::default(),
 		repair: if request.fix {
 			RepairRule::Worktree

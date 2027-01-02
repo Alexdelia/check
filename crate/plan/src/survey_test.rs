@@ -2,7 +2,7 @@ use std::path::Path;
 
 use setting::FileRule;
 
-use crate::survey::Survey;
+use crate::survey::{Survey, UnitEntry};
 use crate::test_support::bench::Bench;
 
 const FILE_LIST: [(&str, &str); 9] = [
@@ -47,7 +47,11 @@ fn slice_of_a_folder_holds_every_file_a_rule_selects() {
 			.collect();
 
 		assert_eq!(survey.input_list(&rule), selected, "{include:?}");
-		assert_eq!(survey.unit_file_list(&rule), selected, "{include:?}");
+		assert_eq!(
+			survey.unit_file_list(&rule, UnitEntry::Regular),
+			selected,
+			"{include:?}"
+		);
 	}
 }
 

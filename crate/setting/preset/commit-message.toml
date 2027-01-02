@@ -1,4 +1,4 @@
-description = "commit message of 1 short ASCII line, shape by `pattern`"
+description = "first line of the commit message: its length, its form"
 stage = "message"
 
 [preset]

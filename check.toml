@@ -35,6 +35,11 @@ exclude = ["crate/finding/src/test_support/sample/default/"]
 argument = ["--workspace"]
 variant = [[], ["--all-targets"]]
 
+[check.commit-message]
+ascii = true
+body = false
+limit = 80
+
 [check.deny]
 config = "dx/rust/deny.toml"
 

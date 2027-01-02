@@ -50,6 +50,22 @@ fn syntax_locates_a_json_error() {
 }
 
 #[test]
+fn a_byte_order_mark_is_no_error_of_the_syntax() {
+	for (path, text) in [
+		("a.json", "{}\n"),
+		("a.toml", "a = 1\n"),
+		("a.yaml", "a: 1\n"),
+	] {
+		let marked = format!("\u{feff}{text}");
+		assert_eq!(report(&Syntax, path, marked.as_bytes()), [""; 0], "{path}");
+	}
+	assert_eq!(
+		report(&Syntax, "a.json", "\u{feff}{\"a\": x}\n"),
+		["1:7: expected value"]
+	);
+}
+
+#[test]
 fn syntax_refuses_a_document_that_is_not_utf8() {
 	for path in ["a.toml", "a.json"] {
 		assert_eq!(
@@ -70,7 +86,6 @@ fn syntax_skips_a_file_that_allows_comments_or_is_neither() {
 		"web/.vscode/launch.json",
 		".devcontainer.json",
 		".devcontainer/devcontainer.json",
-		"a.yaml",
 		"a.txt",
 	] {
 		assert_accepted(&Syntax, path, &["{ // note\n}"]);

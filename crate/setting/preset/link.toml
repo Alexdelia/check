@@ -1,0 +1,7 @@
+description = "links have a target and stay links"
+file = ["**"]
+stage = "commit"
+
+[preset]
+kind = "policy"
+replaces = [{ id = ["check-symlinks", "destroyed-symlinks"], source = ["pre-commit/pre-commit-hooks"] }]

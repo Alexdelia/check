@@ -1,0 +1,7 @@
+description = "an executable text file starts with `#!`"
+stage = "commit"
+
+[preset]
+kind = "policy"
+text = true
+replaces = [{ id = ["check-executables-have-shebangs", "check-shebang-scripts-are-executable"], source = ["pre-commit/pre-commit-hooks"] }]

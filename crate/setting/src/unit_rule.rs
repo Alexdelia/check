@@ -3,6 +3,7 @@ use crate::check_value::CheckValue;
 use crate::entry::Entry;
 use crate::folder_choice::marked_by;
 use crate::input_line::InputLine;
+use crate::message_key::judges_message;
 use crate::origin::Origin;
 use crate::preset_scope::reads_every_file;
 use crate::{DirectoryRule, Preset, SettingError, UnitFolder, UnitRule};
@@ -13,6 +14,7 @@ pub(crate) fn unit_rule(
 	origin: &Origin<'_>,
 ) -> Result<UnitRule, SettingError> {
 	let base = match *origin {
+		Origin::Command(_) if judges_message(value, origin) => UnitRule::File,
 		Origin::Command(_) if value.file.is_none() => UnitRule::Project,
 		Origin::Command(_) | Origin::Format(_) => UnitRule::File,
 		Origin::Preset(preset) => preset.unit_rule(),

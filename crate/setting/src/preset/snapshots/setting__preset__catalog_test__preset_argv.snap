@@ -8,18 +8,23 @@ ascii-only: AsciiOnly
 biome: biome check --colors=off --no-errors-on-unmatched --reporter=sarif --max-diagnostics=none --
 	fix: biome check --colors=off --no-errors-on-unmatched --write --
 biome-format: biome format --write --colors=off --no-errors-on-unmatched -- copy
+byte-order-mark: ByteOrderMark
 clippy: cargo clippy --locked --message-format=json --workspace {variant} -- --cap-lints warn
 	fix: cargo clippy --locked --fix --allow-dirty --allow-staged --allow-no-vcs --workspace --all-targets -- --deny warnings
-commit-message: CommitMessage(CommitMessage { ascii: true, body: false, limit: 80, pattern: None })
+commit-message: CommitMessage(CommitMessage { ascii: false, body: true, convention: None, limit: 100, pattern: None })
 coverage: TestRule { argument_list: ["--workspace"], config: None, coverage: Some(CoverageRule { function: 100.0, line: 100.0, region: 100.0 }), outside_list: [], profile: None, program_list: [] }
 deadnix: deadnix --output-format json --fail --
 deny: cargo-deny --locked --offline --format json --color never check bans licenses sources
 doctest: cargo test --doc --locked --workspace {variant}
+executable: Executable { shebang: false }
+file-name: FileName
 file-size: FileSize { limit: 300 }
 final-newline: FinalNewline
 gitleaks: gitleaks dir --no-banner --no-color --log-level warn --redact=100 --report-format json --report-path - --exit-code 7 --
 hadolint: hadolint --no-color --format sarif --
 large-file: LargeFile { limit: 1048576 }
+line-ending: LineEnding { ending: None }
+link: Link
 machete: cargo-machete --quiet --skip-target-dir
 merge-conflict: MergeConflict
 nix-build: nix --extra-experimental-features nix-command flakes build --no-link --no-update-lock-file --print-build-logs .#default
@@ -39,6 +44,7 @@ rustdoc: cargo doc --no-deps --locked --message-format=json --workspace {variant
 rustfmt: rustfmt --emit stdout --color never < file
 shellcheck: shellcheck --format=json1 --color=never --
 shfmt: shfmt --write --apply-ignore -- copy
+sorted: Sorted
 statix: statix check --format json --unrestricted --
 	fix: statix fix --unrestricted --
 stylua: stylua --color never --search-parent-directories --respect-ignores --stdin-filepath={file} - < file

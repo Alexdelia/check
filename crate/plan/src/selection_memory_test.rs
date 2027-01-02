@@ -7,7 +7,7 @@ use setting::{FileRule, PatternSet};
 use tempfile::TempDir;
 use workspace::Workspace;
 
-use crate::survey::Survey;
+use crate::survey::{Survey, UnitEntry};
 use crate::test_support::bench::Bench;
 
 const FILE_LIST: [(&str, &str); 8] = [
@@ -113,7 +113,7 @@ fn selection(survey: &Survey<'_>, rule_list: &[FileRule]) -> Selection {
 		.iter()
 		.map(|rule| {
 			(
-				survey.unit_file_list(rule),
+				survey.unit_file_list(rule, UnitEntry::Regular),
 				survey.input_list(rule),
 				survey.is_any_kept(rule),
 			)
@@ -191,7 +191,11 @@ fn regex_of_the_whole_project_is_asked_again_when_it_changed() {
 		let survey =
 			Survey::new(workspace.view(), &workspace.project.exclude).with_memory(folder.path());
 		let python = FileRule::new(&["*.py".to_owned()], &[]).unwrap();
-		assert_eq!(survey.unit_file_list(&python).len(), count, "{regex}");
+		assert_eq!(
+			survey.unit_file_list(&python, UnitEntry::Regular).len(),
+			count,
+			"{regex}"
+		);
 		survey.keep_selection();
 	}
 }
@@ -219,7 +223,10 @@ fn file_a_regex_gives_up_on_stays_unsure_in_the_next_run() {
 			let survey = Survey::new(workspace.view(), &workspace.project.exclude)
 				.with_memory(folder.path());
 			let rule = &workspace.project.check_list.first().unwrap().file;
-			assert!(!survey.unit_file_list(rule).is_empty(), "{round} {setting}");
+			assert!(
+				!survey.unit_file_list(rule, UnitEntry::Regular).is_empty(),
+				"{round} {setting}"
+			);
 			assert!(rule.is_unsure(long.as_ref()), "{round} {setting}");
 			survey.keep_selection();
 		}

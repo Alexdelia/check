@@ -1,4 +1,7 @@
 mod argument;
+mod bare_code;
+#[cfg(test)]
+mod bare_code_test;
 mod code;
 #[cfg(test)]
 mod code_test;
@@ -47,6 +50,7 @@ mod token_stream;
 mod token_stream_test;
 mod yaml_line;
 
+pub use bare_code::hidden_list;
 pub use code::Code;
 pub use dart_directive::{Directive, DirectiveKind, directive_list};
 pub use file_access::FileAccess;

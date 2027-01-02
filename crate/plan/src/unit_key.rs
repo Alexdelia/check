@@ -2,6 +2,7 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
 
 use once::{ContentHash, Key, KeyEncoder};
+use policy::FileState;
 use tree::EntryKind;
 
 use crate::check_survey::CheckSurvey;
@@ -27,17 +28,20 @@ impl UnitKey {
 		survey: &CheckSurvey<'_>,
 		position: usize,
 		file: &SurveyedFile<'_>,
+		state: &FileState,
 	) -> Key {
 		let mut encoder = self.encoder.clone();
 		encoder.push_text(FILE);
 		push_file(&mut encoder, survey.link, position, file);
+		push_state(&mut encoder, state);
 		encoder.key()
 	}
 
-	pub(crate) fn message(&self, content: &[u8]) -> Key {
+	pub(crate) fn message(&self, content: &[u8], state: &FileState) -> Key {
 		let mut encoder = self.encoder.clone();
 		encoder.push_text(MESSAGE);
 		encoder.push_text(&ContentHash::of(content).to_string());
+		push_state(&mut encoder, state);
 		encoder.key()
 	}
 
@@ -99,4 +103,10 @@ pub(crate) fn push_file(
 	encoder.push_count(kind_number(file.entry.kind));
 	encoder.push_byte_list(file.entry.id.as_bytes());
 	encoder.push_optional_text(link.text(position));
+}
+
+fn push_state(encoder: &mut KeyEncoder, state: &FileState) {
+	if let Some(digest) = state.digest() {
+		encoder.push_byte_list(&digest);
+	}
 }

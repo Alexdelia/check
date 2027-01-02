@@ -3,6 +3,7 @@ use std::path::Path;
 use crate::byte_search::{byte_position, byte_position_list};
 use crate::file_name::has_suffix;
 use crate::locator::Locator;
+use crate::rust_code::rust_code;
 use crate::violation::Violation;
 use crate::word::ends_with_word;
 
@@ -21,7 +22,7 @@ pub(crate) fn judge(path: &Path, content: &[u8]) -> Vec<Violation> {
 		return Vec::new();
 	}
 	let mut locator = Locator::new(content);
-	suppression_list(content)
+	suppression_list(&rust_code(content))
 		.into_iter()
 		.map(|suppression| Violation::at(locator.locate(suppression.start), suppression.message))
 		.collect()

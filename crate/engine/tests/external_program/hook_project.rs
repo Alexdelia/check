@@ -20,17 +20,17 @@ exit 0
 ";
 
 pub(crate) fn commit(project: &Project, argument_list: &[&str]) -> Captured {
-	let call = project.call(&[]);
-	let commit = call
-		.env_list()
-		.iter()
-		.fold(
-			Call::new("git", project.root()).env_clear(),
-			|known, entry| known.env(&entry.name, entry.value.clone().unwrap_or_default()),
-		)
+	let commit = git_call(project)
 		.argument_list(["commit", "--quiet", "--message", "next"])
 		.argument_list(argument_list);
 	System.run(&commit).unwrap()
+}
+
+pub(crate) fn git_call(project: &Project) -> Call {
+	project.call(&[]).env_list().iter().fold(
+		Call::new("git", project.root()).env_clear(),
+		|known, entry| known.env(&entry.name, entry.value.clone().unwrap_or_default()),
+	)
 }
 
 pub(crate) fn hook(project: &Project, name: &str, command: &str) {

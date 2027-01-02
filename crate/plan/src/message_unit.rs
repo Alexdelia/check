@@ -1,14 +1,15 @@
 use std::fs;
 use std::io;
-use std::path::Path;
 
+use crate::basis::JudgedMessage;
 use crate::unit::{Unit, UnitPlace};
 use crate::unit_key::UnitKey;
 
 pub(crate) fn message_unit<'unit>(
-	path: &'unit Path,
+	message: &'unit JudgedMessage,
 	unit_key: &UnitKey,
 ) -> io::Result<Unit<'unit>> {
+	let path = message.path.as_path();
 	let content = fs::read(path).map_err(|error| {
 		io::Error::new(
 			error.kind(),
@@ -16,7 +17,7 @@ pub(crate) fn message_unit<'unit>(
 		)
 	})?;
 	Ok(Unit {
-		key: unit_key.message(&content),
+		key: unit_key.message(&content, &message.state),
 		place: UnitPlace::Message(path),
 	})
 }

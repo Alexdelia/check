@@ -19,6 +19,7 @@ pub enum KeyPlace {
 	Option(&'static [&'static str]),
 	Package,
 	Preset,
+	Replacement,
 	Root,
 	Shell,
 }

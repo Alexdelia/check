@@ -105,6 +105,7 @@ fn bytes_git_keeps_are_never_changed() {
 		policy_list: &[PolicyTask {
 			path_list,
 			policy: Policy::FinalNewline,
+			state_map: BTreeMap::new(),
 		}],
 		reader: &project.reader(),
 		thread_count: 1,

@@ -15,13 +15,17 @@ pub struct Project {
 	pub warning_list: Vec<String>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HookSetting {
 	pub fix: bool,
+	pub protect_list: Vec<String>,
 }
 
 impl Default for HookSetting {
 	fn default() -> Self {
-		Self { fix: true }
+		Self {
+			fix: true,
+			protect_list: Vec::new(),
+		}
 	}
 }

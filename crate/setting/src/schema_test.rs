@@ -97,15 +97,18 @@ fn text_list(key: &Key, value: &str) -> Vec<String> {
 		KeyPlace::Option(preset_list) => preset_list
 			.iter()
 			.map(|preset| {
-				let needed = if *preset == "pattern" && key.name != "pattern" {
-					"pattern = \"a\"\n"
-				} else {
-					""
+				let needed = match (*preset, key.name) {
+					("pattern", "pattern") => "",
+					("pattern", _) => "pattern = \"a\"\n",
+					("commit-message", "scope" | "type") => "convention = \"conventional\"\n",
+					_ => "",
 				};
 				format!("[check.{preset}]\n{needed}{line}")
 			})
 			.collect(),
-		KeyPlace::ExcludeGiven | KeyPlace::Package | KeyPlace::Preset => Vec::new(),
+		KeyPlace::ExcludeGiven | KeyPlace::Package | KeyPlace::Preset | KeyPlace::Replacement => {
+			Vec::new()
+		}
 		KeyPlace::Root => vec![line],
 		KeyPlace::Shell if matches!(key.name, "command" | "nix") => {
 			vec![format!("[shell]\n{line}")]

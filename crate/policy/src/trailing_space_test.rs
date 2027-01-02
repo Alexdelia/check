@@ -1,11 +1,12 @@
 use std::path::Path;
 
+use crate::FileState;
 use crate::Policy::TrailingSpace;
 use crate::test_support::{assert_accepted, report};
 
 fn repaired(path: &str, content: &str) -> Option<String> {
 	TrailingSpace
-		.repair(Path::new(path), content.as_bytes())
+		.repair(Path::new(path), content.as_bytes(), &FileState::default())
 		.map(|clean| String::from_utf8(clean).unwrap())
 }
 
@@ -57,8 +58,16 @@ fn trailing_space_leaves_alone_what_is_not_text() {
 		("a.sig", b"words \n"),
 	] {
 		let path = Path::new(name);
-		assert_eq!(TrailingSpace.judge(path, content), [], "{content:?}");
-		assert_eq!(TrailingSpace.repair(path, content), None, "{content:?}");
+		assert_eq!(
+			TrailingSpace.judge(path, content, &FileState::default()),
+			[],
+			"{content:?}"
+		);
+		assert_eq!(
+			TrailingSpace.repair(path, content, &FileState::default()),
+			None,
+			"{content:?}"
+		);
 	}
 }
 

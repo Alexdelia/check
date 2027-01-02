@@ -1,8 +1,9 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use clock::Clock;
-use policy::Policy;
+use policy::{FileState, Policy};
 
 use crate::policy_pass::PolicyPass;
 use crate::{Reader, Rewrite};
@@ -11,6 +12,7 @@ use crate::{Reader, Rewrite};
 pub struct PolicyTask {
 	pub path_list: Vec<PathBuf>,
 	pub policy: Policy,
+	pub state_map: BTreeMap<PathBuf, FileState>,
 }
 
 #[derive(Clone, Debug)]

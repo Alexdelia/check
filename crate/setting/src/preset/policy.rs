@@ -1,21 +1,29 @@
-use ::policy::{CommitMessage, Policy, ProhibitedPattern, pattern_error};
+use ::policy::{CommitMessage, Convention, LineEnding, Policy, ProhibitedPattern, pattern_error};
 
 use crate::preset::Plain;
-use crate::preset::option_value::{byte_limit, count, flag, required, text};
+use crate::preset::option_value::{byte_limit, choice, count, flag, required, text, text_list};
 use crate::{Kind, PresetInput};
 
 const LARGE_FILE_LIMIT: u64 = 1 << 20;
 const LINE_LIMIT: usize = 300;
+const CONVENTION: &str = "convention";
+const CONVENTION_LIST: [&str; 1] = ["conventional"];
+const ENDING_LIST: [&str; 2] = ["crlf", "lf"];
 const PATTERN: &str = "pattern";
-const SUBJECT_LIMIT: usize = 80;
+const SUBJECT_LIMIT: usize = 100;
 
 pub(super) fn policy(name: &str) -> Option<Plain> {
 	Some(match name {
 		"ascii-only" => |_| Ok(Kind::Policy(Policy::AsciiOnly)),
+		"byte-order-mark" => |_| Ok(Kind::Policy(Policy::ByteOrderMark)),
 		"commit-message" => commit_message,
+		"executable" => executable,
+		"file-name" => |_| Ok(Kind::Policy(Policy::FileName)),
 		"file-size" => file_size,
 		"final-newline" => |_| Ok(Kind::Policy(Policy::FinalNewline)),
 		"large-file" => large_file,
+		"line-ending" => line_ending,
+		"link" => |_| Ok(Kind::Policy(Policy::Link)),
 		"merge-conflict" => |_| Ok(Kind::Policy(Policy::MergeConflict)),
 		"no-comment" => |_| Ok(Kind::Policy(Policy::NoComment)),
 		"no-lint-suppression" => |_| Ok(Kind::Policy(Policy::NoLintSuppression)),
@@ -23,6 +31,7 @@ pub(super) fn policy(name: &str) -> Option<Plain> {
 		"no-unsafe" => |_| Ok(Kind::Policy(Policy::NoUnsafe)),
 		"pattern" => prohibited,
 		"private-key" => |_| Ok(Kind::Policy(Policy::PrivateKey)),
+		"sorted" => |_| Ok(Kind::Policy(Policy::Sorted)),
 		"syntax" => |_| Ok(Kind::Policy(Policy::Syntax)),
 		"trailing-space" => |_| Ok(Kind::Policy(Policy::TrailingSpace)),
 		_ => return None,
@@ -31,11 +40,38 @@ pub(super) fn policy(name: &str) -> Option<Plain> {
 
 fn commit_message(input: &PresetInput<'_>) -> Result<Kind, String> {
 	Ok(Kind::Policy(Policy::CommitMessage(CommitMessage {
-		ascii: flag(input, "ascii")?.unwrap_or(true),
-		body: flag(input, "body")?.unwrap_or(false),
+		ascii: flag(input, "ascii")?.unwrap_or(false),
+		body: flag(input, "body")?.unwrap_or(true),
+		convention: convention(input)?,
 		limit: count(input, "limit")?.unwrap_or(SUBJECT_LIMIT),
 		pattern: expression(input)?,
 	})))
+}
+
+fn convention(input: &PresetInput<'_>) -> Result<Option<Convention>, String> {
+	let type_list = text_list(input, "type")?;
+	let scope_list = text_list(input, "scope")?;
+	if choice(input, CONVENTION, &CONVENTION_LIST)?.is_some() {
+		let known = Convention::default();
+		return Ok(Some(Convention {
+			scope_list: scope_list.unwrap_or(known.scope_list),
+			type_list: type_list.unwrap_or(known.type_list),
+		}));
+	}
+	let alone = type_list
+		.map(|_| "type")
+		.or_else(|| scope_list.map(|_| "scope"));
+	alone.map_or(Ok(None), |name| {
+		Err(format!(
+			"key '{name}' needs {CONVENTION} = \"conventional\""
+		))
+	})
+}
+
+fn executable(input: &PresetInput<'_>) -> Result<Kind, String> {
+	Ok(Kind::Policy(Policy::Executable {
+		shebang: flag(input, "shebang")?.unwrap_or(false),
+	}))
 }
 
 fn expression(input: &PresetInput<'_>) -> Result<Option<String>, String> {
@@ -55,6 +91,16 @@ fn file_size(input: &PresetInput<'_>) -> Result<Kind, String> {
 fn large_file(input: &PresetInput<'_>) -> Result<Kind, String> {
 	Ok(Kind::Policy(Policy::LargeFile {
 		limit: byte_limit(input, "limit")?.unwrap_or(LARGE_FILE_LIMIT),
+	}))
+}
+
+fn line_ending(input: &PresetInput<'_>) -> Result<Kind, String> {
+	let wanted = choice(input, "ending", &ENDING_LIST)?;
+	Ok(Kind::Policy(Policy::LineEnding {
+		ending: wanted.map(|name| match name.as_str() {
+			"crlf" => LineEnding::CarriageReturnNewline,
+			_ => LineEnding::Newline,
+		}),
 	}))
 }
 

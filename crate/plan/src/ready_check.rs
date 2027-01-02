@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use environment::CheckEnvironment;
 use once::{Key, KeyEncoder};
+use policy::FileState;
 use tree::ByteRule;
 use verdict::{Failure, RunRecord, Subject};
 
@@ -30,6 +31,7 @@ pub struct ReadyCheck {
 	pub record: RunRecord,
 	pub run_list: Vec<PlannedUnit>,
 	pub shared_set: BTreeSet<PathBuf>,
+	pub state_map: BTreeMap<PathBuf, FileState>,
 	pub unkeyed: Option<PathBuf>,
 	pub work: Key,
 }

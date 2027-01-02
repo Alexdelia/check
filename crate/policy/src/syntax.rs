@@ -2,41 +2,32 @@ use std::path::Path;
 
 use serde::de::IgnoredAny;
 use toml::de::DeTable;
+use yaml::{YamlError, document_list, repeated_key_list};
 
-use crate::file_name::{file_name, has_suffix};
+use crate::document_kind::DocumentKind;
+use crate::json_key::{JsonFault, fault_list};
 use crate::line::line_list;
 use crate::locator::{Location, Locator, column_after};
 use crate::violation::Violation;
 
-const DEVELOPMENT_CONTAINER_NAME_LIST: [&[u8]; 2] = [b".devcontainer.json", b"devcontainer.json"];
+const BYTE_ORDER_MARK: char = '\u{feff}';
+const SHOWN_SIZE: usize = 60;
 
 pub(crate) fn judge(path: &Path, content: &[u8]) -> Vec<Violation> {
-	let parse: fn(&str) -> Option<Violation> = if has_suffix(path, ".toml") {
-		toml_error
-	} else if has_suffix(path, ".json") && !allows_comment(path) {
-		json_error
-	} else {
+	let Some(kind) = DocumentKind::of(path) else {
 		return Vec::new();
 	};
-	let violation = match str::from_utf8(content) {
-		Ok(text) => parse(text),
-		Err(error) => Some(Violation::at(
+	match str::from_utf8(content) {
+		Ok(text) => match kind {
+			DocumentKind::Json => json_violation_list(text),
+			DocumentKind::Toml => toml_error(text).into_iter().collect(),
+			DocumentKind::Yaml => yaml_violation_list(text),
+		},
+		Err(error) => vec![Violation::at(
 			Locator::new(content).locate(error.valid_up_to()),
 			"invalid UTF-8",
-		)),
-	};
-	violation.into_iter().collect()
-}
-
-fn allows_comment(path: &Path) -> bool {
-	let name = file_name(path);
-	let in_editor_directory = path
-		.parent()
-		.and_then(Path::file_name)
-		.is_some_and(|directory| directory == ".vscode");
-	in_editor_directory
-		|| DEVELOPMENT_CONTAINER_NAME_LIST.contains(&name)
-		|| name.starts_with(b"tsconfig")
+		)],
+	}
 }
 
 fn toml_error(text: &str) -> Option<Violation> {
@@ -65,6 +56,55 @@ fn json_error(text: &str) -> Option<Violation> {
 	))
 }
 
+fn json_violation_list(content: &str) -> Vec<Violation> {
+	let text = content.strip_prefix(BYTE_ORDER_MARK).unwrap_or(content);
+	if let Some(violation) = json_error(text) {
+		return vec![violation];
+	}
+	let mut locator = Locator::new(text.as_bytes());
+	fault_list(text)
+		.into_iter()
+		.map(|fault| match fault {
+			JsonFault::Deep { offset } => Violation::at(
+				locator.locate(offset),
+				"nests too deep to look for a key that is there twice",
+			),
+			JsonFault::Twice { line, name, offset } => Violation::at(
+				locator.locate(offset),
+				format!(
+					"the key `{shown}` stands in line {line} already",
+					shown = shown_name(&name)
+				),
+			),
+		})
+		.collect()
+}
+
+fn yaml_violation_list(text: &str) -> Vec<Violation> {
+	document_list(text)
+		.err()
+		.map_or_else(|| repeated_key_list(text), |error| vec![error])
+		.iter()
+		.map(yaml_violation)
+		.collect()
+}
+
+fn yaml_violation(error: &YamlError) -> Violation {
+	Violation::at(
+		Location {
+			column: error.column.max(1),
+			line: error.line.max(1),
+		},
+		first_line(&error.message),
+	)
+}
+
 fn first_line(message: &str) -> &str {
 	message.lines().next().unwrap_or_default()
+}
+
+fn shown_name(name: &str) -> String {
+	let start: String = name.chars().take(SHOWN_SIZE).collect();
+	let end = if start.len() < name.len() { ".." } else { "" };
+	format!("{shown}{end}", shown = start.escape_debug())
 }

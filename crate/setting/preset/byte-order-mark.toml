@@ -1,0 +1,7 @@
+description = "no byte order mark at the start of a file"
+stage = "commit"
+
+[preset]
+kind = "policy"
+text = true
+replaces = [{ id = ["check-byte-order-marker", "fix-byte-order-marker"], source = ["pre-commit/pre-commit-hooks"] }]

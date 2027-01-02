@@ -1,0 +1,12 @@
+hook	argument	use	preset	setting
+check-added-large-files	--enforce-all	33	large-file	-
+check-added-large-files	--maxkb=1000	796	large-file	limit = "1000 KiB"
+check-merge-conflict	--assume-in-merge	58	merge-conflict	-
+check-yaml	--allow-multiple-documents	218	syntax	-
+check-yaml	--unsafe	262	syntax	-
+mixed-line-ending	--fix=auto	24	line-ending	-
+mixed-line-ending	--fix=lf	699	line-ending	ending = "lf"
+mixed-line-ending	--fix=no	26	line-ending	-
+no-commit-to-branch	--branch main	249	-	protect = ["main"]
+no-commit-to-branch	--pattern release-*	32	-	-
+trailing-whitespace	--markdown-linebreak-ext=md	336	trailing-space	-

@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -34,6 +35,7 @@ fn task(policy: Policy, path_list: &[&str]) -> PolicyTask {
 	PolicyTask {
 		path_list: path_list.iter().map(PathBuf::from).collect(),
 		policy,
+		state_map: BTreeMap::new(),
 	}
 }
 

@@ -15,6 +15,9 @@ mod config_name_index;
 mod config_test;
 mod disk_file;
 mod entry_text;
+mod file_state;
+#[cfg(test)]
+mod file_state_test;
 mod found_config;
 mod git_history;
 #[cfg(test)]
@@ -29,11 +32,15 @@ mod idle_glob_test;
 mod key_list_test;
 #[cfg(test)]
 mod key_part_test;
+mod link_state;
 mod linked_folder;
 #[cfg(test)]
 mod linked_folder_test;
 mod linked_value;
 mod literal_input;
+mod message_form;
+#[cfg(test)]
+mod message_form_test;
 mod message_unit;
 mod missing_program;
 #[cfg(test)]
@@ -107,6 +114,7 @@ mod survey_test;
 #[cfg(test)]
 mod test_support;
 mod tool;
+mod twin_path;
 mod unit;
 mod unit_folder;
 #[cfg(test)]

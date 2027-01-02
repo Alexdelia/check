@@ -1,4 +1,5 @@
 mod attribute;
+mod attribute_answer;
 mod attribute_source;
 #[cfg(test)]
 mod attribute_test;
@@ -13,6 +14,9 @@ mod change_time_test;
 mod checkout_form;
 #[cfg(test)]
 mod checkout_form_test;
+mod configured_value;
+#[cfg(test)]
+mod configured_value_test;
 mod content;
 #[cfg(test)]
 mod content_test;
@@ -197,8 +201,9 @@ mod worktree_test;
 #[cfg(test)]
 mod worktree_untracked_test;
 
-pub use attribute::ByteRule;
+pub use attribute::{ByteRule, EndingRule, ending_rule_map};
 pub use base::{Base, BaseSource};
+pub use configured_value::configured_value;
 pub use content::Content;
 pub use draft_ledger::DraftLedger;
 pub use draft_name::{DRAFT_RANDOM_LENGTH, HELD_DRAFT_SUFFIX, draft_prefix, is_draft_name};

@@ -15,7 +15,7 @@ use crate::preset::Catalog;
 use crate::project_view::ProjectView;
 use crate::repeated_judge::repeated_judge_list;
 use crate::shell_table::ShellTable;
-use crate::value_reader::only_negated_error;
+use crate::value_reader::{name_list, only_negated_error};
 use crate::{Check, HookSetting, PartialExclude, Project, SettingError, ShellSetting};
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_mins(9);
@@ -119,6 +119,10 @@ fn hook(merged: &Merged<'_>) -> Result<HookSetting, SettingError> {
 			.hook_map
 			.get("fix")
 			.map_or(Ok(default.fix), Entry::boolean)?,
+		protect_list: merged
+			.hook_map
+			.get("protect")
+			.map_or(Ok(default.protect_list), name_list)?,
 	})
 }
 

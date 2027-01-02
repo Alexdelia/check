@@ -23,6 +23,13 @@ const PUSHED: [&str; 12] = [
 	"ty",
 ];
 
+const NAME_TEXT: &str = "actionlint advisory ascii-only biome biome-format byte-order-mark clippy commit-message \
+	coverage deadnix deny doctest executable file-name file-size final-newline gitleaks \
+	hadolint large-file line-ending link machete merge-conflict nix-build nix-flake nixfmt \
+	no-comment no-lint-suppression no-node no-unsafe outdated pattern private-key ruff \
+	ruff-format rustdoc rustfmt shellcheck shfmt sorted statix stylua syntax taplo-format \
+	test tombi tombi-format trailing-space ty typos yamlfmt yamllint";
+
 fn name_list(selected: impl Fn(&crate::Preset) -> bool) -> Vec<&'static str> {
 	let mut name_list: Vec<&str> = preset_list()
 		.iter()
@@ -35,56 +42,7 @@ fn name_list(selected: impl Fn(&crate::Preset) -> bool) -> Vec<&'static str> {
 
 #[test]
 fn catalog_holds_every_preset_once() {
-	let wanted = [
-		"actionlint",
-		"advisory",
-		"ascii-only",
-		"biome",
-		"biome-format",
-		"clippy",
-		"commit-message",
-		"coverage",
-		"deadnix",
-		"deny",
-		"doctest",
-		"file-size",
-		"final-newline",
-		"gitleaks",
-		"hadolint",
-		"large-file",
-		"machete",
-		"merge-conflict",
-		"nix-build",
-		"nix-flake",
-		"nixfmt",
-		"no-comment",
-		"no-lint-suppression",
-		"no-node",
-		"no-unsafe",
-		"outdated",
-		"pattern",
-		"private-key",
-		"ruff",
-		"ruff-format",
-		"rustdoc",
-		"rustfmt",
-		"shellcheck",
-		"shfmt",
-		"statix",
-		"stylua",
-		"syntax",
-		"taplo-format",
-		"test",
-		"tombi",
-		"tombi-format",
-		"trailing-space",
-		"ty",
-		"typos",
-		"yamlfmt",
-		"yamllint",
-	];
-
-	assert_eq!(name_list(|_| true), wanted);
+	assert_eq!(name_list(|_| true).join(" "), NAME_TEXT);
 }
 
 #[test]

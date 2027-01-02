@@ -20,6 +20,7 @@ fn required(name: &str) -> &'static str {
 	match name {
 		"nix-build" => "attribute = [\"default\"]\n",
 		"pattern" => "pattern = \"dbg!\"\n",
+		"sorted" => "file = [\"a\"]\n",
 		_ => "",
 	}
 }

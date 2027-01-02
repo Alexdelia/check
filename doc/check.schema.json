@@ -74,7 +74,17 @@
                 },
                 {
                   "required": [
+                    "convention"
+                  ]
+                },
+                {
+                  "required": [
                     "edition"
+                  ]
+                },
+                {
+                  "required": [
+                    "ending"
                   ]
                 },
                 {
@@ -129,7 +139,22 @@
                 },
                 {
                   "required": [
+                    "scope"
+                  ]
+                },
+                {
+                  "required": [
+                    "shebang"
+                  ]
+                },
+                {
+                  "required": [
                     "target"
+                  ]
+                },
+                {
+                  "required": [
+                    "type"
                   ]
                 }
               ]
@@ -182,7 +207,17 @@
                 },
                 {
                   "required": [
+                    "convention"
+                  ]
+                },
+                {
+                  "required": [
                     "edition"
+                  ]
+                },
+                {
+                  "required": [
+                    "ending"
                   ]
                 },
                 {
@@ -257,7 +292,22 @@
                 },
                 {
                   "required": [
+                    "scope"
+                  ]
+                },
+                {
+                  "required": [
+                    "shebang"
+                  ]
+                },
+                {
+                  "required": [
                     "target"
+                  ]
+                },
+                {
+                  "required": [
+                    "type"
                   ]
                 },
                 {
@@ -1338,7 +1388,7 @@
             "$ref": "#/definitions/argument"
           },
           "ascii": {
-            "description": "only ASCII, default `true`",
+            "description": "only ASCII, default `false`",
             "type": "boolean"
           },
           "attribute": {
@@ -1354,7 +1404,7 @@
             "$ref": "#/definitions/batch"
           },
           "body": {
-            "description": "the message may have a body, default `false`",
+            "description": "the message may have a body, default `true`",
             "type": "boolean"
           },
           "cache": {
@@ -1365,6 +1415,12 @@
           },
           "config": {
             "$ref": "#/definitions/config"
+          },
+          "convention": {
+            "description": "the first line is `type(scope): text`",
+            "enum": [
+              "conventional"
+            ]
           },
           "description": {
             "$ref": "#/definitions/description"
@@ -1383,6 +1439,13 @@
           },
           "enable": {
             "$ref": "#/definitions/enable"
+          },
+          "ending": {
+            "description": "line end of every file, default the one most lines of it have; `eol` in `.gitattributes` goes first",
+            "enum": [
+              "crlf",
+              "lf"
+            ]
           },
           "env": {
             "$ref": "#/definitions/env"
@@ -1436,7 +1499,7 @@
                 ]
               }
             ],
-            "description": "letters of the first line, default 80; or lines of a file, default 300; or size of a file, default `\"1 MiB\"`"
+            "description": "letters of the first line, default 100; or lines of a file, default 300; or size of a file, default `\"1 MiB\"`"
           },
           "line": {
             "description": "lines that must be covered, in percent, default 100",
@@ -1495,6 +1558,19 @@
             "minimum": 0,
             "type": "number"
           },
+          "scope": {
+            "description": "scopes the convention knows, default every scope",
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "shebang": {
+            "description": "a file that starts with `#!` must be executable too, default `false`",
+            "type": "boolean"
+          },
           "slot": {
             "$ref": "#/definitions/slot"
           },
@@ -1506,6 +1582,15 @@
           },
           "timeout": {
             "$ref": "#/definitions/timeout"
+          },
+          "type": {
+            "description": "types the convention knows, default `build chore ci docs feat fix perf refactor revert style test`",
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
           },
           "variant": {
             "$ref": "#/definitions/variant"
@@ -2053,6 +2138,113 @@
           },
           "type": "object"
         },
+        "byte-order-mark": {
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "$ref": "#/definitions/clash"
+            },
+            {
+              "$ref": "#/definitions/clash-ascii-only"
+            }
+          ],
+          "properties": {
+            "after": {
+              "$ref": "#/definitions/after"
+            },
+            "argument": {
+              "$ref": "#/definitions/argument"
+            },
+            "batch": {
+              "$ref": "#/definitions/batch"
+            },
+            "cache": {
+              "$ref": "#/definitions/cache"
+            },
+            "command": {
+              "$ref": "#/definitions/command"
+            },
+            "config": {
+              "$ref": "#/definitions/config"
+            },
+            "description": {
+              "$ref": "#/definitions/description"
+            },
+            "directory": {
+              "$ref": "#/definitions/directory"
+            },
+            "enable": {
+              "$ref": "#/definitions/enable"
+            },
+            "env": {
+              "$ref": "#/definitions/env"
+            },
+            "exclude": {
+              "$ref": "#/definitions/exclude"
+            },
+            "file": {
+              "$ref": "#/definitions/file"
+            },
+            "finding_exit": {
+              "$ref": "#/definitions/finding_exit"
+            },
+            "fix": {
+              "$ref": "#/definitions/fix"
+            },
+            "format": {
+              "$ref": "#/definitions/format"
+            },
+            "hint": {
+              "$ref": "#/definitions/hint"
+            },
+            "input": {
+              "$ref": "#/definitions/input"
+            },
+            "lane": {
+              "$ref": "#/definitions/lane"
+            },
+            "marker": {
+              "$ref": "#/definitions/marker"
+            },
+            "network": {
+              "$ref": "#/definitions/network"
+            },
+            "parser": {
+              "$ref": "#/definitions/parser"
+            },
+            "pass_env": {
+              "$ref": "#/definitions/pass_env"
+            },
+            "pass_exit": {
+              "$ref": "#/definitions/pass_exit"
+            },
+            "preset": {
+              "$ref": "#/definitions/preset"
+            },
+            "program": {
+              "$ref": "#/definitions/program"
+            },
+            "slot": {
+              "$ref": "#/definitions/slot"
+            },
+            "stage": {
+              "$ref": "#/definitions/stage"
+            },
+            "target": {
+              "$ref": "#/definitions/target"
+            },
+            "timeout": {
+              "$ref": "#/definitions/timeout"
+            },
+            "variant": {
+              "$ref": "#/definitions/variant"
+            },
+            "warning_fails": {
+              "$ref": "#/definitions/warning_fails"
+            }
+          },
+          "type": "object"
+        },
         "clippy": {
           "additionalProperties": false,
           "allOf": [
@@ -2187,14 +2379,14 @@
               "$ref": "#/definitions/argument"
             },
             "ascii": {
-              "description": "only ASCII, default `true`",
+              "description": "only ASCII, default `false`",
               "type": "boolean"
             },
             "batch": {
               "$ref": "#/definitions/batch"
             },
             "body": {
-              "description": "the message may have a body, default `false`",
+              "description": "the message may have a body, default `true`",
               "type": "boolean"
             },
             "cache": {
@@ -2205,6 +2397,12 @@
             },
             "config": {
               "$ref": "#/definitions/config"
+            },
+            "convention": {
+              "description": "the first line is `type(scope): text`",
+              "enum": [
+                "conventional"
+              ]
             },
             "description": {
               "$ref": "#/definitions/description"
@@ -2243,7 +2441,7 @@
               "$ref": "#/definitions/lane"
             },
             "limit": {
-              "description": "letters of the first line, default 80",
+              "description": "letters of the first line, default 100",
               "minimum": 1,
               "type": "integer"
             },
@@ -2273,6 +2471,15 @@
             "program": {
               "$ref": "#/definitions/program"
             },
+            "scope": {
+              "description": "scopes the convention knows, default every scope",
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
             "slot": {
               "$ref": "#/definitions/slot"
             },
@@ -2284,6 +2491,15 @@
             },
             "timeout": {
               "$ref": "#/definitions/timeout"
+            },
+            "type": {
+              "description": "types the convention knows, default `build chore ci docs feat fix perf refactor revert style test`",
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
             },
             "variant": {
               "$ref": "#/definitions/variant"
@@ -2646,6 +2862,224 @@
             },
             {
               "$ref": "#/definitions/clash-clippy"
+            }
+          ],
+          "properties": {
+            "after": {
+              "$ref": "#/definitions/after"
+            },
+            "argument": {
+              "$ref": "#/definitions/argument"
+            },
+            "batch": {
+              "$ref": "#/definitions/batch"
+            },
+            "cache": {
+              "$ref": "#/definitions/cache"
+            },
+            "command": {
+              "$ref": "#/definitions/command"
+            },
+            "config": {
+              "$ref": "#/definitions/config"
+            },
+            "description": {
+              "$ref": "#/definitions/description"
+            },
+            "directory": {
+              "$ref": "#/definitions/directory"
+            },
+            "enable": {
+              "$ref": "#/definitions/enable"
+            },
+            "env": {
+              "$ref": "#/definitions/env"
+            },
+            "exclude": {
+              "$ref": "#/definitions/exclude"
+            },
+            "file": {
+              "$ref": "#/definitions/file"
+            },
+            "finding_exit": {
+              "$ref": "#/definitions/finding_exit"
+            },
+            "fix": {
+              "$ref": "#/definitions/fix"
+            },
+            "format": {
+              "$ref": "#/definitions/format"
+            },
+            "hint": {
+              "$ref": "#/definitions/hint"
+            },
+            "input": {
+              "$ref": "#/definitions/input"
+            },
+            "lane": {
+              "$ref": "#/definitions/lane"
+            },
+            "marker": {
+              "$ref": "#/definitions/marker"
+            },
+            "network": {
+              "$ref": "#/definitions/network"
+            },
+            "parser": {
+              "$ref": "#/definitions/parser"
+            },
+            "pass_env": {
+              "$ref": "#/definitions/pass_env"
+            },
+            "pass_exit": {
+              "$ref": "#/definitions/pass_exit"
+            },
+            "preset": {
+              "$ref": "#/definitions/preset"
+            },
+            "program": {
+              "$ref": "#/definitions/program"
+            },
+            "slot": {
+              "$ref": "#/definitions/slot"
+            },
+            "stage": {
+              "$ref": "#/definitions/stage"
+            },
+            "target": {
+              "$ref": "#/definitions/target"
+            },
+            "timeout": {
+              "$ref": "#/definitions/timeout"
+            },
+            "variant": {
+              "$ref": "#/definitions/variant"
+            },
+            "warning_fails": {
+              "$ref": "#/definitions/warning_fails"
+            }
+          },
+          "type": "object"
+        },
+        "executable": {
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "$ref": "#/definitions/clash"
+            },
+            {
+              "$ref": "#/definitions/clash-ascii-only"
+            }
+          ],
+          "properties": {
+            "after": {
+              "$ref": "#/definitions/after"
+            },
+            "argument": {
+              "$ref": "#/definitions/argument"
+            },
+            "batch": {
+              "$ref": "#/definitions/batch"
+            },
+            "cache": {
+              "$ref": "#/definitions/cache"
+            },
+            "command": {
+              "$ref": "#/definitions/command"
+            },
+            "config": {
+              "$ref": "#/definitions/config"
+            },
+            "description": {
+              "$ref": "#/definitions/description"
+            },
+            "directory": {
+              "$ref": "#/definitions/directory"
+            },
+            "enable": {
+              "$ref": "#/definitions/enable"
+            },
+            "env": {
+              "$ref": "#/definitions/env"
+            },
+            "exclude": {
+              "$ref": "#/definitions/exclude"
+            },
+            "file": {
+              "$ref": "#/definitions/file"
+            },
+            "finding_exit": {
+              "$ref": "#/definitions/finding_exit"
+            },
+            "fix": {
+              "$ref": "#/definitions/fix"
+            },
+            "format": {
+              "$ref": "#/definitions/format"
+            },
+            "hint": {
+              "$ref": "#/definitions/hint"
+            },
+            "input": {
+              "$ref": "#/definitions/input"
+            },
+            "lane": {
+              "$ref": "#/definitions/lane"
+            },
+            "marker": {
+              "$ref": "#/definitions/marker"
+            },
+            "network": {
+              "$ref": "#/definitions/network"
+            },
+            "parser": {
+              "$ref": "#/definitions/parser"
+            },
+            "pass_env": {
+              "$ref": "#/definitions/pass_env"
+            },
+            "pass_exit": {
+              "$ref": "#/definitions/pass_exit"
+            },
+            "preset": {
+              "$ref": "#/definitions/preset"
+            },
+            "program": {
+              "$ref": "#/definitions/program"
+            },
+            "shebang": {
+              "description": "a file that starts with `#!` must be executable too, default `false`",
+              "type": "boolean"
+            },
+            "slot": {
+              "$ref": "#/definitions/slot"
+            },
+            "stage": {
+              "$ref": "#/definitions/stage"
+            },
+            "target": {
+              "$ref": "#/definitions/target"
+            },
+            "timeout": {
+              "$ref": "#/definitions/timeout"
+            },
+            "variant": {
+              "$ref": "#/definitions/variant"
+            },
+            "warning_fails": {
+              "$ref": "#/definitions/warning_fails"
+            }
+          },
+          "type": "object"
+        },
+        "file-name": {
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "$ref": "#/definitions/clash"
+            },
+            {
+              "$ref": "#/definitions/clash-ascii-only"
             }
           ],
           "properties": {
@@ -3255,6 +3689,227 @@
                 }
               ],
               "description": "size of a file, default `\"1 MiB\"`"
+            },
+            "marker": {
+              "$ref": "#/definitions/marker"
+            },
+            "network": {
+              "$ref": "#/definitions/network"
+            },
+            "parser": {
+              "$ref": "#/definitions/parser"
+            },
+            "pass_env": {
+              "$ref": "#/definitions/pass_env"
+            },
+            "pass_exit": {
+              "$ref": "#/definitions/pass_exit"
+            },
+            "preset": {
+              "$ref": "#/definitions/preset"
+            },
+            "program": {
+              "$ref": "#/definitions/program"
+            },
+            "slot": {
+              "$ref": "#/definitions/slot"
+            },
+            "stage": {
+              "$ref": "#/definitions/stage"
+            },
+            "target": {
+              "$ref": "#/definitions/target"
+            },
+            "timeout": {
+              "$ref": "#/definitions/timeout"
+            },
+            "variant": {
+              "$ref": "#/definitions/variant"
+            },
+            "warning_fails": {
+              "$ref": "#/definitions/warning_fails"
+            }
+          },
+          "type": "object"
+        },
+        "line-ending": {
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "$ref": "#/definitions/clash"
+            },
+            {
+              "$ref": "#/definitions/clash-ascii-only"
+            }
+          ],
+          "properties": {
+            "after": {
+              "$ref": "#/definitions/after"
+            },
+            "argument": {
+              "$ref": "#/definitions/argument"
+            },
+            "batch": {
+              "$ref": "#/definitions/batch"
+            },
+            "cache": {
+              "$ref": "#/definitions/cache"
+            },
+            "command": {
+              "$ref": "#/definitions/command"
+            },
+            "config": {
+              "$ref": "#/definitions/config"
+            },
+            "description": {
+              "$ref": "#/definitions/description"
+            },
+            "directory": {
+              "$ref": "#/definitions/directory"
+            },
+            "enable": {
+              "$ref": "#/definitions/enable"
+            },
+            "ending": {
+              "description": "line end of every file, default the one most lines of it have; `eol` in `.gitattributes` goes first",
+              "enum": [
+                "crlf",
+                "lf"
+              ]
+            },
+            "env": {
+              "$ref": "#/definitions/env"
+            },
+            "exclude": {
+              "$ref": "#/definitions/exclude"
+            },
+            "file": {
+              "$ref": "#/definitions/file"
+            },
+            "finding_exit": {
+              "$ref": "#/definitions/finding_exit"
+            },
+            "fix": {
+              "$ref": "#/definitions/fix"
+            },
+            "format": {
+              "$ref": "#/definitions/format"
+            },
+            "hint": {
+              "$ref": "#/definitions/hint"
+            },
+            "input": {
+              "$ref": "#/definitions/input"
+            },
+            "lane": {
+              "$ref": "#/definitions/lane"
+            },
+            "marker": {
+              "$ref": "#/definitions/marker"
+            },
+            "network": {
+              "$ref": "#/definitions/network"
+            },
+            "parser": {
+              "$ref": "#/definitions/parser"
+            },
+            "pass_env": {
+              "$ref": "#/definitions/pass_env"
+            },
+            "pass_exit": {
+              "$ref": "#/definitions/pass_exit"
+            },
+            "preset": {
+              "$ref": "#/definitions/preset"
+            },
+            "program": {
+              "$ref": "#/definitions/program"
+            },
+            "slot": {
+              "$ref": "#/definitions/slot"
+            },
+            "stage": {
+              "$ref": "#/definitions/stage"
+            },
+            "target": {
+              "$ref": "#/definitions/target"
+            },
+            "timeout": {
+              "$ref": "#/definitions/timeout"
+            },
+            "variant": {
+              "$ref": "#/definitions/variant"
+            },
+            "warning_fails": {
+              "$ref": "#/definitions/warning_fails"
+            }
+          },
+          "type": "object"
+        },
+        "link": {
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "$ref": "#/definitions/clash"
+            },
+            {
+              "$ref": "#/definitions/clash-ascii-only"
+            }
+          ],
+          "properties": {
+            "after": {
+              "$ref": "#/definitions/after"
+            },
+            "argument": {
+              "$ref": "#/definitions/argument"
+            },
+            "batch": {
+              "$ref": "#/definitions/batch"
+            },
+            "cache": {
+              "$ref": "#/definitions/cache"
+            },
+            "command": {
+              "$ref": "#/definitions/command"
+            },
+            "config": {
+              "$ref": "#/definitions/config"
+            },
+            "description": {
+              "$ref": "#/definitions/description"
+            },
+            "directory": {
+              "$ref": "#/definitions/directory"
+            },
+            "enable": {
+              "$ref": "#/definitions/enable"
+            },
+            "env": {
+              "$ref": "#/definitions/env"
+            },
+            "exclude": {
+              "$ref": "#/definitions/exclude"
+            },
+            "file": {
+              "$ref": "#/definitions/file"
+            },
+            "finding_exit": {
+              "$ref": "#/definitions/finding_exit"
+            },
+            "fix": {
+              "$ref": "#/definitions/fix"
+            },
+            "format": {
+              "$ref": "#/definitions/format"
+            },
+            "hint": {
+              "$ref": "#/definitions/hint"
+            },
+            "input": {
+              "$ref": "#/definitions/input"
+            },
+            "lane": {
+              "$ref": "#/definitions/lane"
             },
             "marker": {
               "$ref": "#/definitions/marker"
@@ -5252,6 +5907,113 @@
           },
           "type": "object"
         },
+        "sorted": {
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "$ref": "#/definitions/clash"
+            },
+            {
+              "$ref": "#/definitions/clash-ascii-only"
+            }
+          ],
+          "properties": {
+            "after": {
+              "$ref": "#/definitions/after"
+            },
+            "argument": {
+              "$ref": "#/definitions/argument"
+            },
+            "batch": {
+              "$ref": "#/definitions/batch"
+            },
+            "cache": {
+              "$ref": "#/definitions/cache"
+            },
+            "command": {
+              "$ref": "#/definitions/command"
+            },
+            "config": {
+              "$ref": "#/definitions/config"
+            },
+            "description": {
+              "$ref": "#/definitions/description"
+            },
+            "directory": {
+              "$ref": "#/definitions/directory"
+            },
+            "enable": {
+              "$ref": "#/definitions/enable"
+            },
+            "env": {
+              "$ref": "#/definitions/env"
+            },
+            "exclude": {
+              "$ref": "#/definitions/exclude"
+            },
+            "file": {
+              "$ref": "#/definitions/file"
+            },
+            "finding_exit": {
+              "$ref": "#/definitions/finding_exit"
+            },
+            "fix": {
+              "$ref": "#/definitions/fix"
+            },
+            "format": {
+              "$ref": "#/definitions/format"
+            },
+            "hint": {
+              "$ref": "#/definitions/hint"
+            },
+            "input": {
+              "$ref": "#/definitions/input"
+            },
+            "lane": {
+              "$ref": "#/definitions/lane"
+            },
+            "marker": {
+              "$ref": "#/definitions/marker"
+            },
+            "network": {
+              "$ref": "#/definitions/network"
+            },
+            "parser": {
+              "$ref": "#/definitions/parser"
+            },
+            "pass_env": {
+              "$ref": "#/definitions/pass_env"
+            },
+            "pass_exit": {
+              "$ref": "#/definitions/pass_exit"
+            },
+            "preset": {
+              "$ref": "#/definitions/preset"
+            },
+            "program": {
+              "$ref": "#/definitions/program"
+            },
+            "slot": {
+              "$ref": "#/definitions/slot"
+            },
+            "stage": {
+              "$ref": "#/definitions/stage"
+            },
+            "target": {
+              "$ref": "#/definitions/target"
+            },
+            "timeout": {
+              "$ref": "#/definitions/timeout"
+            },
+            "variant": {
+              "$ref": "#/definitions/variant"
+            },
+            "warning_fails": {
+              "$ref": "#/definitions/warning_fails"
+            }
+          },
+          "type": "object"
+        },
         "statix": {
           "additionalProperties": false,
           "allOf": [
@@ -6638,6 +7400,15 @@
         "fix": {
           "description": "the commit hook repairs formatting and stages it, default `true`",
           "type": "boolean"
+        },
+        "protect": {
+          "description": "branches the commit hook refuses a commit on",
+          "items": {
+            "pattern": "^[^\\u0000]*[^\\s\\u0000][^\\u0000]*$",
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
         }
       },
       "type": "object"
@@ -6656,17 +7427,22 @@
           "ascii-only",
           "biome",
           "biome-format",
+          "byte-order-mark",
           "clippy",
           "commit-message",
           "coverage",
           "deadnix",
           "deny",
           "doctest",
+          "executable",
+          "file-name",
           "file-size",
           "final-newline",
           "gitleaks",
           "hadolint",
           "large-file",
+          "line-ending",
+          "link",
           "machete",
           "merge-conflict",
           "nix-build",
@@ -6685,6 +7461,7 @@
           "rustfmt",
           "shellcheck",
           "shfmt",
+          "sorted",
           "statix",
           "stylua",
           "syntax",

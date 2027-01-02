@@ -1,10 +1,17 @@
 use std::path::Path;
 
-use policy::Policy;
+use policy::{FileState, Policy};
 
 use crate::FileChange;
 
 const ROUND_LIMIT: usize = 8;
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PolicyRule<'task> {
+	pub policy: &'task Policy,
+	pub state: &'task FileState,
+	pub task: usize,
+}
 
 #[derive(Debug)]
 pub(crate) struct ChainedRepair {
@@ -15,20 +22,21 @@ pub(crate) struct ChainedRepair {
 pub(crate) fn chained_repair(
 	path: &Path,
 	judged: &[u8],
-	policy_list: &[(usize, &Policy)],
+	rule_list: &[PolicyRule<'_>],
 ) -> Option<ChainedRepair> {
 	let mut repaired: Option<Vec<u8>> = None;
 	let mut first = None;
 	for _ in 0..ROUND_LIMIT {
 		let mut is_settled = true;
-		for &(task, policy) in policy_list {
+		for rule in rule_list {
 			let current = repaired.as_deref().unwrap_or(judged);
-			let next = policy
-				.repair(path, current)
+			let next = rule
+				.policy
+				.repair(path, current, rule.state)
 				.filter(|content| content != current);
 			if next.is_some() {
 				repaired = next;
-				first = first.or(Some(task));
+				first = first.or(Some(rule.task));
 				is_settled = false;
 			}
 		}

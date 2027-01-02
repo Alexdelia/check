@@ -42,6 +42,12 @@ pub(super) const LIST: &[Key] = &[
 		"the commit hook repairs formatting and stages it, default `true`",
 	),
 	key(
+		"protect",
+		KeyPlace::Hook,
+		ValueKind::NameList,
+		"branches the commit hook refuses a commit on",
+	),
+	key(
 		"attribute",
 		KeyPlace::Shell,
 		ValueKind::Text,

@@ -2,6 +2,7 @@ use std::path::Path;
 
 use crate::file_name::has_suffix;
 use crate::locator::Locator;
+use crate::rust_code::rust_code;
 use crate::violation::Violation;
 use crate::word::{begins_with_word, ends_with_word, occurrence_list};
 
@@ -13,9 +14,10 @@ pub(crate) fn judge(path: &Path, content: &[u8]) -> Vec<Violation> {
 	if !has_suffix(path, ".rs") {
 		return Vec::new();
 	}
+	let code = rust_code(content);
 	let mut locator = Locator::new(content);
-	occurrence_list(content, KEYWORD)
-		.filter_map(|offset| Some((offset, message(content, offset)?)))
+	occurrence_list(&code, KEYWORD)
+		.filter_map(|offset| Some((offset, message(&code, offset)?)))
 		.map(|(offset, message)| Violation::at(locator.locate(offset), message))
 		.collect()
 }

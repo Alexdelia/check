@@ -62,6 +62,8 @@ mod outside_package_test;
 #[cfg(test)]
 mod parser_test;
 mod policy;
+#[cfg(test)]
+mod policy_option_test;
 mod preset_code;
 mod preset_file;
 mod preset_judge;
@@ -69,6 +71,9 @@ mod preset_section;
 #[cfg(test)]
 mod preset_subject_test;
 mod preset_tool;
+mod replacement;
+#[cfg(test)]
+mod replacement_test;
 #[cfg(test)]
 mod resolution_test;
 mod ruff_extend;
@@ -107,6 +112,7 @@ pub use catalog::{preset, preset_list, preset_name_list};
 pub(crate) use preset_file::parsed;
 pub use preset_judge::PresetJudge;
 pub(crate) use preset_judge::{Plain, PresetBuild, Reach, Templated};
+pub use replacement::Replacement;
 
 const EVERY_FILE: &str = "**";
 pub const FILE_PLACEHOLDER: &str = "{file}";
@@ -127,6 +133,7 @@ pub struct Preset {
 	pub network: bool,
 	pub option: &'static [&'static str],
 	pub program: Option<&'static str>,
+	pub replaces: &'static [Replacement],
 	pub slot: Option<u32>,
 	pub stage: Stage,
 	pub subject: Subject,

@@ -16,6 +16,7 @@ fn private_key_refuses_every_header() {
 			"-----BEGIN TSS2 PRIVATE~ KEY-----\n",
 			"---- BEGIN SSH2 ENCRYPTED PRIVATE~ KEY ----\n",
 			"-----BEGIN PGP PRIVATE~ KEY BLOCK-----\n",
+			"-----BEGIN Open~VPN Static key V1-----\n",
 			"PuTTY~-User-Key-File-2: ssh-rsa\n",
 			"PuTTY~-User-Key-File-3: ssh-ed25519\n",
 		]
@@ -40,6 +41,7 @@ fn private_key_accepts_a_public_key_or_a_mention() {
 			"-----BEGIN\nPRIVATE~ KEY-----\n",
 			"PuTTY~-User-Key-File-\n",
 			"PuTTY~-User-Key-File-x\n",
+			"-----END Open~VPN Static key V1-----\n",
 		]
 		.map(unmasked),
 	);

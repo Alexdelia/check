@@ -6,6 +6,7 @@ use proptest::collection::vec;
 use proptest::prelude::{Just, ProptestConfig, Strategy, any, prop_oneof, proptest};
 use proptest::sample::select;
 
+use crate::FileState;
 use crate::test_support::{policy_list, unmasked};
 
 const CASE_COUNT: u32 = 48;
@@ -72,14 +73,14 @@ const FRAGMENT_LIST: [&str; 60] = [
 	"if (",
 ];
 const MASKED_FRAGMENT_LIST: [&str; 10] = [
-	"#~[allow(",
-	"cfg~_attr(",
-	"un~safe",
+	"#[allow(",
+	"cfg_attr(",
+	"unsafe",
 	"-----BEGIN ",
 	"PRIVATE~ KEY",
-	"<<<<~<<< a\n",
-	"====~===\n",
-	">>>>~>>> a\n",
+	"<<<<<<< a\n",
+	"=======\n",
+	">>>>>>> a\n",
 	"nodejs",
 	"\u{2014}",
 ];
@@ -123,8 +124,8 @@ proptest! {
 	fn judge_never_panics_and_points_inside_the_file(path in path(), content in content()) {
 		let line_count = content.split(|byte| *byte == b'\n').count();
 		for policy in policy_list() {
-			for finding in policy.judge(&path, &content) {
-				let line = usize::try_from(finding.line.unwrap()).unwrap();
+			for finding in policy.judge(&path, &content, &FileState::default()) {
+				let line = finding.line.map_or(1, |line| usize::try_from(line).unwrap());
 				assert!((1..=line_count).contains(&line), "{policy:?} {finding:?}");
 				assert!(finding.column.is_none_or(|column| column > 0));
 				assert!(!finding.message.is_empty() && !finding.message.contains('\n'));
@@ -134,15 +135,16 @@ proptest! {
 
 	#[test]
 	fn repair_leaves_no_finding_and_is_idempotent(path in path(), content in content()) {
+		let state = FileState::default();
 		for policy in policy_list() {
-			let repaired = policy.repair(&path, &content);
+			let repaired = policy.repair(&path, &content, &state);
 			assert_eq!(
 				repaired.is_some(),
-				policy.repairs() && !policy.judge(&path, &content).is_empty()
+				policy.repairs() && !policy.judge(&path, &content, &state).is_empty()
 			);
 			if let Some(clean) = repaired {
-				assert_eq!(policy.judge(&path, &clean), []);
-				assert_eq!(policy.repair(&path, &clean), None);
+				assert_eq!(policy.judge(&path, &clean, &state), []);
+				assert_eq!(policy.repair(&path, &clean, &state), None);
 			}
 		}
 	}

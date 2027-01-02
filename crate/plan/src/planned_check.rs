@@ -4,14 +4,16 @@ use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use once::Key;
+use policy::FileState;
 use setting::{CacheRule, Check};
 use verdict::{Subject, VerdictStore};
 use workspace::{View, Workspace};
 
 use crate::answer::{Answer, Trust};
-use crate::basis::Basis;
+use crate::basis::{Basis, JudgedMessage};
 use crate::binary_file::BinaryFile;
 use crate::check_survey::CheckSurvey;
+use crate::file_state::state_map_of;
 use crate::held_file::HeldFile;
 use crate::identity::Identity;
 use crate::message_unit::message_unit;
@@ -81,13 +83,23 @@ impl PlannedCheck {
 		}
 		self.surveyed(ready, view, |survey, identity| {
 			let unit_key = UnitKey::new(&identity.key);
-			if let Some(path) = self.basis.message() {
-				return Ok(vec![message_key(path, &unit_key)?]);
+			if let Some(message) = self.basis.message() {
+				return Ok(vec![message_key(message, &unit_key)?]);
 			}
+			let path_list = ready.run_list.iter().filter_map(|unit| unit.subject.path());
+			let state_map = state_map_of(survey, &self.basis, path_list)?;
+			let plain = FileState::default();
+			let state_of = |subject: &Subject| {
+				let known = subject.path().and_then(|path| state_map.get(path));
+				known.unwrap_or(&plain)
+			};
 			Ok(ready
 				.run_list
 				.iter()
-				.map(|unit| unit_of(survey, &unit_key, &unit.subject).map(|found| found.key))
+				.map(|unit| {
+					unit_of(survey, &unit_key, &unit.subject, state_of(&unit.subject))
+						.map(|found| found.key)
+				})
 				.collect())
 		})
 	}
@@ -135,8 +147,8 @@ impl PlannedCheck {
 		let renewed = self.surveyed(ready, renewal.view, |survey, identity| {
 			let unit_key = UnitKey::new(&identity.key);
 			let unit_list: Vec<Unit<'_>> = match self.basis.message() {
-				Some(path) => vec![message_unit(path, &unit_key)?],
-				None => self.renewed_unit_list(survey, &unit_key, renewal),
+				Some(message) => vec![message_unit(message, &unit_key)?],
+				None => self.renewed_unit_list(survey, &unit_key, renewal)?,
 			};
 			let (known_list, open_list): (Vec<_>, Vec<_>) = unit_list
 				.into_iter()
@@ -154,6 +166,7 @@ impl PlannedCheck {
 			let is_same_tree = *renewal.before == renewal.view.listing.tree;
 			ReadyDraft {
 				answer,
+				basis: &self.basis,
 				environment: ready.environment.clone(),
 				held_map,
 				identity,
@@ -176,15 +189,15 @@ impl PlannedCheck {
 		survey: &CheckSurvey<'plan>,
 		unit_key: &UnitKey,
 		renewal: &RenewalRequest<'_>,
-	) -> Vec<Unit<'plan>> {
+	) -> io::Result<Vec<Unit<'plan>>> {
 		let is_wanted = |subject: &Subject| {
 			renewal.subject_set.contains(subject)
 				|| (!self.basis.is_narrowed() && renewal.is_new(subject))
 		};
-		whole_unit_list(survey, unit_key)
+		Ok(whole_unit_list(survey, &self.basis, unit_key)?
 			.into_iter()
 			.filter(|unit| is_wanted(&unit.subject()))
-			.collect()
+			.collect())
 	}
 
 	pub fn subject_set(&self, view: &View<'_>) -> io::Result<BTreeSet<Subject>> {
@@ -202,7 +215,7 @@ impl PlannedCheck {
 		}
 		let passed_set: BTreeSet<Key> = ready.passed_list.iter().copied().collect();
 		self.surveyed(ready, view, |survey, _| {
-			let whole_list = whole_unit_list(survey, &UnitKey::new(&ready.identity));
+			let whole_list = whole_unit_list(survey, &self.basis, &UnitKey::new(&ready.identity))?;
 			let passed_list: Vec<&Unit<'_>> = whole_list
 				.iter()
 				.filter(|unit| passed_set.contains(&unit.key))
@@ -238,9 +251,9 @@ impl PlannedCheck {
 	}
 }
 
-fn message_key(path: &Path, unit_key: &UnitKey) -> io::Result<Option<Key>> {
-	match fs::read(path) {
+fn message_key(message: &JudgedMessage, unit_key: &UnitKey) -> io::Result<Option<Key>> {
+	match fs::read(&message.path) {
 		Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-		read => read.map(|content| Some(unit_key.message(&content))),
+		read => read.map(|content| Some(unit_key.message(&content, &message.state))),
 	}
 }

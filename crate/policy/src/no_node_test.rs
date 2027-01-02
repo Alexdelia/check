@@ -2,6 +2,7 @@ use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
 
+use crate::FileState;
 use crate::Policy::NoNode;
 use crate::test_support::{assert_accepted, assert_refused, report};
 
@@ -31,7 +32,7 @@ fn no_node_refuses_a_node_path_whatever_its_content() {
 		assert_eq!(report(&NoNode, path, b"x\0"), ["1: node file"], "{path}");
 	}
 	let not_utf8 = Path::new(OsStr::from_bytes(b"\xff.js"));
-	assert_eq!(NoNode.judge(not_utf8, b"").len(), 1);
+	assert_eq!(NoNode.judge(not_utf8, b"", &FileState::default()).len(), 1);
 }
 
 #[test]

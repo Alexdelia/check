@@ -13,7 +13,7 @@ use crate::repo_path::inside;
 use crate::submodule_text::submodule_text;
 use crate::survey::Survey;
 
-const ABSENT: &str = "absent";
+pub(crate) const ABSENT: &str = "absent";
 const FOLDER_DOMAIN: &str = "check linked folder";
 const LINK_LIMIT: usize = 16;
 const LINK_SEPARATOR: &str = " -> ";

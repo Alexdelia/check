@@ -11,7 +11,9 @@ use crate::check_value::CheckValue;
 use crate::folder_choice::FolderSource;
 use crate::glob_cache::GlobCache;
 use crate::gone_key::shares_free_slot;
+use crate::message_key::verify_message_key;
 use crate::origin::Origin;
+use crate::pattern::is_negated;
 use crate::preset::Catalog;
 use crate::preset_kind::PresetKind;
 use crate::project_view::ProjectView;
@@ -47,7 +49,11 @@ impl CheckBuilder<'_> {
 		let given_slot = value.slot.filter(|_| !shares_free_slot(&kind));
 		Check {
 			after_list: value.after.clone().unwrap_or_default(),
-			cache: cache(value.cache, preset, network),
+			cache: if stage == Stage::Message && preset.is_none() {
+				CacheRule::Never
+			} else {
+				cache(value.cache, preset, network)
+			},
 			description: value
 				.description
 				.clone()
@@ -97,6 +103,8 @@ impl CheckBuilder<'_> {
 			return Ok(None);
 		}
 		let (judge, reach) = built?;
+		verify_file(table, &value, &judge)?;
+		verify_message_key(table, &value, &origin)?;
 		let selection = SelectionSource {
 			cache: &self.cache,
 			global_exclude: &self.exclude,
@@ -187,7 +195,8 @@ fn stage(
 	let default = origin.preset().map_or(own_default, |preset| preset.stage);
 	let wanted = value.stage.unwrap_or(default);
 	let judges_message = matches!(*kind, Kind::Policy(Policy::CommitMessage(_)));
-	if judges_message == (wanted == Stage::Message) {
+	let is_own = matches!(*origin, Origin::Command(_));
+	if is_own || judges_message == (wanted == Stage::Message) {
 		return Ok(wanted);
 	}
 	let place = table.place_of("stage");
@@ -200,9 +209,27 @@ fn stage(
 			.with_help("remove the key 'stage'")
 	} else {
 		place
-			.error("stage 'message' is only for a check of the commit message")
+			.error("stage 'message' is for 'commit-message' and a 'command' of your own")
 			.with_help("stages: commit, push, manual")
 	})
+}
+
+fn verify_file(
+	table: &CheckTable<'_>,
+	value: &CheckValue,
+	kind: &Kind,
+) -> Result<(), SettingError> {
+	let needs_file = matches!(*kind, Kind::Policy(Policy::Sorted));
+	let names_file = value.file.as_ref().is_some_and(|file| {
+		!file.regex_list.is_empty() || file.glob_list.iter().any(|glob| !is_negated(glob))
+	});
+	if !needs_file || names_file {
+		return Ok(());
+	}
+	Err(table
+		.place
+		.error(format!("'{name}' needs the key 'file'", name = table.name))
+		.with_help("say which files it judges: file = [\"requirements.txt\"]"))
 }
 
 fn verify_key(

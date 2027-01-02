@@ -1,23 +1,44 @@
 use std::path::Path;
 
-use crate::Policy;
+use crate::{FileState, Policy};
 
 pub(crate) fn report<C>(policy: &Policy, path: &str, content: C) -> Vec<String>
 where
 	C: AsRef<[u8]>,
 {
+	stated_report(policy, path, content, &FileState::default())
+}
+
+pub(crate) fn stated_report<C>(
+	policy: &Policy,
+	path: &str,
+	content: C,
+	state: &FileState,
+) -> Vec<String>
+where
+	C: AsRef<[u8]>,
+{
 	policy
-		.judge(Path::new(path), content.as_ref())
+		.judge(Path::new(path), content.as_ref(), state)
 		.into_iter()
 		.map(|finding| {
-			let line = finding.line.unwrap();
 			let message = finding.message;
-			finding.column.map_or_else(
-				|| format!("{line}: {message}"),
-				|column| format!("{line}:{column}: {message}"),
-			)
+			match (finding.line, finding.column) {
+				(Some(line), Some(column)) => format!("{line}:{column}: {message}"),
+				(Some(line), None) => format!("{line}: {message}"),
+				(None, _) => message,
+			}
 		})
 		.collect()
+}
+
+pub(crate) fn repaired<C>(policy: &Policy, path: &str, content: C) -> Option<String>
+where
+	C: AsRef<[u8]>,
+{
+	policy
+		.repair(Path::new(path), content.as_ref(), &FileState::default())
+		.map(|found| found.escape_ascii().to_string())
 }
 
 pub(crate) fn assert_accepted<C>(policy: &Policy, path: &str, content_list: &[C])

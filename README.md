@@ -131,6 +131,7 @@ input = ["treefmt.toml"]
 | `shell` | where the programs come from |
 | `timeout` | time limit of each check, default `"9m"` |
 | `hook.fix` | the commit hook repairs formatting and stages it, default `true` |
+| `hook.protect` | branches the commit hook refuses a commit on |
 
 | key of a check | meaning |
 |---|---|
@@ -168,12 +169,14 @@ input = ["treefmt.toml"]
 
 | key of 1 preset | preset | meaning |
 |---|---|---|
-| `ascii` | `commit-message` | only ASCII, default `true` |
+| `ascii` | `commit-message` | only ASCII, default `false` |
 | `attribute` | `nix-build` | flake outputs to build, needed |
-| `body` | `commit-message` | the message may have a body, default `false` |
+| `body` | `commit-message` | the message may have a body, default `true` |
+| `convention` | `commit-message` | the first line is `type(scope): text` |
 | `edition` | `rustfmt` | edition of every file, default the one of its package |
+| `ending` | `line-ending` | line end of every file, default the one most lines of it have; `eol` in `.gitattributes` goes first |
 | `function` | `coverage` | functions that must be covered, in percent, default 100 |
-| `limit` | `commit-message` | letters of the first line, default 80 |
+| `limit` | `commit-message` | letters of the first line, default 100 |
 | `limit` | `file-size` | lines of a file, default 300 |
 | `limit` | `large-file` | size of a file, default `"1 MiB"` |
 | `line` | `coverage` | lines that must be covered, in percent, default 100 |
@@ -183,6 +186,9 @@ input = ["treefmt.toml"]
 | `pattern` | `pattern` | expression no file may match, needed |
 | `profile` | `coverage`, `test` | nextest profile |
 | `region` | `coverage` | regions that must be covered, in percent, default 100 |
+| `scope` | `commit-message` | scopes the convention knows, default every scope |
+| `shebang` | `executable` | a file that starts with `#!` must be executable too, default `false` |
+| `type` | `commit-message` | types the convention knows, default `build chore ci docs feat fix perf refactor revert style test` |
 
 ```toml
 [check.spelling]
@@ -203,6 +209,53 @@ Without `parser` the exit code alone decides. When it is bad, `check` looks in t
 With `parser = "json"` an object counts when it has a message and a line or a path, or when it says that it failed; one that says it passed does not. A report with findings `check` cannot read is no verdict.
 
 `minimum_version = "0.2.0"`: an older `check` stops there and says so, before it reads anything else. `extend` and `config` take a path relative to the root, or one outside of the repository.
+
+### Built-in checks
+
+They need no program. `yes`: `--fix` and the commit hook repair it.
+
+| preset | `KO` when | `--fix` |
+|---|---|---|
+| `ascii-only` | a letter is not ASCII | |
+| `byte-order-mark` | a file starts with one | yes |
+| `commit-message` | the message breaks a rule you set, see [Commit message](#commit-message) | |
+| `executable` | the first line of an executable file is no `#!`; with `shebang = true` also the other way round | |
+| `file-name` | 2 names differ only in upper and lower case, or Windows refuses a name | |
+| `file-size` | too many lines | |
+| `final-newline` | the last line does not end, or blank lines follow it | yes |
+| `large-file` | a file is too large | |
+| `line-ending` | the lines of a file end in 2 ways, or not as `ending` or `.gitattributes` say | yes |
+| `link` | a link leads nowhere, or was replaced by a file that holds its target | |
+| `merge-conflict` | the markers of a conflict are left | |
+| `no-comment` | a comment | |
+| `no-lint-suppression`, `no-unsafe` | the code holds one; not what a string or a comment says | |
+| `no-node` | a Node.js file | |
+| `pattern` | `pattern` matches | |
+| `private-key` | a private key | |
+| `sorted` | the lines of the files in `file` are not sorted; a block of a `requirements.txt` moves whole, with its `--hash` lines and comments | yes |
+| `syntax` | JSON, TOML or YAML does not parse, or holds a key twice. YAML: several documents and tags of your own pass | |
+| `trailing-space` | spaces at the end of a line | yes |
+
+A lone carriage return is no line end for `line-ending`. `eol=crlf` in `.gitattributes` only says how to repair: git itself stores such a file with `\n`.
+
+### Commit message
+
+```toml
+preset = ["commit-message"]
+
+[check.commit-message]
+convention = "conventional"                # type(scope)!: text
+type = ["feat", "fix", "docs"]
+scope = ["cli", "api"]                     # without it every scope
+
+[check.gitlint]                            # a command of your own: {file}, or the last word, is the message
+command = ["gitlint", "--msg-filename", "{file}"]
+stage = "message"
+```
+
+- the `commit-msg` hook runs both; a command gets the file git gave the hook and runs every time
+- judged is the message git will keep: comment lines and what stands below the scissors line are left out, as `commit.cleanup`, `core.commentChar` and the editor make git do. `git commit --cleanup=..` is not seen: no hook is told
+- merges, reverts, `fixup!`, `squash!` and `amend!` pass `convention`, `type` and `scope`; the other rules hold for them too
 
 A check with `enable = false` stays in `check list` and counts as `SKIP`; `--skip` takes its name, `check <name>` refuses it.
 
@@ -304,14 +357,14 @@ A check without `--fix` changes no file: a preset switches off what a configurat
 
 `--fix` and the commit hook write plain text only:
 
-- not judged by `final-newline` and `trailing-space`, never written: a file git holds for `binary`, or for `-text` with a filter (git-lfs), and one whose name or first bytes say PDF, image, archive, ..
+- not judged by `byte-order-mark`, `final-newline`, `line-ending` and `trailing-space`, never written: a file git holds for `binary`, or for `-text` with a filter (git-lfs), and one whose name or first bytes say PDF, image, archive, ..
 - judged, never written: a file with only `-text`, correct it by hand or `exclude` it
 - never written: a file with control characters or that is not UTF-8 (UTF-16, Latin-1)
-- never written: a file with the git attribute `working-tree-encoding`; `final-newline` and `trailing-space` do not judge it, the other built-in checks judge the text git stores
+- never written: a file with the git attribute `working-tree-encoding`; the same 4 do not judge it, the other built-in checks judge the text git stores
 - a `format` or `fix` command is given only the files that may be written; one that chooses its files itself (clippy, a check by folder) is not held back
-- kept: a byte order mark, CR LF line ends, the 2 spaces that break a line in Markdown
+- kept: every byte a rule does not speak of, a byte order mark, CR LF line ends, a missing end of the last line, the 2 spaces that break a line in Markdown
 - never written: the folders of version control systems (`.git`, `.jj`, `.hg`, `.svn`, ..), at any depth; files that git tracks there are judged
-- `final-newline` and `trailing-space` leave out patches and snapshots (`*.patch`, `*.diff`, `*.snap`, `*.golden`, ..), `trailing-space` also `*.csv` and `*.tsv`
+- `final-newline`, `line-ending` and `trailing-space` leave out patches and snapshots (`*.patch`, `*.diff`, `*.snap`, `*.golden`, ..), `trailing-space` also `*.csv` and `*.tsv`
 
 ## When something is missing
 
@@ -336,8 +389,10 @@ A Rust workspace of 22 test binaries, 27 checks with clippy and 100% coverage, 8
 ## Hooks
 
 - `pre-commit` judges the index, repairs formatting and stages it again (`[hook] fix = false` to refuse)
+- `[hook] protect = ["main"]`: `pre-commit` refuses a commit on that branch, also the first one of a repository and the one that ends a stopped merge. Without a branch (a rebase, a detached HEAD) and in a check by hand it says nothing; `git commit --no-verify` goes past it
 - `commit-msg` judges the message with the settings of the index
 - `pre-push` judges the last commit of each pushed branch; normally everything is stored already
+- a check that names them in `pass_env` gets the variables of pre-commit, each pushed branch is then judged alone: `PRE_COMMIT_REMOTE_NAME`, `PRE_COMMIT_REMOTE_BRANCH`, `PRE_COMMIT_LOCAL_BRANCH`, `PRE_COMMIT_TO_REF`, `PRE_COMMIT_FROM_REF` in `pre-push` (the last one is all zeros for a new branch), `PRE_COMMIT_COMMIT_MSG_FILENAME` in `commit-msg`. Elsewhere they are not set, and a warning says so
 - a hook that was there before is kept and runs first; files of prek, pre-commit and lefthook are replaced
 - they start `check` from the `PATH`, else from the place it was installed from (`~/.cargo/bin/check`, `~/.nix-profile/bin/check`), so an update or a garbage collection of nix does not stop them
 - a dev shell can install them: [Nix](#nix)

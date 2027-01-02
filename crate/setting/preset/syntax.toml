@@ -1,6 +1,29 @@
-description = "TOML and JSON files parse"
-file = ["*.json", "*.toml"]
+description = "JSON, TOML and YAML files parse, no key is there twice"
+file = [
+	"*.cff",
+	"*.geojson",
+	"*.ipynb",
+	"*.json",
+	"*.jsonld",
+	"*.toml",
+	"*.webmanifest",
+	"*.yaml",
+	"*.yml",
+	".ansible-lint",
+	".clang-format",
+	".clang-tidy",
+	".salt-lint",
+	".yamllint",
+	"Cargo.lock",
+	"Pipfile",
+	"Pipfile.lock",
+	"flake.lock",
+	"pdm.lock",
+	"poetry.lock",
+	"uv.lock",
+]
 stage = "commit"
 
 [preset]
 kind = "policy"
+replaces = [{ id = ["check-json", "check-toml", "check-yaml"], source = ["pre-commit/pre-commit-hooks"] }]

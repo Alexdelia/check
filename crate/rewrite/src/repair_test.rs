@@ -90,6 +90,7 @@ fn policies_and_formatters_of_1_file_give_1_change() {
 	let policy_list = [Policy::TrailingSpace, Policy::FinalNewline].map(|policy| PolicyTask {
 		path_list: vec![PathBuf::from("a"), PathBuf::from("b")],
 		policy,
+		state_map: BTreeMap::new(),
 	});
 
 	let repair = repaired(

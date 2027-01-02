@@ -42,6 +42,12 @@ pub(crate) struct SurveyedFile<'view> {
 	pub path: &'view Path,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum UnitEntry {
+	Every,
+	Regular,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Folder<'view> {
 	pub parent: Option<usize>,
@@ -249,11 +255,11 @@ impl<'view> Survey<'view> {
 				}))
 	}
 
-	pub(crate) fn unit_file_list(&self, rule: &FileRule) -> Vec<usize> {
-		self.remembered(Chosen::Unit(self.exclude), rule, || {
+	pub(crate) fn unit_file_list(&self, rule: &FileRule, entry: UnitEntry) -> Vec<usize> {
+		self.remembered(Chosen::Unit(self.exclude, entry), rule, || {
 			self.inside(rule)
 				.filter(|&(position, file)| {
-					file.entry.kind.is_regular()
+					(entry == UnitEntry::Every || file.entry.kind.is_regular())
 						&& self.is_kept(position)
 						&& self.selects(rule, position, file)
 				})

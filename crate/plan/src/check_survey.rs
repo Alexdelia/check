@@ -2,13 +2,13 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use setting::{Check, FileRule, UnitRule};
+use setting::{Check, FileRule, Kind, UnitRule};
 use verdict::OutsideInput;
 
 use crate::linked_value::LinkedValue;
 use crate::literal_input::literal_map;
 use crate::part_draft::part_name;
-use crate::survey::{Survey, SurveyedFile};
+use crate::survey::{Survey, SurveyedFile, UnitEntry};
 use crate::tool::Tool;
 use crate::unit_folder::unit_folder_list;
 
@@ -65,7 +65,7 @@ impl<'plan> CheckSurvey<'plan> {
 
 	pub(crate) fn new(check: &'plan Check, survey: &'plan Survey<'plan>) -> io::Result<Self> {
 		let position_list = if check.unit == UnitRule::File {
-			survey.unit_file_list(&check.file)
+			survey.unit_file_list(&check.file, unit_entry(check))
 		} else {
 			check.input.as_ref().map_or_else(
 				|| (0..survey.file_list.len()).collect(),
@@ -88,6 +88,9 @@ impl<'plan> CheckSurvey<'plan> {
 
 	pub(crate) fn outside(&self) -> OutsideInput {
 		let mut outside = OutsideInput::default();
+		if matches!(self.check.kind, Kind::Policy(_)) {
+			return outside;
+		}
 		for path in self.literal_map.keys() {
 			outside.insert(part_name(INPUT, path), false);
 		}
@@ -140,4 +143,11 @@ impl<'plan> CheckSurvey<'plan> {
 
 pub(crate) fn might_select(rule: &FileRule, path: &Path) -> bool {
 	rule.selects_kept(path) || rule.needs_shebang(path, true)
+}
+
+const fn unit_entry(check: &Check) -> UnitEntry {
+	match &check.kind {
+		Kind::Policy(policy) if policy.by_name() => UnitEntry::Every,
+		Kind::Command(_) | Kind::Format(_) | Kind::Policy(_) | Kind::Test(_) => UnitEntry::Regular,
+	}
 }

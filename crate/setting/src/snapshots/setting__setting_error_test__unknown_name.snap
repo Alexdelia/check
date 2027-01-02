@@ -28,7 +28,7 @@ preset = ["newline"]
 [hook]
 fixes = true
 => check.toml:2:1: unknown key 'fixes'
-  help: did you mean 'fix'? keys: fix
+  help: did you mean 'fix'? keys: fix, protect
 
 [check.x]
 command = ["x"]

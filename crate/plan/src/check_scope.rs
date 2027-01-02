@@ -1,18 +1,23 @@
+use std::ffi::OsStr;
 use std::path::Path;
 
+use policy::Policy;
 use setting::Kind;
 use verdict::OutsideInput;
 use workspace::{BaseDefinition, Workspace};
 
 use crate::Scope;
+use crate::basis::Basis;
 use crate::check_survey::CheckSurvey;
 use crate::identity::Identity;
 use crate::survey::SurveyedFile;
 
+const ATTRIBUTE_FILE: &str = ".gitattributes";
 const SHELL_LOCK: &str = "flake.lock";
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct CheckScope<'plan> {
+	pub basis: &'plan Basis,
 	pub has_lost_outside: bool,
 	pub identity: &'plan Identity<'plan>,
 	pub is_narrowed: bool,
@@ -54,6 +59,27 @@ impl CheckScope<'_> {
 			})
 	}
 
+	fn is_ending_moved(&self) -> bool {
+		matches!(
+			self.survey.check.kind,
+			Kind::Policy(Policy::LineEnding { ending: _ending })
+		) && self
+			.scope
+			.touched_set
+			.iter()
+			.any(|path| path.file_name() == Some(OsStr::new(ATTRIBUTE_FILE)))
+	}
+
+	fn is_link_moved(&self, position: usize) -> bool {
+		matches!(self.survey.check.kind, Kind::Policy(Policy::Link))
+			&& self.survey.link.path_list(position).iter().any(|followed| {
+				self.scope
+					.touched_set
+					.iter()
+					.any(|path| path.starts_with(followed))
+			})
+	}
+
 	fn is_newly_chosen(&self, path: &Path) -> bool {
 		!self.is_narrowed
 			&& self
@@ -76,6 +102,7 @@ impl CheckScope<'_> {
 	pub(crate) fn is_whole(&self) -> bool {
 		self.scope.whole.is_some()
 			|| self.changed_entry()
+			|| self.is_ending_moved()
 			|| (!self.is_narrowed
 				&& (self.has_lost_outside
 					|| !self.outside.is_empty()
@@ -90,8 +117,10 @@ impl CheckScope<'_> {
 			.any(|path| self.survey.reader_list(path).into_iter().any(&is_read))
 	}
 
-	pub(crate) fn touches_file(&self, file: &SurveyedFile<'_>) -> bool {
-		self.scope.touched_set.contains(file.path) || self.is_newly_chosen(file.path)
+	pub(crate) fn touches_file(&self, position: usize, file: &SurveyedFile<'_>) -> bool {
+		self.scope.touched_set.contains(file.path)
+			|| self.is_newly_chosen(file.path)
+			|| self.is_link_moved(position)
 	}
 
 	pub(crate) fn touches_folder(&self, folder: &Path) -> bool {

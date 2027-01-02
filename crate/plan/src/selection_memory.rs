@@ -9,7 +9,7 @@ use setting::{FileRule, PartialExclude};
 use tree::{EntryKind, KeptReader, KeptWriter};
 
 use crate::part_draft::FORMAT_VERSION;
-use crate::survey::SurveyedFile;
+use crate::survey::{SurveyedFile, UnitEntry};
 use crate::unit_key::kind_number;
 
 const FORMAT: &str = concat!("check selection 1 ", env!("CARGO_PKG_VERSION"));
@@ -21,7 +21,7 @@ const RULE_DOMAIN: &str = "check selection rule";
 pub(crate) enum Chosen<'rule> {
 	First,
 	Input,
-	Unit(&'rule PartialExclude),
+	Unit(&'rule PartialExclude, UnitEntry),
 }
 
 #[derive(Debug, Default)]
@@ -158,8 +158,11 @@ fn rule_key(chosen: Chosen<'_>, rule: &FileRule) -> Key {
 	match chosen {
 		Chosen::First => encoder.push_text("first"),
 		Chosen::Input => encoder.push_text("input"),
-		Chosen::Unit(exclude) => {
-			encoder.push_text("unit");
+		Chosen::Unit(exclude, entry) => {
+			encoder.push_text(match entry {
+				UnitEntry::Every => "every unit",
+				UnitEntry::Regular => "unit",
+			});
 			push_text_list(&mut encoder, &exclude.pattern_list);
 		}
 	}
@@ -184,7 +187,7 @@ fn rule_key(chosen: Chosen<'_>, rule: &FileRule) -> Key {
 fn searches_regex(chosen: Chosen<'_>, rule: &FileRule) -> bool {
 	let is_excluded_by_regex = match chosen {
 		Chosen::First | Chosen::Input => false,
-		Chosen::Unit(exclude) => !exclude.regex_list.is_empty(),
+		Chosen::Unit(exclude, _) => !exclude.regex_list.is_empty(),
 	};
 	is_excluded_by_regex || layer_iter(rule).any(|layer| layer.regex_iter().next().is_some())
 }

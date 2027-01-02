@@ -139,13 +139,14 @@ fn type_the_source_of_a_hook_excludes_is_not_judged() {
 #[test]
 fn file_a_policy_cannot_judge_is_told() {
 	let path_list = [
-		"a.ipynb", "b.ipynb", "c.ipynb", "d.ipynb", "e.ipynb", "f.ipynb", "g.ipynb", "a.json",
+		"a.piskel", "b.piskel", "c.piskel", "d.piskel", "e.piskel", "f.piskel", "g.piskel",
+		"a.json",
 	];
 	for (hook, file) in [
 		("{id: check-json}", ""),
 		(
-			"{id: check-json, files: '\\.(json|ipynb)$'}",
-			"file = [{ regex = '\\.(json|ipynb)$' }]",
+			"{id: check-json, files: '\\.(json|piskel)$'}",
+			"file = [{ regex = '\\.(json|piskel)$' }]",
 		),
 	] {
 		let found = judged("https://example.invalid/hook", hook, &path_list);
@@ -154,7 +155,7 @@ fn file_a_policy_cannot_judge_is_told() {
 		assert_eq!(
 			found.note_list,
 			[
-				"check-json: pre-commit gives it files that its preset cannot judge: a.ipynb, b.ipynb, c.ipynb, d.ipynb, e.ipynb and 2 more"
+				"check-json: pre-commit gives it files that its preset cannot judge: a.piskel, b.piskel, c.piskel, d.piskel, e.piskel and 2 more"
 			]
 		);
 	}

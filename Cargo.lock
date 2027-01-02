@@ -383,6 +383,8 @@ name = "check-policy"
 version = "0.1.0"
 dependencies = [
  "check-finding",
+ "check-source",
+ "check-yaml",
  "proptest",
  "regex",
  "serde",

@@ -108,6 +108,7 @@ impl PolicyJob<'_> {
 					task: PolicyTask {
 						path_list: path_list(ready),
 						policy: policy.clone(),
+						state_map: ready.state_map.clone(),
 					},
 				});
 			}
@@ -226,6 +227,7 @@ impl PolicyJob<'_> {
 			on_thread(move || {
 				let path_list: Vec<PathBuf> = task_list
 					.iter()
+					.filter(|task| !task.policy.by_name())
 					.flat_map(|task| task.path_list.iter().cloned())
 					.collect();
 				let reader = stored_reader(

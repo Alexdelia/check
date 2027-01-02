@@ -8,6 +8,7 @@ fn rule() -> CommitMessage {
 	CommitMessage {
 		ascii: true,
 		body: false,
+		convention: None,
 		limit: 20,
 		pattern: Some(PATTERN.to_owned()),
 	}
@@ -123,7 +124,7 @@ fn commit_message_refuses_a_body() {
 	for content in ["feat: x\nmore\n", "feat: x\nAssisted-by: y\n"] {
 		assert_eq!(
 			report(&strict(), PATH, content),
-			["2: text after the subject"],
+			["2: no empty line below the first line"],
 			"{content}"
 		);
 	}
@@ -136,6 +137,10 @@ fn commit_message_accepts_a_body_when_allowed() {
 		..rule()
 	});
 	assert_accepted(&policy, PATH, &["feat: x\n\nwhy it \u{2192} changed\n"]);
+	assert_eq!(
+		report(&policy, PATH, "feat: x\nmore\n"),
+		["2: no empty line below the first line"]
+	);
 }
 
 #[test]
@@ -149,6 +154,7 @@ fn commit_message_accepts_what_git_writes_itself() {
 			"fixup! Feat: x\n",
 			"squash! Feat: x\n\nmore\n",
 			"amend! Feat: x\n\nfeat: y\n",
+			"Reapply \"feat: x\"\n",
 		],
 	);
 	for content in ["Merged x\n", "Revert x\n", "fixup x\n"] {

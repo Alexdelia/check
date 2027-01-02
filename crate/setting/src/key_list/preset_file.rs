@@ -64,6 +64,11 @@ pub(super) const LIST: &[Key] = &[
 		"variables that name packages the tool reads",
 	),
 	preset(
+		"replaces",
+		ValueKind::ReplacementList,
+		"read by `check init` only: hooks this preset stands for, each `{ id = [\"..\"], source = [\"owner/name\"] }`",
+	),
+	preset(
 		"shebang",
 		ValueKind::FilledTextList,
 		"a file without a known name counts when its first line starts one of these",
@@ -101,6 +106,18 @@ pub(super) const LIST: &[Key] = &[
 		KeyPlace::Package,
 		ValueKind::FilledTextList,
 		"packages of nixpkgs",
+	),
+	key(
+		"id",
+		KeyPlace::Replacement,
+		ValueKind::FilledTextList,
+		"ids of the hooks",
+	),
+	key(
+		"source",
+		KeyPlace::Replacement,
+		ValueKind::FilledTextList,
+		"repositories the hooks come from, `owner/name`",
 	),
 ];
 const START_LIST: &[&str] = &["nearest", "outermost", "root"];

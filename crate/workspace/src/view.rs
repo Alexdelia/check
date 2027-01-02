@@ -21,7 +21,7 @@ impl<'view> View<'view> {
 		Content::new(self.git, Some((self.place, &self.listing.tree)))
 	}
 
-	pub(crate) fn is_ignored(&self, path: &Path) -> io::Result<bool> {
+	pub fn is_ignored(&self, path: &Path) -> io::Result<bool> {
 		let Some(git) = self.git else {
 			return Ok(true);
 		};

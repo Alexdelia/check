@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::path::Path;
 
-use crate::attribute::ATTRIBUTE_FILE;
+use crate::attribute_answer::ATTRIBUTE_FILE;
 use crate::ignore_source::content_digest;
 use crate::index_file::IndexFile;
 use crate::record::path_of;

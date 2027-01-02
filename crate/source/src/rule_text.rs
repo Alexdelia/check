@@ -1,5 +1,6 @@
 pub const RULE_TEXT: &str = concat!(
 	include_str!("argument.rs"),
+	include_str!("bare_code.rs"),
 	include_str!("code.rs"),
 	include_str!("dart_directive.rs"),
 	include_str!("dart_lexer.rs"),

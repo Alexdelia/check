@@ -56,6 +56,12 @@ const TOMBI_SCHEMA: NamingKey = key(
 
 const PRESET_KEY_LIST: &[(&str, &[NamingKey])] = &[
 	("ascii-only", NO_KEY),
+	("byte-order-mark", NO_KEY),
+	("executable", NO_KEY),
+	("file-name", NO_KEY),
+	("line-ending", NO_KEY),
+	("link", NO_KEY),
+	("sorted", NO_KEY),
 	("commit-message", NO_KEY),
 	("file-size", NO_KEY),
 	("final-newline", NO_KEY),

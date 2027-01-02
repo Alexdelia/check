@@ -7,7 +7,7 @@ pub(super) const LIST: &[Key] = &[
 		"ascii",
 		&["commit-message"],
 		ValueKind::Boolean,
-		"only ASCII, default `true`",
+		"only ASCII, default `false`",
 	),
 	option(
 		"attribute",
@@ -19,13 +19,25 @@ pub(super) const LIST: &[Key] = &[
 		"body",
 		&["commit-message"],
 		ValueKind::Boolean,
-		"the message may have a body, default `false`",
+		"the message may have a body, default `true`",
+	),
+	option(
+		"convention",
+		&["commit-message"],
+		ValueKind::Choice(&["conventional"]),
+		"the first line is `type(scope): text`",
 	),
 	option(
 		"edition",
 		&["rustfmt"],
 		ValueKind::Choice(EDITION_LIST),
 		"edition of every file, default the one of its package",
+	),
+	option(
+		"ending",
+		&["line-ending"],
+		ValueKind::Choice(&["crlf", "lf"]),
+		"line end of every file, default the one most lines of it have; `eol` in `.gitattributes` goes first",
 	),
 	option(
 		"function",
@@ -37,7 +49,7 @@ pub(super) const LIST: &[Key] = &[
 		"limit",
 		&["commit-message"],
 		ValueKind::Count,
-		"letters of the first line, default 80",
+		"letters of the first line, default 100",
 	),
 	option(
 		"limit",
@@ -92,6 +104,24 @@ pub(super) const LIST: &[Key] = &[
 		&["coverage"],
 		ValueKind::Percentage,
 		"regions that must be covered, in percent, default 100",
+	),
+	option(
+		"scope",
+		&["commit-message"],
+		ValueKind::FilledTextList,
+		"scopes the convention knows, default every scope",
+	),
+	option(
+		"shebang",
+		&["executable"],
+		ValueKind::Boolean,
+		"a file that starts with `#!` must be executable too, default `false`",
+	),
+	option(
+		"type",
+		&["commit-message"],
+		ValueKind::FilledTextList,
+		"types the convention knows, default `build chore ci docs feat fix perf refactor revert style test`",
 	),
 ];
 

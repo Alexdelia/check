@@ -6,6 +6,7 @@ use crate::key::KeyPlace;
 use crate::merged::section;
 use crate::preset::exclude_given::ExcludeGiven;
 use crate::preset::preset_code::PresetKindName;
+use crate::preset::replacement::{Replacement, replacement_list};
 use crate::{DirectoryRule, PresetUnit};
 
 const EVERY_FILE: &str = "**";
@@ -26,6 +27,7 @@ pub(super) struct PresetSection {
 	pub listing: Vec<String>,
 	pub optional_program: Vec<String>,
 	pub package_env: Vec<String>,
+	pub replaces: Vec<Replacement>,
 	pub shebang: Vec<String>,
 	pub start: Option<DirectoryRule>,
 	pub target_key: Vec<String>,
@@ -57,6 +59,7 @@ impl PresetSection {
 				"listing" => found.listing = Vec::new(),
 				"optional_program" => found.optional_program = value.filled_string_list()?,
 				"package_env" => found.package_env = value.filled_string_list()?,
+				"replaces" => found.replaces = replacement_list(&value)?,
 				"shebang" => found.shebang = value.filled_string_list()?,
 				"start" => found.start = Some(chosen(&value, &DirectoryRule::LIST)?),
 				"target_key" => found.target_key = value.filled_string_list()?,

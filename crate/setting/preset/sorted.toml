@@ -1,0 +1,7 @@
+description = "lines are sorted, requirements by name"
+stage = "commit"
+
+[preset]
+kind = "policy"
+text = true
+replaces = [{ id = ["file-contents-sorter", "requirements-txt-fixer"], source = ["pre-commit/pre-commit-hooks"] }]

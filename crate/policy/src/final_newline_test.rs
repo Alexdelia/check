@@ -1,20 +1,25 @@
 use std::path::Path;
 
+use crate::FileState;
 use crate::Policy::FinalNewline;
 use crate::test_support::{assert_accepted, report};
 
 fn assert_left_alone(name: &str, content: &[u8]) {
 	let path = Path::new(name);
-	assert_eq!(FinalNewline.judge(path, content), [], "{name} {content:?}");
 	assert_eq!(
-		FinalNewline.repair(path, content),
+		FinalNewline.judge(path, content, &FileState::default()),
+		[],
+		"{name} {content:?}"
+	);
+	assert_eq!(
+		FinalNewline.repair(path, content, &FileState::default()),
 		None,
 		"{name} {content:?}"
 	);
 }
 
 fn repaired(content: &[u8]) -> Option<Vec<u8>> {
-	FinalNewline.repair(Path::new("a.txt"), content)
+	FinalNewline.repair(Path::new("a.txt"), content, &FileState::default())
 }
 
 #[test]

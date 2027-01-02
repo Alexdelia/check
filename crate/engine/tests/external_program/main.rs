@@ -1,6 +1,8 @@
 #[cfg(test)]
 mod blind_copy;
 #[cfg(test)]
+mod branch_guard;
+#[cfg(test)]
 mod cargo_project;
 #[cfg(test)]
 mod copy_wait;
@@ -12,6 +14,8 @@ mod document;
 mod excluded_finding;
 #[cfg(test)]
 mod file_name;
+#[cfg(test)]
+mod file_policy;
 #[cfg(test)]
 mod finished_unit;
 #[cfg(test)]
@@ -49,6 +53,8 @@ mod left_running;
 #[cfg(test)]
 mod line_end;
 #[cfg(test)]
+mod message_command;
+#[cfg(test)]
 mod moved_input;
 #[cfg(test)]
 mod moved_package;
@@ -76,6 +82,8 @@ mod pinned;
 mod project;
 #[cfg(test)]
 mod push;
+#[cfg(test)]
+mod push_variable;
 #[cfg(test)]
 mod refusal;
 #[cfg(test)]

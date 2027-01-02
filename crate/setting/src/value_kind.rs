@@ -27,6 +27,7 @@ pub enum ValueKind {
 	Percentage,
 	PresetList,
 	Regex,
+	ReplacementList,
 	Section,
 	Stage,
 	StringList,

@@ -156,9 +156,10 @@ fn policy_defaults() {
 	assert_eq!(
 		policy(&request, "commit-message"),
 		Policy::CommitMessage(CommitMessage {
-			ascii: true,
-			body: false,
-			limit: 80,
+			ascii: false,
+			body: true,
+			convention: None,
+			limit: 100,
 			pattern: None,
 		})
 	);
@@ -173,15 +174,16 @@ fn policy_options_reach_the_policy() {
 	assert_eq!(
 		policy(
 			&Request::default()
-				.option("ascii", false)
-				.option("body", true)
+				.option("ascii", true)
+				.option("body", false)
 				.option("limit", 72_i32)
 				.option("pattern", "^feat"),
 			"commit-message"
 		),
 		Policy::CommitMessage(CommitMessage {
-			ascii: false,
-			body: true,
+			ascii: true,
+			body: false,
+			convention: None,
 			limit: 72,
 			pattern: Some("^feat".to_owned()),
 		})

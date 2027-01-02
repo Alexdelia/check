@@ -1,0 +1,8 @@
+description = "every line of a file ends the same way"
+exclude = ["*.ambr", "*.diff", "*.golden", "*.patch", "*.snap", "*.snapshot"]
+stage = "commit"
+
+[preset]
+kind = "policy"
+text = true
+replaces = [{ id = ["mixed-line-ending"], source = ["pre-commit/pre-commit-hooks"] }]

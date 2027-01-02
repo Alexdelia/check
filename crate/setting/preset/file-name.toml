@@ -1,0 +1,7 @@
+description = "names every system can hold: no 2 that differ only by case, none Windows refuses"
+file = ["**"]
+stage = "commit"
+
+[preset]
+kind = "policy"
+replaces = [{ id = ["check-case-conflict", "check-illegal-windows-names"], source = ["pre-commit/pre-commit-hooks"] }]

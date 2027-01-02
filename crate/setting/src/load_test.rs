@@ -29,7 +29,7 @@ fn empty_file_is_valid_and_warns() {
 	assert_eq!(project.warning_list.len(), 1);
 	assert!(project.warning_list[0].contains("no check to run"));
 	assert_eq!(project.base, None);
-	assert_eq!(project.hook, HookSetting { fix: true });
+	assert_eq!(project.hook, HookSetting::default());
 	assert_eq!(project.shell, ShellSetting::default());
 	assert_eq!(project.source_list, [Path::new(FILE_NAME)]);
 }
@@ -38,10 +38,16 @@ fn empty_file_is_valid_and_warns() {
 fn top_of_the_file() {
 	let project = project(
 		"base = \"trunk\"\nexclude = [\"vendor\"]\npreset = [\"newline\"]\ntimeout = \"3m\"\n\
-		[shell]\nnix = true\nattribute = \"ci\"\ninput = [\"dx/**\"]\n[hook]\nfix = false\n",
+		[shell]\nnix = true\nattribute = \"ci\"\ninput = [\"dx/**\"]\n[hook]\nfix = false\nprotect = [\"main\", \"release/1\"]\n",
 	);
 	assert_eq!(project.base.as_deref(), Some("trunk"));
-	assert_eq!(project.hook, HookSetting { fix: false });
+	assert_eq!(
+		project.hook,
+		HookSetting {
+			fix: false,
+			protect_list: vec!["main".to_owned(), "release/1".to_owned()],
+		}
+	);
 	assert_eq!(
 		project.shell,
 		ShellSetting {

@@ -172,6 +172,7 @@ impl<'run> ContentFix<'run> {
 						.filter_map(|subject| subject.path().map(PathBuf::from))
 						.collect(),
 					policy: policy.clone(),
+					state_map: ready.state_map.clone(),
 				}),
 				Kind::Command(_) | Kind::Format(_) | Kind::Policy(_) | Kind::Test(_) => None,
 			})

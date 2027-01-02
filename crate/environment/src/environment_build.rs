@@ -13,6 +13,7 @@ use crate::comparison::Comparison;
 use crate::config_part::ConfigPart;
 use crate::environment_use::EnvironmentUse;
 use crate::folder_label::folder_label;
+use crate::hook_variable::hook_warning_list;
 use crate::launcher::Launcher;
 use crate::memo::Memo;
 use crate::path_part::PathPart;
@@ -267,10 +268,10 @@ impl EnvironmentBuild<'_> {
 	}
 
 	fn warning_list(&self, survey: &EnvironmentSurvey) -> Vec<String> {
+		let mut warning_list = hook_warning_list(self.check, self.source.caller);
 		if self.reach().lives_in_environment() {
-			survey.warning_list(self.source.root)
-		} else {
-			Vec::new()
+			warning_list.extend(survey.warning_list(self.source.root));
 		}
+		warning_list
 	}
 }

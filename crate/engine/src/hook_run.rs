@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use app::{Context, Exit};
 use clock::Clock;
+use environment::MESSAGE_FILE_VARIABLE;
 use hook::{GUARD_VARIABLE, HookEvent};
 use plan::{CheckChoice, PlanOption};
 use setting::Stage;
@@ -65,6 +66,7 @@ impl HookRun<'_> {
 		let request = self.run_request(open, Stage::Commit);
 		Start {
 			guards_index: true,
+			protects_branch: self.request.event == HookEvent::PreCommit,
 			..self.start(&request, repair)
 		}
 		.run(context)
@@ -86,9 +88,22 @@ impl HookRun<'_> {
 			return self.refused(context, &error);
 		};
 		let message = self.host.caller.directory.join(path);
+		let mut caller = self.host.caller.clone();
+		drop(
+			caller
+				.variable_map
+				.insert(MESSAGE_FILE_VARIABLE.into(), path.clone()),
+		);
 		let open = self.open_request(BaseRule::Head, Target::Message(message));
 		let request = self.run_request(open, Stage::Message);
-		self.start(&request, RepairRule::Never).run(context)
+		Start {
+			host: &EngineHost {
+				caller: &caller,
+				..*self.host
+			},
+			..self.start(&request, RepairRule::Never)
+		}
+		.run(context)
 	}
 
 	pub(crate) fn open_request(&self, base: BaseRule, target: Target) -> OpenRequest {
@@ -184,6 +199,7 @@ impl HookRun<'_> {
 			host: self.host,
 			needs_setting: false,
 			option: self.option,
+			protects_branch: false,
 			ref_name: RefName::default(),
 			repair,
 			request,

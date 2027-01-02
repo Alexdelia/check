@@ -4,6 +4,7 @@ use crate::check_table::CheckTable;
 use crate::check_value::CheckValue;
 use crate::entry::Entry;
 use crate::input_value::InputValue;
+use crate::message_key::judges_message;
 use crate::origin::Origin;
 use crate::project_view::ProjectView;
 use crate::{SettingError, UnitRule};
@@ -30,6 +31,7 @@ pub(crate) fn verify_input(
 			verify_pattern_list(entry, pattern_list, judges_file)
 		}
 		_ => match own_argv {
+			Some(_) if judges_message(value, origin) => Ok(()),
 			Some((key, argv)) if judges_file => Err(missing(table, key, argv, project)),
 			_ => Ok(()),
 		},

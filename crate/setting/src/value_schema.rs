@@ -55,6 +55,7 @@ impl ValueKind {
 			Self::PatternList => pattern_list(),
 			Self::Percentage => json!({ "type": "number", "minimum": 0, "maximum": 100 }),
 			Self::PresetList => unique_list(&json!({ "enum": preset_name_list() })),
+			Self::ReplacementList => filled_list(&json!({ "type": "object" })),
 			Self::Stage => json!({ "enum": stage_name_list() }),
 			Self::StringList => list(&matching(ANY_TEXT)),
 			Self::Text => matching(FILLED),

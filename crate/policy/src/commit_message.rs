@@ -1,30 +1,36 @@
 use crate::expression::compiled;
-use crate::line::line_list;
 use crate::locator::{Location, column_after};
+use crate::message_form::MessageForm;
 use crate::policy::CommitMessage;
 use crate::violation::Violation;
 
-const ACCEPTED_PREFIX_LIST: [&[u8]; 5] =
-	[b"Merge ", b"Revert \"", b"fixup! ", b"squash! ", b"amend! "];
-const SCISSORS: &[u8] = b"# ------------------------ >8 ------------------------";
-
+const ACCEPTED_PREFIX_LIST: [&[u8]; 6] = [
+	b"Merge ",
+	b"Reapply \"",
+	b"Revert \"",
+	b"amend! ",
+	b"fixup! ",
+	b"squash! ",
+];
 struct Row<'content> {
 	number: u32,
 	text: &'content [u8],
 }
 
-pub(crate) fn judge(content: &[u8], rule: &CommitMessage) -> Vec<Violation> {
-	let mut row_list = line_list(content)
-		.take_while(|line| line.body != SCISSORS)
-		.filter(|line| !line.body.starts_with(b"#"))
-		.map(|line| Row {
-			number: line.number,
-			text: line.body.trim_ascii_end(),
-		})
-		.skip_while(|row| row.text.is_empty());
+pub(crate) fn judge(content: &[u8], rule: &CommitMessage, form: &MessageForm) -> Vec<Violation> {
+	let mut row_list = form.kept_list(content).map(|line| Row {
+		number: line.number,
+		text: line.body,
+	});
 	let Some(subject) = row_list.next() else {
 		return vec![Violation::on_line(1, "empty commit message")];
 	};
+	if subject.text.is_empty() {
+		return vec![Violation::on_line(
+			subject.number,
+			"the first line is empty",
+		)];
+	}
 	if ACCEPTED_PREFIX_LIST
 		.iter()
 		.any(|prefix| subject.text.starts_with(prefix))
@@ -32,9 +38,7 @@ pub(crate) fn judge(content: &[u8], rule: &CommitMessage) -> Vec<Violation> {
 		return Vec::new();
 	}
 	let mut violation_list = subject_violation_list(&subject, rule);
-	if !rule.body {
-		violation_list.extend(body_violation(row_list));
-	}
+	violation_list.extend(body_violation(row_list, rule.body));
 	violation_list
 }
 
@@ -48,11 +52,16 @@ fn subject_violation_list(subject: &Row<'_>, rule: &CommitMessage) -> Vec<Violat
 		)
 	});
 	let not_ascii = rule.ascii.then(|| non_ascii(subject)).flatten();
+	let convention = rule
+		.convention
+		.as_ref()
+		.and_then(|convention| convention.fault(&String::from_utf8_lossy(subject.text)))
+		.map(|fault| Violation::on_line(subject.number, fault));
 	let mismatch = rule
 		.pattern
 		.as_deref()
 		.and_then(|pattern| mismatch(subject, pattern));
-	[too_long, not_ascii, mismatch]
+	[too_long, not_ascii, convention, mismatch]
 		.into_iter()
 		.flatten()
 		.collect()
@@ -90,10 +99,17 @@ fn mismatch(subject: &Row<'_>, pattern: &str) -> Option<Violation> {
 
 fn body_violation<'content>(
 	mut row_list: impl Iterator<Item = Row<'content>>,
+	allows_body: bool,
 ) -> Option<Violation> {
 	let second = row_list.next()?;
 	if !second.text.is_empty() {
-		return Some(Violation::on_line(second.number, "text after the subject"));
+		return Some(Violation::on_line(
+			second.number,
+			"no empty line below the first line",
+		));
+	}
+	if allows_body {
+		return None;
 	}
 	let mut in_trailer = false;
 	row_list

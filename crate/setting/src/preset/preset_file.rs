@@ -84,6 +84,7 @@ fn assembled(
 		network: value.network.unwrap_or_default(),
 		option: option_list(name).leak(),
 		program,
+		replaces: given.replaces.clone().leak(),
 		slot: value.slot,
 		stage: value.stage.unwrap_or(Stage::Commit),
 		subject: subject(code, unit, &value, given.kind),

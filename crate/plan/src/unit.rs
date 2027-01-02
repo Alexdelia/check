@@ -1,11 +1,15 @@
+use std::io;
 use std::path::Path;
 
 use once::Key;
+use policy::FileState;
 use verdict::Subject;
 
 use crate::PlannedUnit;
+use crate::basis::Basis;
 use crate::check_scope::CheckScope;
 use crate::check_survey::CheckSurvey;
+use crate::file_state::file_state_list;
 use crate::survey::SurveyedFile;
 use crate::unit_key::UnitKey;
 
@@ -46,25 +50,32 @@ pub(crate) fn unit_list<'plan>(
 	scope: &CheckScope<'plan>,
 	is_whole: bool,
 	touches_project: impl Fn() -> bool,
-) -> Vec<Unit<'plan>> {
+) -> io::Result<Vec<Unit<'plan>>> {
 	let survey = scope.survey;
 	let unit_key = UnitKey::new(&scope.identity.key);
 	if is_whole {
-		return whole_unit_list(survey, &unit_key);
+		return whole_unit_list(survey, scope.basis, &unit_key);
 	}
 	if survey.is_directory_unit() {
-		return folder_unit_list(survey, &unit_key, |folder| scope.touches_folder(folder));
+		return Ok(folder_unit_list(survey, &unit_key, |folder| {
+			scope.touches_folder(folder)
+		}));
 	}
 	if survey.is_file_unit() {
-		return file_unit_list(survey, &unit_key, |file| scope.touches_file(file));
+		return file_unit_list(survey, scope.basis, &unit_key, |position, file| {
+			scope.touches_file(position, file)
+		});
 	}
-	Vec::from_iter(touches_project().then(|| project_unit(survey, &unit_key)))
+	Ok(Vec::from_iter(
+		touches_project().then(|| project_unit(survey, &unit_key)),
+	))
 }
 
 pub(crate) fn unit_of<'plan>(
 	survey: &CheckSurvey<'plan>,
 	unit_key: &UnitKey,
 	subject: &Subject,
+	state: &FileState,
 ) -> Option<Unit<'plan>> {
 	match subject {
 		Subject::Directory(path) => survey
@@ -81,7 +92,7 @@ pub(crate) fn unit_of<'plan>(
 				.file(position)
 				.filter(|_| survey.position_list.binary_search(&position).is_ok())
 				.map(|file| Unit {
-					key: unit_key.file(survey, position, file),
+					key: unit_key.file(survey, position, file, state),
 					place: UnitPlace::File(position, file.path),
 				})
 		}
@@ -91,32 +102,39 @@ pub(crate) fn unit_of<'plan>(
 
 pub(crate) fn whole_unit_list<'plan>(
 	survey: &CheckSurvey<'plan>,
+	basis: &Basis,
 	unit_key: &UnitKey,
-) -> Vec<Unit<'plan>> {
+) -> io::Result<Vec<Unit<'plan>>> {
 	if survey.is_directory_unit() {
-		return folder_unit_list(survey, unit_key, |_| true);
+		return Ok(folder_unit_list(survey, unit_key, |_| true));
 	}
 	if survey.is_file_unit() {
-		return file_unit_list(survey, unit_key, |_| true);
+		return file_unit_list(survey, basis, unit_key, |_, _| true);
 	}
-	vec![project_unit(survey, unit_key)]
+	Ok(vec![project_unit(survey, unit_key)])
 }
 
 fn file_unit_list<'plan>(
 	survey: &CheckSurvey<'plan>,
+	basis: &Basis,
 	unit_key: &UnitKey,
-	is_wanted: impl Fn(&SurveyedFile<'plan>) -> bool,
-) -> Vec<Unit<'plan>> {
-	survey
+	is_wanted: impl Fn(usize, &SurveyedFile<'plan>) -> bool,
+) -> io::Result<Vec<Unit<'plan>>> {
+	let file_list: Vec<(usize, &'plan SurveyedFile<'plan>)> = survey
 		.position_list
 		.iter()
 		.filter_map(|position| Some((*position, survey.file(*position)?)))
-		.filter(|(_, file)| is_wanted(file))
-		.map(|(position, file)| Unit {
-			key: unit_key.file(survey, position, file),
+		.filter(|(position, file)| is_wanted(*position, file))
+		.collect();
+	let state_list = file_state_list(survey, basis, &file_list)?;
+	Ok(file_list
+		.into_iter()
+		.zip(&state_list)
+		.map(|((position, file), state)| Unit {
+			key: unit_key.file(survey, position, file, state),
 			place: UnitPlace::File(position, file.path),
 		})
-		.collect()
+		.collect())
 }
 
 fn folder_unit_list<'plan>(

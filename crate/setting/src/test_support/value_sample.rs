@@ -15,7 +15,9 @@ impl ValueKind {
 			Self::EnvironmentMap => "{ PATH = \"/bin\" }",
 			Self::Exclusion | Self::PatternList => "[\"!a\"]",
 			Self::ExitList => "[256]",
-			Self::FileList | Self::FilledTextList | Self::VariantList => "[]",
+			Self::FileList | Self::FilledTextList | Self::ReplacementList | Self::VariantList => {
+				"[]"
+			}
 			Self::FilledText => "\"\"",
 			Self::Input => "\"traced\"",
 			Self::Marker => "\"*.json\"",
@@ -57,6 +59,7 @@ impl ValueKind {
 			Self::PatternList => "[\"*.nix\"]",
 			Self::Percentage => "99.5",
 			Self::PresetList => "[\"typos\"]",
+			Self::ReplacementList => "[{ id = [\"a\"], source = [\"b/c\"] }]",
 			Self::Stage => "\"push\"",
 			Self::VariableList => "[\"A\", \"B_*\"]",
 			Self::VariantList => "[[], [\"--a\"]]",

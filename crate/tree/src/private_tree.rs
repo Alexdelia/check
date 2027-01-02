@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use capture::{Call, Captured};
 use tempfile::TempDir;
 
-use crate::attribute::ATTRIBUTE_FILE;
+use crate::attribute_answer::ATTRIBUTE_FILE;
 use crate::git_env::with_index;
 use crate::record::path_record;
 use crate::{Git, GitError, StagedFile};

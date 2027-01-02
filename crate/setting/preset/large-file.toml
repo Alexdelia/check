@@ -4,3 +4,4 @@ stage = "commit"
 
 [preset]
 kind = "policy"
+replaces = [{ id = ["check-added-large-files"], source = ["pre-commit/pre-commit-hooks"] }]

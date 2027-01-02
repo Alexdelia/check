@@ -1,12 +1,17 @@
 use crate::preset::test_support::{Request, argv};
 use crate::preset_list;
 
-const WITHOUT_ARGUMENT: [&str; 14] = [
+const WITHOUT_ARGUMENT: [&str; 20] = [
 	"ascii-only",
+	"byte-order-mark",
 	"commit-message",
+	"executable",
+	"file-name",
 	"file-size",
 	"final-newline",
 	"large-file",
+	"line-ending",
+	"link",
 	"merge-conflict",
 	"no-comment",
 	"no-lint-suppression",
@@ -14,6 +19,7 @@ const WITHOUT_ARGUMENT: [&str; 14] = [
 	"no-unsafe",
 	"pattern",
 	"private-key",
+	"sorted",
 	"syntax",
 	"trailing-space",
 ];

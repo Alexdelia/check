@@ -44,6 +44,7 @@ const BASE: Preset = Preset {
 	network: false,
 	option: &[],
 	program: None,
+	replaces: &[],
 	slot: None,
 	stage: Stage::Commit,
 	subject: Subject::Policy,
@@ -180,6 +181,7 @@ fn message() -> Kind {
 	Kind::Policy(Policy::CommitMessage(CommitMessage {
 		ascii: true,
 		body: false,
+		convention: None,
 		limit: 80,
 		pattern: None,
 	}))

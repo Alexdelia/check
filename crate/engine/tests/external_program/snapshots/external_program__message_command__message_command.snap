@@ -1,0 +1,9 @@
+---
+source: crate/engine/tests/external_program/message_command.rs
+expression: "project.shown(&[\"hook\", \"commit-msg\", path])"
+---
+KO placed TIME
+error: TOP/message: bad: wrong
+log: TOP/tmp/check-1000/log/RUN/placed.log
+KO 1|1/2 TIME placed
+exit Some(1)

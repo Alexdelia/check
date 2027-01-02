@@ -44,6 +44,9 @@ biome-format
 	hint: the preset `biome` judges the format too, list 1 of them
 	config: .biome.json .biome.jsonc .editorconfig .gitignore .ignore biome.json biome.jsonc package.json tsconfig.json turbo.json turbo.jsonc
 	home: $XDG_CONFIG_HOME/biome/.biome.json $XDG_CONFIG_HOME/biome/.biome.jsonc $XDG_CONFIG_HOME/biome/biome.json $XDG_CONFIG_HOME/biome/biome.jsonc
+byte-order-mark
+	file: **
+	content: text
 clippy
 	file: **
 	exclude: *.md .envrc .gitattributes .gitignore /.github/** /check.toml LICENSE* !**/benches/** !**/examples/** !**/src/** !**/tests/**
@@ -94,6 +97,12 @@ doctest
 	finding exit: 101
 	parser: Doctest
 	warning fails: false
+executable
+	file: **
+	content: text
+file-name
+	file: **
+	content: any
 file-size
 	file: **
 	content: text
@@ -125,6 +134,13 @@ hadolint
 	parser: Hadolint
 	warning fails: true
 large-file
+	file: **
+	content: any
+line-ending
+	file: **
+	exclude: *.ambr *.diff *.golden *.patch *.snap *.snapshot
+	content: text
+link
 	file: **
 	content: any
 machete
@@ -246,6 +262,9 @@ shfmt
 	detect: *.bash *.sh
 	config: .editorconfig
 	home: $XDG_CONFIG_HOME/shfmt/editorconfig
+sorted
+	file: **
+	content: text
 statix
 	file: *.nix
 	content: any
@@ -261,7 +280,7 @@ stylua
 	config: .editorconfig .stylua.toml .styluaignore stylua.toml
 	home: $XDG_CONFIG_HOME/.stylua.toml $XDG_CONFIG_HOME/stylua.toml $XDG_CONFIG_HOME/stylua/.stylua.toml $XDG_CONFIG_HOME/stylua/stylua.toml
 syntax
-	file: *.json *.toml
+	file: *.cff *.geojson *.ipynb *.json *.jsonld *.toml *.webmanifest *.yaml *.yml .ansible-lint .clang-format .clang-tidy .salt-lint .yamllint Cargo.lock Pipfile Pipfile.lock flake.lock pdm.lock poetry.lock uv.lock
 	content: any
 	detect: *.json *.toml
 taplo-format

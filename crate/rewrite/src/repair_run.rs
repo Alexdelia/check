@@ -166,6 +166,7 @@ impl<'run> RepairRun<'run> {
 						.cloned()
 						.collect(),
 					policy: task.policy.clone(),
+					state_map: task.state_map.clone(),
 				})
 				.collect();
 			let name_list: Vec<&str> = asked_list.iter().map(|task| task.policy.name()).collect();

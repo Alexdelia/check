@@ -7,7 +7,7 @@ use crate::locator::Location;
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) struct Violation {
 	column: Option<u32>,
-	line: u32,
+	line: Option<u32>,
 	message: String,
 }
 
@@ -18,19 +18,31 @@ impl Violation {
 	{
 		Self {
 			column: Some(location.column),
-			line: location.line,
+			line: Some(location.line),
 			message: message.into(),
 		}
 	}
 
 	pub(crate) fn finding(self, path: &Path, code: &str) -> Finding {
-		let finding = Finding::error(self.message)
-			.at(path)
-			.coded(code)
-			.line(self.line);
+		let named = Finding::error(self.message).at(path).coded(code);
+		let finding = match self.line {
+			Some(line) => named.line(line),
+			None => named,
+		};
 		match self.column {
 			Some(column) => finding.column(column),
 			None => finding,
+		}
+	}
+
+	pub(crate) fn on_file<M>(message: M) -> Self
+	where
+		M: Into<String>,
+	{
+		Self {
+			column: None,
+			line: None,
+			message: message.into(),
 		}
 	}
 
@@ -40,7 +52,7 @@ impl Violation {
 	{
 		Self {
 			column: None,
-			line,
+			line: Some(line),
 			message: message.into(),
 		}
 	}

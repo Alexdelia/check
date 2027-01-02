@@ -24,9 +24,16 @@ stage = "commit"
 
 [check.x]
 command = ["x"]
+file = ["a"]
 stage = "message"
-=> check.toml:3:9: stage 'message' is only for a check of the commit message
-  help: stages: commit, push, manual
+=> check.toml:3:1: key 'file' has no meaning on 'x', which judges the commit message
+  help: the file of the message is '{file}' or the last word, and it is judged at every commit
+
+[check.x]
+format = ["x"]
+stage = "message"
+=> check.toml:2:1: 'x' judges file by file, name the other files it reads
+  help: input = [] when it reads none, or its configuration: input = [".x.toml"]; not sure: input = ['**'], every file counts
 
 [check.x]
 command = ["x"]

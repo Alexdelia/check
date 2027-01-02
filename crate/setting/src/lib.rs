@@ -88,6 +88,9 @@ mod manifest;
 #[cfg(test)]
 mod marked_preset_test;
 mod merged;
+mod message_key;
+#[cfg(test)]
+mod message_key_test;
 mod name_pattern;
 mod named_path;
 #[cfg(test)]
@@ -239,7 +242,8 @@ pub use path_regex::PathRegex;
 pub use pattern_set::PatternSet;
 pub use preset::{
 	FILE_PLACEHOLDER, Preset, PresetFile, PresetInput, PresetJudge, PresetReach, PresetUnit,
-	ROOT_PLACEHOLDER, VARIANT_PLACEHOLDER, cargo_code, preset, preset_list, preset_name_list,
+	ROOT_PLACEHOLDER, Replacement, VARIANT_PLACEHOLDER, cargo_code, preset, preset_list,
+	preset_name_list,
 };
 pub use program_choice::ProgramChoice;
 pub use project::{HookSetting, Project};

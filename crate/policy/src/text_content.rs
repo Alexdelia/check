@@ -150,11 +150,12 @@ const SIGNATURE_LIST: &[&[u8]] = &[
 
 #[must_use]
 pub fn is_plain_text(content: &[u8]) -> bool {
-	!SIGNATURE_LIST
-		.iter()
-		.any(|signature| content.starts_with(signature))
-		&& !content.iter().any(|byte| is_never_text(*byte))
-		&& str::from_utf8(content).is_ok()
+	holds_line_text(content) && str::from_utf8(content).is_ok()
+}
+
+#[must_use]
+pub(crate) fn is_line_text(path: &Path, content: &[u8]) -> bool {
+	!has_binary_extension(path) && holds_line_text(content)
 }
 
 #[must_use]
@@ -168,6 +169,13 @@ fn has_binary_extension(path: &Path) -> bool {
 			.iter()
 			.any(|known| extension.eq_ignore_ascii_case(known))
 	})
+}
+
+fn holds_line_text(content: &[u8]) -> bool {
+	!SIGNATURE_LIST
+		.iter()
+		.any(|signature| content.starts_with(signature))
+		&& !content.iter().any(|byte| is_never_text(*byte))
 }
 
 const fn is_never_text(byte: u8) -> bool {

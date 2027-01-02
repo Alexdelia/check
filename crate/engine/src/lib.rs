@@ -3,6 +3,7 @@ mod admission;
 mod attempt;
 mod attempt_series;
 mod blind_copy;
+mod branch_guard;
 mod brief_helper;
 #[cfg(test)]
 mod brief_helper_test;
@@ -121,6 +122,7 @@ mod project_file_share;
 mod project_file_share_test;
 mod proof;
 mod push_run;
+mod push_variable;
 mod recorded;
 mod ref_name;
 #[cfg(test)]

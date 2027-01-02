@@ -6,12 +6,14 @@ const BEGIN: &[u8] = b"BEGIN ";
 const DASH_LIST: &[u8] = b"----";
 const KEY_NAME: &[u8] = b"PRIVATE KEY";
 const PGP_SUFFIX: &[u8] = b" BLOCK";
+const OPENVPN: &[u8] = b"-----BEGIN OpenVPN Static key V";
 const PUTTY: &[u8] = b"PuTTY-User-Key-File-";
 
 pub(crate) fn judge(content: &[u8]) -> Vec<Violation> {
 	let mut locator = Locator::new(content);
-	byte_position_list(content, b'P')
-		.filter_map(|offset| header_start(content, offset))
+	byte_position_list(content, b'V')
+		.filter_map(|offset| openvpn_start(content, offset))
+		.chain(byte_position_list(content, b'P').filter_map(|offset| header_start(content, offset)))
 		.map(|start| Violation::at(locator.locate(start), "private key"))
 		.collect()
 }
@@ -45,4 +47,11 @@ fn begin_start(before: &[u8]) -> Option<usize> {
 			.rposition(|byte| *byte != b'-')
 			.map_or(0, |last| last.saturating_add(1)),
 	)
+}
+
+fn openvpn_start(content: &[u8], offset: usize) -> Option<usize> {
+	content
+		.get(..offset.saturating_add(1))?
+		.strip_suffix(OPENVPN)
+		.map(<[u8]>::len)
 }

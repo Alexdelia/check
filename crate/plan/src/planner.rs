@@ -174,10 +174,11 @@ impl<'plan> Planner<'plan> {
 		let own_change_set = own_change_set(store, &work.anywhere, check, self.now)?;
 		let basis = Basis::new(
 			self.workspace,
+			check,
 			&environment,
 			own_change_set,
 			&self.stamp_table,
-		);
+		)?;
 		let state = self.surveyed_state(&survey, environment, &basis, store, work)?;
 		warning_list.extend(left_out_warning(check, &state, store, self.now)?);
 		Ok((state, basis, warning_list))
@@ -198,6 +199,7 @@ impl<'plan> Planner<'plan> {
 		let is_disk = self.survey.view.is_disk;
 		let known_outside = OutsideMemory::read(store, work.in_place)?;
 		let scope = CheckScope {
+			basis,
 			has_lost_outside: known_outside.is_gone(&outside, self.change.as_ref(), is_disk),
 			identity: &identity,
 			is_narrowed: self.option.is_narrowed(),
@@ -227,6 +229,7 @@ impl<'plan> Planner<'plan> {
 		}
 		ReadyDraft {
 			answer,
+			basis,
 			environment,
 			held_map,
 			identity: &identity,
@@ -247,13 +250,11 @@ impl<'plan> Planner<'plan> {
 		recorded: Option<&RecordedMemory>,
 		basis: &'unit Basis,
 	) -> io::Result<Vec<Unit<'unit>>> {
-		if let Some(path) = basis.message() {
+		if let Some(message) = basis.message() {
 			let unit_key = UnitKey::new(&scope.identity.key);
-			return message_unit(path, &unit_key).map(|unit| vec![unit]);
+			return message_unit(message, &unit_key).map(|unit| vec![unit]);
 		}
-		Ok(unit_list(scope, is_whole, || {
-			self.touches(scope, recorded, basis)
-		}))
+		unit_list(scope, is_whole, || self.touches(scope, recorded, basis))
 	}
 
 	fn touches(

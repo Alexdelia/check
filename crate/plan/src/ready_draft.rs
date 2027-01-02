@@ -4,13 +4,16 @@ use std::path::{Path, PathBuf};
 
 use environment::CheckEnvironment;
 use once::Key;
+use policy::FileState;
 use tree::ByteRule;
 use verdict::{RunRecord, Subject, VerdictStore};
 
 use crate::age_limit::age_limit;
 use crate::answer::Answer;
+use crate::basis::Basis;
 use crate::check_survey::CheckSurvey;
 use crate::entry_text::entry_text;
+use crate::file_state::state_map_of;
 use crate::identity::{HISTORY, Identity};
 use crate::outside_memory::OutsideMemory;
 use crate::path_text::path_text;
@@ -22,6 +25,7 @@ use crate::{PlannedUnit, ReadyCheck};
 #[derive(Debug)]
 pub(crate) struct ReadyDraft<'plan> {
 	pub answer: Answer<'plan>,
+	pub basis: &'plan Basis,
 	pub environment: CheckEnvironment,
 	pub held_map: BTreeMap<PathBuf, ByteRule>,
 	pub identity: &'plan Identity<'plan>,
@@ -156,6 +160,7 @@ impl ReadyDraft<'_> {
 		}
 		.reason();
 		let ignored_set = self.ignored_set();
+		let state_map = self.state_map()?;
 		let unkeyed = self.unkeyed();
 		Ok(ReadyCheck {
 			age_limit: age_limit(self.survey.check.cache),
@@ -182,9 +187,18 @@ impl ReadyDraft<'_> {
 				.union(&self.identity.draft.path_set)
 				.cloned()
 				.collect(),
+			state_map,
 			unkeyed,
 			work: self.work,
 		})
+	}
+
+	fn state_map(&self) -> io::Result<BTreeMap<PathBuf, FileState>> {
+		let run_list: Vec<PathBuf> = self.answer.run_list.iter().filter_map(file_path).collect();
+		let path_list = self
+			.failed_path_list()
+			.chain(run_list.iter().map(PathBuf::as_path));
+		state_map_of(self.survey, self.basis, path_list)
 	}
 
 	fn unkeyed(&self) -> Option<PathBuf> {
