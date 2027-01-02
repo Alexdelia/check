@@ -14,7 +14,6 @@ use tree::Stamp;
 use crate::file_system::{FileSystem, FileSystemLook, file_system_at};
 use crate::known_content::KnownContent;
 use crate::learned_content::{KnownMap, LearnedContent};
-use crate::listing::listing_hash;
 use crate::stamp_form::{read_form, written_form};
 use crate::survey::is_missing;
 use crate::witness::{Witness, is_folder};
@@ -252,7 +251,8 @@ fn is_listed_as_before(used: &UsedPath) -> bool {
 	used.access == Access::List
 		&& used
 			.first_listing
-			.is_some_and(|before| listing_hash(&used.path).is_ok_and(|now| now == before))
+			.as_ref()
+			.is_some_and(|before| before.is_still_in(&used.path))
 }
 
 fn is_still_a_folder(used: &UsedPath, now: &Metadata, is_link: bool) -> bool {

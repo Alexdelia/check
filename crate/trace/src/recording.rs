@@ -184,17 +184,12 @@ impl<'place> Recording<'place> {
 	fn is_left_out(&mut self, absolute: &Path, access: Access) -> bool {
 		let role = self.survey.role(absolute, access);
 		role == Role::Never
-			|| (matches!(role, Role::OwnWriteNever(_)) && self.is_own_state(absolute, access))
+			|| (matches!(role, Role::OwnWriteNever(_)) && self.is_own_state(absolute))
 	}
 
-	fn is_own_state(&mut self, absolute: &Path, access: Access) -> bool {
+	fn is_own_state(&mut self, absolute: &Path) -> bool {
 		let real = self.survey.entry(absolute).end;
-		let is_changed_listing = access == Access::List
-			&& self
-				.written_set
-				.iter()
-				.any(|written| written.parent() == Some(&real));
-		is_changed_listing || self.written_set.contains(&real)
+		self.written_set.contains(&real)
 	}
 
 	fn is_shared_with_a_written_file(&mut self, real: &Path, access: Access) -> bool {

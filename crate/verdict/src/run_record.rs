@@ -19,6 +19,15 @@ impl RunRecord {
 	pub fn changed_part(&self, earlier: &Self) -> Vec<String> {
 		changed(&self.part_map, &earlier.part_map)
 	}
+
+	#[must_use]
+	pub fn new_input(&self, earlier: &Self) -> Vec<String> {
+		self.input_map
+			.keys()
+			.filter(|name| !earlier.input_map.contains_key(*name))
+			.cloned()
+			.collect()
+	}
 }
 
 fn changed(now: &BTreeMap<String, String>, before: &BTreeMap<String, String>) -> Vec<String> {

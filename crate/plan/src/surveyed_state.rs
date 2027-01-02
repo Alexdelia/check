@@ -1,7 +1,9 @@
 use std::io;
+use std::path::PathBuf;
 
 use environment::CheckEnvironment;
 use setting::{CacheRule, Check};
+use trace::ChangedName;
 use verdict::{CheckMemory, JudgedChange, VerdictStore};
 
 use crate::age_limit::age_limit;
@@ -24,6 +26,8 @@ use crate::unit_key::UnitKey;
 use crate::unread_store::UnreadStore;
 use crate::work::Work;
 use crate::{Block, PlanState, Reason, SkipReason};
+
+const PYTHON_END: &str = "py";
 
 fn answer<'unit>(
 	planner: &Planner<'_>,
@@ -72,9 +76,26 @@ fn changed_input(
 	recorded: Option<&RecordedMemory>,
 	basis: &Basis,
 	answer: &Answer<'_>,
-) -> Option<Reason> {
-	let memory = recorded.filter(|_| !answer.run_list.is_empty() && !planner.option.force)?;
-	recorded_reason(memory, planner.workspace, basis.used_place())
+) -> (Option<Reason>, Vec<PathBuf>) {
+	let Some(memory) = recorded.filter(|_| !answer.run_list.is_empty()) else {
+		return (None, Vec::new());
+	};
+	let changed_list = memory.changed_name_list(planner.workspace, basis.used_place());
+	let reason = recorded_reason(&changed_list, planner.workspace, basis.used_place())
+		.filter(|_| !planner.option.force);
+	(reason, changed_source_list(&changed_list))
+}
+
+fn changed_source_list(changed_list: &[ChangedName]) -> Vec<PathBuf> {
+	changed_list
+		.iter()
+		.filter_map(|name| match name {
+			ChangedName::Path(path) => Some(path),
+			ChangedName::Address(_) | ChangedName::Program(_) | ChangedName::Repository => None,
+		})
+		.filter(|path| path.extension().is_some_and(|end| end == PYTHON_END))
+		.cloned()
+		.collect()
 }
 
 fn memory(
@@ -122,7 +143,7 @@ pub(crate) fn surveyed_state(
 	if let Some(block) = block(planner, &environment, &identity) {
 		return Ok(blocked_state(check, block, planner.workspace));
 	}
-	let validity = validity(planner, check, &environment, &unit_list);
+	let validity = validity(planner, &identity, &environment, &unit_list);
 	let known = recorded.as_ref().map(|memory| (memory, basis, &validity));
 	let mut answer = answer(planner, check, unit_list, &identity, known, store)
 		.map_err(|error| UnreadStore::error(planner.store, error))?;
@@ -130,10 +151,11 @@ pub(crate) fn surveyed_state(
 	if answer.is_empty() {
 		return Ok(PlanState::Skipped(SkipReason::NoFile));
 	}
-	let input = changed_input(planner, recorded.as_ref(), basis, &answer);
+	let (input, changed_source_list) = changed_input(planner, recorded.as_ref(), basis, &answer);
 	let whole_change = whole_change(planner, is_whole && !scope.is_narrowed);
 	ReadyDraft {
 		answer,
+		changed_source_list,
 		environment,
 		held_map,
 		identity: &identity,
@@ -189,14 +211,20 @@ fn touches(
 
 fn validity(
 	planner: &Planner<'_>,
-	check: &Check,
+	identity: &Identity<'_>,
 	environment: &CheckEnvironment,
 	unit_list: &[Unit<'_>],
 ) -> Validity {
+	let check = identity.check();
 	Validity {
 		limit: age_limit(check.cache),
 		now: planner.now,
-		promise: promise_text(check, environment, unit_list.first().map(|unit| &unit.key)),
+		promise: promise_text(
+			check,
+			environment,
+			&identity.draft.promised_map,
+			unit_list.first().map(|unit| &unit.key),
+		),
 	}
 }
 

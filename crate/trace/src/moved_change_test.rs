@@ -12,7 +12,7 @@ use tree::Stamp;
 
 use crate::file_system::FileSystem;
 use crate::test_support::{NAME_LIST, Sandbox, answer_list, change, look};
-use crate::{Access, StampTable, UsedPath, listing_hash};
+use crate::{Access, FirstListing, NameTable, StampTable, UsedPath};
 
 const MUCH_LATER: Duration = Duration::from_secs(4_000_000_000);
 const ABSENT: &str = "absent";
@@ -22,7 +22,10 @@ fn first_use(path: &Path, access: Access) -> UsedPath {
 	let stamp = |found: Option<Metadata>| found.map(|metadata| Stamp::of(&metadata));
 	UsedPath {
 		access,
-		first_listing: listing_hash(path).ok(),
+		first_listing: NameTable::of(path).ok().map(|table| FirstListing {
+			table,
+			..FirstListing::default()
+		}),
 		first_own: stamp(fs::symlink_metadata(path).ok()),
 		first_seen: stamp(fs::metadata(path).ok())
 			.or_else(|| stamp(fs::symlink_metadata(path).ok())),

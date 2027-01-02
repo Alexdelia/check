@@ -5,7 +5,7 @@ use std::time::{Duration, SystemTime};
 use tree::Stamp;
 
 use crate::test_support::Sandbox;
-use crate::{Access, Role, StampTable, Trace, used_list};
+use crate::{Access, NameTable, Role, StampTable, Trace, used_list};
 
 const MUCH_LATER: Duration = Duration::from_secs(4_000_000_000);
 
@@ -31,6 +31,7 @@ fn used_path_is_what_the_program_named_and_did_not_write() {
 			(named("target/a"), Access::Read),
 		]
 		.into(),
+		first_listing_map: [(named("made"), NameTable::of(&named("made")).unwrap())].into(),
 		first_own_map: [(named("link/a"), followed)].into(),
 		first_seen_map: [(named(".git/HEAD"), head), (named("link/a"), followed)].into(),
 		written_set: [named("made/a")].into(),
@@ -44,7 +45,12 @@ fn used_path_is_what_the_program_named_and_did_not_write() {
 	let path_list: Vec<PathBuf> = used().into_iter().map(|one| one.path).collect();
 	assert_eq!(
 		path_list,
-		[named(".git/HEAD"), named("link/a"), named("none")]
+		[
+			named(".git/HEAD"),
+			named("link/a"),
+			named("made"),
+			named("none")
+		]
 	);
 	assert_eq!(moved().len(), 0);
 	let young_list = used_by_a_run_of(SystemTime::UNIX_EPOCH);
@@ -55,4 +61,47 @@ fn used_path_is_what_the_program_named_and_did_not_write() {
 	sandbox.write("other/a", "1");
 	sandbox.link("other", "link");
 	assert_eq!(moved(), [named("link/a")]);
+}
+
+#[test]
+fn name_somebody_else_changed_in_a_folder_the_run_wrote_into_is_seen() {
+	let sandbox = Sandbox::new();
+	for name in ["made/b", "made/kept", "made/old"] {
+		sandbox.write(name, "1");
+	}
+	sandbox.link("made", "link");
+	let named = |name: &str| sandbox.path(name);
+	let later = SystemTime::UNIX_EPOCH.checked_add(MUCH_LATER).unwrap();
+	let is_moved = |listed: &str, written: &str| {
+		let trace = Trace {
+			access_map: [(named(listed), Access::List)].into(),
+			first_listing_map: [(named("made"), NameTable::of(&named("made")).unwrap())].into(),
+			written_set: ["new", "old"]
+				.map(|name| named(&format!("{written}/{name}")))
+				.into(),
+			..Trace::default()
+		};
+		sandbox.write("made/new", "1");
+		sandbox.remove("made/old");
+		let used = || sandbox.with_place(|place| used_list(&trace, later, place));
+		let moved = |list: &[_]| !StampTable::default().moved_list(list, 1).is_empty();
+		let by_itself = moved(&used());
+		sandbox.write("made/foreign", "1");
+		let with_a_new_name = moved(&used());
+		sandbox.remove("made/foreign");
+		sandbox.remove("made/b");
+		let without_a_name = moved(&used());
+		for name in ["made/b", "made/old"] {
+			sandbox.write(name, "1");
+		}
+		sandbox.remove("made/new");
+		[by_itself, with_a_new_name, without_a_name]
+	};
+	for (listed, written) in [("made", "made"), ("made", "link"), ("link", "made")] {
+		assert_eq!(
+			is_moved(listed, written),
+			[false, true, true],
+			"{listed} {written}"
+		);
+	}
 }

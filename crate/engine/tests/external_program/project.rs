@@ -193,6 +193,10 @@ impl Project {
 		self.outer = Some(Outer::new().unwrap());
 	}
 
+	pub(crate) fn trace_no_run(&mut self) {
+		self.outer = None;
+	}
+
 	pub(crate) fn uid(&self) -> u32 {
 		fs::metadata(self.folder.path()).unwrap().uid()
 	}

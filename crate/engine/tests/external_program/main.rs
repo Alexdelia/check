@@ -35,6 +35,8 @@ mod idle_source;
 #[cfg(test)]
 mod index_change;
 #[cfg(test)]
+mod installed_package;
+#[cfg(test)]
 mod interrupt;
 #[cfg(test)]
 mod judged_copy;
@@ -42,6 +44,8 @@ mod judged_copy;
 mod judged_folder;
 #[cfg(test)]
 mod kept_byte;
+#[cfg(test)]
+mod kept_promise;
 #[cfg(test)]
 mod kind;
 #[cfg(test)]
@@ -70,6 +74,8 @@ mod outside_file;
 mod own_command;
 #[cfg(test)]
 mod own_copy;
+#[cfg(test)]
+mod own_report;
 #[cfg(test)]
 mod own_touch;
 #[cfg(test)]

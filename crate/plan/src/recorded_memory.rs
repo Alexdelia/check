@@ -6,7 +6,7 @@ use std::time::Duration;
 use jiff::Timestamp;
 use once::{Key, KeyEncoder};
 use setting::Check;
-use trace::{ChangedName, Place, ProjectRoot, refuses};
+use trace::{ChangedName, Place, ProjectRoot, probe, refuses};
 use verdict::VerdictStore;
 use workspace::{View, Workspace};
 
@@ -18,7 +18,7 @@ use crate::used_place::UsedPlace;
 
 const DOMAIN: &str = "check recorded input";
 const FAILURE_DOMAIN: &str = "check recorded input of a failure";
-const FORMAT_VERSION: u32 = 4;
+const FORMAT_VERSION: u32 = 5;
 const KEPT: usize = 8;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -93,6 +93,15 @@ impl RecordedMemory {
 		store.store().push_record(key, &record.text()?, KEPT, now)
 	}
 
+	fn last_traced(&self) -> Option<Timestamp> {
+		self.failed_list
+			.iter()
+			.chain(&self.passed_list)
+			.filter(|record| matches!(record.known, Known::Trace(_)))
+			.map(|record| record.made)
+			.max()
+	}
+
 	fn newest(&self) -> Option<&StoredRecord> {
 		self.failed_list
 			.first()
@@ -156,12 +165,17 @@ impl RecordedMemory {
 	}
 
 	fn trust(&self, view: &View<'_>, used_place: &UsedPlace, validity: &Validity) -> Trust {
+		let last_traced = self.last_traced();
 		with_place(view, used_place, |place| {
 			let holds = |record_list: &[StoredRecord], limit: Option<Duration>| {
 				record_list.iter().any(|record| {
 					record.is_fresh(limit, validity.now)
 						&& match &record.known {
-							Known::Promise(text) => Some(text) == validity.promise.as_ref(),
+							Known::Promise(promise) => {
+								Some(&promise.text) == validity.promise.as_ref()
+									&& last_traced.is_none_or(|traced| traced < record.made)
+									&& (promise.was_traced || probe().is_err())
+							}
 							Known::Trace(recorded) => {
 								matches!(recorded.difference(place), Ok(None))
 							}
@@ -209,7 +223,7 @@ pub(crate) fn with_place<Output>(
 ) -> Output {
 	let tree = &view.listing.tree;
 	let root = ProjectRoot::new(view.place);
-	let repository = RepositoryState::new(view);
+	let repository = RepositoryState::new(view, used_place.stamp_table());
 	act(&Place {
 		fixed: &|path: &Path| used_place.is_fixed(path),
 		program: &|name| used_place.program_path().path(name),

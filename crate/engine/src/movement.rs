@@ -64,6 +64,14 @@ impl Movement {
 			return self;
 		}
 		let seen_set = inside_set(root, trace.access_map.keys().chain(&trace.written_set));
+		let own_set = inside_set(
+			root,
+			trace
+				.written_set
+				.iter()
+				.filter(|path| trace.access_map.get(*path) != Some(&Access::Read)),
+		);
+		let is_own = |path: &PathBuf| own_set.contains(path) && !self.listing.is_tracked(path);
 		let listed = trace
 			.access_map
 			.iter()
@@ -71,10 +79,11 @@ impl Movement {
 			.map(|(folder, _)| folder);
 		let listed_set = inside_set(root, listed);
 		let is_seen = |path: &PathBuf| {
-			seen_set.contains(path)
-				|| path
-					.parent()
-					.is_some_and(|folder| listed_set.contains(folder))
+			!is_own(path)
+				&& (seen_set.contains(path)
+					|| path
+						.parent()
+						.is_some_and(|folder| listed_set.contains(folder)))
 		};
 		let kept = |path_set: BTreeSet<PathBuf>| -> BTreeSet<PathBuf> {
 			path_set.into_iter().filter(is_seen).collect()

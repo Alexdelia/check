@@ -57,6 +57,24 @@ where
 	assert!(missing_list.is_empty(), "{what}: {missing_list:?}");
 }
 
+fn assert_told(sum: &Sum<'_>) {
+	assert_within(
+		"refused",
+		sum.whole.refused_set.iter().collect(),
+		&sum.sum(|trace| trace.refused_set.iter().collect()),
+	);
+	assert_within(
+		"started test",
+		sum.whole.test_call_list.iter().collect(),
+		&sum.sum(|trace| trace.test_call_list.iter().collect()),
+	);
+	assert_within(
+		"unseen",
+		sum.whole.unseen_list.iter().collect(),
+		&sum.sum(|trace| trace.unseen_list.iter().collect()),
+	);
+}
+
 pub(crate) fn assert_sum(whole: &Trace, part_list: &[Part], document_folder: &Path) {
 	let sum = Sum {
 		document_folder,
@@ -97,14 +115,5 @@ pub(crate) fn assert_sum(whole: &Trace, part_list: &[Part], document_folder: &Pa
 		|one| one.first_listing_map.keys().collect(),
 		&nothing,
 	);
-	assert_within(
-		"refused",
-		whole.refused_set.iter().collect(),
-		&sum.sum(|trace| trace.refused_set.iter().collect()),
-	);
-	assert_within(
-		"unseen",
-		whole.unseen_list.iter().collect(),
-		&sum.sum(|trace| trace.unseen_list.iter().collect()),
-	);
+	assert_told(&sum);
 }

@@ -28,6 +28,7 @@ plan.workspace = true
 proc = { workspace = true, features = ["report"] }
 rewrite.workspace = true
 rust.workspace = true
+rustix = { workspace = true, features = ["fs"] }
 serde.workspace = true
 serde_json.workspace = true
 setting.workspace = true

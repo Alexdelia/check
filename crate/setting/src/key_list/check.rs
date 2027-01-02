@@ -55,7 +55,7 @@ pub(super) const LIST: &[Key] = &[
 		"after",
 		EVERY_CHECK,
 		ValueKind::NameList,
-		"checks that end first",
+		"checks that end first. It orders only: a file an earlier check made and you deleted (or a fresh clone lacks) is not made again while that check is stored. Let the later command make it, or give the earlier one `cache = false`",
 	),
 	key(
 		"argument",
@@ -151,7 +151,7 @@ pub(super) const LIST: &[Key] = &[
 			"input",
 			TOOL,
 			ValueKind::Input,
-			"needed with `file` or `format`: the files the command reads beside its own, `[]` for none; with `marker`: those it reads. Without these keys what a command reads is traced by itself, and `input` names files that count too. `\"!log/\"` never counts, even when read, except the configuration of a preset and a file the command names, `\"!~/.cache/app/\"` the same below the home; alone: every other file counts, a preset keeps its own",
+			"needed with `file` or `format`: the files the command reads beside its own, `[]` for none; with `marker`: those it reads. Without these keys what a command reads is traced by itself, and `input` names files that count too. `\"!log/\"` never counts, even when read, except the configuration of a preset and, where nothing is traced, a file the command names, `\"!~/.cache/app/\"` the same below the home; alone: every other file counts, a preset keeps its own",
 		)
 	},
 	key(

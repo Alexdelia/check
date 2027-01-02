@@ -143,7 +143,7 @@ fn named_config<'word>(option: &'word str, next: &'word str) -> Option<&'word st
 	Some(if rest.is_empty() { next } else { rest })
 }
 
-fn named_config_list<'word>(argument_list: &[&'word str]) -> Vec<&'word str> {
+pub(crate) fn named_config_list<'word>(argument_list: &[&'word str]) -> Vec<&'word str> {
 	let next_iter = argument_list.iter().copied().skip(1).chain([""]);
 	argument_list
 		.iter()

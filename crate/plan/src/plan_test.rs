@@ -73,7 +73,7 @@ fn environment_of_the_caller_is_used() {
 #[test]
 fn file_named_by_a_passed_variable_counts() {
 	let mut bench = Bench::new(
-		"[check.a]\ncommand = [\"tool\"]\ninput = [\"*.txt\"]\npass_env = [\"SEEN_*\"]\n",
+		"[check.a]\ncommand = [\"tool\"]\nfile = [\"*.txt\"]\ninput = []\npass_env = [\"SEEN_*\"]\n",
 		&[("a.txt", ""), ("dx/x.cfg", "1")],
 	);
 	bench.disk.write("../bin/tool", "1");

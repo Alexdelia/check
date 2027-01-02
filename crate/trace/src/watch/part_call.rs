@@ -96,7 +96,7 @@ impl PartCall {
 					}
 				}
 				Finding::Listing(folder, found) => {
-					log.first_listed(folder.clone(), *found, self.line);
+					log.first_listed(folder.clone(), found.clone(), self.line);
 				}
 				Finding::Named(path, first) => log.first_used(path.clone(), *first, self.line),
 				Finding::Changed(_) | Finding::OtherView(_) => {
@@ -108,6 +108,7 @@ impl PartCall {
 					log.first_used(path.clone(), FirstUse::of_file(*stamp), self.line);
 				}
 				Finding::Socket { is_own, name } => log.name_socket(*is_own, name.clone()),
+				Finding::TestCall(call) => log.started_test(call.clone()),
 				Finding::Unseen(unseen) => log.unseen(unseen.clone()),
 				Finding::Adopter
 				| Finding::Document(_)

@@ -4,6 +4,12 @@ use crate::path_text::path_text;
 use crate::{PlannedUnit, Reason};
 
 const DEFINITION: &str = "definition";
+pub(crate) const GIT_STATE: Reason = Reason::Repository {
+	cause: None,
+	more: 0,
+};
+const ROOT: &str = ".";
+const SEPARATOR: char = '/';
 const RANKED_PREFIX_LIST: [&str; 2] = ["program ", "config "];
 
 #[derive(Clone, Copy, Debug)]
@@ -51,7 +57,7 @@ impl Why<'_> {
 			return Some(Reason::Expired);
 		}
 		if let Some(input) = self.input {
-			return Some(input.clone());
+			return Some(self.told_input(input, last));
 		}
 		let mut part_list = self.record.changed_part(last);
 		part_list.sort_by_key(|name| rank(name));
@@ -63,6 +69,36 @@ impl Why<'_> {
 		}
 		Some(self.changed_file(first, last))
 	}
+
+	fn told_input(&self, input: &Reason, last: &RunRecord) -> Reason {
+		if *input == GIT_STATE {
+			let changed_list = self.record.changed_input(last);
+			return Reason::Repository {
+				more: changed_list.len().saturating_sub(1),
+				cause: changed_list.into_iter().next(),
+			};
+		}
+		let Reason::Input { label, more } = input else {
+			return input.clone();
+		};
+		let in_the_folder = |name_list: Vec<String>| {
+			name_list
+				.into_iter()
+				.find(|path| is_directly_in(path, label))
+		};
+		let new = in_the_folder(self.record.new_input(last));
+		let gone = in_the_folder(last.new_input(self.record));
+		match (new, gone) {
+			(Some(path), _) => Reason::NewFile { more: *more, path },
+			(None, Some(path)) => Reason::Gone { more: *more, path },
+			(None, None) => input.clone(),
+		}
+	}
+}
+
+fn is_directly_in(path: &str, folder: &str) -> bool {
+	let parent = path.rsplit_once(SEPARATOR).map_or(ROOT, |(above, _)| above);
+	parent == folder
 }
 
 fn rank(name: &str) -> usize {

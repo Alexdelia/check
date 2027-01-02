@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use setting::LeftOut;
-use trace::{Access, ProjectRoot, Role, StampTable, is_repository_place};
+use trace::{
+	Access, ProjectRoot, Role, StampTable, is_repository_place, is_type_cache, type_cache_around,
+};
 use tree::{EntryKind, Git, Tree};
 use workspace::{OWN_TARGET_FOLDER, Workspace};
 
@@ -53,7 +55,7 @@ impl UsedPlace {
 				.chain(self.repository_list.iter().cloned())
 				.collect(),
 			stamp_table: Arc::clone(&self.stamp_table),
-			tool_state: self.tool_state.clone(),
+			tool_state: self.tool_state.looked_at_again(),
 			worktree: place.to_path_buf(),
 		}
 	}
@@ -195,7 +197,9 @@ impl UsedPlace {
 		if is_known_folder(&path) {
 			return Role::Tree { id: None, path };
 		}
-		if self.tool_state.is_known_by_name(&path) {
+		let is_in_a_type_cache = type_cache_around(absolute).is_some()
+			|| (path.is_relative() && is_type_cache(absolute));
+		if self.tool_state.is_known_by_name(&path) || is_in_a_type_cache {
 			return Role::Never;
 		}
 		if self.tool_state.is_known_by_writing(&path, tree) {

@@ -16,6 +16,11 @@ pub struct WorktreeListing {
 
 impl WorktreeListing {
 	#[must_use]
+	pub fn is_tracked(&self, path: &Path) -> bool {
+		self.tree.contains(path) && !self.untracked_set.contains(path)
+	}
+
+	#[must_use]
 	pub const fn new(tree: Tree, untracked_set: BTreeSet<PathBuf>) -> Self {
 		Self {
 			stamp_list: Vec::new(),

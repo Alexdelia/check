@@ -1,13 +1,17 @@
 use std::collections::BTreeSet;
 use std::io;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use capture::{LocalFuture, on_thread};
 use setting::{Kind, is_closed};
+use trace::Trace;
 
 use crate::check_job::CheckJob;
+use crate::execution::Execution;
 use crate::stale_bytecode::remove_stale_bytecode;
 use crate::stale_type_cache::empty_stale_type_cache;
+use crate::stale_use::removed_stale_use;
 use crate::workplace::Workplace;
 
 const SOURCE_END: &str = "py";
@@ -24,6 +28,7 @@ pub(crate) fn remove_stale<'call>(
 		.chain(check.folder_set.iter().map(|folder| root.join(folder)))
 		.collect();
 	let listing = job.listing();
+	let changed_list = job.ready.changed_source_list.clone();
 	Box::pin(async move {
 		if !can_start_python {
 			return Ok(());
@@ -35,6 +40,7 @@ pub(crate) fn remove_stale<'call>(
 				.iter()
 				.filter(|(path, _)| path.extension().is_some_and(|end| end == SOURCE_END))
 				.map(|(path, _)| root.join(path))
+				.chain(changed_list.iter().map(|path| root.join(path)))
 				.collect();
 			if source_list.is_empty() {
 				return;
@@ -45,5 +51,20 @@ pub(crate) fn remove_stale<'call>(
 			}
 		})
 		.await
+	})
+}
+
+pub(crate) fn removed_stale<'call>(
+	execution: &'call Execution<'call>,
+	trace: &Arc<Trace>,
+) -> LocalFuture<'call, io::Result<BTreeSet<PathBuf>>> {
+	let known = Arc::clone(trace);
+	let root = &execution.admission.place.root;
+	Box::pin(async move {
+		let stale_set = on_thread(move || removed_stale_use(&known)).await?;
+		Ok(stale_set
+			.iter()
+			.map(|path| path.strip_prefix(root).unwrap_or(path).to_path_buf())
+			.collect())
 	})
 }

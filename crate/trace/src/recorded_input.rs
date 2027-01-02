@@ -38,7 +38,18 @@ impl RecordedInput {
 
 	pub fn changed_name_list(&self, place: &Place<'_>) -> io::Result<Vec<ChangedName>> {
 		self.changed_list_of(place, &|_| true, usize::MAX)
-			.map(|name_list| name_list.into_iter().map(ChangedName::from).collect())
+			.map(|name_list| {
+				name_list
+					.into_iter()
+					.map(|name| {
+						if self.is_repository_state(&name) {
+							ChangedName::Repository
+						} else {
+							ChangedName::from(name)
+						}
+					})
+					.collect()
+			})
 	}
 
 	pub fn difference(&self, place: &Place<'_>) -> io::Result<Option<PathBuf>> {
@@ -59,6 +70,14 @@ impl RecordedInput {
 			.input_map
 			.iter()
 			.chain(&self.environment.input_map)
+	}
+
+	fn is_repository_state(&self, name: &UsedName) -> bool {
+		[&self.tree, &self.environment].iter().any(|part| {
+			part.input_map
+				.get(name)
+				.is_some_and(|known| matches!(known.state, State::Repository(_)))
+		})
 	}
 
 	pub fn new(trace: &Trace, place: &Place<'_>) -> io::Result<Self> {

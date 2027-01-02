@@ -7,8 +7,6 @@ use std::path::Path;
 use once::ContentHash;
 use serde::{Deserialize, Serialize};
 
-use crate::is_tool_state;
-
 const NAME_END: u8 = 0;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -40,7 +38,7 @@ fn is_special(file_type: FileType) -> bool {
 		|| file_type.is_socket()
 }
 
-fn kind(file_type: FileType) -> u8 {
+pub(crate) fn kind(file_type: FileType) -> u8 {
 	if file_type.is_dir() {
 		b'd'
 	} else if file_type.is_symlink() {
@@ -75,15 +73,4 @@ where
 		known: hash(known_list),
 		whole: hash(whole_list),
 	})
-}
-
-pub fn listing_hash(folder: &Path) -> io::Result<ContentHash> {
-	listing(folder, |name| {
-		if is_tool_state(name.as_os_str()) {
-			NameRole::Never
-		} else {
-			NameRole::Other
-		}
-	})
-	.map(|name_list| name_list.whole)
 }

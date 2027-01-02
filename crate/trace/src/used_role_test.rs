@@ -115,7 +115,16 @@ fn state_of_a_tool_counts_only_when_it_was_only_read() {
 	sandbox.write("cache/state", "1");
 	let input_list = [("cache", Access::List), ("cache/state", Access::Read)];
 	let recorded = sandbox.record_with_output(&input_list, &["cache/state"]);
-	assert_eq!(sandbox.stored_list(&recorded), []);
+	assert_eq!(
+		sandbox.stored_list(&recorded),
+		[("cache".to_owned(), Access::List)]
+	);
+	sandbox.write("cache/state", "2");
+	assert_eq!(sandbox.difference(&recorded), None);
+	sandbox.write("cache/foreign", "");
+	assert_eq!(sandbox.difference(&recorded).as_deref(), Some("cache"));
+	sandbox.remove("cache/foreign");
+	sandbox.write("cache/state", "1");
 
 	let only_read = sandbox.record(&input_list);
 	assert_eq!(sandbox.difference(&only_read), None);

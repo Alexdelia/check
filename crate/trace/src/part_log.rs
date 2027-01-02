@@ -1,14 +1,14 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use once::ContentHash;
-
 use crate::action::{Action, ActionKind};
 use crate::byte_path::path_buf;
 use crate::first_use::FirstUse;
+use crate::name_table::NameTable;
 use crate::never_input::is_never_input;
 use crate::part::LookCount;
 use crate::run_log::RunLog;
+use crate::test_call::TestCall;
 use crate::trace_text::Trace;
 use crate::unseen::Unseen;
 
@@ -58,7 +58,7 @@ impl PartLog {
 		}
 	}
 
-	pub(crate) fn first_listed(&mut self, folder: Vec<u8>, found: ContentHash, line: u64) {
+	pub(crate) fn first_listed(&mut self, folder: Vec<u8>, found: NameTable, line: u64) {
 		self.run_log.first_listed(folder, found, line);
 	}
 
@@ -107,6 +107,10 @@ impl PartLog {
 
 	pub(crate) const fn run_log(&self) -> &RunLog {
 		&self.run_log
+	}
+
+	pub(crate) fn started_test(&mut self, call: TestCall) {
+		self.run_log.started_test(call);
 	}
 
 	pub(crate) fn unseen(&mut self, unseen: Unseen) {

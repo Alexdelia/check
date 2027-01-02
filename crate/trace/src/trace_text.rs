@@ -3,11 +3,10 @@ use std::io::{self, BufRead, ErrorKind};
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
-use once::ContentHash;
 use tree::Stamp;
 
 use crate::recorder::Recorder;
-use crate::{Access, Refused, Unseen};
+use crate::{Access, NameTable, Refused, TestCall, Unseen};
 
 const LONGEST_NAME: usize = 200;
 
@@ -15,12 +14,13 @@ const LONGEST_NAME: usize = 200;
 pub struct Trace {
 	pub access_map: BTreeMap<PathBuf, Access>,
 	pub created_set: BTreeSet<PathBuf>,
-	pub first_listing_map: BTreeMap<PathBuf, ContentHash>,
+	pub first_listing_map: BTreeMap<PathBuf, NameTable>,
 	pub first_own_map: BTreeMap<PathBuf, Stamp>,
 	pub first_seen_map: BTreeMap<PathBuf, Stamp>,
 	pub modified_set: BTreeSet<PathBuf>,
 	pub refused_set: BTreeSet<Refused>,
 	pub replaced_set: BTreeSet<PathBuf>,
+	pub test_call_list: Vec<TestCall>,
 	pub unseen_list: Vec<Unseen>,
 	pub written_set: BTreeSet<PathBuf>,
 }

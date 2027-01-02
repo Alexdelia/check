@@ -1,4 +1,4 @@
-use trace::{Access, Trace};
+use trace::{Access, TestCall, Trace};
 
 use crate::project::Project;
 
@@ -60,4 +60,18 @@ fn loader_of_a_program_the_run_made_is_read() {
 	let trace = project.trace(&["-c", script]);
 	let access = trace.access_map.get(&project.path("loader"));
 	assert_eq!(access, Some(&Access::Read));
+}
+
+#[test]
+fn words_of_a_started_test_runner_are_told() {
+	let project = Project::with_supervisor();
+	let script = "printf '#!%s\\n' \"$BASH\" >pytest; chmod +x pytest; PYTEST_ADDOPTS='-q --sw' ./pytest --lf 'a b'; cp pytest other; ./other --lf; rm pytest other";
+	let trace = project.trace(&["-c", script]);
+	assert_eq!(
+		trace.test_call_list,
+		[TestCall {
+			added_option: Some("-q --sw".to_owned()),
+			word_list: ["./pytest", "--lf", "a b"].map(str::to_owned).to_vec(),
+		}]
+	);
 }

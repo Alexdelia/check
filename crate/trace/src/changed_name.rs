@@ -8,6 +8,7 @@ pub enum ChangedName {
 	Address(OsString),
 	Path(PathBuf),
 	Program(OsString),
+	Repository,
 }
 
 impl From<UsedName> for ChangedName {

@@ -49,7 +49,7 @@ fn assert_stored(setting: &str, change: Change) {
 
 #[test]
 fn each_part_of_a_project_key_runs_it_again() {
-	let case_list: [(Change, &str); 13] = [
+	let case_list: [(Change, &str); 11] = [
 		(
 			|bench| part(bench, "program tool", "2"),
 			"program tool changed",
@@ -60,14 +60,6 @@ fn each_part_of_a_project_key_runs_it_again() {
 		),
 		(|bench| part(bench, "path", "2"), "path changed"),
 		(|bench| part(bench, "home .x", "2"), "home .x changed"),
-		(
-			|bench| bench.disk.write("dx/a.toml", "2"),
-			"file dx/a.toml changed",
-		),
-		(
-			|bench| bench.disk.write("dx/b.toml", "2"),
-			"file dx/b.toml changed",
-		),
 		(
 			|bench| bench.disk.write("a.txt", "2"),
 			"input a.txt changed",
@@ -96,6 +88,17 @@ fn each_part_of_a_project_key_runs_it_again() {
 		|bench| bench.setting(&PROJECT.replace("\"tool\", ", "\"tool\", \"-v\", ")),
 		"a run project: definition changed",
 	);
+	for name in ["dx/a.toml", "dx/b.toml"] {
+		let mut bench = settled(PROJECT);
+		let text = |known: &Bench| ready(&known.plan(), "a").promise.clone();
+		part(&mut bench, "program tool", "1");
+		bench.environment.unseen_text = Some("unseen".to_owned());
+		let before = text(&bench);
+		let outcome = bench.outcome();
+		bench.disk.write(name, "2");
+		assert_eq!(bench.outcome(), outcome, "{name}");
+		assert_ne!(text(&bench), before, "{name}");
+	}
 }
 
 #[test]

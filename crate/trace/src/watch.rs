@@ -107,6 +107,7 @@ mod tally;
 #[cfg(test)]
 mod tally_test;
 mod target;
+mod test_start;
 mod thing;
 mod thread_status;
 mod understanding;

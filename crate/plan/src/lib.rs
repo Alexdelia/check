@@ -25,6 +25,7 @@ mod idle_choice;
 mod idle_glob;
 #[cfg(test)]
 mod idle_glob_test;
+mod installed_folder;
 #[cfg(test)]
 mod key_list_test;
 #[cfg(test)]
@@ -87,6 +88,8 @@ mod recorded_memory;
 #[cfg(test)]
 mod recorded_outside_test;
 mod recorded_reason;
+#[cfg(test)]
+mod recorded_reason_test;
 mod recorded_run;
 #[cfg(test)]
 mod recorded_test;
@@ -124,6 +127,8 @@ mod test_support;
 mod tool;
 mod tool_state;
 mod traced_choice;
+#[cfg(test)]
+mod traced_choice_test;
 mod unit;
 mod unit_folder;
 #[cfg(test)]

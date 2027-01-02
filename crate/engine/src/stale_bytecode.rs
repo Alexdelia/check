@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use crate::write_time::change_time;
 
-const BYTECODE_FOLDER: &str = "__pycache__";
+pub(crate) const BYTECODE_FOLDER: &str = "__pycache__";
 const DOT: u8 = b'.';
 const SURE_AFTER: Duration = Duration::from_secs(1);
 
@@ -40,7 +40,7 @@ fn is_stale(source: &Path, bytecode: &Path) -> bool {
 	made < changed.saturating_add(SURE_AFTER)
 }
 
-fn source_of(name: &OsStr) -> Option<&OsStr> {
+pub(crate) fn source_of(name: &OsStr) -> Option<&OsStr> {
 	let byte_list = name.as_bytes();
 	let end = byte_list.iter().position(|byte| *byte == DOT)?;
 	byte_list.get(..end).map(OsStr::from_bytes)

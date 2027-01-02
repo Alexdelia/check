@@ -71,6 +71,20 @@ fn command_is_recorded_and_its_input_only_adds() {
 }
 
 #[test]
+fn file_the_command_names_and_input_takes_away_counts_only_without_a_trace() {
+	for (more, body, wanted) in [
+		("input = [\"!b\"]\n", "read -r _ <b", 1),
+		("file = [\"a.json\"]\ninput = [\"!b\"]\n", "", 2),
+	] {
+		let setting = format!("[check.a]\ncommand = [\"tool\", \"b\"]\n{more}");
+		let project = project(&setting, body);
+		assert_eq!(run_count(&project), 1, "{more}");
+		project.write("b", "2\n");
+		assert_eq!(run_count(&project), wanted, "{more}");
+	}
+}
+
+#[test]
 fn reason_names_what_changed_since_the_newest_run() {
 	let project = project(SETTING, "read -r _ <a.json; read -r _ <b");
 	for name in ["a.json", "b"] {
@@ -154,6 +168,24 @@ fn command_that_chooses_by_its_last_run_is_never_stored() {
 				"{setting}"
 			);
 			assert_eq!(project.line_count("tool.log"), turn, "{setting}");
+		}
+	}
+}
+
+#[test]
+fn choice_made_inside_a_script_is_never_stored() {
+	for script in ["pytest --lf", "PYTEST_ADDOPTS=--lf pytest"] {
+		let project = project(SETTING, script);
+		project.tool("pytest", "");
+		for turn in 1..=2 {
+			assert_eq!(
+				project.shown(&FULL),
+				format!(
+					"warning: a: --lf chooses by the last run: result not stored\nhelp: without --lf the result is stored\n{GREEN}"
+				),
+				"{script}"
+			);
+			assert_eq!(project.line_count("tool.log"), turn, "{script}");
 		}
 	}
 }

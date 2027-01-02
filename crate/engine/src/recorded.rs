@@ -43,11 +43,14 @@ impl OwnTrace {
 pub(crate) fn keep_promise<'call>(
 	job: &'call CheckJob<'call>,
 	outcome: RecordedOutcome,
+	was_traced: bool,
 ) -> LocalFuture<'call, io::Result<bool>> {
 	let store = job.run.opened.store.clone();
 	let planned = Arc::clone(job.planned);
 	let now = job.run.session.clock().now();
-	Box::pin(async move { on_thread(move || planned.keep_promise(&store, outcome, now)).await? })
+	Box::pin(async move {
+		on_thread(move || planned.keep_promise(&store, outcome, now, was_traced)).await?
+	})
 }
 
 pub(crate) fn keep_recorded<'call>(

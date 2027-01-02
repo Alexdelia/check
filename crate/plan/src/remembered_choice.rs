@@ -17,7 +17,14 @@ pub(crate) const CONFIG_LIST: [&str; 7] = [
 ];
 const CONTINUED_LIST: [char; 4] = ['"', '\'', '-', ']'];
 pub(crate) const PYTEST_LIST: [&str; 2] = ["py.test", "pytest"];
-const PYTEST_OPTION_LIST: [&str; 4] = ["--last-failed", "--lf", "--stepwise", "--sw"];
+const PYTEST_OPTION_LIST: [&str; 6] = [
+	"--last-failed",
+	"--lf",
+	"--stepwise",
+	"--stepwise-skip",
+	"--sw",
+	"--sw-skip",
+];
 const QUOTE_LIST: [char; 6] = ['"', '\'', ',', '[', ']', '='];
 
 pub fn remembered_choice<ConfigList>(

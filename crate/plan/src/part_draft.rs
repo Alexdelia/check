@@ -20,6 +20,7 @@ pub(crate) struct PartDraft {
 	pub outward: OutwardInput,
 	pub part_map: BTreeMap<String, String>,
 	pub path_set: BTreeSet<PathBuf>,
+	pub promised_map: BTreeMap<String, String>,
 	pub reads_history: bool,
 	pub unkeyed: Option<PathBuf>,
 }
@@ -52,6 +53,12 @@ impl PartDraft {
 			encoder.push_text(text);
 		}
 		encoder.key()
+	}
+
+	pub(crate) fn leave_to_the_trace(&mut self, name: &str) {
+		if let Some(text) = self.part_map.remove(name) {
+			drop(self.promised_map.insert(name.to_owned(), text));
+		}
 	}
 
 	pub(crate) fn leave_unkeyed(&mut self, path: Option<PathBuf>) {

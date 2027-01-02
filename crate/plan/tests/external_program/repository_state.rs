@@ -193,3 +193,63 @@ fn staged_state_counts_with_the_state_of_the_repository() {
 	sandbox.git(&["add", "b.txt"]);
 	assert_ne!(sandbox.outcome(), PASSED);
 }
+
+fn is_stale_after(root: &str, name: &str, change_list: &[&[&str]]) -> bool {
+	let mut sandbox = Sandbox::new_below(root, SETTING, &[("a.txt", "a")]);
+	sandbox.option.full = true;
+	sandbox.git(&["branch", "index"]);
+	sandbox.git(&["branch", "a/objects/b"]);
+	sandbox.git(&["config", "my.key", "0"]);
+	sandbox.git(&["commit", "--quiet", "--allow-empty", "--message", "second"]);
+	let path = sandbox.root.join(".git").join(name);
+	let access = if path.is_dir() {
+		Access::List
+	} else {
+		Access::Read
+	};
+	assert_eq!(keep(&sandbox, path, access), RecordEnd::Kept, "{name}");
+	assert_eq!(sandbox.outcome(), PASSED, "{name}");
+	for change in change_list {
+		sandbox.git(change);
+	}
+	sandbox.outcome() != PASSED
+}
+
+#[test]
+fn each_name_of_the_repository_counts_wherever_the_project_lies() {
+	for root in ["work", "objects/work"] {
+		for (name, change) in [
+			("config", ["config", "my.key", "1"].as_slice()),
+			("refs/heads/a/objects/b", &["branch", "-f", "a/objects/b"]),
+			("refs/heads/index", &["branch", "-f", "index"]),
+			("refs/tags", &["tag", "v1"]),
+		] {
+			assert!(is_stale_after(root, name, &[change]), "{root} {name}");
+		}
+		assert!(!is_stale_after(root, "objects", &[&["status"]]), "{root}");
+	}
+}
+
+#[test]
+fn flag_of_an_index_entry_counts() {
+	for flag in ["--assume-unchanged", "--skip-worktree"] {
+		assert!(
+			is_stale_after("work", "index", &[&["update-index", flag, "a.txt"]]),
+			"{flag}"
+		);
+	}
+	assert!(!is_stale_after("work", "index", &[&["status"]]));
+}
+
+#[test]
+fn index_of_another_repository_counts_by_its_content() {
+	let mut sandbox = Sandbox::new(SETTING, &[("a.txt", "a")]);
+	sandbox.option.full = true;
+	let other = sandbox.root.join(".git/modules/sub/index");
+	fs::create_dir_all(other.parent().unwrap()).unwrap();
+	fs::write(&other, "1").unwrap();
+	assert_eq!(keep(&sandbox, other.clone(), Access::Read), RecordEnd::Kept);
+	assert_eq!(sandbox.outcome(), PASSED);
+	fs::write(&other, "2").unwrap();
+	assert_ne!(sandbox.outcome(), PASSED);
+}

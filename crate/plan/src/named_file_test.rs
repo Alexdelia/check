@@ -166,8 +166,8 @@ fn linked_folder_brings_the_check_in_scope() {
 #[test]
 fn unreadable_file_beside_the_project_is_no_error() {
 	let bench = Bench::new(
-		"[check.a]\ncommand = [\"x\", \"../beside\"]\n",
-		&[("../beside", "1")],
+		"[check.a]\ncommand = [\"x\", \"../beside\"]\nfile = [\"*.txt\"]\ninput = []\n",
+		&[("../beside", "1"), ("a.txt", "a")],
 	);
 	bench.disk.mode("../beside", 0o000);
 	bench.pass();

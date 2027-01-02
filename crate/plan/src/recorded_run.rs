@@ -105,7 +105,12 @@ impl RecordedRun<'_> {
 		}
 		with_place(self.view, used_place, |place| {
 			if let Some(path) = changed_input(self.trace, place) {
-				return Err(RecordEnd::OwnChange(self.named(&path)));
+				let named = self.named(&path);
+				return Err(RecordEnd::OwnChange(if path.is_dir() {
+					named.join("")
+				} else {
+					named
+				}));
 			}
 			let whole = self
 				.counts_whole_tree

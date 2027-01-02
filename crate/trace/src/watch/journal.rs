@@ -39,6 +39,7 @@ impl Page {
 					.first_used(path, FirstUse::of_file(stamp), line);
 			}
 			Finding::Socket { is_own, name } => self.run_log.name_socket(is_own, name),
+			Finding::TestCall(call) => self.run_log.started_test(call),
 			Finding::Unseen(unseen) => self.run_log.unseen(unseen),
 			Finding::Adopter
 			| Finding::Changed(_)
