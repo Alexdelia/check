@@ -52,7 +52,7 @@ fn refusal(component: &OsStr) -> Option<String> {
 	let shown = name.escape_debug();
 	if let Some(letter) = name
 		.chars()
-		.find(|letter| letter.is_ascii_control() || REFUSED_LETTER_LIST.contains(letter))
+		.find(|letter| *letter < ' ' || REFUSED_LETTER_LIST.contains(letter))
 	{
 		let refused = letter.escape_debug();
 		return Some(format!(

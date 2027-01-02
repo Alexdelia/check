@@ -131,7 +131,7 @@ input = ["treefmt.toml"]
 | `shell` | where the programs come from |
 | `timeout` | time limit of each check, default `"9m"` |
 | `hook.fix` | the commit hook repairs formatting and stages it, default `true` |
-| `hook.protect` | branches the commit hook refuses a commit on |
+| `hook.protect` | branches the commit hook refuses a commit on: names, or patterns as in `file` |
 
 | key of a check | meaning |
 |---|---|
@@ -188,7 +188,7 @@ input = ["treefmt.toml"]
 | `region` | `coverage` | regions that must be covered, in percent, default 100 |
 | `scope` | `commit-message` | scopes the convention knows, default every scope |
 | `shebang` | `executable` | a file that starts with `#!` must be executable too, default `false` |
-| `type` | `commit-message` | types the convention knows, default `build chore ci docs feat fix perf refactor revert style test` |
+| `type` | `commit-message` | types the convention knows, default `build chore ci docs feat fix perf refactor revert style test`; `Feat` is `feat` |
 
 ```toml
 [check.spelling]
@@ -232,11 +232,11 @@ They need no program. `yes`: `--fix` and the commit hook repair it.
 | `no-node` | a Node.js file | |
 | `pattern` | `pattern` matches | |
 | `private-key` | a private key | |
-| `sorted` | the lines of the files in `file` are not sorted; a block of a `requirements.txt` moves whole, with its `--hash` lines and comments | yes |
-| `syntax` | JSON, TOML or YAML does not parse, or holds a key twice. YAML: several documents and tags of your own pass | |
+| `sorted` | the lines of the files in `file` are not sorted. A comment moves with the line below it, one at the top of a file stays there; a block of a `requirements.txt` moves whole, with its `--hash` lines and comments | yes |
+| `syntax` | JSON, TOML or YAML does not parse, or holds a key twice. YAML: several documents and tags of your own pass, `1` and `0x1` are 1 key, keys that are lists or maps are not compared | |
 | `trailing-space` | spaces at the end of a line | yes |
 
-A lone carriage return is no line end for `line-ending`. `eol=crlf` in `.gitattributes` only says how to repair: git itself stores such a file with `\n`.
+A lone carriage return is no line end for `line-ending`. `eol=crlf` in `.gitattributes` only says how to repair: git itself stores such a file with `\n`. Where git converts line ends (`text`, `eol`, `core.autocrlf`), the worktree is judged by what is on the disk, a commit by what git stores. `executable` with `core.fileMode = false` takes the mode from git, as git does.
 
 ### Commit message
 
@@ -253,9 +253,9 @@ command = ["gitlint", "--msg-filename", "{file}"]
 stage = "message"
 ```
 
-- the `commit-msg` hook runs both; a command gets the file git gave the hook and runs every time
+- the `commit-msg` hook runs both; a command gets the file git gave the hook and runs once at every commit. It may write the message (a ticket, a `Change-Id`): the commands run one after the other, then `commit-message` judges what they left
 - judged is the message git will keep: comment lines and what stands below the scissors line are left out, as `commit.cleanup`, `core.commentChar` and the editor make git do. `git commit --cleanup=..` is not seen: no hook is told
-- merges, reverts, `fixup!`, `squash!` and `amend!` pass `convention`, `type` and `scope`; the other rules hold for them too
+- a message git or GitHub writes passes every rule: `Merge branch '..`, `Merge pull request #..`, `Revert "..`, `Reapply "..`, `fixup! `, `squash! `, `amend! `. `Merge conflicts` written by hand is judged
 
 A check with `enable = false` stays in `check list` and counts as `SKIP`; `--skip` takes its name, `check <name>` refuses it.
 
@@ -389,10 +389,11 @@ A Rust workspace of 22 test binaries, 27 checks with clippy and 100% coverage, 8
 ## Hooks
 
 - `pre-commit` judges the index, repairs formatting and stages it again (`[hook] fix = false` to refuse)
-- `[hook] protect = ["main"]`: `pre-commit` refuses a commit on that branch, also the first one of a repository and the one that ends a stopped merge. Without a branch (a rebase, a detached HEAD) and in a check by hand it says nothing; `git commit --no-verify` goes past it
+- `[hook] protect = ["main", "release/*"]`: `pre-commit` refuses a commit on these branches, also the first one of a repository and the one that ends a stopped merge. It guards commits made by hand: `git merge` that commits by itself, `git cherry-pick`, `git revert`, a rebase, a detached HEAD and `git commit --no-verify` go past it. What holds for all of them is a check at `stage = "push"` that reads `PRE_COMMIT_REMOTE_BRANCH`, or a rule of the server
 - `commit-msg` judges the message with the settings of the index
 - `pre-push` judges the last commit of each pushed branch; normally everything is stored already
-- a check that names them in `pass_env` gets the variables of pre-commit, each pushed branch is then judged alone: `PRE_COMMIT_REMOTE_NAME`, `PRE_COMMIT_REMOTE_BRANCH`, `PRE_COMMIT_LOCAL_BRANCH`, `PRE_COMMIT_TO_REF`, `PRE_COMMIT_FROM_REF` in `pre-push` (the last one is all zeros for a new branch), `PRE_COMMIT_COMMIT_MSG_FILENAME` in `commit-msg`. Elsewhere they are not set, and a warning says so
+- a check that names them in `pass_env` gets the variables of pre-commit with the same values: `PRE_COMMIT_REMOTE_NAME`, `PRE_COMMIT_REMOTE_URL`, `PRE_COMMIT_REMOTE_BRANCH`, `PRE_COMMIT_LOCAL_BRANCH`, `PRE_COMMIT_FROM_REF`, `PRE_COMMIT_TO_REF` in `pre-push`, `PRE_COMMIT_COMMIT_MSG_FILENAME` in `commit-msg`. Elsewhere they are not set, and a warning says so
+- a check that gets one of `pre-push` judges each pushed branch alone, also when no file differs. `PRE_COMMIT_FROM_REF` is the commit the remote has, for a new branch the parent of its first new commit; it and `PRE_COMMIT_TO_REF` are not set when everything up to the first commit is new
 - a hook that was there before is kept and runs first; files of prek, pre-commit and lefthook are replaced
 - they start `check` from the `PATH`, else from the place it was installed from (`~/.cargo/bin/check`, `~/.nix-profile/bin/check`), so an update or a garbage collection of nix does not stop them
 - a dev shell can install them: [Nix](#nix)

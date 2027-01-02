@@ -18,6 +18,7 @@ fn every_part_of_a_state_changes_its_digest() {
 	let state_list = [
 		changed(|state| state.ending = Some(LineEnding::Newline)),
 		changed(|state| state.ending = Some(LineEnding::CarriageReturnNewline)),
+		changed(|state| state.disk_content = Some("a".to_owned())),
 		changed(|state| state.is_executable = true),
 		changed(|state| state.lost_target = Some(PathBuf::from("a"))),
 		changed(|state| state.twin = Some(PathBuf::from("a"))),

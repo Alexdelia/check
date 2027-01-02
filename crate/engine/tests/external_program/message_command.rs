@@ -49,3 +49,41 @@ fn a_command_of_the_project_judges_every_message() {
 	);
 	assert_eq!(project.code(&["run"]), 0_i32);
 }
+
+#[test]
+fn a_command_may_write_the_message_and_runs_once() {
+	let project = Project::new(
+		"
+preset = [\"commit-message\"]
+
+[check.sign]
+command = [\"sign\", \"b\"]
+stage = \"message\"
+
+[check.ticket]
+command = [\"sign\", \"a\"]
+stage = \"message\"
+
+[check.commit-message]
+limit = 10
+",
+	);
+	project.tool(
+		"sign",
+		"echo \"$1\" >>\"$top/word.log\"\nsleep 0.05\nsed --in-place \"1s/\\$/ $1/\" \"$2\"",
+	);
+	let message = project.path("message");
+	let path = message.to_str().unwrap();
+	fs::write(&message, "x\n").unwrap();
+	assert_eq!(project.code(&["hook", "commit-msg", path]), 0_i32);
+	assert_eq!(fs::read_to_string(&message).unwrap(), "x b a\n");
+	assert_eq!(project.line_count("word.log"), 2);
+
+	fs::write(&message, "x 345678\n").unwrap();
+	let shown = project.shown(&["hook", "commit-msg", path]);
+	assert!(
+		shown.contains("subject of 12 characters, limit 10"),
+		"{shown}"
+	);
+	assert!(shown.contains("exit Some(1)"), "{shown}");
+}

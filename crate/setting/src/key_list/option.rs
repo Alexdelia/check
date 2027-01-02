@@ -121,7 +121,7 @@ pub(super) const LIST: &[Key] = &[
 		"type",
 		&["commit-message"],
 		ValueKind::FilledTextList,
-		"types the convention knows, default `build chore ci docs feat fix perf refactor revert style test`",
+		"types the convention knows, default `build chore ci docs feat fix perf refactor revert style test`; `Feat` is `feat`",
 	),
 ];
 

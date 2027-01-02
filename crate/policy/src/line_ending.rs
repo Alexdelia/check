@@ -17,10 +17,10 @@ pub enum LineEnding {
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) enum GivenEnding {
+	Attribute(LineEnding),
+	Key(LineEnding),
 	#[default]
 	None,
-	Only(LineEnding),
-	Preferred(LineEnding),
 }
 
 #[derive(Debug)]
@@ -33,12 +33,18 @@ struct Census {
 impl GivenEnding {
 	pub(crate) const fn of(key: Option<LineEnding>, state: &FileState) -> Self {
 		match (state.ending, key) {
-			(Some(LineEnding::CarriageReturnNewline), _) => {
-				Self::Preferred(LineEnding::CarriageReturnNewline)
-			}
-			(Some(LineEnding::Newline), _) => Self::Only(LineEnding::Newline),
-			(None, Some(ending)) => Self::Only(ending),
+			(Some(ending), _) => Self::Attribute(ending),
+			(None, Some(ending)) => Self::Key(ending),
 			(None, None) => Self::None,
+		}
+	}
+
+	fn reason(self, wanted: LineEnding, count: usize) -> String {
+		let name = wanted.name();
+		match self {
+			Self::Attribute(_) => format!("its git attribute says {name}"),
+			Self::Key(_) => format!("`ending` is {name}"),
+			Self::None => format!("{count} with {name}"),
 		}
 	}
 }
@@ -132,12 +138,12 @@ pub(crate) fn judge(path: &Path, content: &[u8], given: GivenEnding) -> Vec<Viol
 	let wrong = wanted.other();
 	let (count, line) = census.seen(wrong);
 	let noun = if count == 1 { "line ends" } else { "lines end" };
+	let reason = given.reason(wanted, census.seen(wanted).0);
 	line.map(|first| {
 		Violation::on_line(
 			first,
 			format!(
-				"{count} {noun} with {wrong}, the file is {wanted}",
-				wanted = wanted.name(),
+				"{count} {noun} with {wrong}, {reason}",
 				wrong = wrong.name()
 			),
 		)
@@ -178,7 +184,11 @@ fn body(text: &[u8], wanted: LineEnding) -> &[u8] {
 fn wanted(census: &Census, given: GivenEnding) -> Option<LineEnding> {
 	match given {
 		GivenEnding::None => census.is_mixed().then(|| census.most()),
-		GivenEnding::Only(ending) => (census.seen(ending.other()).0 > 0).then_some(ending),
-		GivenEnding::Preferred(ending) => census.is_mixed().then_some(ending),
+		GivenEnding::Attribute(ending @ LineEnding::CarriageReturnNewline) => {
+			census.is_mixed().then_some(ending)
+		}
+		GivenEnding::Attribute(ending) | GivenEnding::Key(ending) => {
+			(census.seen(ending.other()).0 > 0).then_some(ending)
+		}
 	}
 }

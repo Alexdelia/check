@@ -4,12 +4,13 @@ use std::path::{Path, PathBuf};
 use crate::attribute_answer::AttributeQuestion;
 use crate::{Git, GitError, Tree, is_in_version_store};
 
-const ATTRIBUTE_LIST: [&str; 4] = ["diff", "filter", "text", ENCODING];
+const ATTRIBUTE_LIST: [&str; 5] = ["crlf", "diff", "filter", "text", ENCODING];
+const DECIDING_LIST: [&[u8]; 4] = [b"auto", INPUT, SET, UNSET];
 const ENCODING: &str = "working-tree-encoding";
-const ENDING_LIST: [&str; 2] = ["eol", "text"];
+pub(crate) const INPUT: &[u8] = b"input";
 const OWN_ENCODING_LIST: [&[u8]; 2] = [b"UTF-8", b"UTF8"];
 const SET: &[u8] = b"set";
-const UNSET: &[u8] = b"unset";
+pub(crate) const UNSET: &[u8] = b"unset";
 const UNSPECIFIED: &[u8] = b"unspecified";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -18,12 +19,6 @@ pub enum ByteRule {
 	Encoded,
 	Exact,
 	VersionStore,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum EndingRule {
-	CarriageReturnNewline,
-	Newline,
 }
 
 impl ByteRule {
@@ -40,17 +35,6 @@ impl ByteRule {
 		} else {
 			Self::Exact
 		})
-	}
-}
-
-impl EndingRule {
-	fn of(ending: &[u8], text: &[u8]) -> Option<Self> {
-		match ending {
-			_ if text == UNSET => None,
-			b"crlf" => Some(Self::CarriageReturnNewline),
-			b"lf" => Some(Self::Newline),
-			_ => None,
-		}
 	}
 }
 
@@ -72,9 +56,10 @@ pub(crate) fn byte_rule_map(
 		.iter()
 		.zip(&answer_list)
 		.filter_map(|(path, answer)| {
-			let [diff, filter, text, encoding] = answer.as_slice() else {
+			let [crlf, diff, filter, given, encoding] = answer.as_slice() else {
 				return None;
 			};
+			let text = text_rule(given, crlf).unwrap_or(UNSPECIFIED);
 			Some((
 				path.to_path_buf(),
 				ByteRule::of(diff, filter, text, encoding)?,
@@ -88,33 +73,18 @@ pub(crate) fn byte_rule_map(
 		.collect())
 }
 
-pub fn ending_rule_map(
-	git: &Git<'_>,
-	tree: Option<&Tree>,
-	path_list: &[&Path],
-) -> Result<BTreeMap<PathBuf, EndingRule>, GitError> {
-	let answer_list = AttributeQuestion {
-		attribute_list: &ENDING_LIST,
-		git,
-		path_list,
-		tree,
-	}
-	.answer()?;
-	Ok(path_list
-		.iter()
-		.zip(&answer_list)
-		.filter_map(|(path, answer)| {
-			let [ending, text] = answer.as_slice() else {
-				return None;
-			};
-			Some((path.to_path_buf(), EndingRule::of(ending, text)?))
-		})
-		.collect())
-}
-
 fn is_encoded(encoding: &[u8]) -> bool {
 	![SET, UNSET, UNSPECIFIED].contains(&encoding)
 		&& !OWN_ENCODING_LIST
 			.iter()
 			.any(|own| own.eq_ignore_ascii_case(encoding))
+}
+
+pub(crate) fn text_rule<'answer>(
+	text: &'answer [u8],
+	crlf: &'answer [u8],
+) -> Option<&'answer [u8]> {
+	[text, crlf]
+		.into_iter()
+		.find(|answer| DECIDING_LIST.contains(answer))
 }

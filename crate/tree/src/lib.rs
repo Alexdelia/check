@@ -36,6 +36,9 @@ mod draft_name;
 #[cfg(test)]
 mod draft_name_test;
 mod draft_page;
+mod ending_attribute;
+#[cfg(test)]
+mod ending_attribute_test;
 mod entry;
 #[cfg(test)]
 mod entry_test;
@@ -114,6 +117,9 @@ mod plain_tree;
 #[cfg(test)]
 mod plain_tree_test;
 mod private_tree;
+mod pushed_start;
+#[cfg(test)]
+mod pushed_start_test;
 mod record;
 mod reference;
 mod removal;
@@ -201,13 +207,14 @@ mod worktree_test;
 #[cfg(test)]
 mod worktree_untracked_test;
 
-pub use attribute::{ByteRule, EndingRule, ending_rule_map};
+pub use attribute::ByteRule;
 pub use base::{Base, BaseSource};
-pub use configured_value::configured_value;
+pub use configured_value::{ConfiguredValue, configured_flag, configured_value_list};
 pub use content::Content;
 pub use draft_ledger::DraftLedger;
 pub use draft_name::{DRAFT_RANDOM_LENGTH, HELD_DRAFT_SUFFIX, draft_prefix, is_draft_name};
 pub use draft_page::DraftPage;
+pub use ending_attribute::{Conversion, EndingAttribute, EndingRule, ending_attribute_list};
 pub use entry::{Entry, EntryKind};
 pub use git::Git;
 pub use git_error::GitError;
@@ -217,6 +224,7 @@ pub use kept_file::{KeptReader, KeptWriter};
 pub use listing_memory::ListingMemory;
 pub use object_id::{ObjectFormat, ObjectId};
 pub use plain_tree::plain_tree;
+pub use pushed_start::pushed_start;
 pub use resolved_tree::ResolvedTree;
 pub use snapshot::Snapshot;
 pub use stage::StagedFile;

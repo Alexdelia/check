@@ -42,6 +42,10 @@ fn the_presets_need_no_setting_file() {
 		word_list("typos").starts_with("typos typos commit ** fix "),
 		"{list:?}"
 	);
+	assert!(
+		word_list("line-ending").starts_with("line-ending - commit ** fix "),
+		"{list:?}"
+	);
 }
 
 #[test]

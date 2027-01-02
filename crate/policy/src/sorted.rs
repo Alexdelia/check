@@ -1,18 +1,32 @@
 use std::path::Path;
 
+use crate::byte_order_mark::split_mark;
 use crate::line::{Line, line_list};
 use crate::requirement_name::{lists_requirements, requirement_name};
 use crate::violation::Violation;
 
+const BY_HAND: &str = ", by hand: the last line ends with `\\`";
 const COMMENT: u8 = b'#';
 const CONTINUATION: u8 = b'\\';
 const NEWLINE: &[u8] = b"\n";
 const OPTION: u8 = b'-';
 
 #[derive(Debug)]
+struct Document<'content> {
+	ends_open: bool,
+	part_list: Vec<Part<'content>>,
+}
+
+#[derive(Debug)]
 struct Entry<'content> {
 	key: Vec<u8>,
 	line_list: Vec<Line<'content>>,
+	number: u32,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Misplaced {
+	above: u32,
 	number: u32,
 }
 
@@ -31,6 +45,12 @@ struct Reader<'content> {
 	part_list: Vec<Part<'content>>,
 }
 
+impl Part<'_> {
+	const fn is_empty_line(&self) -> bool {
+		matches!(self, Self::Fixed(line) if line.body.trim_ascii().is_empty())
+	}
+}
+
 impl<'content> Reader<'content> {
 	fn end_block(&mut self) {
 		if !self.block.is_empty() {
@@ -38,6 +58,10 @@ impl<'content> Reader<'content> {
 		}
 		self.part_list
 			.extend(self.comment_list.drain(..).map(Part::Fixed));
+	}
+
+	fn is_before_first_entry(&self) -> bool {
+		self.block.is_empty() && self.part_list.iter().all(Part::is_empty_line)
 	}
 
 	fn key(&self, body: &[u8]) -> Vec<u8> {
@@ -48,7 +72,7 @@ impl<'content> Reader<'content> {
 		}
 	}
 
-	fn of(path: &Path, content: &'content [u8]) -> Vec<Part<'content>> {
+	fn of(path: &Path, content: &'content [u8]) -> Document<'content> {
 		let mut reader = Self {
 			block: Vec::new(),
 			comment_list: Vec::new(),
@@ -60,7 +84,10 @@ impl<'content> Reader<'content> {
 			reader.take(line);
 		}
 		reader.end_block();
-		reader.part_list
+		Document {
+			ends_open: reader.continues,
+			part_list: reader.part_list,
+		}
 	}
 
 	fn take(&mut self, line: Line<'content>) {
@@ -84,6 +111,9 @@ impl<'content> Reader<'content> {
 			self.take_comment(line);
 		} else {
 			self.continues = goes_on;
+			if !self.is_requirement && self.is_before_first_entry() {
+				self.end_block();
+			}
 			let key = self.key(line.body);
 			let mut entry_list = self.comment_list.split_off(0);
 			entry_list.push(line);
@@ -107,23 +137,41 @@ impl<'content> Reader<'content> {
 }
 
 pub(crate) fn judge(path: &Path, content: &[u8]) -> Vec<Violation> {
-	Reader::of(path, content)
+	let (_, text) = split_mark(content);
+	let document = Reader::of(path, text);
+	let advice = if document.ends_open { BY_HAND } else { "" };
+	document
+		.part_list
 		.iter()
 		.filter_map(|part| match part {
 			Part::Block(entry_list) => first_misplaced(entry_list),
 			Part::Fixed(_) => None,
 		})
+		.map(|misplaced| {
+			Violation::on_line(
+				misplaced.number,
+				format!(
+					"not sorted: it belongs above line {above}{advice}",
+					above = misplaced.above
+				),
+			)
+		})
 		.collect()
 }
 
 pub(crate) fn repair(path: &Path, content: &[u8]) -> Option<Vec<u8>> {
-	let newline = line_list(content)
+	let (mark, text) = split_mark(content);
+	let document = Reader::of(path, text);
+	if document.ends_open {
+		return None;
+	}
+	let newline = line_list(text)
 		.map(|line| line.terminator)
 		.find(|terminator| !terminator.is_empty())
 		.unwrap_or(NEWLINE);
 	let mut line_order: Vec<Line<'_>> = Vec::new();
 	let mut is_moved = false;
-	for part in Reader::of(path, content) {
+	for part in document.part_list {
 		match part {
 			Part::Block(mut entry_list) => {
 				is_moved |= first_misplaced(&entry_list).is_some();
@@ -133,22 +181,17 @@ pub(crate) fn repair(path: &Path, content: &[u8]) -> Option<Vec<u8>> {
 			Part::Fixed(line) => line_order.push(line),
 		}
 	}
-	is_moved.then(|| written(&line_order, newline))
+	is_moved.then(|| [mark, &written(&line_order, newline)].concat())
 }
 
-fn first_misplaced(entry_list: &[Entry<'_>]) -> Option<Violation> {
+fn first_misplaced(entry_list: &[Entry<'_>]) -> Option<Misplaced> {
 	entry_list.windows(2).find_map(|pair| {
 		let [before, after] = pair else {
 			return None;
 		};
-		(after.key < before.key).then(|| {
-			Violation::on_line(
-				after.number,
-				format!(
-					"not sorted: it belongs above line {number}",
-					number = before.number
-				),
-			)
+		(after.key < before.key).then_some(Misplaced {
+			above: before.number,
+			number: after.number,
 		})
 	})
 }

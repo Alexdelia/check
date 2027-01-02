@@ -45,7 +45,7 @@ pub(super) const LIST: &[Key] = &[
 		"protect",
 		KeyPlace::Hook,
 		ValueKind::NameList,
-		"branches the commit hook refuses a commit on",
+		"branches the commit hook refuses a commit on: names, or patterns as in `file`",
 	),
 	key(
 		"attribute",

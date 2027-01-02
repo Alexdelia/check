@@ -10,6 +10,12 @@ pub(crate) fn judge(content: &[u8]) -> Vec<Violation> {
 	}
 }
 
+pub(crate) fn split_mark(content: &[u8]) -> (&[u8], &[u8]) {
+	content
+		.strip_prefix(BYTE_ORDER_MARK)
+		.map_or((&[], content), |rest| (BYTE_ORDER_MARK, rest))
+}
+
 pub(crate) fn repair(content: &[u8]) -> Option<Vec<u8>> {
 	let mut rest = content.strip_prefix(BYTE_ORDER_MARK)?;
 	while let Some(after) = rest.strip_prefix(BYTE_ORDER_MARK) {

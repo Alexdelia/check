@@ -70,6 +70,12 @@ impl LinkedValue {
 	pub(crate) fn unkeyed(&self, position: usize) -> Option<PathBuf> {
 		self.value_map.get(&position)?.unkeyed.clone()
 	}
+
+	pub(crate) fn wants_folder(&self, position: usize) -> bool {
+		self.value_map
+			.get(&position)
+			.is_some_and(|value| value.wants_folder)
+	}
 }
 
 pub(crate) fn link_text(survey: &Survey<'_>) -> LinkText {

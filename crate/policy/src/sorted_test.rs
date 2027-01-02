@@ -99,6 +99,46 @@ fn an_address_is_sorted_by_the_package_it_names() {
 }
 
 #[test]
+fn a_comment_at_the_top_of_a_list_stays_there() {
+	assert_eq!(
+		fixed("a.list", "# keep sorted\nzebra\n# sour\napple\n"),
+		"# keep sorted\n# sour\napple\nzebra\n"
+	);
+	assert_eq!(fixed("a.list", "\n# top\nb\na\n"), "\n# top\na\nb\n");
+	assert_eq!(
+		fixed("requirements.txt", "# why b\nb\na\n"),
+		"a\n# why b\nb\n"
+	);
+}
+
+#[test]
+fn a_byte_order_mark_is_part_of_no_line() {
+	for path in ["a.txt", "requirements.txt"] {
+		assert_accepted(&Sorted, path, &["\u{feff}a\nb\n"]);
+		assert_eq!(
+			repaired(&Sorted, path, "\u{feff}b\na\n"),
+			Some("\\xef\\xbb\\xbfa\\nb\\n".to_owned())
+		);
+	}
+}
+
+#[test]
+fn a_last_line_that_goes_on_is_told_and_moves_nothing() {
+	for (path, content) in [
+		("a.txt", "b\na \\"),
+		("a.txt", "b\na \\\n"),
+		("requirements.txt", "b\na\n\n-r \\\n"),
+	] {
+		assert_eq!(
+			report(&Sorted, path, content),
+			["2: not sorted: it belongs above line 1, by hand: the last line ends with `\\`"]
+		);
+		assert_eq!(repaired(&Sorted, path, content), None, "{content}");
+	}
+	assert_accepted(&Sorted, "a.txt", &["A\n\\"]);
+}
+
+#[test]
 fn a_repair_of_what_is_sorted_writes_nothing() {
 	assert_eq!(repaired(&Sorted, "a.txt", "a\n\n\nb"), None);
 }

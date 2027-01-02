@@ -11,13 +11,13 @@ const PROGRESS_LIST: [(&str, &str); 3] = [
 const SWITCH: &str = "git switch --create <name>";
 
 pub(crate) fn protected_error(workspace: &Workspace) -> Option<RunError> {
-	let protect_list = &workspace.project.hook.protect_list;
-	if protect_list.is_empty() {
+	let hook = &workspace.project.hook;
+	if hook.protect_list.is_empty() {
 		return None;
 	}
 	let git = workspace.git.as_ref()?;
 	let branch = match git.branch() {
-		Ok(found) => found.filter(|name| protect_list.contains(name))?,
+		Ok(found) => found.filter(|name| hook.protects(name))?,
 		Err(error) => return Some(RunError::new(Exit::OsError, error.to_string())),
 	};
 	let going_on = PROGRESS_LIST

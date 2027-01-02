@@ -122,6 +122,19 @@ fn argv_of_every_preset() {
 }
 
 #[test]
+fn a_preset_says_whether_its_policy_repairs() {
+	for preset in preset_list() {
+		let kind = Request::default()
+			.with_required(preset)
+			.build(preset.name)
+			.unwrap();
+		if let Kind::Policy(policy) = kind {
+			assert_eq!(preset.fix, policy.repairs(), "{name}", name = preset.name);
+		}
+	}
+}
+
+#[test]
 fn what_needs_a_build_a_network_or_an_environment_waits_for_the_push() {
 	assert_eq!(name_list(|preset| preset.stage == Stage::Push), PUSHED);
 	assert_eq!(

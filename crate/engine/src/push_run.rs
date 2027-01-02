@@ -1,13 +1,15 @@
+use std::ffi::OsString;
+
 use app::{Context, Exit};
 use environment::{Caller, takes_push_variable};
 use hook::{PushUpdate, push_update_list};
 use setting::Stage;
-use tree::Git;
+use tree::{Git, GitError};
 use workspace::{BaseRule, Target};
 
 use crate::fix_pass::RepairRule;
 use crate::hook_run::HookRun;
-use crate::push_variable::pushing_caller;
+use crate::push_variable::Push;
 use crate::ref_name::RefName;
 use crate::report_session::ReportSession;
 use crate::run::{Start, StartEnd};
@@ -36,26 +38,6 @@ impl PushedRef {
 }
 
 impl PushRun<'_> {
-	fn commit(&self, update: &PushUpdate) -> Option<String> {
-		if update.remote_ref.starts_with(BRANCH_PREFIX) {
-			return Some(update.local_id.clone());
-		}
-		let host = self.hook.host;
-		let git = Git::discover(host.capture, &host.caller.directory)
-			.ok()
-			.flatten();
-		git.map_or_else(
-			|| Some(update.local_id.clone()),
-			|found| {
-				found
-					.commit(&update.local_id)
-					.ok()
-					.flatten()
-					.map(|commit| commit.to_string())
-			},
-		)
-	}
-
 	fn judged(&self, context: &mut Context<'_>, pushed_list: &[PushedRef]) -> Exit {
 		let host_list: Vec<EngineHost<'_>> = pushed_list
 			.iter()
@@ -109,27 +91,45 @@ impl PushRun<'_> {
 		}
 	}
 
-	fn pushed_list(&self, update_list: &[PushUpdate]) -> Vec<PushedRef> {
-		let remote = self.hook.request.argument_list.first();
+	fn pushed_list(&self, update_list: &[PushUpdate]) -> Result<Vec<PushedRef>, GitError> {
+		let host = self.hook.host;
+		let git = Git::discover(host.capture, &host.caller.directory)
+			.ok()
+			.flatten();
+		let argument = |position: usize| {
+			let given = self.hook.request.argument_list.get(position);
+			given.map_or_default(OsString::as_os_str)
+		};
+		let push = Push {
+			caller: host.caller,
+			git: git.as_ref(),
+			remote: argument(0),
+			url: argument(1),
+		};
 		let mut pushed_list: Vec<PushedRef> = Vec::new();
 		for update in update_list.iter().filter(|update| !update.is_deletion()) {
-			let Some(commit) = self.commit(update) else {
+			let Some(commit) = pushed_commit(git.as_ref(), update) else {
 				continue;
 			};
 			let target = Target::Commit(commit);
 			let open = self.hook.open_request(BaseRule::Remote, target);
 			pushed_list.push(PushedRef {
-				caller: pushing_caller(self.hook.host.caller, update, remote),
+				caller: push.caller_of(update)?,
 				name: short_name(&update.remote_ref).to_owned(),
 				request: self.hook.run_request(open, Stage::Push),
 			});
 		}
-		pushed_list
+		Ok(pushed_list)
 	}
 
 	pub(crate) fn run(&self, context: &mut Context<'_>) -> Exit {
 		match push_update_list(&self.hook.request.stdin) {
-			Ok(update_list) => self.judged(context, &self.pushed_list(&update_list)),
+			Ok(update_list) => match self.pushed_list(&update_list) {
+				Ok(pushed_list) => self.judged(context, &pushed_list),
+				Err(error) => self
+					.hook
+					.refused(context, &RunError::new(Exit::OsError, error.to_string())),
+			},
 			Err(error) => {
 				let refusal = RunError {
 					help: error.help.clone(),
@@ -152,6 +152,17 @@ fn is_judged_already(part_list: &[SessionPart<'_>], start: &Start<'_>) -> bool {
 				.iter()
 				.any(takes_push_variable)
 	})
+}
+
+fn pushed_commit(git: Option<&Git<'_>>, update: &PushUpdate) -> Option<String> {
+	let Some(peeling) = git.filter(|_| !update.remote_ref.starts_with(BRANCH_PREFIX)) else {
+		return Some(update.local_id.clone());
+	};
+	peeling
+		.commit(&update.local_id)
+		.ok()
+		.flatten()
+		.map(|commit| commit.to_string())
 }
 
 fn short_name(ref_name: &str) -> &str {

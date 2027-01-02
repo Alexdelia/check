@@ -9,6 +9,7 @@ use crate::key::{KeyPlace, option_list};
 use crate::merged::section;
 use crate::path_choice::PathChoice;
 use crate::preset::cargo::{ENV, INPUT};
+use crate::preset::policy::repairs;
 use crate::preset::preset_code::{PresetCode, PresetKindName, reach};
 use crate::preset::preset_section::PresetSection;
 use crate::preset::preset_tool::PresetTool;
@@ -89,7 +90,7 @@ fn assembled(
 		stage: value.stage.unwrap_or(Stage::Commit),
 		subject: subject(code, unit, &value, given.kind),
 		unit,
-		fix: value.fix.is_some() || value.format.is_some(),
+		fix: value.fix.is_some() || value.format.is_some() || repairs(name),
 		judge: PresetJudge::new(
 			match code {
 				PresetCode::Policy(build) => PresetBuild::Plain(build),

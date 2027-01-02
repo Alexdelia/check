@@ -5,6 +5,8 @@ mod branch_guard;
 #[cfg(test)]
 mod cargo_project;
 #[cfg(test)]
+mod converted_ending;
+#[cfg(test)]
 mod copy_wait;
 #[cfg(test)]
 mod dev_shell;
@@ -12,6 +14,8 @@ mod dev_shell;
 mod document;
 #[cfg(test)]
 mod excluded_finding;
+#[cfg(test)]
+mod file_mode;
 #[cfg(test)]
 mod file_name;
 #[cfg(test)]
@@ -53,7 +57,11 @@ mod left_running;
 #[cfg(test)]
 mod line_end;
 #[cfg(test)]
+mod link_target;
+#[cfg(test)]
 mod message_command;
+#[cfg(test)]
+mod message_setting;
 #[cfg(test)]
 mod moved_input;
 #[cfg(test)]

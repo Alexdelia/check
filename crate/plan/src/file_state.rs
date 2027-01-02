@@ -2,17 +2,20 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use policy::{FileState, LineEnding, Policy};
+use policy::{FileState, Policy};
 use setting::Kind;
-use tree::{EndingRule, EntryKind, ending_rule_map};
+use tree::{EntryKind, Tree, configured_flag};
 
 use crate::basis::Basis;
 use crate::check_survey::CheckSurvey;
+use crate::ending_state::ending_list;
 use crate::link_state::{lost_target, was_link};
 use crate::survey::SurveyedFile;
 use crate::twin_path::TwinPath;
 
-type Located<'plan> = (usize, &'plan SurveyedFile<'plan>);
+const TRUSTS_MODE: &str = "core.fileMode";
+
+pub(crate) type Located<'plan> = (usize, &'plan SurveyedFile<'plan>);
 
 pub(crate) fn file_state_list(
 	survey: &CheckSurvey<'_>,
@@ -23,7 +26,7 @@ pub(crate) fn file_state_list(
 		return Ok(vec![FileState::default(); file_list.len()]);
 	};
 	if matches!(policy, Policy::Executable { shebang: _shebang }) {
-		return Ok(mode_list(file_list));
+		return mode_list(survey, file_list);
 	}
 	if matches!(policy, Policy::FileName) {
 		return Ok(twin_list(survey, file_list));
@@ -62,26 +65,6 @@ pub(crate) fn state_map_of<'path>(
 		.collect())
 }
 
-fn ending_list(survey: &CheckSurvey<'_>, file_list: &[Located<'_>]) -> io::Result<Vec<FileState>> {
-	let view = &survey.survey.view;
-	let Some(git) = view.git else {
-		return Ok(vec![FileState::default(); file_list.len()]);
-	};
-	let path_list: Vec<&Path> = file_list.iter().map(|(_, file)| file.path).collect();
-	let tree = (!view.is_disk).then_some(&view.listing.tree);
-	let rule_map = ending_rule_map(git, tree, &path_list).map_err(io::Error::other)?;
-	Ok(path_list
-		.iter()
-		.map(|path| FileState {
-			ending: rule_map.get(*path).map(|rule| match rule {
-				EndingRule::CarriageReturnNewline => LineEnding::CarriageReturnNewline,
-				EndingRule::Newline => LineEnding::Newline,
-			}),
-			..FileState::default()
-		})
-		.collect())
-}
-
 fn link_list(
 	survey: &CheckSurvey<'_>,
 	basis: &Basis,
@@ -99,14 +82,32 @@ fn link_list(
 		.collect()
 }
 
-fn mode_list(file_list: &[Located<'_>]) -> Vec<FileState> {
-	file_list
+fn mode_list(survey: &CheckSurvey<'_>, file_list: &[Located<'_>]) -> io::Result<Vec<FileState>> {
+	let staged = staged_mode_tree(survey)?;
+	Ok(file_list
 		.iter()
-		.map(|(_, file)| FileState {
-			is_executable: file.entry.kind == EntryKind::Executable,
-			..FileState::default()
+		.map(|(_, file)| {
+			let entry = staged
+				.as_ref()
+				.map_or(Some(file.entry), |tree| tree.get(file.path));
+			FileState {
+				is_executable: entry.is_some_and(|known| known.kind == EntryKind::Executable),
+				..FileState::default()
+			}
 		})
-		.collect()
+		.collect())
+}
+
+fn staged_mode_tree(survey: &CheckSurvey<'_>) -> io::Result<Option<Tree>> {
+	let view = &survey.survey.view;
+	let Some(git) = view.git.filter(|_| view.is_disk) else {
+		return Ok(None);
+	};
+	let trusts_disk = configured_flag(git, TRUSTS_MODE).map_err(io::Error::other)?;
+	if trusts_disk.unwrap_or(true) {
+		return Ok(None);
+	}
+	git.index_tree(None).map(Some).map_err(io::Error::other)
 }
 
 fn twin_list(survey: &CheckSurvey<'_>, file_list: &[Located<'_>]) -> Vec<FileState> {

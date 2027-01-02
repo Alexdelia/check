@@ -6,9 +6,10 @@ use proptest::collection::vec;
 use proptest::prelude::{Just, ProptestConfig, Strategy, any, prop_oneof, proptest};
 use proptest::sample::select;
 
-use crate::FileState;
 use crate::test_support::{policy_list, unmasked};
+use crate::{FileState, Policy};
 
+const BYTE_ORDER_MARK: &[u8] = b"\xef\xbb\xbf";
 const CASE_COUNT: u32 = 48;
 const FRAGMENT_LIST: [&str; 60] = [
 	"\n",
@@ -134,13 +135,25 @@ proptest! {
 	}
 
 	#[test]
+	fn a_byte_order_mark_stays_at_the_start(path in path(), content in content()) {
+		let marked = [BYTE_ORDER_MARK, &content].concat();
+		for policy in policy_list().into_iter().filter(|policy| *policy != Policy::ByteOrderMark) {
+			if let Some(repaired) = policy.repair(&path, &marked, &FileState::default()) {
+				assert!(repaired.starts_with(BYTE_ORDER_MARK), "{policy:?}");
+			}
+		}
+	}
+
+	#[test]
 	fn repair_leaves_no_finding_and_is_idempotent(path in path(), content in content()) {
 		let state = FileState::default();
 		for policy in policy_list() {
 			let repaired = policy.repair(&path, &content, &state);
-			assert_eq!(
-				repaired.is_some(),
-				policy.repairs() && !policy.judge(&path, &content, &state).is_empty()
+			let goes_on = policy == Policy::Sorted && content.trim_ascii_end().ends_with(b"\\");
+			let is_repairable = policy.repairs() && !policy.judge(&path, &content, &state).is_empty();
+			assert!(
+				repaired.is_some() == is_repairable || (goes_on && repaired.is_none()),
+				"{policy:?}"
 			);
 			if let Some(clean) = repaired {
 				assert_eq!(policy.judge(&path, &clean, &state), []);

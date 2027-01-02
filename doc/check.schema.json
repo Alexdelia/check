@@ -1584,7 +1584,7 @@
             "$ref": "#/definitions/timeout"
           },
           "type": {
-            "description": "types the convention knows, default `build chore ci docs feat fix perf refactor revert style test`",
+            "description": "types the convention knows, default `build chore ci docs feat fix perf refactor revert style test`; `Feat` is `feat`",
             "items": {
               "minLength": 1,
               "type": "string"
@@ -2493,7 +2493,7 @@
               "$ref": "#/definitions/timeout"
             },
             "type": {
-              "description": "types the convention knows, default `build chore ci docs feat fix perf refactor revert style test`",
+              "description": "types the convention knows, default `build chore ci docs feat fix perf refactor revert style test`; `Feat` is `feat`",
               "items": {
                 "minLength": 1,
                 "type": "string"
@@ -7402,7 +7402,7 @@
           "type": "boolean"
         },
         "protect": {
-          "description": "branches the commit hook refuses a commit on",
+          "description": "branches the commit hook refuses a commit on: names, or patterns as in `file`",
           "items": {
             "pattern": "^[^\\u0000]*[^\\s\\u0000][^\\u0000]*$",
             "type": "string"

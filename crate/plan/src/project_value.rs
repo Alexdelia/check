@@ -34,6 +34,7 @@ pub(crate) struct ProjectValue {
 	pub path_list: Vec<PathBuf>,
 	pub text: String,
 	pub unkeyed: Option<PathBuf>,
+	pub wants_folder: bool,
 }
 
 enum Step {
@@ -74,6 +75,7 @@ impl ProjectValue {
 		self.text.push_str(LINK_SEPARATOR);
 		let start = Path::new(OsStr::from_bytes(survey.link_content(link)?));
 		let target = if rest.as_os_str().is_empty() {
+			self.wants_folder |= names_a_folder(start);
 			start.to_path_buf()
 		} else {
 			start.join(rest)
@@ -114,6 +116,7 @@ impl ProjectValue {
 	) -> io::Result<Option<String>> {
 		let is_linked = !self.path_list.is_empty();
 		let found = match reach {
+			_ if self.wants_folder => None,
 			Reach::Listing if is_linked => survey.worktree_value(path)?,
 			Reach::Listing => None,
 			Reach::Place => survey.disk_file.value(&survey.view.place.join(path))?,
@@ -132,7 +135,9 @@ impl ProjectValue {
 	}
 
 	fn outside(&mut self, survey: &Survey<'_>, path: &Path) -> io::Result<Option<String>> {
-		if let Some(text) = survey.disk_file.value(path)? {
+		if !self.wants_folder
+			&& let Some(text) = survey.disk_file.value(path)?
+		{
 			self.is_outside = !is_in_store(path);
 			return Ok(Some(text));
 		}
@@ -151,6 +156,9 @@ impl ProjectValue {
 		if let Some(entry) = tree.get(path) {
 			if entry.kind == EntryKind::Symlink {
 				return self.follow(survey, (path, entry), Path::new(""));
+			}
+			if self.wants_folder && entry.kind.is_regular() {
+				return Ok(Step::End(None));
 			}
 			self.path_list.push(path.to_path_buf());
 			return Ok(Step::End(Some(entry_text(entry))));
@@ -176,6 +184,11 @@ impl ProjectValue {
 		}
 		self.on_disk(survey, path, reach).map(Step::End)
 	}
+}
+
+fn names_a_folder(target: &Path) -> bool {
+	let text = target.as_os_str().as_bytes();
+	text.ends_with(b"/") || text.ends_with(b"/.")
 }
 
 fn own_path_of(survey: &Survey<'_>, folder: &Path, target: &Path) -> Option<PathBuf> {

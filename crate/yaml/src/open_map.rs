@@ -6,7 +6,7 @@ use granit_parser::Marker;
 use crate::node::{Node, Yaml};
 use crate::yaml_error::YamlError;
 
-const NO_MAP: &str = "`<<` takes a map or a list of maps";
+pub(crate) const NO_MAP: &str = "`<<` takes a map or a list of maps";
 
 #[derive(Clone, Debug)]
 pub(crate) enum Key {

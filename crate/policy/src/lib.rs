@@ -110,7 +110,7 @@ mod word_test;
 mod yaml_syntax_test;
 
 pub use binary::is_binary;
-pub use convention::Convention;
+pub use convention::{Convention, convention_error};
 pub use expression::pattern_error;
 pub use file_state::FileState;
 pub use line_ending::LineEnding;

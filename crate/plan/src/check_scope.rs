@@ -1,6 +1,7 @@
 use std::ffi::OsStr;
 use std::path::Path;
 
+use environment::judges_pushed_ref;
 use policy::Policy;
 use setting::Kind;
 use verdict::OutsideInput;
@@ -103,6 +104,7 @@ impl CheckScope<'_> {
 		self.scope.whole.is_some()
 			|| self.changed_entry()
 			|| self.is_ending_moved()
+			|| judges_pushed_ref(self.survey.check, &self.workspace.caller)
 			|| (!self.is_narrowed
 				&& (self.has_lost_outside
 					|| !self.outside.is_empty()

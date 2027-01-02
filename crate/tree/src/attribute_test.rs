@@ -6,9 +6,8 @@ use std::path::{Path, PathBuf};
 
 use crate::ByteRule::{self, Binary, Encoded, Exact, VersionStore};
 use crate::test_support::Repository;
-use crate::{EndingRule, ending_rule_map};
 
-const RULE: &str = "*.sig binary\n*.dat -text\n*.big filter=lfs diff=lfs merge=lfs -text\n*.key filter=crypt\n*.lock -diff\n*.wide text working-tree-encoding=UTF-16LE\n*.plain working-tree-encoding=utf-8\n[attr]odd -text\n*.odd odd\n";
+const RULE: &str = "*.sig binary\n*.dat -text\n*.big filter=lfs diff=lfs merge=lfs -text\n*.key filter=crypt\n*.lock -diff\n*.wide text working-tree-encoding=UTF-16LE\n*.plain working-tree-encoding=utf-8\n[attr]odd -text\n*.odd odd\n*.old -crlf\n*.new -crlf text\n";
 
 fn asked<'name>(name_list: &[&'name str]) -> Vec<&'name Path> {
 	name_list.iter().copied().map(Path::new).collect()
@@ -42,6 +41,8 @@ fn bytes_of_a_file_follow_every_place_an_attribute_is_written_at() {
 				"sub/.hg/a",
 				"a.lock",
 				"a.odd",
+				"a.old",
+				"a.new",
 				"a.plain",
 				"a.wide",
 				"secret",
@@ -60,6 +61,7 @@ fn bytes_of_a_file_follow_every_place_an_attribute_is_written_at() {
 			("sub/.hg/a", VersionStore),
 			("a.dat", Exact),
 			("a.odd", Exact),
+			("a.old", Exact),
 			("a.wide", Encoded),
 			("secret", Binary),
 			("sub/a.txt", Exact),
@@ -136,37 +138,4 @@ fn repository_with_a_split_index_gets_no_file_from_the_question() {
 
 	assert_eq!(found, known(&[("a.sig", Binary)]));
 	assert_eq!(name_list(), before);
-}
-
-#[test]
-fn the_line_end_of_a_file_is_the_one_its_attributes_name() {
-	let repository = Repository::new();
-	repository.write(
-		".gitattributes",
-		"*.bat eol=crlf\n*.sh text eol=lf\n*.md text=auto\n*.bin eol=crlf -text\n",
-	);
-	repository.write("sub/.gitattributes", "*.sh eol=crlf\n");
-	let name_list = asked(&[
-		"a.bat", "a.sh", "a.md", "a.bin", "a", "sub/a.sh", "s p\n.sh",
-	]);
-	let expected: BTreeMap<PathBuf, EndingRule> = [
-		("a.bat", EndingRule::CarriageReturnNewline),
-		("a.sh", EndingRule::Newline),
-		("s p\n.sh", EndingRule::Newline),
-		("sub/a.sh", EndingRule::CarriageReturnNewline),
-	]
-	.map(|(name, rule)| (PathBuf::from(name), rule))
-	.into();
-	let git = repository.git();
-	assert_eq!(ending_rule_map(&git, None, &name_list).unwrap(), expected);
-
-	repository.run(&["add", "."]);
-	let tree = git.worktree_tree().unwrap().tree;
-	repository.write(".gitattributes", "");
-	repository.write("sub/.gitattributes", "");
-	assert_eq!(
-		ending_rule_map(&git, Some(&tree), &name_list).unwrap(),
-		expected
-	);
-	assert_eq!(ending_rule_map(&git, None, &name_list).unwrap().len(), 0);
 }

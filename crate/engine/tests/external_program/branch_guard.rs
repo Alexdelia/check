@@ -61,6 +61,28 @@ fn a_commit_on_a_protected_branch_is_refused_and_on_another_passes() {
 }
 
 #[test]
+fn a_pattern_protects_every_branch_it_matches() {
+	let project = guarded();
+	project.write(
+		"check.toml",
+		"preset = [\"final-newline\"]\n[hook]\nprotect = [\"release/*\"]\n",
+	);
+	project.git(&["add", "check.toml"]);
+	assert_committed(&project);
+	project.git(&["switch", "--quiet", "--create", "release/1"]);
+	stage(&project, "a\n");
+	let captured = commit(&project, &[]);
+	assert_eq!(captured.code, Some(1_i32));
+	assert!(
+		captured
+			.error_text()
+			.starts_with("error: release/1 is protected by [hook] protect: "),
+		"{text}",
+		text = captured.error_text()
+	);
+}
+
+#[test]
 fn a_check_by_hand_knows_no_protected_branch() {
 	let project = guarded();
 	stage(&project, "a\n");

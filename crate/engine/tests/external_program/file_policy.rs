@@ -78,7 +78,7 @@ fn the_attribute_decides_the_line_end_and_fix_writes_only_line_ends() {
 	assert_eq!(fs::read_to_string(&path).unwrap(), "a\nb \nc\n\n\nend");
 	project.write(".gitattributes", "mixed eol=lf\n");
 	project.write("mixed", "a\r\nb\r\n");
-	assert_finding(&project, &["KO line-ending"], "the file is lf");
+	assert_finding(&project, &["KO line-ending"], "its git attribute says lf");
 	assert_passed(&project, &["run", "fix", "--stage", "commit"]);
 	assert_eq!(fs::read_to_string(&path).unwrap(), "a\nb\n");
 }

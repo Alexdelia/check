@@ -88,6 +88,9 @@ mod lost_hook_warning;
 mod message;
 #[cfg(test)]
 mod message_test;
+mod message_turn;
+#[cfg(test)]
+mod message_turn_test;
 mod missing_program;
 #[cfg(test)]
 mod missing_program_test;

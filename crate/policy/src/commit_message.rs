@@ -4,14 +4,23 @@ use crate::message_form::MessageForm;
 use crate::policy::CommitMessage;
 use crate::violation::Violation;
 
-const ACCEPTED_PREFIX_LIST: [&[u8]; 6] = [
-	b"Merge ",
+const WRITTEN_BY_GIT_LIST: [&[u8]; 14] = [
+	b"Merge branch '",
+	b"Merge branches '",
+	b"Merge commit '",
+	b"Merge commits '",
+	b"Merge pull request #",
+	b"Merge remote-tracking branch '",
+	b"Merge remote-tracking branches '",
+	b"Merge tag '",
+	b"Merge tags '",
 	b"Reapply \"",
 	b"Revert \"",
 	b"amend! ",
 	b"fixup! ",
 	b"squash! ",
 ];
+
 struct Row<'content> {
 	number: u32,
 	text: &'content [u8],
@@ -31,7 +40,7 @@ pub(crate) fn judge(content: &[u8], rule: &CommitMessage, form: &MessageForm) ->
 			"the first line is empty",
 		)];
 	}
-	if ACCEPTED_PREFIX_LIST
+	if WRITTEN_BY_GIT_LIST
 		.iter()
 		.any(|prefix| subject.text.starts_with(prefix))
 	{

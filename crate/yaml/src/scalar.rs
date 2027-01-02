@@ -10,6 +10,7 @@ const WORD_TAG_LIST: [&str; 3] = ["bool", "int", "null"];
 #[derive(Debug)]
 pub(crate) struct Scalar<'text> {
 	pub is_merge: bool,
+	pub is_word: bool,
 	pub node: Node,
 	pub text: Cow<'text, str>,
 }
@@ -26,6 +27,7 @@ impl<'text> Scalar<'text> {
 		);
 		Self {
 			is_merge: is_word && text == MERGE_WORD,
+			is_word,
 			node: if is_word {
 				word_node(&text)
 			} else {

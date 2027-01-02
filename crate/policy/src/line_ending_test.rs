@@ -39,15 +39,15 @@ fn one_kind_of_line_end_passes() {
 fn the_kind_most_lines_have_is_kept() {
 	assert_eq!(
 		report(&PLAIN, "a", "a\nb\r\nc\n"),
-		["2: 1 line ends with crlf, the file is lf"]
+		["2: 1 line ends with crlf, 2 with lf"]
 	);
 	assert_eq!(
 		report(&PLAIN, "a", "a\r\nb\r\nc\nd"),
-		["3: 1 line ends with lf, the file is crlf"]
+		["3: 1 line ends with lf, 2 with crlf"]
 	);
 	assert_eq!(
 		report(&PLAIN, "a", "a\r\nb\nc\r\nd\n"),
-		["1: 2 lines end with crlf, the file is lf"]
+		["1: 2 lines end with crlf, 2 with lf"]
 	);
 	assert_eq!(
 		repaired(&PLAIN, "a", "a\nb\r\nc\nd"),
@@ -72,7 +72,7 @@ fn the_wanted_kind_judges_a_file_of_one_kind_too() {
 	let newline = only(LineEnding::Newline);
 	assert_eq!(
 		report(&newline, "a", "a\r\nb\r\n"),
-		["1: 2 lines end with crlf, the file is lf"]
+		["1: 2 lines end with crlf, `ending` is lf"]
 	);
 	assert_eq!(
 		repaired(&newline, "a", "a\r\nb\r\n"),
@@ -91,7 +91,7 @@ fn the_attribute_of_git_goes_before_the_key() {
 	let wanted_long = only(LineEnding::CarriageReturnNewline);
 	assert_eq!(
 		stated_report(&wanted_long, "a", "a\r\n", &newline),
-		["1: 1 line ends with crlf, the file is lf"]
+		["1: 1 line ends with crlf, its git attribute says lf"]
 	);
 	assert_eq!(stated_report(&PLAIN, "a", "a\nb\n", &long), [""; 0]);
 	assert_eq!(

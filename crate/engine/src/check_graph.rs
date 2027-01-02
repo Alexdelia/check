@@ -11,11 +11,13 @@ use pipeline::{
 use plan::{PlanState, PlannedCheck, ReadyCheck};
 use proc::ReportRowHandle;
 use setting::Kind;
+use workspace::Target;
 
 use crate::attempt_series::AttemptSeries;
 use crate::check_end::CheckEnd;
 use crate::check_log::written;
 use crate::check_run::CheckRun;
+use crate::message_turn::one_by_one;
 use crate::open_file::OpenFileBudget;
 use crate::policy_job::PolicyJob;
 use crate::row_end::RowTeller;
@@ -91,6 +93,14 @@ impl<'run> CheckGraph<'run> {
 			self.settle_rest();
 			self.end_map.take()
 		})
+	}
+
+	fn is_policy(&self, id: &TaskId) -> bool {
+		self.task_map
+			.get(id)
+			.into_iter()
+			.flatten()
+			.any(|planned| matches!(planned.check.kind, Kind::Policy(_)))
 	}
 
 	pub(crate) fn new(run: &'run CheckRun<'run>, teller: &'run RowTeller<'run>) -> Self {
@@ -201,7 +211,8 @@ impl<'run> CheckGraph<'run> {
 				.find(|(_, group)| group.iter().any(|planned| planned.check.name == *need))
 				.map(|(id, _)| id.clone())
 		};
-		self.task_map
+		let spec_list = self
+			.task_map
 			.iter()
 			.map(|(id, group)| TaskSpec {
 				id: id.clone(),
@@ -214,7 +225,11 @@ impl<'run> CheckGraph<'run> {
 					.collect(),
 				weight: 0,
 			})
-			.collect()
+			.collect();
+		match self.run.opened.workspace.target {
+			Target::Message(_) => one_by_one(spec_list, |id| self.is_policy(id)),
+			Target::Commit(_) | Target::Index(_) | Target::Worktree => spec_list,
+		}
 	}
 
 	fn start_rows(&self) {
@@ -259,13 +274,7 @@ impl Job for CheckGraph<'_> {
 			if self.run.is_failed_fast.get() || self.run.session.proceed().is_err() {
 				return WorkEnd::Stopped;
 			}
-			let is_policy = self
-				.task_map
-				.get(&task)
-				.into_iter()
-				.flatten()
-				.any(|planned| matches!(planned.check.kind, Kind::Policy(_)));
-			if is_policy {
+			if self.is_policy(&task) {
 				self.policy_judged(&task).await;
 			} else {
 				for planned in self.unblocked(&task) {

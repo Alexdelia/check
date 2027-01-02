@@ -2,7 +2,7 @@ use std::path::Path;
 
 use serde::de::IgnoredAny;
 use toml::de::DeTable;
-use yaml::{YamlError, document_list, repeated_key_list};
+use yaml::{YamlError, key_fault_list};
 
 use crate::document_kind::DocumentKind;
 use crate::json_key::{JsonFault, fault_list};
@@ -81,9 +81,8 @@ fn json_violation_list(content: &str) -> Vec<Violation> {
 }
 
 fn yaml_violation_list(text: &str) -> Vec<Violation> {
-	document_list(text)
-		.err()
-		.map_or_else(|| repeated_key_list(text), |error| vec![error])
+	key_fault_list(text)
+		.unwrap_or_else(|error| vec![error])
 		.iter()
 		.map(yaml_violation)
 		.collect()

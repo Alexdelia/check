@@ -61,6 +61,28 @@ fn a_type_or_a_scope_alone_says_what_is_missing() {
 }
 
 #[test]
+fn a_type_or_a_scope_no_message_can_have_is_refused() {
+	for (key, word) in [
+		("type", "feat!"),
+		("type", "\u{2728}"),
+		("type", "a b"),
+		("scope", "a)b"),
+		("scope", " "),
+	] {
+		let refused = built(
+			MESSAGE,
+			&[
+				("convention", Value::from("conventional")),
+				(key, list(&["fix", word])),
+			],
+		)
+		.unwrap_err();
+		let start = format!("key '{key}': no message can have the {key} `{word}`: ");
+		assert!(refused.starts_with(&start), "{refused}");
+	}
+}
+
+#[test]
 fn options_of_the_file_policies_reach_them() {
 	assert_eq!(
 		built("line-ending", &[]),

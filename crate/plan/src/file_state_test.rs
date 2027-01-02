@@ -58,6 +58,9 @@ fn a_link_is_lost_when_its_target_is_nowhere() {
 	link(&bench, "gone/b", "lost");
 	link(&bench, "lost", "chained");
 	link(&bench, "loop", "loop");
+	link(&bench, "sub/a/", "slash");
+	link(&bench, "sub/", "folder-slash");
+	link(&bench, "file/.", "chained-slash");
 	let lost = |path: &str| state(&bench, "link", path).lost_target;
 	assert_eq!(lost("file"), None);
 	assert_eq!(lost("folder"), None);
@@ -65,6 +68,9 @@ fn a_link_is_lost_when_its_target_is_nowhere() {
 	assert_eq!(lost("lost"), Some(PathBuf::from("gone/b")));
 	assert_eq!(lost("chained"), Some(PathBuf::from("lost")));
 	assert_eq!(lost("loop"), Some(PathBuf::from("loop")));
+	assert_eq!(lost("slash"), Some(PathBuf::from("sub/a/")));
+	assert_eq!(lost("folder-slash"), None);
+	assert_eq!(lost("chained-slash"), Some(PathBuf::from("file/.")));
 }
 
 #[test]

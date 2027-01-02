@@ -1,7 +1,7 @@
 use proptest::prelude::*;
 use serde_json::{Value, json};
 
-use crate::{Node, Yaml, document_list, repeated_key_list};
+use crate::{Node, Yaml, document_list, key_fault_list};
 
 fn any_value() -> impl Strategy<Value = Value> {
 	let leaf = prop_oneof![
@@ -61,13 +61,14 @@ proptest! {
 		let text = value.to_string();
 		let found = document_list(&text);
 		prop_assert_eq!(found.map(|list| Value::from(&list[0])), Ok(value));
-		prop_assert_eq!(repeated_key_list(&text), Vec::new());
+		prop_assert_eq!(key_fault_list(&text), Ok(Vec::new()));
 	}
 
 	#[test]
 	fn no_text_ends_the_program(text in "[-a:\\[\\]{},&*!|>'\"%@#? \n\t\r\u{feff}\u{e9}0~<]{0,64}") {
 		let line_count = text.split(['\n', '\r']).count();
-		let error_list = document_list(&text).err().into_iter().chain(repeated_key_list(&text));
+		let fault_list = key_fault_list(&text).unwrap_or_else(|error| vec![error]);
+		let error_list = document_list(&text).err().into_iter().chain(fault_list);
 		for error in error_list {
 			prop_assert!(error.column > 0, "{}", error);
 			prop_assert!((1..=line_count).contains(&usize::try_from(error.line)?), "{}", error);

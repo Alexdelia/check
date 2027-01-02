@@ -15,6 +15,7 @@ fn names_windows_takes_pass() {
 		"a/nulls",
 		"\u{e9}.txt",
 		"a.con",
+		"a\u{7f}",
 	] {
 		assert_eq!(report(&FileName, path, ""), [""; 0], "{path}");
 	}

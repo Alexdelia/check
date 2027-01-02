@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use jiff::Timestamp;
 use plan::{PlanState, PlannedCheck, ReadyCheck};
-use setting::UnitRule;
+use setting::{Kind, UnitRule};
 use tree::{Entry, EntryKind, GitError, Snapshot, Tree, WorktreeListing};
 use verdict::{Subject, VerdictStore};
 use workspace::{Target, Workspace};
@@ -59,6 +59,11 @@ impl Comparison {
 
 	fn is_file_unit(&self) -> bool {
 		self.planned.check.unit == UnitRule::File
+	}
+
+	fn is_free_to_write_the_message(&self) -> bool {
+		matches!(self.workspace.target, Target::Message(_))
+			&& !matches!(self.planned.check.kind, Kind::Policy(_))
 	}
 
 	fn is_made_by_the_run(&self, path: &Path) -> bool {
@@ -150,6 +155,9 @@ impl Comparison {
 		ready: &ReadyCheck,
 		listing: &WorktreeListing,
 	) -> io::Result<BTreeSet<Subject>> {
+		if self.is_free_to_write_the_message() {
+			return Ok(BTreeSet::new());
+		}
 		let key_list = self
 			.planned
 			.key_list(&self.workspace.view_of(listing, &self.root))?;

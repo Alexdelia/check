@@ -8,6 +8,7 @@ const FIELD_END: u8 = 0;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct FileState {
+	pub disk_content: Option<String>,
 	pub ending: Option<LineEnding>,
 	pub is_executable: bool,
 	pub lost_target: Option<PathBuf>,
@@ -29,6 +30,9 @@ impl FileState {
 		};
 		let mut digest = Vec::new();
 		for field in [
+			self.disk_content
+				.as_ref()
+				.map_or_else(Vec::new, |hash| hash.as_bytes().to_vec()),
 			self.ending
 				.map_or_else(Vec::new, |ending| ending.name().as_bytes().to_vec()),
 			vec![u8::from(self.is_executable).saturating_add(1)],

@@ -14,6 +14,7 @@ mod config_name_index;
 #[cfg(test)]
 mod config_test;
 mod disk_file;
+mod ending_state;
 mod entry_text;
 mod file_state;
 #[cfg(test)]

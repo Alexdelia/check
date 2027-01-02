@@ -1,4 +1,7 @@
-use ::policy::{CommitMessage, Convention, LineEnding, Policy, ProhibitedPattern, pattern_error};
+use ::policy::{
+	CommitMessage, Convention, LineEnding, Policy, ProhibitedPattern, convention_error,
+	pattern_error,
+};
 
 use crate::preset::Plain;
 use crate::preset::option_value::{byte_limit, choice, count, flag, required, text, text_list};
@@ -38,6 +41,13 @@ pub(super) fn policy(name: &str) -> Option<Plain> {
 	})
 }
 
+pub(super) fn repairs(name: &str) -> bool {
+	matches!(
+		name,
+		"byte-order-mark" | "final-newline" | "line-ending" | "sorted" | "trailing-space"
+	)
+}
+
 fn commit_message(input: &PresetInput<'_>) -> Result<Kind, String> {
 	Ok(Kind::Policy(Policy::CommitMessage(CommitMessage {
 		ascii: flag(input, "ascii")?.unwrap_or(false),
@@ -52,11 +62,11 @@ fn convention(input: &PresetInput<'_>) -> Result<Option<Convention>, String> {
 	let type_list = text_list(input, "type")?;
 	let scope_list = text_list(input, "scope")?;
 	if choice(input, CONVENTION, &CONVENTION_LIST)?.is_some() {
-		let known = Convention::default();
-		return Ok(Some(Convention {
-			scope_list: scope_list.unwrap_or(known.scope_list),
-			type_list: type_list.unwrap_or(known.type_list),
-		}));
+		let convention = Convention {
+			scope_list: scope_list.unwrap_or_default(),
+			type_list: type_list.unwrap_or_default(),
+		};
+		return convention_error(&convention).map_or_else(|| Ok(Some(convention)), Err);
 	}
 	let alone = type_list
 		.map(|_| "type")

@@ -2,6 +2,7 @@ const DEFAULT_TYPE_LIST: [&str; 11] = [
 	"build", "chore", "ci", "docs", "feat", "fix", "perf", "refactor", "revert", "style", "test",
 ];
 const FORM: &str = "the first line is not `type(scope): text`";
+const SCOPE_END: char = ')';
 const SCOPE_SEPARATOR_LIST: [char; 2] = [',', '/'];
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -26,20 +27,44 @@ impl Convention {
 		} else {
 			self.type_list.iter().map(String::as_str).collect()
 		};
-		if !type_list.contains(&head.kind) {
+		if !knows(&type_list, head.kind) {
 			return Some(unknown("type", head.kind, &type_list));
 		}
 		let scope = head.scope.filter(|_| !self.scope_list.is_empty())?;
-		if self.scope_list.iter().any(|known| known == scope) {
+		let scope_list: Vec<&str> = self.scope_list.iter().map(String::as_str).collect();
+		if knows(&scope_list, scope) {
 			return None;
 		}
-		let scope_list: Vec<&str> = self.scope_list.iter().map(String::as_str).collect();
 		scope
 			.split(SCOPE_SEPARATOR_LIST)
 			.map(str::trim)
-			.find(|part| !scope_list.contains(part))
+			.find(|part| !knows(&scope_list, part))
 			.map(|part| unknown("scope", part, &scope_list))
 	}
+}
+
+#[must_use]
+pub fn convention_error(convention: &Convention) -> Option<String> {
+	let type_error = convention
+		.type_list
+		.iter()
+		.find(|name| name.is_empty() || !name.chars().all(is_type_letter))
+		.map(|name| {
+			format!(
+				"key 'type': no message can have the type `{name}`: a type is letters, digits, `-` and `_`"
+			)
+		});
+	type_error.or_else(|| {
+		convention
+			.scope_list
+			.iter()
+			.find(|name| name.trim().is_empty() || name.contains(SCOPE_END))
+			.map(|name| {
+				format!(
+					"key 'scope': no message can have the scope `{name}`: it is empty or holds `)`"
+				)
+			})
+	})
 }
 
 fn head(subject: &str) -> Option<Head<'_>> {
@@ -47,7 +72,7 @@ fn head(subject: &str) -> Option<Head<'_>> {
 	let (kind, rest) = subject.split_at_checked(end)?;
 	let (scope, after) = match rest.strip_prefix('(') {
 		Some(opened) => {
-			let (inside, after) = opened.split_once(')')?;
+			let (inside, after) = opened.split_once(SCOPE_END)?;
 			(Some(inside), after)
 		}
 		None => (None, rest),
@@ -62,6 +87,13 @@ fn head(subject: &str) -> Option<Head<'_>> {
 
 fn is_type_letter(letter: char) -> bool {
 	letter.is_alphanumeric() || matches!(letter, '-' | '_')
+}
+
+fn knows(known_list: &[&str], name: &str) -> bool {
+	let folded = name.to_lowercase();
+	known_list
+		.iter()
+		.any(|known| known.to_lowercase() == folded)
 }
 
 fn unknown(what: &str, found: &str, known_list: &[&str]) -> String {

@@ -124,7 +124,9 @@ pub use environment_source::EnvironmentSource;
 pub use environment_survey::{EnvironmentSearch, EnvironmentSurvey};
 pub use found_environment::{ACTIVE_ENVIRONMENT_LIST, EnvironmentKind, FoundEnvironment};
 pub use given_variable::given_variable_list;
-pub use hook_variable::{MESSAGE_FILE_VARIABLE, PushVariable, takes_push_variable};
+pub use hook_variable::{
+	MESSAGE_FILE_VARIABLE, PushVariable, judges_pushed_ref, takes_push_variable,
+};
 pub use own_home::unusable_home;
 pub use package_part::PackagePart;
 pub use place::Place;

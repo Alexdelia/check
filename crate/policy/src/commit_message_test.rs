@@ -1,5 +1,5 @@
 use crate::test_support::{assert_accepted, report};
-use crate::{CommitMessage, Policy};
+use crate::{CommitMessage, Convention, Policy};
 
 const PATH: &str = ".git/COMMIT_EDITMSG";
 const PATTERN: &str = "^(feat|fix)(\\([a-z]+\\))?: [a-z`]";
@@ -144,20 +144,35 @@ fn commit_message_accepts_a_body_when_allowed() {
 }
 
 #[test]
-fn commit_message_accepts_what_git_writes_itself() {
+fn a_message_git_writes_itself_passes_every_rule() {
+	let policy = Policy::CommitMessage(CommitMessage {
+		convention: Some(Convention::default()),
+		..rule()
+	});
 	assert_accepted(
-		&strict(),
+		&policy,
 		PATH,
 		&[
 			"Merge branch 'a-long-branch-name' into main\n\nConflicts\n",
+			"Merge branches 'a' and '\u{e9}'\n\nbody\n",
+			"Merge commit '0123456789'\n\nbody\n",
+			"Merge pull request #12 from a/b\n\nTitle of it\n",
+			"Merge remote-tracking branch 'origin/main' into next\n",
+			"Merge tag 'v1' into next\n",
 			"Revert \"feat: \u{e9}\"\n\nThis reverts commit abc.\n",
-			"fixup! Feat: x\n",
-			"squash! Feat: x\n\nmore\n",
-			"amend! Feat: x\n\nfeat: y\n",
+			"fixup! Other: x\n",
+			"squash! Other: x\n\nmore\n",
+			"amend! Other: x\n\nfeat: y\n",
 			"Reapply \"feat: x\"\n",
 		],
 	);
-	for content in ["Merged x\n", "Revert x\n", "fixup x\n"] {
+	for content in [
+		"Merged x\n",
+		"Merge conflicts\n",
+		"Merge branch rules\n",
+		"Revert x\n",
+		"fixup x\n",
+	] {
 		assert_eq!(report(&strict(), PATH, content).len(), 1, "{content}");
 	}
 }

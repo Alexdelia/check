@@ -145,6 +145,9 @@ mod program_choice_test;
 mod project;
 mod project_builder;
 mod project_view;
+mod protected_branch;
+#[cfg(test)]
+mod protected_branch_test;
 mod python_regex;
 mod reached_package;
 #[cfg(test)]
