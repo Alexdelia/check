@@ -4,6 +4,7 @@ use finding::{Finding, Severity};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct FindingRule {
+	pub reads_tap: bool,
 	pub warning_fails: bool,
 }
 

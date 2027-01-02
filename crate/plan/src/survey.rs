@@ -5,17 +5,17 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
 use std::sync::OnceLock;
 
-use setting::{FileRule, PartialExclude};
-use tree::{Content, Entry, EntryKind, Git};
+use setting::{FileRule, PartialExclude, script_head};
+use tree::{Content, Entry, Git};
 use workspace::View;
 
 use crate::config_name_index::ConfigNameIndex;
 use crate::disk_file::DiskFile;
 use crate::linked_value::{LinkText, LinkedValue, link_text};
+use crate::script_choice::ScriptChoice;
 use crate::selection_memory::{Chosen, SelectionMemory};
 
 const AFTER_FOLDER_SEPARATOR: u8 = b'0';
-const FIRST_LINE_LIMIT: usize = 4096;
 const FOLDER_SEPARATOR: u8 = b'/';
 
 #[derive(Debug)]
@@ -23,7 +23,6 @@ pub(crate) struct Survey<'view> {
 	pub disk_file: DiskFile,
 	pub exclude: &'view PartialExclude,
 	pub file_list: Vec<SurveyedFile<'view>>,
-	pub first_line_map: OnceLock<HashMap<usize, Option<Vec<u8>>>>,
 	pub folder_list: Vec<Folder<'view>>,
 	pub folder_map: HashMap<&'view Path, usize>,
 	pub history: OnceLock<io::Result<String>>,
@@ -31,6 +30,7 @@ pub(crate) struct Survey<'view> {
 	pub link_text: OnceLock<LinkText>,
 	pub linked_value: OnceLock<io::Result<LinkedValue>>,
 	pub name_index: OnceLock<ConfigNameIndex>,
+	pub script: ScriptChoice,
 	pub selection: Option<SelectionMemory>,
 	pub view: View<'view>,
 }
@@ -60,32 +60,25 @@ impl<'view> Survey<'view> {
 		position
 	}
 
-	pub(crate) fn content_list(&self, file_list: &[(&Path, &Entry)]) -> Vec<io::Result<Vec<u8>>> {
+	const fn content(&self) -> Content<'_> {
 		let view = self.view;
-		Content::new(view.git, Some((view.place, &view.listing.tree))).read_list(file_list)
+		Content::new(view.git, Some((view.place, &view.listing.tree)))
 	}
 
-	fn first_line_map(&self) -> &HashMap<usize, Option<Vec<u8>>> {
-		self.first_line_map.get_or_init(|| {
-			let (position_list, script_list): (Vec<usize>, Vec<(&Path, &Entry)>) = self
-				.file_list
-				.iter()
-				.enumerate()
-				.filter(|&(_, file)| {
-					file.entry.kind == EntryKind::Executable && file.path.extension().is_none()
-				})
-				.map(|(position, file)| (position, (file.path, file.entry)))
-				.unzip();
-			position_list
-				.into_iter()
-				.zip(self.content_list(&script_list))
-				.map(|(position, content)| (position, content.ok().map(first_line)))
-				.collect()
-		})
+	pub(crate) fn content_list(&self, file_list: &[(&Path, &Entry)]) -> Vec<io::Result<Vec<u8>>> {
+		self.content().read_list(file_list)
 	}
 
 	pub(crate) fn folder(&self, path: &Path) -> Option<usize> {
 		self.folder_map.get(path).copied()
+	}
+
+	pub(crate) fn head_list(&self, file_list: &[(&Path, &Entry)]) -> Vec<Option<Vec<u8>>> {
+		self.content()
+			.read_each(file_list, |content| script_head(&content).to_vec())
+			.into_iter()
+			.map(Result::ok)
+			.collect()
 	}
 
 	pub(crate) fn history(&self, git: &Git<'_>) -> io::Result<String> {
@@ -151,12 +144,26 @@ impl<'view> Survey<'view> {
 		self.view.is_disk && self.view.place == self.view.worktree
 	}
 
+	fn judged_list(
+		&self,
+		chosen: Chosen<'_>,
+		rule: &FileRule,
+		is_wanted: impl Fn(usize, &SurveyedFile<'_>) -> bool,
+	) -> Vec<usize> {
+		self.remembered(chosen, rule, || {
+			self.inside(rule)
+				.filter(|&(position, file)| {
+					file.entry.kind.is_regular()
+						&& self.is_kept(position)
+						&& is_wanted(position, file)
+				})
+				.map(|(position, _)| position)
+				.collect()
+		})
+	}
+
 	pub(crate) fn keep_selection(&self) {
-		let is_sound = self
-			.first_line_map
-			.get()
-			.is_none_or(|line_map| line_map.values().all(Option::is_some));
-		if let Some(memory) = self.selection.as_ref().filter(|_| is_sound) {
+		if let Some(memory) = self.selection.as_ref().filter(|_| self.script.is_sound()) {
 			memory.keep();
 		}
 	}
@@ -185,7 +192,6 @@ impl<'view> Survey<'view> {
 			disk_file: DiskFile::default(),
 			exclude,
 			file_list: Vec::with_capacity(view.listing.tree.len()),
-			first_line_map: OnceLock::new(),
 			folder_list: Vec::new(),
 			folder_map: HashMap::new(),
 			history: OnceLock::new(),
@@ -193,6 +199,7 @@ impl<'view> Survey<'view> {
 			link_text: OnceLock::new(),
 			linked_value: OnceLock::new(),
 			name_index: OnceLock::new(),
+			script: ScriptChoice::default(),
 			selection: None,
 			view,
 		};
@@ -211,6 +218,12 @@ impl<'view> Survey<'view> {
 			});
 		}
 		survey
+	}
+
+	pub(crate) fn outside_script_list(&self, rule: &FileRule) -> Vec<usize> {
+		self.judged_list(Chosen::Outside(self.exclude), rule, |position, file| {
+			self.script.is_left_out(self, rule, position, file)
+		})
 	}
 
 	pub(crate) fn position(&self, path: &Path) -> Option<usize> {
@@ -241,24 +254,18 @@ impl<'view> Survey<'view> {
 	}
 
 	fn selects(&self, rule: &FileRule, position: usize, file: &SurveyedFile<'_>) -> bool {
-		rule.selects_kept(file.path)
-			|| (rule.needs_shebang(file.path, file.entry.kind == EntryKind::Executable)
-				&& self.first_line_map().get(&position).is_none_or(|line| {
-					line.as_deref()
-						.is_none_or(|text| rule.shebang_selects(text))
-				}))
+		rule.selects_kept(file.path) || self.script.is_chosen(self, rule, position, file)
 	}
 
 	pub(crate) fn unit_file_list(&self, rule: &FileRule) -> Vec<usize> {
-		self.remembered(Chosen::Unit(self.exclude), rule, || {
-			self.inside(rule)
-				.filter(|&(position, file)| {
-					file.entry.kind.is_regular()
-						&& self.is_kept(position)
-						&& self.selects(rule, position, file)
-				})
-				.map(|(position, _)| position)
-				.collect()
+		self.judged_list(Chosen::Unit(self.exclude), rule, |position, file| {
+			self.selects(rule, position, file)
+		})
+	}
+
+	pub(crate) fn unknown_script_list(&self, rule: &FileRule) -> Vec<usize> {
+		self.judged_list(Chosen::Unknown(self.exclude), rule, |position, file| {
+			self.script.is_unknown(self, rule, position, file)
 		})
 	}
 
@@ -279,14 +286,4 @@ impl<'view> Survey<'view> {
 
 fn again(error: &io::Error) -> io::Error {
 	io::Error::new(error.kind(), error.to_string())
-}
-
-fn first_line(mut content: Vec<u8>) -> Vec<u8> {
-	let end = content
-		.iter()
-		.take(FIRST_LINE_LIMIT)
-		.position(|byte| *byte == b'\n')
-		.unwrap_or(FIRST_LINE_LIMIT);
-	content.truncate(end);
-	content
 }

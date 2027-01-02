@@ -23,7 +23,7 @@ fn every_name_gives_its_own_parser() {
 		assert!(!seen_list.contains(&parser), "{name}");
 		seen_list.push(parser);
 	}
-	assert_eq!(seen_list.len(), 20);
+	assert_eq!(seen_list.len(), 21);
 	assert!(Parser::name_list().is_sorted());
 }
 
@@ -36,6 +36,9 @@ fn pattern_and_unknown_have_no_name() {
 #[test]
 fn clean_run_gives_nothing() {
 	for name in Parser::name_list() {
+		if *name == "tap" {
+			continue;
+		}
 		let parsed = parse_stdout(&Parser::from_name(name).unwrap(), b"");
 		assert!(parsed.finding_list.is_empty(), "{name}");
 		assert_eq!(parsed.text, "", "{name}");
@@ -54,7 +57,11 @@ fn unreadable_output_lands_in_text_and_an_unreadable_report_is_a_refusal() {
 		let parsed = Parser::from_name(name)
 			.unwrap()
 			.parse(ToolOutput { stderr, stdout });
-		assert_eq!(parsed.finding_list.is_empty(), *name != "statix", "{name}");
+		assert_eq!(
+			parsed.finding_list.is_empty(),
+			!matches!(*name, "statix" | "tap"),
+			"{name}"
+		);
 		assert_eq!(
 			parsed.refusal.is_some(),
 			JSON_NAME_LIST.contains(name),

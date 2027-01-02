@@ -149,6 +149,37 @@ fn tap_tells_only_what_failed() {
 }
 
 #[test]
+fn tap_of_bats_tells_the_line_of_the_test_file() {
+	assert_eq!(
+		read(concat!(
+			"1..1\n",
+			"not ok 1 adds\n",
+			"# (from function `add' in file src/a.rs, line 7,\n",
+			"#  in test file test/a.test.js, line 9)\n",
+			"#   `add' failed\n",
+		))[0]
+			.lines()
+			.next(),
+		Some("error test/a.test.js:9 adds [-]")
+	);
+}
+
+#[test]
+fn tap_of_shellspec_tells_the_line_of_the_test_file() {
+	assert_eq!(
+		read(concat!(
+			"1..1\n",
+			"not ok 1 - adds # FAILED\n",
+			"# expected src/a.rs:3 to be there\n",
+			"# (in specfile test/a.test.js, line 8)\n",
+		))[0]
+			.lines()
+			.next(),
+		Some("error test/a.test.js:8 adds [-]")
+	);
+}
+
+#[test]
 fn number_of_findings_has_a_limit() {
 	let text = line_text(1200, |line| format!("src/a.rs:{line}: error: odd\n"));
 	let told_list = read(&text);

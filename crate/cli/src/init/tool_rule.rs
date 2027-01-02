@@ -76,7 +76,16 @@ const TOOL_LIST: &[ToolRule] = &[
 		..BASE
 	},
 	ToolRule {
-		covered_list: &["--diff", "--list", "--write", "-d", "-i=0", "-l", "-w"],
+		covered_list: &[
+			"--apply-ignore",
+			"--diff",
+			"--list",
+			"--write",
+			"-d",
+			"-i=0",
+			"-l",
+			"-w",
+		],
 		preset_list: &["shfmt"],
 		word_list: &["shfmt"],
 		..BASE

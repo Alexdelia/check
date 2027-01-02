@@ -42,6 +42,7 @@ mod named_file;
 #[cfg(test)]
 mod named_file_test;
 mod named_part;
+mod named_path;
 #[cfg(test)]
 mod outside_link_test;
 mod outside_memory;
@@ -93,6 +94,7 @@ mod run_folder;
 mod scope;
 #[cfg(test)]
 mod scope_test;
+mod script_choice;
 mod selection_memory;
 #[cfg(test)]
 mod selection_memory_test;
@@ -112,6 +114,9 @@ mod unit_folder;
 #[cfg(test)]
 mod unit_folder_test;
 mod unit_key;
+mod unjudged_script;
+#[cfg(test)]
+mod unjudged_script_test;
 mod unread_store;
 mod unrecorded_path;
 #[cfg(test)]
@@ -127,6 +132,7 @@ mod work;
 mod worktree_stamp;
 
 pub use basis::Basis;
+pub use named_path::named_path_list;
 pub use outside_memory::OutsideMemory;
 pub use outward_input::{OutwardDifference, OutwardInput};
 pub use plan::{Plan, plan};

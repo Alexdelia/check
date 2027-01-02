@@ -230,8 +230,8 @@ rustfmt
 	config: .rustfmt.toml rustfmt.toml
 	home: $XDG_CONFIG_HOME/rustfmt/.rustfmt.toml $XDG_CONFIG_HOME/rustfmt/rustfmt.toml .rustfmt.toml rustfmt.toml
 shellcheck
-	file: *.bash *.sh
-	shebang: bash dash ksh sh
+	file: *.ash *.bash *.bats *.dash *.ksh *.sh
+	shebang: ash bash bats dash ksh sh
 	content: any
 	detect: *.bash *.sh
 	config: .shellcheckrc shellcheckrc
@@ -240,8 +240,8 @@ shellcheck
 	parser: Shellcheck
 	warning fails: false
 shfmt
-	file: *.bash *.sh .envrc
-	shebang: bash dash sh
+	file: *.ash *.bash *.bats *.dash *.ksh *.mksh *.sh .envrc
+	shebang: ash bash bats dash ksh mksh sh
 	content: any
 	detect: *.bash *.sh
 	config: .editorconfig

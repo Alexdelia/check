@@ -6,7 +6,7 @@ use crate::key::KeyPlace;
 use crate::merged::section;
 use crate::preset::exclude_given::ExcludeGiven;
 use crate::preset::preset_code::PresetKindName;
-use crate::{DirectoryRule, PresetUnit};
+use crate::{DirectoryRule, FormatAnswer, PresetUnit, TooOld};
 
 const EVERY_FILE: &str = "**";
 const UNIT_LIST: [(&str, PresetUnit); 2] =
@@ -15,6 +15,7 @@ const UNIT_LIST: [(&str, PresetUnit); 2] =
 #[derive(Debug, Default)]
 pub(super) struct PresetSection {
 	pub also_read: Vec<String>,
+	pub answer: FormatAnswer,
 	pub config: Vec<ConfigName>,
 	pub config_flag: Option<String>,
 	pub config_given: bool,
@@ -39,6 +40,7 @@ impl PresetSection {
 		for (key, value) in section(entry, KeyPlace::Preset)? {
 			match key {
 				"also_read" => found.also_read = value.filled_string_list()?,
+				"blank_is_ignored" => found.answer.blank_is_ignored = value.boolean()?,
 				"config" => {
 					found.config = value
 						.filled_string_list()?
@@ -61,6 +63,7 @@ impl PresetSection {
 				"start" => found.start = Some(chosen(&value, &DirectoryRule::LIST)?),
 				"target_key" => found.target_key = value.filled_string_list()?,
 				"text" => found.text = value.boolean()?,
+				"too_old" => found.answer.too_old = Some(too_old(&value)?),
 				_ => found.unit = Some(chosen(&value, &UNIT_LIST)?),
 			}
 		}
@@ -96,6 +99,18 @@ fn exclude_given(entry: &Entry<'_>) -> Result<ExcludeGiven, SettingError> {
 			found.flag = value.text()?;
 		} else {
 			found.key = value.filled_string_list()?;
+		}
+	}
+	Ok(found)
+}
+
+fn too_old(entry: &Entry<'_>) -> Result<TooOld, SettingError> {
+	let mut found = TooOld::default();
+	for (key, value) in section(entry, KeyPlace::TooOld)? {
+		if key == "needs" {
+			found.needs = value.text()?;
+		} else {
+			found.pattern = value.text()?;
 		}
 	}
 	Ok(found)

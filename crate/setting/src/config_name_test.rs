@@ -37,6 +37,13 @@ fn shared_file_counts_with_its_table() {
 		("a.cfg#x", "[xy]\n# [x]\n", false),
 		("a.cfg#x", "[y]\nkey =\n  [x]\n", false),
 		("a.cfg", "", true),
+		(
+			".editorconfig#[shell]",
+			"root = true\n[[shell]]\nindent_size = 2\n",
+			true,
+		),
+		(".editorconfig#[shell]", "[shell]\n", false),
+		(".editorconfig#*.sh", "[*.sh]\n", true),
 	] {
 		assert_eq!(is_there(name, text), expected, "{name}: {text}");
 	}

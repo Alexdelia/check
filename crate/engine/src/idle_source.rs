@@ -5,7 +5,7 @@ use std::rc::Rc;
 use app::Exit;
 use capture::{LocalFuture, on_thread};
 use once::Key;
-use plan::{PlanState, PlannedCheck, SkipReason};
+use plan::{PlanState, PlannedCheck, SkipReason, named_path_list};
 use setting::Check;
 
 use crate::cargo_folder::{DOC, cargo_folder};
@@ -14,7 +14,6 @@ use crate::check_run::CheckRun;
 use crate::compiled_source::CompiledSource;
 use crate::idle_memo::keep_idle_list;
 use crate::left_out::left_out_text;
-use crate::named_path::named_path_list;
 use crate::run_error::RunError;
 
 pub(crate) struct IdleSource<'run> {

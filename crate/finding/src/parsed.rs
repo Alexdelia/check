@@ -9,6 +9,7 @@ pub struct Parsed {
 	pub error_line: Option<String>,
 	pub finding_list: Vec<Finding>,
 	pub refusal: Option<String>,
+	pub skipped: Option<String>,
 	pub text: String,
 }
 
@@ -31,7 +32,28 @@ impl Parsed {
 				.filter(|finding| seen_set.insert(finding.clone()))
 				.collect(),
 			refusal: self.refusal,
+			skipped: self.skipped,
 			text: self.text,
+		}
+	}
+
+	#[must_use]
+	pub fn without_missing_place(self, root: &Path) -> Self {
+		Self {
+			finding_list: self
+				.finding_list
+				.into_iter()
+				.map(|finding| match &finding.path {
+					Some(path) if !root.join(path).exists() => Finding {
+						column: None,
+						line: None,
+						path: None,
+						..finding
+					},
+					_ => finding,
+				})
+				.collect(),
+			..self
 		}
 	}
 }

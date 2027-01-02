@@ -10,6 +10,7 @@ fn located(path_list: &[&str], root: &str, directory: &str) -> Vec<String> {
 			.map(|path| Finding::error("x").at(*path))
 			.collect(),
 		refusal: None,
+		skipped: None,
 		text: "kept".to_owned(),
 	}
 	.located(Path::new(root), Path::new(directory))
@@ -51,6 +52,7 @@ fn finding_without_path_and_text_are_kept() {
 		error_line: None,
 		finding_list: vec![Finding::error("x").line(3)],
 		refusal: None,
+		skipped: None,
 		text: "kept".to_owned(),
 	};
 	assert_eq!(

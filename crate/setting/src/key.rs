@@ -21,6 +21,7 @@ pub enum KeyPlace {
 	Preset,
 	Root,
 	Shell,
+	TooOld,
 }
 
 impl Key {

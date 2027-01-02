@@ -1,7 +1,9 @@
 use std::env;
 use std::ffi::{OsStr, OsString};
-use std::fs;
+use std::fs::{self, Permissions};
 use std::io::ErrorKind;
+use std::iter::once;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -14,6 +16,8 @@ use tempfile::TempDir;
 use tokio::sync::Semaphore;
 use tree::DraftLedger;
 use verdict::Subject;
+
+use crate::program::program_on_path;
 
 const PERMIT_COUNT: usize = 4;
 
@@ -49,9 +53,11 @@ impl Project {
 
 	fn env_list(&self) -> Vec<(OsString, OsString)> {
 		let home = self.top.join("home").into_os_string();
+		let inherited = env::var_os("PATH").unwrap();
+		let path = env::join_paths(once(self.top.join("bin")).chain(env::split_paths(&inherited)));
 		vec![
 			("HOME".into(), home.clone()),
-			("PATH".into(), env::var_os("PATH").unwrap()),
+			("PATH".into(), path.unwrap()),
 			("TMPDIR".into(), home),
 		]
 	}
@@ -156,6 +162,15 @@ impl Project {
 		let place = self.root.join(path);
 		fs::create_dir_all(place.parent().unwrap()).unwrap();
 		fs::write(place, content).unwrap();
+	}
+
+	pub(crate) fn write_program(&self, name: &str, script: &str) {
+		let folder = self.top.join("bin");
+		let bash = program_on_path("bash").unwrap();
+		let place = folder.join(name);
+		fs::create_dir_all(folder).unwrap();
+		fs::write(&place, format!("#!{bash}\n{script}", bash = bash.display())).unwrap();
+		fs::set_permissions(place, Permissions::from_mode(0o755)).unwrap();
 	}
 }
 

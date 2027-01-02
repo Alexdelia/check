@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
+use finding::Parser;
 use verdict::{JudgeEnd, Judgment, Subject};
 
 use crate::CommandRequest;
@@ -10,6 +11,7 @@ use crate::breakage::broken;
 use crate::end_rank::stronger;
 use crate::excluded_finding::ExcludedTally;
 use crate::finding_rule::FindingRule;
+use crate::skip_note::SkipNote;
 use crate::tally::Tally;
 use crate::target::{Target, takes_file};
 use crate::uniform_failure::UniformFailure;
@@ -25,6 +27,7 @@ pub(crate) struct JudgeState<'run> {
 	left_out: ExcludedTally,
 	request: &'run CommandRequest<'run>,
 	rule: BatchRule,
+	skip: SkipNote,
 	tally: Tally,
 	uniform: UniformFailure,
 	unread: UnreadRemark,
@@ -86,12 +89,13 @@ impl<'run> JudgeState<'run> {
 			end,
 			failed_list,
 			left_out_map,
-			note: None,
+			note: self.skip.note().filter(|_| is_passed),
 			passed_list,
 			remark_list: self
 				.unread
 				.remark(&self.request.check.name)
 				.into_iter()
+				.chain(self.skip.remark(&self.request.check.name))
 				.filter(|_| is_passed)
 				.chain(left_out_remark)
 				.collect(),
@@ -170,12 +174,14 @@ impl<'run> JudgeState<'run> {
 			request,
 			rule: BatchRule {
 				finding: FindingRule {
+					reads_tap: request.command.parser == Parser::Tap,
 					warning_fails: request.command.warning_fails,
 				},
 				splits: takes_file(request),
 			},
+			skip: SkipNote::default(),
 			tally: Tally::new(subject_set, variant_count),
-			uniform: UniformFailure::default(),
+			uniform: UniformFailure::new(request.command.parser == Parser::Tap),
 			unread: UnreadRemark::default(),
 		}
 	}
@@ -192,6 +198,7 @@ impl<'run> JudgeState<'run> {
 		let next_list = match ended.halt() {
 			Err(answer) => {
 				self.unread.add(answer.unread);
+				self.skip.add(answer.skipped.as_deref());
 				self.judge(target, &answer)
 			}
 			Ok(halt) => {

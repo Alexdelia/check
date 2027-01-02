@@ -1,16 +1,17 @@
-use std::path::PathBuf;
+use std::path::Path;
 
 const NAMED_LIMIT: usize = 5;
 
-pub(crate) fn named_path_list<'path, L>(path_list: L, separator: &str) -> String
+pub fn named_path_list<'path, L, P>(path_list: L, separator: &str) -> String
 where
-	L: IntoIterator<Item = &'path PathBuf>,
+	L: IntoIterator<Item = &'path P>,
+	P: AsRef<Path> + ?Sized + 'path,
 {
 	let mut rest = path_list.into_iter();
 	let named = rest
 		.by_ref()
 		.take(NAMED_LIMIT)
-		.map(|path| path.display().to_string())
+		.map(|path| path.as_ref().display().to_string())
 		.collect::<Vec<_>>()
 		.join(separator);
 	match rest.count() {

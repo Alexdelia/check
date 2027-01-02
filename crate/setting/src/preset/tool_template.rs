@@ -160,6 +160,7 @@ impl<'tool> ToolTemplate<'tool> {
 			})
 			.collect();
 		ToolFormat {
+			answer: self.tool.answer.clone(),
 			argv_group_list: if group_list.iter().all(|group| group.argv == argv) {
 				Vec::new()
 			} else {

@@ -66,12 +66,15 @@ mod repair_command;
 #[cfg(test)]
 mod repair_command_test;
 mod shell_quote;
+mod skip_note;
 mod stored_test_memory;
 #[cfg(test)]
 mod stored_test_memory_test;
 #[cfg(test)]
 mod strict_yamllint_test;
 mod tally;
+#[cfg(test)]
+mod tap_verdict_test;
 mod target;
 mod test_judgment;
 #[cfg(test)]
@@ -81,6 +84,7 @@ mod test_rule_request;
 #[cfg(test)]
 mod test_support;
 mod tool_run;
+mod unfailed_report;
 mod uniform_failure;
 #[cfg(test)]
 mod uniform_failure_test;

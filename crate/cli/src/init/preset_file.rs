@@ -4,6 +4,7 @@ use setting::{FileRule, Preset};
 use toml::Value;
 
 use super::file_choice::file_choice;
+use super::file_tag::has_tag;
 use super::tool_use::{ToolOrigin, ToolUse};
 
 const EVERY_FILE: &str = "**";
@@ -19,6 +20,10 @@ pub(super) fn preset_file(tool: &ToolUse, found: &Preset) -> Option<Value> {
 		tool.file_list.as_slice()
 	};
 	Some(file_choice(name_list, &tool.condition_list))
+}
+
+fn judges_no_known_type_more(own: &BTreeSet<&str>, given: &BTreeSet<&str>) -> bool {
+	own.difference(given).all(|name| !has_tag(name))
 }
 
 fn keeps_name(tool: &ToolUse, found: &Preset) -> bool {
@@ -40,7 +45,7 @@ fn keeps_name(tool: &ToolUse, found: &Preset) -> bool {
 	}
 	judges_no_other
 		|| (tool.condition_list.is_empty()
-			&& (is_known || own.is_subset(&given))
+			&& (is_known || judges_no_known_type_more(&own, &given))
 			&& names_all(found, tool))
 }
 

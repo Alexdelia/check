@@ -36,14 +36,21 @@ impl<'content> Content<'content> {
 			.unwrap_or_else(|| Err(unavailable(path, entry)))
 	}
 
-	#[must_use]
-	pub fn read_list(&self, file_list: &[(&Path, &Entry)]) -> Vec<io::Result<Vec<u8>>> {
+	pub fn read_each<Kept, Keep>(
+		&self,
+		file_list: &[(&Path, &Entry)],
+		keep: Keep,
+	) -> Vec<io::Result<Kept>>
+	where
+		Kept: Send,
+		Keep: Fn(Vec<u8>) -> Kept + Sync,
+	{
 		let found_list = parallel::map(file_list, |located| {
 			let (path, entry) = *located;
 			if entry.kind == EntryKind::Submodule {
-				Some(Vec::new())
+				Some(keep(Vec::new()))
 			} else {
-				self.on_disk(path, entry)
+				self.on_disk(path, entry).map(&keep)
 			}
 		});
 		let missing_list: Vec<ObjectId> = found_list
@@ -61,9 +68,16 @@ impl<'content> Content<'content> {
 					return Ok(byte_list);
 				}
 				let stored = stored_list.next().unwrap_or(Ok(None))?;
-				stored.ok_or_else(|| unavailable(located.0, located.1))
+				stored
+					.map(&keep)
+					.ok_or_else(|| unavailable(located.0, located.1))
 			})
 			.collect()
+	}
+
+	#[must_use]
+	pub fn read_list(&self, file_list: &[(&Path, &Entry)]) -> Vec<io::Result<Vec<u8>>> {
+		self.read_each(file_list, |content| content)
 	}
 
 	fn stored_list(&self, id_list: &[ObjectId]) -> Vec<io::Result<Option<Vec<u8>>>> {

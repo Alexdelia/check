@@ -3,11 +3,13 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use setting::{Check, FileRule, UnitRule};
+use tree::Entry;
 use verdict::OutsideInput;
 
 use crate::linked_value::LinkedValue;
 use crate::literal_input::literal_map;
 use crate::part_draft::part_name;
+use crate::script_choice::is_executable;
 use crate::survey::{Survey, SurveyedFile};
 use crate::tool::Tool;
 use crate::unit_folder::unit_folder_list;
@@ -119,7 +121,7 @@ impl<'plan> CheckSurvey<'plan> {
 				self.check
 					.input
 					.as_ref()
-					.is_none_or(|rule| might_select(rule, path))
+					.is_none_or(|rule| might_select(rule, path, None))
 			},
 			|position| self.position_list.binary_search(&position).is_ok(),
 		)
@@ -138,6 +140,6 @@ impl<'plan> CheckSurvey<'plan> {
 	}
 }
 
-pub(crate) fn might_select(rule: &FileRule, path: &Path) -> bool {
-	rule.selects_kept(path) || rule.needs_shebang(path, true)
+pub(crate) fn might_select(rule: &FileRule, path: &Path, entry: Option<&Entry>) -> bool {
+	rule.selects_kept(path) || rule.needs_shebang(path, entry.is_none_or(is_executable))
 }

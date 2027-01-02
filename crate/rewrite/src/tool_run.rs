@@ -22,8 +22,12 @@ pub(crate) struct ToolRun<'run> {
 }
 
 impl<'run> ToolRun<'run> {
+	pub(crate) fn break_as(&self, end: JudgeEnd) {
+		self.end(end, String::new());
+	}
+
 	pub(crate) fn break_with(&self, message: String) {
-		self.end(breakage(message), String::new());
+		self.break_as(breakage(message));
 	}
 
 	pub(crate) fn captured<'call>(

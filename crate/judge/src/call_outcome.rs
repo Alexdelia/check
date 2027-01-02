@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use capture::{Captured, LocalFuture, StepEnd};
-use finding::{Finding, ProjectFile};
+use finding::{Finding, Parser, ProjectFile};
 use setting::{Check, ToolCommand};
 use verdict::finding_key;
 
@@ -43,6 +43,7 @@ impl CallOutcome {
 impl EndedCall<'_> {
 	fn answer(&self, code: i32, has_pass_code: bool, reading: &Reading) -> Answer {
 		let rule = FindingRule {
+			reads_tap: self.command.parser == Parser::Tap,
 			warning_fails: self.command.warning_fails,
 		};
 		let (apart_list, finding_list): (Vec<Finding>, Vec<Finding>) = reading
@@ -67,6 +68,7 @@ impl EndedCall<'_> {
 			}),
 			passed,
 			finding_list,
+			skipped: reading.parsed.skipped.as_deref().map(Into::into),
 			guess: Arc::clone(&reading.guess),
 			text: reading.parsed.text.clone(),
 			unread: reading.unread,

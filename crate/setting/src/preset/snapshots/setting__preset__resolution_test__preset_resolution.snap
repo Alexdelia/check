@@ -1626,7 +1626,7 @@ rustfmt
 shellcheck
   alone
     cache: Content
-    file: ["*.bash", "*.sh"] [] ["bash", "dash", "ksh", "sh"] false
+    file: ["*.ash", "*.bash", "*.bats", "*.dash", "*.ksh", "*.sh"] [] ["ash", "bash", "bats", "dash", "ksh", "sh"] false
     stage: Commit
     unit: File
     description: Some("shell script lint")
@@ -1639,7 +1639,7 @@ shellcheck
     parser: Shellcheck
     pass exit: [0]
   in a project
-    input: Some("[\"*.bash\", \"*.sh\", \"**\"] [] [\"bash\", \"dash\", \"ksh\", \"sh\"] false")
+    input: Some("[\"*.ash\", \"*.bash\", \"*.bats\", \"*.dash\", \"*.ksh\", \"*.sh\", \"**\"] [] [\"ash\", \"bash\", \"bats\", \"dash\", \"ksh\", \"sh\"] false")
   argument
     argv: shellcheck --format=json1 --color=never --given --
   config
@@ -1649,12 +1649,12 @@ shellcheck
   directory
     directory: "app"
   exclude
-    file: ["*.bash", "*.sh", "!old/"] [] ["bash", "dash", "ksh", "sh"] false
+    file: ["*.ash", "*.bash", "*.bats", "*.dash", "*.ksh", "*.sh", "!old/"] [] ["ash", "bash", "bats", "dash", "ksh", "sh"] false
   file
-    file: ["*.own"] [] ["bash", "dash", "ksh", "sh"] false
-    input: Some("[\"*.bash\", \"*.sh\", \"*.own\", \"**\"] [] [\"bash\", \"dash\", \"ksh\", \"sh\"] false")
+    file: ["*.own"] [] ["ash", "bash", "bats", "dash", "ksh", "sh"] false
+    input: Some("[\"*.ash\", \"*.bash\", \"*.bats\", \"*.dash\", \"*.ksh\", \"*.sh\", \"*.own\", \"**\"] [] [\"ash\", \"bash\", \"bats\", \"dash\", \"ksh\", \"sh\"] false")
   input
-    input: Some("[\"*.bash\", \"*.sh\", \"**\", \"!*.md\"] [] [\"bash\", \"dash\", \"ksh\", \"sh\"] false + [\"dx/**\", \"!*.md\"] [] [] false")
+    input: Some("[\"*.ash\", \"*.bash\", \"*.bats\", \"*.dash\", \"*.ksh\", \"*.sh\", \"**\", \"!*.md\"] [] [\"ash\", \"bash\", \"bats\", \"dash\", \"ksh\", \"sh\"] false + [\"dx/**\", \"!*.md\"] [] [] false")
   marker
     check.toml:2:1: key 'marker' has no meaning on 'shellcheck', which gives 1 verdict per file   help: a command with 'marker' takes 'input', not 'file'
   network
@@ -1684,25 +1684,26 @@ shellcheck
 shfmt
   alone
     cache: Content
-    file: ["*.bash", "*.sh", ".envrc"] [] ["bash", "dash", "sh"] false
+    file: ["*.ash", "*.bash", "*.bats", "*.dash", "*.ksh", "*.mksh", "*.sh", ".envrc"] [] ["ash", "bash", "bats", "dash", "ksh", "mksh", "sh"] false
     stage: Commit
     unit: File
     description: Some("shell script format")
     timeout: Some(540s)
-    argv: shfmt --write --apply-ignore --
+    argv: shfmt --apply-ignore --filename={file} -
     config: [".editorconfig"]
     home: ["$XDG_CONFIG_HOME/shfmt/editorconfig"]
+    stdin: true
   in a project
   argument
-    argv: shfmt --write --apply-ignore --given --
+    argv: shfmt --apply-ignore --filename={file} --given -
   config
     check.toml:2:1: preset 'shfmt' takes no 'config'   help: remove 'config'
   directory
     directory: "app"
   exclude
-    file: ["*.bash", "*.sh", ".envrc", "!old/"] [] ["bash", "dash", "sh"] false
+    file: ["*.ash", "*.bash", "*.bats", "*.dash", "*.ksh", "*.mksh", "*.sh", ".envrc", "!old/"] [] ["ash", "bash", "bats", "dash", "ksh", "mksh", "sh"] false
   file
-    file: ["*.own"] [] ["bash", "dash", "sh"] false
+    file: ["*.own"] [] ["ash", "bash", "bats", "dash", "ksh", "mksh", "sh"] false
   input
     input: Some("[\"dx/**\", \"!*.md\"] [] [] false")
   marker

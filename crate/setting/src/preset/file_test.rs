@@ -187,9 +187,20 @@ fn content_a_policy_needs_as_text_is_the_one_its_preset_asks_for() {
 fn script_without_extension_is_found_by_its_shebang() {
 	assert_eq!(
 		found("shellcheck").file.shebang,
-		["bash", "dash", "ksh", "sh"]
+		["ash", "bash", "bats", "dash", "ksh", "sh"]
 	);
 	assert_eq!(found("ruff").file.shebang, ["python", "python3"]);
+	assert_eq!(
+		found("shfmt").file.shebang,
+		["ash", "bash", "bats", "dash", "ksh", "mksh", "sh"]
+	);
+	for kind in ["ash", "bash", "bats", "dash", "ksh", "sh"] {
+		for name in ["shellcheck", "shfmt"] {
+			assert!(selects(name, &format!("a/b.{kind}")), "{name} {kind}");
+		}
+	}
+	assert!(selects("shfmt", "a.mksh"));
+	assert!(!selects("shellcheck", "a.mksh"));
 	assert!(selects("shfmt", ".envrc"));
 	assert!(!selects("shellcheck", ".envrc"));
 }

@@ -14,7 +14,7 @@ fn formatter_that_misjudges_an_excluded_file_on_stdin_gets_copies() {
 		})
 		.collect();
 
-	assert_eq!(copied, ["biome-format", "shfmt"]);
+	assert_eq!(copied, ["biome-format"]);
 	for name in copied {
 		let format = Request::default().format(name);
 
@@ -25,12 +25,11 @@ fn formatter_that_misjudges_an_excluded_file_on_stdin_gets_copies() {
 
 #[test]
 fn excluded_shell_script_is_left_alone() {
-	assert!(
-		Request::default()
-			.format("shfmt")
-			.argv
-			.contains(&"--apply-ignore".to_owned())
-	);
+	let format = Request::default().format("shfmt");
+
+	assert!(format.argv.contains(&"--apply-ignore".to_owned()));
+	assert!(format.answer.blank_is_ignored);
+	assert_eq!(format.answer.too_old.unwrap().needs, "3.8");
 }
 
 #[test]
@@ -38,6 +37,7 @@ fn formatter_announces_the_path_in_1_argument_with_its_flag() {
 	for (name, flag) in [
 		("nixfmt", "--filename={file}"),
 		("ruff-format", "--stdin-filename={root}/{file}"),
+		("shfmt", "--filename={file}"),
 		("stylua", "--stdin-filepath={file}"),
 		("taplo-format", "--stdin-filepath={file}"),
 		("tombi-format", "--stdin-filename={file}"),

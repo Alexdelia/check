@@ -4,7 +4,7 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 use environment::needed_program_list;
-use setting::{FILE_NAME, Listing, Project, SettingError, load_listed};
+use setting::{FILE_NAME, Listing, Project, SettingError, load_listed, script_head};
 
 const EXECUTABLE_MASK: u32 = 0o111;
 const SHELL_BUILDER: &str = "nix";
@@ -22,13 +22,6 @@ impl RepositoryView {
 		fs::read(self.root.join(path)).ok()
 	}
 
-	pub(crate) fn first_line(&self, path: &Path) -> Option<Vec<u8>> {
-		self.content(path)?
-			.split(|byte| *byte == b'\n')
-			.next()
-			.map(<[u8]>::to_vec)
-	}
-
 	pub(crate) fn found_program(&self, name: &str) -> Option<PathBuf> {
 		let caller_path = self.caller_path.iter().filter(|_| name == SHELL_BUILDER);
 		found_in(self.search_path.iter().chain(caller_path), name)
@@ -40,6 +33,10 @@ impl RepositoryView {
 
 	pub(crate) fn holds(&self, path: &Path) -> bool {
 		self.path_list.iter().any(|known| known == path)
+	}
+
+	pub(crate) fn is_executable(&self, path: &Path) -> bool {
+		is_program(&self.root.join(path))
 	}
 
 	pub(crate) fn loaded(&self, text: &str) -> Result<Project, SettingError> {
@@ -100,6 +97,11 @@ impl RepositoryView {
 			.map(PathBuf::as_path)
 	}
 
+	pub(crate) fn script_head(&self, path: &Path) -> Option<Vec<u8>> {
+		self.content(path)
+			.map(|content| script_head(&content).to_vec())
+	}
+
 	pub(crate) fn text(&self, path: &Path) -> Option<String> {
 		String::from_utf8(self.content(path)?).ok()
 	}
@@ -111,11 +113,12 @@ fn found_in<'folder>(
 ) -> Option<PathBuf> {
 	folder_list.find_map(|folder| {
 		let program = folder.join(name);
-		program
-			.metadata()
-			.is_ok_and(|metadata| {
-				metadata.is_file() && metadata.permissions().mode() & EXECUTABLE_MASK != 0
-			})
-			.then_some(program)
+		is_program(&program).then_some(program)
+	})
+}
+
+fn is_program(path: &Path) -> bool {
+	path.metadata().is_ok_and(|metadata| {
+		metadata.is_file() && metadata.permissions().mode() & EXECUTABLE_MASK != 0
 	})
 }

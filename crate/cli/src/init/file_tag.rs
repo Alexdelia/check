@@ -99,10 +99,10 @@ pub(crate) fn script_list(
 	rule.shebang_list = program_list;
 	view.path_list
 		.iter()
-		.filter(|path| rule.needs_shebang(path, true))
+		.filter(|path| rule.needs_shebang(path, view.is_executable(path)))
 		.filter(|path| {
-			view.first_line(path)
-				.is_some_and(|line| rule.shebang_selects(&line))
+			view.script_head(path)
+				.is_some_and(|head| rule.shebang_selects(&head))
 		})
 		.cloned()
 		.collect()
@@ -149,6 +149,15 @@ fn globs(tag: &str, view: &RepositoryView) -> Result<Vec<String>, UnknownTag> {
 	FileTag::find(tag)
 		.map(|found| found.glob_list(view))
 		.ok_or_else(|| UnknownTag(tag.to_owned()))
+}
+
+pub(super) fn has_tag(glob: &str) -> bool {
+	glob.strip_prefix("*.").is_none_or(|extension| {
+		EXTENSION_LIST
+			.iter()
+			.chain(&OWN_EXTENSION_LIST)
+			.any(|(_, text)| text.split(' ').any(|known| known == extension))
+	})
 }
 
 pub(super) fn is_every(tag: &str) -> bool {

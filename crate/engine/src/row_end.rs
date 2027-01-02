@@ -13,6 +13,7 @@ use crate::finding_view::FindingView;
 use crate::message::message;
 use crate::ref_name::RefName;
 use crate::run_hint::{RunHint, hinted};
+use crate::script_reason::script_reason;
 use crate::unmatched_pattern::is_pattern_unmatched;
 
 const TAIL_LINE_COUNT: usize = 20;
@@ -72,6 +73,9 @@ impl<'run> RowTeller<'run> {
 		}
 		if is_pattern_unmatched(planned, end) {
 			row.warn(prose!("the pattern of 'parser' matches no line"));
+		}
+		if let Some(reason) = script_reason(planned, &end.finding_list) {
+			row.warn(prose!("{}", message(&reason)));
 		}
 		for variable in &end.withheld_list {
 			row.warn(Notice {

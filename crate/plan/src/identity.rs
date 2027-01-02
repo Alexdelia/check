@@ -51,13 +51,14 @@ impl<'plan> Identity<'plan> {
 	}
 
 	fn is_unit_input(&self, path: &Path) -> bool {
+		let entry = self.survey.survey.view.listing.tree.get(path);
 		self.survey.is_file_unit()
 			&& self
 				.survey
 				.check
 				.input
 				.as_ref()
-				.is_some_and(|rule| might_select(rule, path))
+				.is_some_and(|rule| might_select(rule, path, entry))
 	}
 
 	pub(crate) fn lists(&self, path: &Path) -> bool {

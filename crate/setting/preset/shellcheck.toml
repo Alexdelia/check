@@ -1,6 +1,6 @@
 description = "shell script lint"
 command = ["shellcheck", "--format=json1", "--color=never", "--"]
-file = ["*.bash", "*.sh"]
+file = ["*.ash", "*.bash", "*.bats", "*.dash", "*.ksh", "*.sh"]
 finding_exit = [1]
 parser = "shellcheck"
 stage = "commit"
@@ -9,7 +9,7 @@ stage = "commit"
 config = [".shellcheckrc", "shellcheckrc"]
 config_flag = "--rcfile"
 home = ["$XDG_CONFIG_HOME/shellcheckrc", ".shellcheckrc"]
-shebang = ["bash", "dash", "ksh", "sh"]
+shebang = ["ash", "bash", "bats", "dash", "ksh", "sh"]
 
 [package]
 nix = ["shellcheck"]

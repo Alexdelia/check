@@ -92,7 +92,6 @@ mod missing_program;
 mod missing_program_test;
 mod moved_end;
 mod movement;
-mod named_path;
 mod open_file;
 #[cfg(test)]
 mod open_file_test;
@@ -144,6 +143,9 @@ mod run_outcome;
 mod run_request;
 #[cfg(test)]
 mod run_test;
+mod script_reason;
+#[cfg(test)]
+mod script_reason_test;
 mod session_part;
 mod session_run;
 mod settled;

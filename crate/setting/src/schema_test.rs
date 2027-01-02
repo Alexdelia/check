@@ -105,7 +105,9 @@ fn text_list(key: &Key, value: &str) -> Vec<String> {
 				format!("[check.{preset}]\n{needed}{line}")
 			})
 			.collect(),
-		KeyPlace::ExcludeGiven | KeyPlace::Package | KeyPlace::Preset => Vec::new(),
+		KeyPlace::ExcludeGiven | KeyPlace::Package | KeyPlace::Preset | KeyPlace::TooOld => {
+			Vec::new()
+		}
 		KeyPlace::Root => vec![line],
 		KeyPlace::Shell if matches!(key.name, "command" | "nix") => {
 			vec![format!("[shell]\n{line}")]

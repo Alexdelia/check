@@ -64,6 +64,7 @@ impl Report {
 				})
 				.collect(),
 			refusal: self.refusal,
+			skipped: None,
 			text: self.line_list.join("\n").trim_end().to_owned(),
 		}
 	}

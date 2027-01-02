@@ -79,7 +79,7 @@ fn argument_comes_before_the_files_and_the_stdin_marker() {
 		("deadnix", ["--given", "--"]),
 		("ruff", ["--given", "--"]),
 		("ruff-format", ["--given", "-"]),
-		("shfmt", ["--given", "--"]),
+		("shfmt", ["--given", "-"]),
 		("deny", ["licenses", "sources"]),
 	] {
 		let kind = request.build(name).unwrap();

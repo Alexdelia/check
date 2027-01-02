@@ -6,13 +6,14 @@ use std::sync::{Mutex, PoisonError};
 
 use once::{Key, KeyEncoder};
 use setting::{FileRule, PartialExclude};
-use tree::{EntryKind, KeptReader, KeptWriter};
+use tree::{KeptReader, KeptWriter};
 
 use crate::part_draft::FORMAT_VERSION;
+use crate::script_choice::is_candidate;
 use crate::survey::SurveyedFile;
 use crate::unit_key::kind_number;
 
-const FORMAT: &str = concat!("check selection 1 ", env!("CARGO_PKG_VERSION"));
+const FORMAT: &str = concat!("check selection 2 ", env!("CARGO_PKG_VERSION"));
 const LISTING_DOMAIN: &str = "check selection listing";
 const NEWEST_COUNT: usize = 16;
 const RULE_DOMAIN: &str = "check selection rule";
@@ -21,7 +22,9 @@ const RULE_DOMAIN: &str = "check selection rule";
 pub(crate) enum Chosen<'rule> {
 	First,
 	Input,
+	Outside(&'rule PartialExclude),
 	Unit(&'rule PartialExclude),
+	Unknown(&'rule PartialExclude),
 }
 
 #[derive(Debug, Default)]
@@ -102,7 +105,7 @@ fn listing_key(file_list: &[SurveyedFile<'_>]) -> Key {
 	for file in file_list {
 		encoder.push_byte_list(file.path.as_os_str().as_bytes());
 		encoder.push_count(kind_number(file.entry.kind));
-		if file.entry.kind == EntryKind::Executable && file.path.extension().is_none() {
+		if is_candidate(file) {
 			encoder.push_byte_list(file.entry.id.as_bytes());
 		}
 	}
@@ -158,14 +161,19 @@ fn rule_key(chosen: Chosen<'_>, rule: &FileRule) -> Key {
 	match chosen {
 		Chosen::First => encoder.push_text("first"),
 		Chosen::Input => encoder.push_text("input"),
-		Chosen::Unit(exclude) => {
-			encoder.push_text("unit");
+		Chosen::Outside(exclude) | Chosen::Unit(exclude) | Chosen::Unknown(exclude) => {
+			encoder.push_text(match chosen {
+				Chosen::Outside(_) => "outside",
+				Chosen::Unknown(_) => "unknown",
+				Chosen::First | Chosen::Input | Chosen::Unit(_) => "unit",
+			});
 			push_text_list(&mut encoder, &exclude.pattern_list);
 		}
 	}
 	for layer in layer_iter(rule) {
 		push_text_list(&mut encoder, &layer.pattern_list);
 		push_text_list(&mut encoder, &layer.shebang_list);
+		encoder.push_count(usize::from(layer.rewrites));
 		encoder.push_count(usize::from(layer.script_folder.is_some()));
 		push_text_list(&mut encoder, &layer.global_exclude.pattern_list);
 		encoder.push_count(layer.partial_exclude_list.len());
@@ -184,7 +192,9 @@ fn rule_key(chosen: Chosen<'_>, rule: &FileRule) -> Key {
 fn searches_regex(chosen: Chosen<'_>, rule: &FileRule) -> bool {
 	let is_excluded_by_regex = match chosen {
 		Chosen::First | Chosen::Input => false,
-		Chosen::Unit(exclude) => !exclude.regex_list.is_empty(),
+		Chosen::Outside(exclude) | Chosen::Unit(exclude) | Chosen::Unknown(exclude) => {
+			!exclude.regex_list.is_empty()
+		}
 	};
 	is_excluded_by_regex || layer_iter(rule).any(|layer| layer.regex_iter().next().is_some())
 }

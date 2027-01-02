@@ -169,6 +169,10 @@ pub struct PresetInput<'input> {
 }
 
 impl Preset {
+	pub(crate) fn is_format(&self) -> bool {
+		self.judge.tool().is_some_and(|tool| tool.is_format)
+	}
+
 	pub(crate) fn kind(&self, input: &PresetInput<'_>) -> Result<Kind, String> {
 		self.judge.kind(input)
 	}

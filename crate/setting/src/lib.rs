@@ -43,6 +43,7 @@ mod file_rule_test;
 mod folder_choice;
 #[cfg(test)]
 mod folder_choice_test;
+mod foreign_shell;
 mod formatted_source;
 #[cfg(test)]
 mod formatted_source_test;
@@ -177,6 +178,9 @@ mod schema;
 #[cfg(test)]
 mod schema_test;
 mod script_glob;
+mod script_head;
+#[cfg(test)]
+mod script_head_test;
 mod selection;
 #[cfg(test)]
 mod selection_test;
@@ -186,6 +190,7 @@ mod setting_error_test;
 #[cfg(test)]
 mod setting_file_test;
 mod shebang;
+mod shell_directive;
 mod shell_setting;
 mod shell_table;
 #[cfg(test)]
@@ -211,6 +216,7 @@ mod tool_kind;
 #[cfg(test)]
 mod tool_kind_test;
 mod unit_rule;
+mod unquoted;
 mod value_kind;
 mod value_reader;
 mod value_schema;
@@ -226,7 +232,8 @@ pub use initial_file::initial_file;
 pub use key::{Key, KeyPlace};
 pub use key_list::KEY_LIST;
 pub use kind::{
-	ArgvGroup, CommandGroup, CoverageRule, FileArgument, Kind, TestRule, ToolCommand, ToolFormat,
+	ArgvGroup, CommandGroup, CoverageRule, FileArgument, FormatAnswer, Kind, TestRule, TooOld,
+	ToolCommand, ToolFormat,
 };
 pub use lenient_shell::lenient_shell;
 pub use letter_set::LetterSet;
@@ -246,6 +253,7 @@ pub use project::{HookSetting, Project};
 pub use project_view::ProjectView;
 pub use scan_memory::{ScanMemory, ScanQuestion, SourceQuestion};
 pub use schema::{SCHEMA_URL, schema};
+pub use script_head::{may_be_script, script_head};
 pub use setting_error::SettingError;
 pub use shell_setting::{NixSource, ShellSetting, ShellSource};
 pub use stage::Stage;

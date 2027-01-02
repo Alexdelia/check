@@ -5,12 +5,18 @@ use std::sync::Arc;
 use globset::GlobSet;
 
 use crate::common_folder::common_folder;
+use crate::foreign_shell::{has_foreign_name, starts_foreign_shell};
 use crate::glob_cache::GlobCache;
 use crate::partial_exclude::split;
 use crate::path_choice::PathChoice;
 use crate::path_view::PathView;
-use crate::shebang::{interpreter, names};
+use crate::script_head::may_be_script;
+use crate::shebang::{interpreter, is_other_shell, names, passed_on_list, stem};
+use crate::shell_directive::directive_shell;
 use crate::{LetterSet, PartialExclude, PathRegex, PatternSet};
+
+const APPLET_SHELL: &str = "busybox";
+const SHELL: &str = "sh";
 
 #[derive(Clone, Debug, Default)]
 pub struct FileRule {
@@ -27,6 +33,7 @@ pub struct FileRule {
 	pub partial_exclude_list: Vec<PartialExclude>,
 	pub path_set: Option<Arc<BTreeSet<PathBuf>>>,
 	pub pattern_list: Vec<String>,
+	pub rewrites: bool,
 	pub script_folder: Option<PatternSet>,
 	pub setting_file_set: Arc<BTreeSet<PathBuf>>,
 	pub shebang_list: Vec<String>,
@@ -40,6 +47,13 @@ impl FileRule {
 				.addition
 				.as_ref()
 				.is_some_and(|addition| addition.chooses(view))
+	}
+
+	fn directive_selects(&self, head: &[u8]) -> bool {
+		self.reads_shell()
+			&& !(self.rewrites && starts_foreign_shell(head))
+			&& directive_shell(head)
+				.is_some_and(|found| self.starts(found) || names(found, APPLET_SHELL))
 	}
 
 	fn excludes(&self, view: &PathView<'_>) -> bool {
@@ -61,6 +75,26 @@ impl FileRule {
 		)
 	}
 
+	fn is_outside_script_folder(&self, path: &Path) -> bool {
+		self.script_folder
+			.as_ref()
+			.is_some_and(|folder| !folder.matches(path))
+	}
+
+	fn is_unnamed_script(&self, path: &Path, executable: bool) -> bool {
+		if self.shebang_list.is_empty()
+			|| !may_be_script(path, executable)
+			|| (self.keeps_foreign_shell() && has_foreign_name(path))
+		{
+			return false;
+		}
+		let view = PathView::new(path);
+		!self.includes(&view)
+			&& !self.excludes(&view)
+			&& self.meets_condition(&view)
+			&& !self.global_exclude.takes(&view)
+	}
+
 	#[must_use]
 	pub fn is_unsure(&self, path: &Path) -> bool {
 		let view = PathView::new(path);
@@ -73,6 +107,10 @@ impl FileRule {
 				.addition
 				.as_ref()
 				.is_some_and(|addition| addition.is_unsure(path))
+	}
+
+	fn keeps_foreign_shell(&self) -> bool {
+		self.rewrites && self.reads_shell()
 	}
 
 	pub(crate) fn layered(
@@ -115,6 +153,7 @@ impl FileRule {
 				.cloned()
 				.chain(plain_list.into_iter().map(|text| format!("!{text}")))
 				.collect(),
+			rewrites: false,
 			script_folder: None,
 			setting_file_set: Arc::default(),
 			shebang_list: Vec::new(),
@@ -128,6 +167,11 @@ impl FileRule {
 		self.excludes(&view) || self.global_exclude.takes(&view)
 	}
 
+	#[must_use]
+	pub fn leaves_script_out(&self, path: &Path, executable: bool) -> bool {
+		self.is_unnamed_script(path, executable) && self.is_outside_script_folder(path)
+	}
+
 	fn meets_condition(&self, view: &PathView<'_>) -> bool {
 		self.condition_list
 			.iter()
@@ -136,18 +180,7 @@ impl FileRule {
 
 	#[must_use]
 	pub fn needs_shebang(&self, path: &Path, executable: bool) -> bool {
-		if !executable || self.shebang_list.is_empty() || path.extension().is_some() {
-			return false;
-		}
-		let view = PathView::new(path);
-		!self.includes(&view)
-			&& self
-				.script_folder
-				.as_ref()
-				.is_none_or(|folder| folder.covers(&view))
-			&& !self.excludes(&view)
-			&& self.meets_condition(&view)
-			&& !self.global_exclude.takes(&view)
+		self.is_unnamed_script(path, executable) && !self.is_outside_script_folder(path)
 	}
 
 	pub fn new(include: &[String], exclude: &[String]) -> Result<Self, String> {
@@ -166,12 +199,33 @@ impl FileRule {
 		}
 	}
 
+	#[must_use]
+	pub fn passes_on(&self, head: &[u8]) -> bool {
+		!self.shebang_selects(head)
+			&& interpreter(head)
+				.into_iter()
+				.chain(passed_on_list(head))
+				.any(|found| self.resembles(found))
+	}
+
+	#[must_use]
+	pub fn reads_shell(&self) -> bool {
+		self.shebang_list.iter().any(|program| program == SHELL)
+	}
+
 	pub fn regex_iter(&self) -> impl Iterator<Item = &PathRegex> {
 		self.partial_exclude_list
 			.iter()
 			.chain([self.global_exclude.as_ref()])
 			.flat_map(|exclude| &exclude.regex_list)
 			.chain(&self.condition_list)
+	}
+
+	fn resembles(&self, program: &[u8]) -> bool {
+		self.shebang_list
+			.iter()
+			.any(|known| stem(known.as_bytes()) == stem(program))
+			|| (self.reads_shell() && is_other_shell(program))
 	}
 
 	#[must_use]
@@ -186,12 +240,14 @@ impl FileRule {
 	}
 
 	#[must_use]
-	pub fn shebang_selects(&self, first_line: &[u8]) -> bool {
-		interpreter(first_line).is_some_and(|found| {
-			self.shebang_list
-				.iter()
-				.any(|program| names(found, program))
-		})
+	pub fn shebang_selects(&self, head: &[u8]) -> bool {
+		interpreter(head).is_some_and(|found| self.starts(found)) || self.directive_selects(head)
+	}
+
+	fn starts(&self, interpreter: &[u8]) -> bool {
+		self.shebang_list
+			.iter()
+			.any(|program| names(interpreter, program))
 	}
 
 	fn takes_away(&self, view: &PathView<'_>) -> bool {

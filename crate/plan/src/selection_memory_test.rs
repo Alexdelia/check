@@ -62,7 +62,7 @@ command = ["x"]
 input = ["/web/**", "!*.py"]
 "#;
 
-type Selection = Vec<(Vec<usize>, Vec<usize>, bool)>;
+type Selection = Vec<(Vec<Vec<usize>>, bool)>;
 
 fn bench() -> Bench {
 	let bench = Bench::new(SETTING, &FILE_LIST);
@@ -104,6 +104,11 @@ fn rule_list(workspace: &Workspace) -> Vec<FileRule> {
 		})
 		.collect();
 	assert!(!script_list.is_empty());
+	rule_list.extend(script_list.iter().cloned().map(|rule| FileRule {
+		rewrites: true,
+		script_folder: None,
+		..rule
+	}));
 	rule_list.extend(script_list);
 	rule_list
 }
@@ -113,8 +118,12 @@ fn selection(survey: &Survey<'_>, rule_list: &[FileRule]) -> Selection {
 		.iter()
 		.map(|rule| {
 			(
-				survey.unit_file_list(rule),
-				survey.input_list(rule),
+				vec![
+					survey.unit_file_list(rule),
+					survey.input_list(rule),
+					survey.outside_script_list(rule),
+					survey.unknown_script_list(rule),
+				],
 				survey.is_any_kept(rule),
 			)
 		})
@@ -133,7 +142,7 @@ fn agree(bench: &Bench, folder: &TempDir) {
 	}
 	let read_only = survey().with_memory(folder.path());
 	assert_eq!(selection(&read_only, &rule_list), computed);
-	assert!(read_only.first_line_map.get().is_none());
+	assert!(!read_only.script.is_read());
 }
 
 #[test]
@@ -146,6 +155,8 @@ fn selection_from_memory_is_the_one_computed() {
 	bench.disk.write("tool/serve", "#!/bin/bash\n");
 	agree(&bench, &folder);
 	bench.disk.mode("run", 0o644);
+	agree(&bench, &folder);
+	bench.disk.write("run", "#!/usr/bin/with-contenv bash\n");
 	agree(&bench, &folder);
 	bench.disk.rename("a.py", "b.py");
 	agree(&bench, &folder);
@@ -160,7 +171,7 @@ fn content_of_a_file_with_an_extension_leaves_the_selection_known() {
 	let bench = bench();
 	agree(&bench, &folder);
 	bench.disk.write("a.py", "print()\n");
-	bench.disk.write("build.sh", "#!/bin/bash\n");
+	bench.disk.write("web/a.ts", "#!/bin/bash\n");
 	agree(&bench, &folder);
 	assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
 }
@@ -223,5 +234,29 @@ fn file_a_regex_gives_up_on_stays_unsure_in_the_next_run() {
 			assert!(rule.is_unsure(long.as_ref()), "{round} {setting}");
 			survey.keep_selection();
 		}
+	}
+}
+
+#[test]
+fn selection_of_a_linter_is_not_the_one_of_a_formatter() {
+	let folder = tempfile::tempdir().unwrap();
+	let bench = Bench::new(
+		"preset = [\"shellcheck\"]\n",
+		&[(".zshrc", "# shellcheck shell=bash\n")],
+	);
+	let workspace = bench.workspace();
+	let linter = FileRule {
+		shebang_list: vec!["bash".to_owned(), "sh".to_owned()],
+		..FileRule::new(&["*.sh".to_owned()], &[]).unwrap()
+	};
+	let formatter = FileRule {
+		rewrites: true,
+		..linter.clone()
+	};
+	for (rule, count) in [(linter, 1), (formatter, 0)] {
+		let survey =
+			Survey::new(workspace.view(), &workspace.project.exclude).with_memory(folder.path());
+		assert_eq!(survey.unit_file_list(&rule).len(), count);
+		survey.keep_selection();
 	}
 }

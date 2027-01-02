@@ -7,6 +7,7 @@ use verdict::{FailedUnit, Failure, Subject};
 
 use crate::answer::Answer;
 use crate::finding_rule::{FindingRule, strongest};
+use crate::unfailed_report::unfailed_report;
 
 const DETAIL_LINE_COUNT: usize = 6;
 
@@ -81,7 +82,11 @@ impl UnitFailure {
 			finding_list.is_empty() && !self.is_told_beside
 		};
 		if is_unexplained {
-			let finding = unexplained(&self.text, self.code, &finding_list);
+			let finding = if rule.reads_tap {
+				unfailed_report(&self.text, self.code)
+			} else {
+				unexplained(&self.text, self.code, &finding_list)
+			};
 			finding_list.push(match subject.path() {
 				Some(path) if !path.as_os_str().is_empty() => finding.at(path),
 				_ => finding,
@@ -89,7 +94,11 @@ impl UnitFailure {
 		}
 		FailedUnit {
 			failure: Failure {
-				finding_list,
+				finding_list: if rule.reads_tap {
+					named(finding_list, &subject)
+				} else {
+					finding_list
+				},
 				left_out: if is_guessed {
 					self.guess.left_out
 				} else {
@@ -141,6 +150,19 @@ fn joined(known: &Arc<BTreeSet<Subject>>, next: Arc<BTreeSet<Subject>>) -> Arc<B
 	} else {
 		Arc::new(known.union(&next).cloned().collect())
 	}
+}
+
+fn named(finding_list: Vec<Finding>, subject: &Subject) -> Vec<Finding> {
+	let Subject::File(file) = subject else {
+		return finding_list;
+	};
+	finding_list
+		.into_iter()
+		.map(|finding| match finding.path {
+			None if finding.line.is_none() => finding.at(file),
+			_ => finding,
+		})
+		.collect()
 }
 
 fn ranked(finding_list: Vec<Finding>, rule: FindingRule) -> Vec<Finding> {

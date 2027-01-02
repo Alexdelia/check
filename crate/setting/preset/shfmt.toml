@@ -1,12 +1,15 @@
 description = "shell script format"
-format = ["shfmt", "--write", "--apply-ignore", "--"]
-file = ["*.bash", "*.sh", ".envrc"]
+format = ["shfmt", "--apply-ignore", "--filename={file}", "-"]
+file = ["*.ash", "*.bash", "*.bats", "*.dash", "*.ksh", "*.mksh", "*.sh", ".envrc"]
 stage = "commit"
 
 [preset]
-also_read = [".editorconfig"]
+blank_is_ignored = true
+config = [".editorconfig#*.sh", ".editorconfig#[shell]"]
 home = ["$XDG_CONFIG_HOME/shfmt/editorconfig"]
-shebang = ["bash", "dash", "sh"]
+shebang = ["ash", "bash", "bats", "dash", "ksh", "mksh", "sh"]
+start = "root"
+too_old = { pattern = "not defined: -apply-ignore", needs = "3.8" }
 
 [package]
 nix = ["shfmt"]

@@ -54,10 +54,15 @@ impl ReadingRequest<'_> {
 				.then(|| unread(&text))
 				.flatten();
 			let first_leftover = asks_leftover.then(|| leftover(&parser, &text)).flatten();
+			let located = parser.read(text).located(&root, &folder);
 			Reading {
 				guess: Arc::new(found),
 				leftover: first_leftover,
-				parsed: parser.read(text).located(&root, &folder),
+				parsed: if parser == Parser::Tap {
+					located.without_missing_place(&root)
+				} else {
+					located
+				},
 				unread,
 			}
 		};

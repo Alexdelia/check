@@ -55,11 +55,17 @@ mod repair_run;
 #[cfg(test)]
 mod repair_test;
 mod rewrite;
+mod stdin_answer;
+#[cfg(test)]
+mod stdin_answer_test;
 mod stdin_format;
 #[cfg(test)]
 mod stdin_format_test;
 #[cfg(test)]
 mod test_support;
+mod too_old;
+#[cfg(test)]
+mod too_old_test;
 mod tool_call;
 mod tool_failure;
 mod tool_run;

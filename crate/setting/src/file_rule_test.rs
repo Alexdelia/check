@@ -199,8 +199,10 @@ fn shebang_is_needed_only_when_it_can_decide() {
 	let rule = shebang_rule(&["sh"]);
 	assert!(rule.needs_shebang(Path::new("bin/run"), true));
 	assert!(rule.needs_shebang(Path::new(".envrc"), true));
-	assert!(!rule.needs_shebang(Path::new("bin/run"), false));
-	assert!(!rule.needs_shebang(Path::new("bin/run.py"), true));
+	assert!(rule.needs_shebang(Path::new("bin/run"), false));
+	assert!(rule.needs_shebang(Path::new("bin/tool-1.2"), true));
+	assert!(!rule.needs_shebang(Path::new("bin/tool-1.2"), false));
+	assert!(rule.needs_shebang(Path::new(".bash.local"), false));
 	assert!(!rule.needs_shebang(Path::new("vendor/run"), true));
 	assert!(!rule.needs_shebang(Path::new("bin/named"), true));
 	assert!(!shebang_rule(&[]).needs_shebang(Path::new("bin/run"), true));
@@ -221,6 +223,16 @@ fn shebang_selects_by_interpreter() {
 		"#!/nix/store/0c1-bash-5.3/bin/bash\r\n",
 		"#!/usr/bin/python3.12",
 		"#!sh\necho",
+		"#!/bin/busybox sh",
+		"#!/usr/bin/env busybox sh",
+		"#!/usr/bin/env -a name bash",
+		"#!/usr/bin/env -S uv run --script",
+		"# shellcheck shell=bash",
+		"# license\n\n#shellcheck disable=SC2034 shell=\"sh\" # why\n",
+		"#!/usr/bin/env nix-shell\n#!nix-shell -i bash\n# shellcheck shell=bash",
+		"# shellcheck shell=busybox",
+		"#!/usr/bin/env -S \"bash\" -e",
+		"#!/usr/bin/env -S'bash' -e",
 	] {
 		assert!(rule.shebang_selects(line.as_bytes()), "{line}");
 	}
@@ -236,6 +248,11 @@ fn shebang_selects_by_interpreter() {
 		"#!/usr/bin/env fish bash",
 		"echo #!/bin/sh",
 		"\n#!/bin/sh",
+		"#!/bin/busybox awk",
+		"#!/usr/bin/env uv",
+		"# shellcheck shell=zsh",
+		"# shellcheck # shell=bash",
+		"# not shellcheck shell=bash",
 	] {
 		assert!(!rule.shebang_selects(line.as_bytes()), "{line}");
 	}

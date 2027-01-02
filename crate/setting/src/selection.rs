@@ -93,6 +93,7 @@ impl SelectionSource<'_> {
 				.file
 				.as_ref()
 				.map_or_else(Vec::new, |file| file.regex_list.clone()),
+			rewrites: self.origin.preset().is_some_and(Preset::is_format),
 			..rule
 		})
 	}

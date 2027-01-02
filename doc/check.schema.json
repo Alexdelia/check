@@ -1221,6 +1221,7 @@
             "sarif",
             "shellcheck",
             "statix",
+            "tap",
             "typos"
           ]
         },
@@ -1238,7 +1239,7 @@
           "type": "object"
         }
       ],
-      "description": "how findings are read: a tool, `gcc` for `path:line: text`, `github`, `json`, `sarif`, or `{ pattern = \"..\" }`; `raw` reads none"
+      "description": "how findings are read: a tool, `gcc` for `path:line: text`, `github`, `json`, `sarif`, `tap`, or `{ pattern = \"..\" }`; `raw` reads none"
     },
     "pass_env": {
       "description": "variables let through from the caller, by name or pattern",

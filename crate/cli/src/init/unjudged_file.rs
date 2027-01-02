@@ -70,10 +70,10 @@ pub(super) fn note_unjudged(
 
 fn judges(check: &Check, path: &Path, view: &RepositoryView) -> bool {
 	check.file.selects(path)
-		|| (check.file.needs_shebang(path, true)
+		|| (check.file.needs_shebang(path, view.is_executable(path))
 			&& view
-				.first_line(path)
-				.is_some_and(|line| check.file.shebang_selects(&line)))
+				.script_head(path)
+				.is_some_and(|head| check.file.shebang_selects(&head)))
 }
 
 fn left_out(found: Option<&Preset>) -> FileRule {

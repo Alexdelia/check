@@ -9,6 +9,11 @@ pub(super) const LIST: &[Key] = &[
 		"shared files that count, but are no sign of use and choose no folder",
 	),
 	preset(
+		"blank_is_ignored",
+		ValueKind::Boolean,
+		"`format` prints nothing for a file with content: the tool ignores it, the file passes unchanged",
+	),
+	preset(
 		"config",
 		ValueKind::FilledTextList,
 		"files of the tool itself; `name#table`: a shared file, its own only when it holds this table",
@@ -80,6 +85,11 @@ pub(super) const LIST: &[Key] = &[
 	),
 	preset("text", ValueKind::Boolean, "only text files"),
 	preset(
+		"too_old",
+		ValueKind::Section,
+		"what an error says when the program is older than needed",
+	),
+	preset(
 		"unit",
 		ValueKind::Choice(UNIT_LIST),
 		"1 verdict per `\"file\"`, or per `\"folder\"` that `start` finds",
@@ -95,6 +105,18 @@ pub(super) const LIST: &[Key] = &[
 		KeyPlace::ExcludeGiven,
 		ValueKind::FilledTextList,
 		"keys of the configuration that hold patterns",
+	),
+	key(
+		"needs",
+		KeyPlace::TooOld,
+		ValueKind::Text,
+		"the oldest version that works",
+	),
+	key(
+		"pattern",
+		KeyPlace::TooOld,
+		ValueKind::Text,
+		"text in the error output of an older one",
 	),
 	key(
 		"nix",

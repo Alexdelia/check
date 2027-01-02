@@ -12,6 +12,7 @@ pub(crate) struct Answer {
 	pub guess: Arc<Guess>,
 	pub left_out: Box<Excluded>,
 	pub passed: bool,
+	pub skipped: Option<Box<str>>,
 	pub text: String,
 	pub unread: Option<Unread>,
 }
@@ -32,6 +33,7 @@ impl Answer {
 			guess: Arc::default(),
 			left_out: Box::default(),
 			passed: true,
+			skipped: None,
 			text: String::new(),
 			unread: None,
 		}

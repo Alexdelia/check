@@ -26,6 +26,19 @@ fn known_document_holds_findings() {
 }
 
 #[test]
+fn tap_with_a_failed_line_holds_findings() {
+	assert_eq!(
+		unread_of(b"1..3\nok 1 a\nnot ok 2 b\nnot ok 3 c # TODO\n"),
+		Some(Unread {
+			count: 1,
+			has_error: true,
+			parser: "tap",
+		})
+	);
+	assert_eq!(unread_of(b"1..1\nok 1 a\n"), None);
+}
+
+#[test]
 fn other_output_is_no_document() {
 	for text in [
 		&b"a.c:1:2: error: odd\n"[..],

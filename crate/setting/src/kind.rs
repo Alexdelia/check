@@ -35,6 +35,18 @@ pub enum FileArgument {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct FormatAnswer {
+	pub blank_is_ignored: bool,
+	pub too_old: Option<TooOld>,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct TooOld {
+	pub needs: String,
+	pub pattern: String,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ToolCommand {
 	pub argv: Vec<String>,
 	pub argv_group_list: Vec<CommandGroup>,
@@ -60,6 +72,7 @@ pub struct ToolCommand {
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ToolFormat {
+	pub answer: FormatAnswer,
 	pub argv: Vec<String>,
 	pub argv_group_list: Vec<ArgvGroup>,
 	pub ask_argv: Option<Vec<String>>,

@@ -121,6 +121,7 @@ fn line_reader(parser: &Parser) -> Option<LineReader<'_>> {
 		| Parser::Sarif
 		| Parser::Shellcheck
 		| Parser::Statix
+		| Parser::Tap
 		| Parser::Typos => return None,
 	})
 }

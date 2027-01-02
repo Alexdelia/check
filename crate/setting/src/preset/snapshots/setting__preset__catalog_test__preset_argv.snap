@@ -38,7 +38,7 @@ ruff-format: ruff format --no-cache --force-exclude --stdin-filename={root}/{fil
 rustdoc: cargo doc --no-deps --locked --message-format=json --workspace {variant}
 rustfmt: rustfmt --emit stdout --color never < file
 shellcheck: shellcheck --format=json1 --color=never --
-shfmt: shfmt --write --apply-ignore -- copy
+shfmt: shfmt --apply-ignore --filename={file} - < file
 statix: statix check --format json --unrestricted --
 	fix: statix fix --unrestricted --
 stylua: stylua --color never --search-parent-directories --respect-ignores --stdin-filepath={file} - < file

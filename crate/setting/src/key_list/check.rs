@@ -177,7 +177,7 @@ pub(super) const LIST: &[Key] = &[
 		"parser",
 		COMMAND,
 		ValueKind::Parser,
-		"how findings are read: a tool, `gcc` for `path:line: text`, `github`, `json`, `sarif`, or `{ pattern = \"..\" }`; `raw` reads none",
+		"how findings are read: a tool, `gcc` for `path:line: text`, `github`, `json`, `sarif`, `tap`, or `{ pattern = \"..\" }`; `raw` reads none",
 	),
 	key(
 		"pass_env",

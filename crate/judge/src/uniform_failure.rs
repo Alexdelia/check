@@ -6,6 +6,7 @@ use finding::bare_message;
 
 use crate::answer::Answer;
 use crate::finding_rule::has_project_path;
+use crate::unfailed_report::unfailed_report;
 
 const HALF_COUNT: usize = 2;
 
@@ -31,6 +32,7 @@ pub(crate) struct UniformFailure {
 	is_broken_up: bool,
 	probe_set: BTreeSet<PathBuf>,
 	probed_list: Vec<PathBuf>,
+	reads_tap: bool,
 	split_list: Vec<Split>,
 }
 
@@ -44,7 +46,11 @@ impl UniformFailure {
 		}
 		let names_place = text != answer.text || answer.finding_list.iter().any(has_project_path);
 		let _: &mut FirstFailure = self.first.get_or_insert_with(|| FirstFailure {
-			message: first_error(&answer.text),
+			message: if self.reads_tap {
+				told_first(answer)
+			} else {
+				first_error(&answer.text)
+			},
 			text: text.clone(),
 		});
 		let half = self
@@ -78,6 +84,13 @@ impl UniformFailure {
 
 	pub(crate) fn is_probing(&self) -> bool {
 		!self.probe_set.is_empty() && !self.is_broken_up
+	}
+
+	pub(crate) fn new(reads_tap: bool) -> Self {
+		Self {
+			reads_tap,
+			..Self::default()
+		}
 	}
 
 	pub(crate) fn probe(&mut self, file: &Path, answer: &Answer) {
@@ -141,6 +154,13 @@ fn first_error(text: &str) -> String {
 		.find(|line| bare_message(line) != **line)
 		.or_else(|| line_list.first())
 		.map_or_else(String::new, |line| bare_message(line).to_owned())
+}
+
+fn told_first(answer: &Answer) -> String {
+	answer.finding_list.first().map_or_else(
+		|| unfailed_report(&answer.text, answer.code).message,
+		|finding| finding.message.clone(),
+	)
 }
 
 fn without_name(text: &str, batch: &[PathBuf]) -> String {

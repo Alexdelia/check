@@ -6,9 +6,11 @@ use crate::guess::page::{Page, indent};
 use crate::guess::placed_hit::placed;
 use crate::guess::resolver::{Known, Resolver};
 use crate::matcher::{Matcher, group};
+use crate::tool::tap_line::without_failed_mark;
 
 const DOCUMENT_START: &str = "---";
 const REMARK: &[char] = &['#', ' ', '\t'];
+const TEST_FILE_LIST: [&str; 2] = ["in specfile ", "in test file "];
 
 static FAILED: LazyLock<Matcher> = LazyLock::new(|| {
 	Matcher::new(concat!(
@@ -52,7 +54,7 @@ impl<'run> TapBlock<'run> {
 				.map(|position| page.line(position).trim_start_matches(REMARK))
 				.filter(|bare| !bare.is_empty() && !matches!(*bare, DOCUMENT_START | "..."))
 				.collect();
-			let name = group(&captures, "name").unwrap_or_default();
+			let name = without_failed_mark(group(&captures, "name").unwrap_or_default());
 			failure(resolver, name, &body)
 		});
 		Some(Self { end, result })
@@ -62,7 +64,11 @@ impl<'run> TapBlock<'run> {
 fn failure<'run>(resolver: &Resolver<'run>, name: &str, body: &[&str]) -> TapResult<'run> {
 	let mut alone = None;
 	let mut place = None;
-	for line in body {
+	let test_file = body
+		.iter()
+		.rev()
+		.find(|line| TEST_FILE_LIST.iter().any(|start| line.contains(start)));
+	for line in test_file.into_iter().chain(body) {
 		let found = hit_list(resolver, line);
 		if let Some(hit) = placed(line, &found) {
 			place = Some((hit.hit.known, hit.anchor.line, hit.anchor.column));

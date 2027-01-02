@@ -154,7 +154,7 @@ input = ["treefmt.toml"]
 | `lane` | checks of 1 lane never run at the same time |
 | `marker` | 1 run per folder that holds a file of this name; `exclude` of the same check takes folders away, and with `parser` and `finding_exit` what is found in them |
 | `network` | the result depends on the outside world, `--offline` leaves it out |
-| `parser` | how findings are read: a tool, `gcc` for `path:line: text`, `github`, `json`, `sarif`, or `{ pattern = ".." }`; `raw` reads none |
+| `parser` | how findings are read: a tool, `gcc` for `path:line: text`, `github`, `json`, `sarif`, `tap`, or `{ pattern = ".." }`; `raw` reads none |
 | `pass_env` | variables let through from the caller, by name or pattern |
 | `pass_exit` | exit codes that mean passed, default `[0]` |
 | `preset` | preset to start from, default the name of the check |
@@ -202,6 +202,8 @@ Without `parser` the exit code alone decides. When it is bad, `check` looks in t
 
 With `parser = "json"` an object counts when it has a message and a line or a path, or when it says that it failed; one that says it passed does not. A report with findings `check` cannot read is no verdict.
 
+`parser = "tap"` reads the Test Anything Protocol of bats, shellspec, prove and others from stdout. `KO`: a line `not ok`, also with exit 0 (not with `# TODO` or `# SKIP`); fewer or more results than the plan (`told 3 of 5 tests`), a number told twice, no plan, 2 plans; `Bail out!`; no test at all. `1..0 # skip no docker`, or any other comment there, passes: when every unit of the run was skipped, a warning says so, in the run itself, not for a stored pass. A bad exit without a `not ok` is `KO` too: `exit code 1, but no test failed`, with the last lines of the output. Sub tests, the indented lines, count by the result of their test. Without `parser`, TAP only gives the places of a run that is red; a green one with a `not ok` is a warning.
+
 `minimum_version = "0.2.0"`: an older `check` stops there and says so, before it reads anything else. `extend` and `config` take a path relative to the root, or one outside of the repository.
 
 A check with `enable = false` stays in `check list` and counts as `SKIP`; `--skip` takes its name, `check <name>` refuses it.
@@ -215,6 +217,25 @@ A check with `marker` passes although its tool failed when each line of the outp
 A warning of `yamllint` passes: `warning_fails = true`, or `argument = ["--strict"]`, makes it fail.
 
 Patterns: `*.md` matches at any depth, `dx/**` and `/README.md` start at the root, `vendor/` is a folder, `!x` takes away.
+
+## Shell scripts
+
+Presets: `shellcheck` and `shfmt`. Each finds scripts by name and by first line:
+
+| found by | `shellcheck` | `shfmt` |
+|---|---|---|
+| name | `*.ash *.bash *.bats *.dash *.ksh *.sh` | the same, `*.mksh`, `.envrc` |
+| first line, also through `env`, `env -S`, `busybox` | `ash bash bats dash ksh sh` | the same, `mksh` |
+| `# shellcheck shell=bash` in the comments at the top | yes | yes |
+
+- the first lines are read of a file without extension, of one whose name starts with a dot, and of one with the executable bit. `bin/tool` with `#!/bin/sh` is a script without the bit too; a name with a dot (`deploy.prod`, `tool-1.2`) needs the bit or a place in `file`. Scripts inside of a submodule are not judged
+- 0.1.0 wanted the executable bit and knew fewer names, so a project that was green may have red scripts now: the failure says `bin/tool is judged for its first lines`. Repair it, or take it away: `exclude = ["bin/tool"]` in `[check.shellcheck]`
+- `file = [..]` replaces the names. Scripts found by their first line stay, inside of the folders it names: everywhere for `["*.sh"]`, below `src` for `["src/**"]`. Those outside are told in 1 warning, the first 5 by name
+- a first line with an unknown program in front of the shell (`nix-shell`, `with-contenv`), or with a shell the table does not have (`rbash`, `yash`, `bash-static`), is told in 1 warning the same way, not judged; `# shellcheck shell=bash` below it makes it count
+- not judged by `shellcheck` without that line: `.envrc`, `.bashrc`, `.profile`, it cannot know their shell
+- zsh and fish (first line, or a name `.zsh*`, `*.zsh`, `*.fish`) are left out on purpose: `shfmt` never takes them by itself, `shellcheck` only with `# shellcheck shell=bash`
+- `shfmt` reads `.editorconfig`, `ignore = true` too: such a file passes and stays as it is. It needs shfmt 3.8 or newer, an older one is `KO` with its version
+- the same rule finds Python scripts for `ruff` and `ruff-format`
 
 ## Where the settings are
 

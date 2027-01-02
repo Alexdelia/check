@@ -30,7 +30,7 @@ fn the_presets_need_no_setting_file() {
 	assert!(row("shellcheck").ends_with("shell script lint"), "{list:?}");
 	let word_list = |name: &str| row(name).split_whitespace().collect::<Vec<_>>().join(" ");
 	assert!(
-		word_list("shfmt").starts_with("shfmt shfmt commit *.bash"),
+		word_list("shfmt").starts_with("shfmt shfmt commit *.ash *.bash +6"),
 		"{list:?}"
 	);
 	assert!(word_list("shfmt").contains(" fix "), "{list:?}");

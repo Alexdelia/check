@@ -2,11 +2,12 @@ use crate::document::{Span, span_iter};
 use crate::guess::document_guess::SARIF_KEY;
 use crate::tool::sarif::severity_iter;
 use crate::tool::sarif_document::Sarif;
-use crate::tool::{Output, github};
+use crate::tool::{Output, github, tap};
 use crate::{Severity, ToolText};
 
 const GITHUB: &str = "github";
 const SARIF: &str = "sarif";
+const TAP: &str = "tap";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Unread {
@@ -18,12 +19,14 @@ pub struct Unread {
 #[must_use]
 pub fn unread(text: &ToolText) -> Option<Unread> {
 	let output: Output<'_> = text.output();
-	counted(SARIF, sarif_severity_list(output)).or_else(|| {
-		counted(
-			GITHUB,
-			github::annotation_iter(output).map(|found| found.severity()),
-		)
-	})
+	counted(SARIF, sarif_severity_list(output))
+		.or_else(|| {
+			counted(
+				GITHUB,
+				github::annotation_iter(output).map(|found| found.severity()),
+			)
+		})
+		.or_else(|| counted(TAP, tap::severity_list(output.stdout)))
 }
 
 fn counted(

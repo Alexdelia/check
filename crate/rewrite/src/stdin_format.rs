@@ -4,10 +4,11 @@ use std::sync::Arc;
 use capture::{Captured, LocalFuture};
 use futures::future::join_all;
 
-use crate::command_line::{program, template_of};
-use crate::difference::is_blank;
+use crate::command_line::template_of;
 use crate::judged_file::JudgedFile;
 use crate::list_format::is_left_out;
+use crate::stdin_answer::tell_answer;
+use crate::too_old::{is_too_old, tell_too_old};
 use crate::tool_call::tool_call;
 use crate::tool_run::ToolRun;
 
@@ -46,27 +47,12 @@ fn judge_file<'run>(run: &'run ToolRun<'run>, file: Arc<JudgedFile>) -> LocalFut
 			match is_left_out(run, &file).await {
 				None => return,
 				Some(true) => run.pass(&file.path),
-				Some(false) => tell_end(run, template, &file, ended),
+				Some(false) if is_too_old(run.request().format, &ended) => {
+					tell_too_old(run, template, &file).await;
+				}
+				Some(false) => tell_answer(run, template, &file, ended),
 			}
 		}
 		run.progress();
 	})
-}
-
-fn tell_end(run: &ToolRun<'_>, template: &[String], file: &JudgedFile, ended: Captured) {
-	if !ended.passed() {
-		let words = Captured {
-			stdout: Vec::new(),
-			..ended
-		};
-		run.fail(template, &file.path, &words);
-	} else if is_blank(&ended.stdout) && !is_blank(&file.content) {
-		run.break_with(format!(
-			"{program} printed nothing for {path}",
-			path = file.path.display(),
-			program = program(template),
-		));
-	} else {
-		run.compare(file, ended.stdout);
-	}
 }

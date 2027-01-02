@@ -22,6 +22,7 @@ const NAME_LIST: &[&str] = &[
 	"sarif",
 	"shellcheck",
 	"statix",
+	"tap",
 	"typos",
 ];
 
@@ -49,6 +50,7 @@ pub enum Parser {
 	Sarif,
 	Shellcheck,
 	Statix,
+	Tap,
 	Typos,
 }
 
@@ -75,6 +77,7 @@ impl Parser {
 			"sarif" => Self::Sarif,
 			"shellcheck" => Self::Shellcheck,
 			"statix" => Self::Statix,
+			"tap" => Self::Tap,
 			"typos" => Self::Typos,
 			_ => return None,
 		})
@@ -90,6 +93,7 @@ impl Parser {
 				| Self::PathList
 				| Self::Pattern(_)
 				| Self::Raw
+				| Self::Tap
 		)
 	}
 
@@ -147,6 +151,7 @@ impl Parser {
 			Self::Sarif => tool::sarif::parse(output),
 			Self::Shellcheck => tool::shellcheck::parse(output),
 			Self::Statix => tool::statix::parse(output),
+			Self::Tap => tool::tap::parse(output),
 			Self::Typos => tool::typos::parse(output),
 		}
 	}

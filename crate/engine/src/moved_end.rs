@@ -2,13 +2,13 @@ use std::collections::BTreeSet;
 use std::io;
 use std::path::PathBuf;
 
+use plan::named_path_list;
 use setting::Check;
 use verdict::Breakage;
 
 use crate::attempt::ATTEMPT_LIMIT;
 use crate::check_end::{CheckEnd, Verdict, Warning};
 use crate::left_out::left_out_text;
-use crate::named_path::named_path_list;
 
 const HISTORY: &str = "the git history";
 const SEPARATOR: &str = ", ";

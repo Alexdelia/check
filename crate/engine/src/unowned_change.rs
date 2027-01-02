@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use crate::named_path::named_path_list;
+use plan::named_path_list;
 
 const JUDGED_AGAIN: &str = ": judged again";
 const SEPARATOR: &str = ", ";

@@ -30,6 +30,7 @@ use crate::stored_left_out::left_out_warning;
 use crate::survey::Survey;
 use crate::unit::{Unit, unit_list};
 use crate::unit_key::UnitKey;
+use crate::unjudged_script::UnjudgedScript;
 use crate::unread_store::UnreadStore;
 use crate::work::Work;
 use crate::worktree_stamp::worktree_stamp;
@@ -71,6 +72,18 @@ impl<'plan> Planner<'plan> {
 		} else {
 			Some(Block::MissingProgram(missing_list))
 		}
+	}
+
+	fn choice_warning_list(&self, check: &Check) -> io::Result<Vec<String>> {
+		let mut warning_list = idle_choice_list(check, &self.survey)?;
+		let script = UnjudgedScript {
+			check,
+			check_list: &self.workspace.project.check_list,
+			scope: &self.scope,
+			survey: &self.survey,
+		};
+		warning_list.extend(script.warning_list());
+		Ok(warning_list)
 	}
 
 	const fn lacks_shell(&self, check: &Check) -> bool {
@@ -156,7 +169,7 @@ impl<'plan> Planner<'plan> {
 		let mut warning_list = if message.is_some() {
 			Vec::new()
 		} else {
-			idle_choice_list(check, &self.survey)?
+			self.choice_warning_list(check)?
 		};
 		let survey = CheckSurvey::new(check, &self.survey)?;
 		warning_list.extend(check.file.regex_iter().filter_map(PathRegex::warning));

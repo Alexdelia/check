@@ -122,5 +122,5 @@ fn is_named(name: &str, wanted: &str) -> bool {
 
 fn section_name(line: &str) -> Option<&str> {
 	let inner = line.strip_prefix('[')?;
-	inner.split_once(']').map(|(name, _)| name.trim())
+	inner.rsplit_once(']').map(|(name, _)| name.trim())
 }

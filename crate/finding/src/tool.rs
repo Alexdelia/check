@@ -88,6 +88,11 @@ mod shellcheck_test;
 pub(crate) mod statix;
 #[cfg(test)]
 mod statix_test;
+pub(crate) mod tap;
+pub(crate) mod tap_line;
+mod tap_place;
+#[cfg(test)]
+mod tap_test;
 pub(crate) mod typos;
 #[cfg(test)]
 mod typos_test;

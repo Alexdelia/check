@@ -6,10 +6,11 @@ use crate::check_value::CheckValue;
 use crate::config_name::ConfigName;
 use crate::preset::exclude_given::ExcludeGiven;
 use crate::preset::preset_section::PresetSection;
-use crate::{DirectoryRule, FileArgument, PresetUnit};
+use crate::{DirectoryRule, FileArgument, FormatAnswer, PresetUnit};
 
 #[derive(Debug)]
 pub(crate) struct PresetTool {
+	pub answer: FormatAnswer,
 	pub argument: Vec<String>,
 	pub command: Vec<String>,
 	pub config_flag: Option<String>,
@@ -60,6 +61,7 @@ impl PresetTool {
 		};
 		let is_format = value.format.is_some();
 		Self {
+			answer: given.answer,
 			argument: value.argument.unwrap_or_default(),
 			command: value.command.or(value.format).unwrap_or_default(),
 			config_flag: given.config_flag,
