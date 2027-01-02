@@ -3,8 +3,10 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
+use jiff::Timestamp;
 use once::Key;
 use setting::{CacheRule, Check};
+use trace::{Place, RecordedInput};
 use verdict::{Subject, VerdictStore};
 use workspace::{View, Workspace};
 
@@ -17,7 +19,7 @@ use crate::identity::Identity;
 use crate::message_unit::message_unit;
 use crate::own_change::own_change_key;
 use crate::ready_draft::ReadyDraft;
-use crate::recorded_memory::RecordedMemory;
+use crate::recorded_memory::{RecordedMemory, with_place};
 use crate::renewal_request::RenewalRequest;
 use crate::survey::Survey;
 use crate::unit::{Unit, unit_of, whole_unit_list};
@@ -42,7 +44,7 @@ impl PlannedCheck {
 		let PlanState::Ready(ready) = &self.state else {
 			return Ok(false);
 		};
-		if !self.check.recorded {
+		if !self.check.recorded && !self.check.is_cargo_build() {
 			return Ok(true);
 		}
 		let trust = RecordedMemory::read(store, &ready.identity)?
@@ -58,6 +60,36 @@ impl PlannedCheck {
 		match &self.state {
 			PlanState::Ready(ready) => Some(ready.identity),
 			PlanState::Blocked(_) | PlanState::Skipped(_) => None,
+		}
+	}
+
+	pub fn in_place<Output, Act>(
+		&self,
+		view: &View<'_>,
+		run_folder_list: &[PathBuf],
+		act: Act,
+	) -> Output
+	where
+		Act: FnOnce(&Place<'_>) -> Output,
+	{
+		let unrecorded = self.basis.unrecorded().at(view.place, run_folder_list);
+		let output = with_place(view, &unrecorded, act);
+		let _: Option<()> = unrecorded.stamp_table().keep().ok();
+		output
+	}
+
+	pub fn keep_built(
+		&self,
+		store: &VerdictStore,
+		input: &RecordedInput,
+		outcome: RecordedOutcome,
+		now: Timestamp,
+	) -> io::Result<()> {
+		match &self.state {
+			PlanState::Ready(ready) if self.check.is_cargo_build() => {
+				RecordedMemory::keep(store, &outcome.key(&ready.identity), input, now)
+			}
+			PlanState::Blocked(_) | PlanState::Ready(_) | PlanState::Skipped(_) => Ok(()),
 		}
 	}
 
@@ -143,7 +175,8 @@ impl PlannedCheck {
 				.partition(|unit| renewal.trusts(&unit.key));
 			let memory = renewal
 				.store
-				.filter(|_| !self.check.recorded && self.check.cache != CacheRule::Never)
+				.filter(|_| !self.check.recorded && !self.check.is_cargo_build())
+				.filter(|_| self.check.cache != CacheRule::Never)
 				.map(|store| store.memory(&identity.key, ready.age_limit))
 				.transpose()?;
 			let mut answer = Answer::of(known_list, memory.as_ref(), renewal.now, Trust::FULL)?;

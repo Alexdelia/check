@@ -14,7 +14,7 @@ fn edit_with_an_old_time_is_built() {
 	sandbox.touch_old("part/src/lib.rs");
 	let changed = judged_like_plain(&sandbox);
 	assert_eq!(changed.report().test_failed, 2);
-	assert_eq!(changed.label_list, ["clean", "build", "metadata", "test"]);
+	assert_eq!(changed.label_list, ["build", "metadata", "test"]);
 }
 
 #[test]

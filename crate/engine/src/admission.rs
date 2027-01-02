@@ -84,7 +84,10 @@ pub(crate) fn lane_list<'call>(
 			lane_list.extend(lane(job, name, &format!("the lane {name}")).await);
 		}
 		if let Some(folder) = cargo_folder(check) {
-			let target = place.target.join(folder);
+			let target = place
+				.target
+				.join(folder)
+				.join(job.ready.environment.build_folder());
 			let name = target_lane(&target);
 			lane_list.extend(lane(job, &name, &target.display().to_string()).await);
 		}

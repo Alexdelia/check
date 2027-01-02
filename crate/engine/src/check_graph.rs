@@ -16,6 +16,7 @@ use crate::attempt_series::AttemptSeries;
 use crate::check_end::CheckEnd;
 use crate::check_log::written;
 use crate::check_run::CheckRun;
+use crate::old_finding::against_base;
 use crate::open_file::OpenFileBudget;
 use crate::policy_job::PolicyJob;
 use crate::row_end::RowTeller;
@@ -161,10 +162,11 @@ impl<'run> CheckGraph<'run> {
 
 	fn settle(&self, planned: &PlannedCheck, end: CheckEnd) {
 		let name = &planned.check.name;
-		if self.run.option.fail_fast && end.is_failure() {
+		let judged = against_base(self.run, planned, end);
+		if self.run.option.fail_fast && judged.is_failure() {
 			self.run.is_failed_fast.set(true);
 		}
-		let logged = written(self.run, name, end);
+		let logged = written(self.run, name, judged);
 		let row = self
 			.row_map
 			.borrow_mut()
@@ -226,7 +228,13 @@ impl<'run> CheckGraph<'run> {
 			}
 		}
 		for planned in &self.run.opened.check_list {
-			if let Some(end) = settled_end(self.run, planned) {
+			let refused = self
+				.run
+				.opened
+				.refused_map
+				.get(&planned.check.name)
+				.map(|reason| CheckEnd::unprepared(reason));
+			if let Some(end) = settled_end(self.run, planned).or(refused) {
 				self.settle(planned, end);
 			}
 		}

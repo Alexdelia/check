@@ -21,6 +21,7 @@ use crate::compiled_source::CompiledSource;
 use crate::message::message;
 use crate::open_file::OpenFileShare;
 use crate::opened::Opened;
+use crate::prepare_step::PrepareShare;
 use crate::private_folder::{CheckFolder, PrivateFolder};
 use crate::project_file_share::ProjectFileShare;
 use crate::ref_name::RefName;
@@ -53,6 +54,7 @@ pub(crate) struct CheckRun<'run> {
 	pub permit: Semaphore,
 	pub permit_count: usize,
 	pub place: PlaceChoice,
+	pub prepare: PrepareShare,
 	pub project_file: ProjectFileShare,
 	pub ref_name: RefName<'run>,
 	pub runner: Vec<String>,
@@ -123,9 +125,7 @@ impl<'run> CheckRun<'run> {
 				.iter()
 				.any(|planned| planned.check.recorded),
 		);
-		let permit_count = usize::try_from(job_count)
-			.unwrap_or(usize::MAX)
-			.min(Semaphore::MAX_PERMITS);
+		let permit_count = permit_count(job_count);
 		let turn = Rc::new(Turn::default());
 		Self {
 			check_count,
@@ -146,6 +146,7 @@ impl<'run> CheckRun<'run> {
 			permit: Semaphore::new(permit_count),
 			permit_count,
 			place: PlaceChoice::default(),
+			prepare: PrepareShare::default(),
 			project_file: ProjectFileShare::default(),
 			ref_name,
 			runner: host.running.map_or_default(|program| {
@@ -188,6 +189,23 @@ impl<'run> CheckRun<'run> {
 				.unwrap_or_else(|error| Err(error.to_string()))
 		});
 		Box::pin(async { opened.await.clone() })
+	}
+
+	pub(crate) fn tell_error(&self, warning: &Warning) {
+		if !self.warned.borrow_mut().insert(warning.message.clone()) {
+			return;
+		}
+		self.warning_list.borrow_mut().push(warning.message.clone());
+		self.session.error(
+			None,
+			Notice {
+				help: warning
+					.help
+					.as_ref()
+					.map(|help| prose!("{}", message(help))),
+				prose: prose!("{}", message(&warning.message)),
+			},
+		);
 	}
 
 	pub(crate) fn tell_unowned(&self) {
@@ -239,4 +257,10 @@ fn opened_supervisor(folder: &Path, kept_file_count: usize) -> Result<Arc<Superv
 
 fn processor_count() -> u32 {
 	available_parallelism().map_or(1, |count| u32::try_from(count.get()).unwrap_or(u32::MAX))
+}
+
+fn permit_count(job_count: u32) -> usize {
+	usize::try_from(job_count)
+		.unwrap_or(usize::MAX)
+		.min(Semaphore::MAX_PERMITS)
 }

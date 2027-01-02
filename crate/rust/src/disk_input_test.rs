@@ -46,7 +46,6 @@ fn content_on_disk_wins_over_the_tree() {
 	] {
 		let disk = read(&project, name, kind);
 		assert_eq!(disk.id(Path::new(name)), expected, "{name} {kind:?}");
-		assert_eq!(disk.id_map().len(), usize::from(expected.is_some()));
 	}
 }
 

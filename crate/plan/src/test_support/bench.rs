@@ -10,6 +10,7 @@ use jiff::Timestamp;
 use once::{Key, KeyEncoder, Store};
 use setting::{Check, FILE_NAME, Listing, Project, Stage, load_listed};
 use tempfile::TempDir;
+use trace::RecordedInput;
 use tree::{Entry, ObjectId, WorktreeListing, plain_tree};
 use verdict::{Failure, VerdictStore};
 use workspace::{
@@ -20,7 +21,7 @@ use workspace::{
 use crate::planner::Planner;
 use crate::test_support::disk::Disk;
 use crate::test_support::outcome::outcome_list;
-use crate::{CheckChoice, Plan, PlanOption, PlanState};
+use crate::{CheckChoice, Plan, PlanOption, PlanState, PlannedCheck, RecordedOutcome};
 
 pub(crate) const NOW: Timestamp = Timestamp::constant(1_700_000_000, 0);
 
@@ -107,6 +108,18 @@ impl Bench {
 		let _: bool = self.ignored_set.insert(PathBuf::from(name));
 	}
 
+	fn keep_built(&self, planned: &PlannedCheck) {
+		let workspace = self.workspace();
+		let input = planned
+			.in_place(&workspace.view(), &[], |place| {
+				RecordedInput::of_path_list(&[], place)
+			})
+			.unwrap();
+		planned
+			.keep_built(&self.store, &input, RecordedOutcome::Passed, self.now)
+			.unwrap();
+	}
+
 	pub(crate) fn listing(&self) -> WorktreeListing {
 		let whole = plain_tree(&self.disk.root).unwrap();
 		let entry_list: Vec<(PathBuf, Entry)> = whole
@@ -170,6 +183,7 @@ impl Bench {
 				if ready.run_list.is_empty() {
 					continue;
 				}
+				self.keep_built(planned);
 				let key_list: Vec<Key> = ready.run_list.iter().map(|unit| unit.key).collect();
 				self.store
 					.memory(&ready.identity, ready.age_limit)

@@ -20,7 +20,6 @@ use crate::llvm_tool::LlvmTool;
 use crate::object_hash_map::{ObjectHashMap, object_hash_map};
 use crate::selection::{Choice, choice_list};
 use crate::storage::{Storage, Stored};
-use crate::target_preparation::{mark_start, prepare_target, settle_target};
 use crate::test_build::{TestBuild, build, build_env};
 use crate::test_end::Halted;
 use crate::test_execution::{TestExecution, execute};
@@ -162,12 +161,9 @@ impl TestRun<'_> {
 
 	fn report(&self) -> LocalFuture<'_, Halted<TestReport>> {
 		Box::pin(async move {
-			let started = mark_start(self.request)?;
 			let disk = DiskInput::read(self.request, self.memory).await;
 			let (workspace, metadata) = read_workspace(&self.toolbox, self.memory, &disk).await?;
-			prepare_target(&self.toolbox, &workspace, &disk, started).await?;
 			let build = self.build(&workspace).await?;
-			settle_target(self.request)?;
 			let tool = llvm_tool(self.request, &build)?;
 			let hash_map = object_hash_map(&build.binary_list.object_list(), self.memory).await?;
 			let root = fs::canonicalize(self.request.root)

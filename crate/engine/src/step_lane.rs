@@ -7,10 +7,10 @@ use std::time::Duration;
 use capture::{Call, LocalFuture, Step, StepEnd, StepRunner};
 use pipeline::StopSignal;
 use proc::{BoundedRun, Leftover, RunStop};
-use rust::BuiltUnitSet;
-use trace::{Cut, PartStep, PartedEnd, Supervised, TracedStep};
+use trace::{Cut, Part, PartStep, PartedEnd, Supervised, TracedStep};
 use ui::Label;
 
+use crate::build_cut::BuildCut;
 use crate::check_job::JOB_VARIABLE;
 use crate::check_run::CheckRun;
 use crate::interpreter::LostInterpreter;
@@ -32,8 +32,10 @@ pub(crate) enum Refused {
 }
 
 pub(crate) struct StepLane<'run> {
+	pub cut: Option<BuildCut>,
 	pub leftover_list: RefCell<Vec<Leftover>>,
 	pub name: &'run str,
+	pub part_list: RefCell<Vec<Part>>,
 	pub record_list: RefCell<Vec<StepRecord>>,
 	pub refused: RefCell<Option<Refused>>,
 	pub run: &'run CheckRun<'run>,
@@ -42,7 +44,6 @@ pub(crate) struct StepLane<'run> {
 	pub stopwatch: &'run Stopwatch<'run>,
 	pub trace_report: RefCell<TraceReport>,
 	pub tracer: Option<&'run Tracer>,
-	pub unit_set: RefCell<Option<BuiltUnitSet>>,
 }
 
 impl<'run> StepLane<'run> {
@@ -50,16 +51,6 @@ impl<'run> StepLane<'run> {
 		self.stop.is_stopped()
 			|| self.run.is_failed_fast.get()
 			|| self.run.session.proceed().is_err()
-	}
-
-	pub(crate) fn keep_unit_set(&self, run: &BoundedRun) {
-		let Some(found) = BuiltUnitSet::of(&run.finished.stdout) else {
-			return;
-		};
-		self.unit_set
-			.borrow_mut()
-			.get_or_insert_default()
-			.add(found);
 	}
 
 	pub(crate) fn label(&self, label: &str) -> Label {
@@ -83,8 +74,10 @@ impl<'run> StepLane<'run> {
 		stopwatch: &'run Stopwatch<'run>,
 	) -> Self {
 		Self {
+			cut: None,
 			leftover_list: RefCell::default(),
 			name,
+			part_list: RefCell::default(),
 			record_list: RefCell::default(),
 			refused: RefCell::default(),
 			run,
@@ -93,7 +86,6 @@ impl<'run> StepLane<'run> {
 			stopwatch,
 			trace_report: RefCell::default(),
 			tracer: None,
-			unit_set: RefCell::default(),
 		}
 	}
 
@@ -162,7 +154,14 @@ impl StepRunner for StepLane<'_> {
 		if self.is_stopped() {
 			return Box::pin(async { StepEnd::Stopped });
 		}
-		Box::pin(async { LaneRun::new(self, None).ended(step).await })
+		Box::pin(async move {
+			let cut = self.cut.as_ref().and_then(|known| known.of(step.label));
+			let run = LaneRun::new(self, cut);
+			let end = run.ended(step).await;
+			let part_list = part_list_after(run.part_list.into_inner(), &end);
+			self.part_list.borrow_mut().extend(part_list);
+			end
+		})
 	}
 }
 

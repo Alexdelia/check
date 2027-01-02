@@ -6,6 +6,7 @@ use plan::{PlanState, PlannedCheck};
 use trace::{Cut, Journal, Reason, Supervised, Supervisor, Trace, probe};
 
 use crate::attempt::TraceWish;
+use crate::cargo_folder::cargo_folder;
 use crate::check_end::Warning;
 use crate::check_job::CheckJob;
 use crate::check_run::CheckRun;
@@ -53,6 +54,19 @@ impl Tracing {
 			Self::Refused | Self::Unasked | Self::Without(_) => None,
 		}
 	}
+}
+
+pub(crate) fn build_tracer<'call>(
+	job: &'call CheckJob<'call>,
+) -> LocalFuture<'call, Option<Tracer>> {
+	Box::pin(async move {
+		let _: &str = cargo_folder(&job.planned.check)?;
+		let supervisor = job.run.supervisor().await.ok()?;
+		Some(Tracer {
+			journal: Journal::default(),
+			supervisor,
+		})
+	})
 }
 
 pub(crate) fn can_trace<'call>(

@@ -21,6 +21,7 @@ use crate::long_capture::LongCapture;
 use crate::lost_hook_warning::lost_hook_warning;
 use crate::pinned::PINNED_VARIABLE;
 use crate::run_error::RunError;
+use crate::toolchain_step::RefusedMap;
 use crate::{EngineHost, RunRequest};
 
 const RETRY: Duration = Duration::from_millis(100);
@@ -30,7 +31,9 @@ pub(crate) struct Opened {
 	pub check_list: Vec<Arc<PlannedCheck>>,
 	pub disabled_list: Vec<String>,
 	pub is_forced: bool,
+	pub is_offline: bool,
 	pub listed: Timestamp,
+	pub refused_map: RefusedMap,
 	pub scope: Scope,
 	pub store: VerdictStore,
 	pub warning_list: Vec<String>,
@@ -130,7 +133,9 @@ impl ProjectSource {
 		Ok(Opening::Ready(Box::new(Opened {
 			check_list: plan.check_list.into_iter().map(Arc::new).collect(),
 			disabled_list: disabled_list(&workspace, &request.option),
+			refused_map: RefusedMap::new(),
 			is_forced: request.option.force,
+			is_offline: request.option.offline,
 			listed,
 			scope: plan.scope,
 			store,

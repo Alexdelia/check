@@ -125,6 +125,6 @@ pub(crate) fn is_immutable(source: &Path) -> bool {
 				.any(|folder| text.contains(folder)))
 }
 
-fn is_unit_name(name: &str) -> bool {
+pub(crate) fn is_unit_name(name: &str) -> bool {
 	name.len() == UNIT_NAME_SIZE && name.bytes().all(|byte| byte.is_ascii_hexdigit())
 }

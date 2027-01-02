@@ -111,7 +111,7 @@ fn check_exit(failed_list: &[&Rc<CheckEnd>]) -> Exit {
 				|| matches!(&end.verdict, Verdict::NotRun(reason) if reason.starts_with("after "))
 		}) && failed_list.iter().any(|end| is_cause(end))
 	};
-	if is_only(CheckEnd::is_missing_program) {
+	if is_only(|end| end.is_missing_program() || end.is_unprepared) {
 		Exit::Unavailable
 	} else if is_only(|end| end.is_refused) {
 		Exit::OsError

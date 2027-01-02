@@ -12,6 +12,7 @@ name = "environment"
 [dependencies]
 capture.workspace = true
 jiff.workspace = true
+lockfile.workspace = true
 once.workspace = true
 setting.workspace = true
 shell.workspace = true

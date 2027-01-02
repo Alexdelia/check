@@ -114,3 +114,29 @@ fn toolchain_that_does_not_answer_is_never_the_same_twice() {
 		assert_ne!(part(&sandbox, "cargo"), one);
 	}
 }
+
+#[test]
+fn absent_toolchain_is_told_from_one_that_does_not_answer() {
+	let mut sandbox = with_proxy();
+	let compiler = compiler(&sandbox);
+	let argv = [compiler.to_str().unwrap(), "-vV"];
+	let check = preset_command(&["cargo"]);
+	assert!(sandbox.environment(&check).toolchain().is_some());
+	sandbox.capture = ScriptedCapture::default().code(
+		&argv,
+		1,
+		"error: toolchain '1.85.0-x86_64-unknown-linux-gnu' is not installed\nhelp: run `rustup toolchain install` to install it\n",
+	);
+	sandbox.now = Timestamp::from_second(sandbox.now.as_second().saturating_add(1)).unwrap();
+	let absent = sandbox.environment(&check);
+	assert_eq!(
+		absent.absent_toolchain(),
+		Some("1.85.0-x86_64-unknown-linux-gnu")
+	);
+	assert_eq!(absent.toolchain(), None);
+	sandbox.capture = ScriptedCapture::default().code(&argv, 1, "error: no such thing");
+	sandbox.now = Timestamp::from_second(sandbox.now.as_second().saturating_add(1)).unwrap();
+	let unknown = sandbox.environment(&check);
+	assert_eq!(unknown.absent_toolchain(), None);
+	assert_eq!(unknown.toolchain(), None);
+}

@@ -6,9 +6,12 @@ mod blind_copy;
 mod brief_helper;
 #[cfg(test)]
 mod brief_helper_test;
+mod build_cut;
 mod call_program;
 mod cargo_folder;
 mod cargo_target;
+mod cargo_unit;
+mod cargo_word;
 mod carried;
 mod change_time;
 mod check_end;
@@ -26,6 +29,7 @@ mod comparison;
 mod compiled_source;
 mod conclusion;
 mod content_fix;
+mod crate_step;
 mod cut_line;
 #[cfg(test)]
 mod cut_line_test;
@@ -94,6 +98,7 @@ mod missing_program_test;
 mod moved_end;
 mod movement;
 mod named_path;
+mod old_finding;
 mod open_file;
 #[cfg(test)]
 mod open_file_test;
@@ -111,6 +116,10 @@ mod place_reader;
 mod plan_view;
 mod policy_check;
 mod policy_job;
+mod prepare_lane;
+mod prepare_step;
+#[cfg(test)]
+mod prepare_step_test;
 mod private_folder;
 #[cfg(test)]
 mod private_folder_test;
@@ -130,9 +139,11 @@ mod ref_name;
 #[cfg(test)]
 mod ref_name_test;
 mod relisting;
+mod remembered;
 mod renewal;
 mod repair_hint;
 mod repair_refusal;
+mod repair_rule;
 mod report_document;
 mod report_session;
 mod report_setting;
@@ -166,9 +177,14 @@ mod step_lane;
 mod step_record;
 mod stopwatch;
 mod stored;
+mod target_use;
+#[cfg(test)]
+mod target_use_test;
 #[cfg(test)]
 mod test_support;
 mod theme;
+mod toolchain_pass;
+mod toolchain_step;
 mod trace_report;
 #[cfg(test)]
 mod trace_report_test;
@@ -176,7 +192,7 @@ mod tracing;
 mod unit_flow;
 #[cfg(test)]
 mod unit_flow_test;
-mod unkeyed_input;
+mod unkeyed_message;
 mod unmatched_pattern;
 mod unowned_change;
 #[cfg(test)]

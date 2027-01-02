@@ -11,6 +11,7 @@ use tree::{Entry, EntryKind, ObjectFormat, ObjectId, Tree};
 
 use crate::folder_memory::FolderMemory;
 use crate::program::{environment, run, target_runner};
+use crate::shelf::beside_the_shelf;
 use crate::system_step::{SystemStep, wait};
 
 const FILE_LIST: [(&str, &str); 9] = [
@@ -172,30 +173,32 @@ impl Sandbox {
 	pub(crate) fn run_with(&self, step: &dyn StepRunner) -> TestEnd {
 		let scratch = TempDir::new_in(self.folder.path()).unwrap();
 		let root = self.root();
-		wait(run_test(
-			&TestRequest {
-				argument_list: &["--workspace".to_owned()],
-				config: Some(&root.join("nextest.toml")),
-				coverage: self.coverage,
-				document: &|path| path.extension().is_some_and(|extension| extension == "md"),
-				env_list: &self.env_list(),
-				environment: "",
-				force: self.force,
-				identity: KeyEncoder::new("external-program", 1).key(),
-				input: &|_| true,
-				outside_list: &[],
-				profile: None,
-				root: &root,
-				runner: &[target_runner().to_string_lossy().into_owned()],
-				scratch: scratch.path(),
-				slot: &|| 2,
-				target_dir: &self.path(self.target),
-				tree: &self.tree(),
-			},
-			step,
-			&self.memory,
-			&|_| {},
-		))
+		beside_the_shelf(self, || {
+			wait(run_test(
+				&TestRequest {
+					argument_list: &["--workspace".to_owned()],
+					config: Some(&root.join("nextest.toml")),
+					coverage: self.coverage,
+					document: &|path| path.extension().is_some_and(|extension| extension == "md"),
+					env_list: &self.env_list(),
+					environment: "",
+					force: self.force,
+					identity: KeyEncoder::new("external-program", 1).key(),
+					input: &|_| true,
+					outside_list: &[],
+					profile: None,
+					root: &root,
+					runner: &[target_runner().to_string_lossy().into_owned()],
+					scratch: scratch.path(),
+					slot: &|| 2,
+					target_dir: &self.path(self.target),
+					tree: &self.tree(),
+				},
+				step,
+				&self.memory,
+				&|_| {},
+			))
+		})
 	}
 
 	pub(crate) fn touch_old(&self, name: &str) {
@@ -207,7 +210,7 @@ impl Sandbox {
 			.unwrap();
 	}
 
-	fn tree(&self) -> Tree {
+	pub(crate) fn tree(&self) -> Tree {
 		let mut entry_list = Vec::new();
 		collect(&self.root(), Path::new(""), &mut entry_list);
 		entry_list.retain(|(name, _)| {

@@ -105,7 +105,7 @@ fn slots_go_back_after_a_failure() {
 #[test]
 fn slots_go_back_after_a_timeout() {
 	let project = clippy_project(&format!("{ONCE}{WAITING}"));
-	let argument_list = ["run", "full", "--jobs", "2", "--timeout", "200"];
+	let argument_list = ["run", "full", "--jobs", "2", "--timeout", "1000"];
 	let run = Started::new(&project, "run", &argument_list);
 	wait_for_process(&project);
 

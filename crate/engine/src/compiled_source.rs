@@ -1,21 +1,24 @@
 use std::collections::BTreeSet;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use capture::{LocalFuture, on_thread};
 use jiff::Timestamp;
 use once::{Key, KeyEncoder};
 use plan::ReadyCheck;
+use rust::BuiltTree;
+use trace::Access;
 use verdict::VerdictStore;
 
 use crate::cargo_folder::cargo_folder;
+use crate::cargo_unit::CargoUnit;
 use crate::check_job::CheckJob;
 use crate::execution::Execution;
-use crate::unkeyed_input::Build;
 
 const COMPILED_DOMAIN: &str = "compiled source";
 const IDLE_DOMAIN: &str = "idle source";
-const VERSION: u32 = 2;
+const MANIFEST: &str = "Cargo.toml";
+const VERSION: u32 = 3;
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct CompiledSource {
@@ -35,6 +38,27 @@ impl CompiledSource {
 			store.keep_path_set(&key(IDLE_DOMAIN, &unit.key), &self.idle_set)?;
 		}
 		Ok(())
+	}
+
+	fn of(unit: &CargoUnit, input_set: &BTreeSet<PathBuf>, root: &Path) -> Self {
+		let compiled_set = unit.with_shelf(|shelf| shelf.path_set(Access::Read));
+		let package_list: Vec<PathBuf> = input_set
+			.iter()
+			.filter(|path| path.file_name().is_some_and(|name| name == MANIFEST))
+			.filter_map(|path| path.parent())
+			.map(Path::to_path_buf)
+			.collect();
+		let idle_set = BuiltTree {
+			built_set: &compiled_set,
+			input_set,
+			package_list: &package_list,
+			root,
+		}
+		.idle_set();
+		Self {
+			compiled_set,
+			idle_set,
+		}
 	}
 
 	pub(crate) fn recall(
@@ -78,11 +102,15 @@ pub(crate) fn kept_compiled<'call>(
 		else {
 			return;
 		};
-		let build = Build::new(job, execution, target_dir, true);
+		let Some(unit) = CargoUnit::of(job, execution, target_dir).await else {
+			return;
+		};
+		let input_set = job.ready.input_set.clone();
+		let root = execution.admission.place.root.clone();
 		let store = job.run.opened.store.clone();
 		let ready = job.ready.clone();
 		let kept = on_thread(move || {
-			let source = build.compiled_source()?;
+			let source = CompiledSource::of(&unit, &input_set, &root);
 			source.keep(&store, &ready).map(|()| source)
 		})
 		.await

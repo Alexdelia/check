@@ -8,7 +8,7 @@ use once::Key;
 use plan::{PlanState, PlannedCheck, SkipReason};
 use setting::Check;
 
-use crate::cargo_folder::{DOC, cargo_folder};
+use crate::cargo_folder::{cargo_folder, is_documented};
 use crate::check_end::{CheckEnd, Verdict};
 use crate::check_run::CheckRun;
 use crate::compiled_source::CompiledSource;
@@ -32,7 +32,7 @@ impl Found {
 	fn add(&mut self, check: &Check, known: Option<CompiledSource>) {
 		match known {
 			Some(source) => self.source.add(source),
-			None if cargo_folder(check) == Some(DOC) => {}
+			None if is_documented(check) => {}
 			None => self.unknown_list.push(check.directory.clone()),
 		}
 	}

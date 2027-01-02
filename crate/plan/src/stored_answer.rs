@@ -16,17 +16,21 @@ pub(crate) fn stored_answer<'unit>(
 	check: &Check,
 	unit_list: Vec<Unit<'unit>>,
 	identity: &Identity<'_>,
-	recorded: Option<(&RecordedMemory, &Basis)>,
+	(recorded, basis): (Option<&RecordedMemory>, &Basis),
 	store: Option<&VerdictStore>,
 ) -> io::Result<Answer<'unit>> {
 	let memory = store
 		.map(|known| memory(planner, check, identity, known))
 		.transpose()?
 		.flatten();
-	let trust = match recorded {
-		None => Trust::FULL,
-		Some(_) if memory.is_none() => Trust::default(),
-		Some((known, basis)) => known.trust_in(planner.workspace, basis.unrecorded()),
+	let trust = match (recorded, store) {
+		_ if memory.is_none() => Trust::default(),
+		(Some(known), _) => known.trust_in(planner.workspace, basis.unrecorded()),
+		(None, Some(known)) if check.is_cargo_build() => {
+			RecordedMemory::read(known, &identity.key)?
+				.trust_in(planner.workspace, basis.unrecorded())
+		}
+		(None, _) => Trust::FULL,
 	};
 	let mut answer = Answer::of(unit_list, memory.as_ref(), planner.now, trust)?;
 	if recorded.is_some()

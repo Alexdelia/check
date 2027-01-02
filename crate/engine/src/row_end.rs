@@ -62,6 +62,7 @@ impl<'run> RowTeller<'run> {
 		if let Some(path) = end.log.as_ref().filter(|_| end.is_failure()) {
 			row.log_pointer(path);
 		}
+		row.old(u64::try_from(end.old).unwrap_or(u64::MAX));
 		row.finished(outcome(end), end.duration);
 	}
 

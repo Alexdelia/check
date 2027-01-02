@@ -10,10 +10,10 @@ use setting::Stage;
 use ui::OutputOption;
 use workspace::{BaseRule, OpenRequest, SettingRequest, Target};
 
-use crate::fix_pass::RepairRule;
 use crate::kept_hook::KeptHook;
 use crate::push_run::PushRun;
 use crate::ref_name::RefName;
+use crate::repair_rule::RepairRule;
 use crate::run::Start;
 use crate::run_error::RunError;
 use crate::{EngineHost, Output, RunOption, RunRequest, TypedScope};

@@ -15,22 +15,19 @@ use crate::check_run::CheckRun;
 use crate::checkout_line_end::CheckoutLineEnd;
 use crate::command_fix::CommandFix;
 use crate::content_fix::{ContentFix, repair_subject_list};
+use crate::crate_step::repaired_lock_set;
 use crate::open_file::OpenFileShare;
 use crate::opened::{Opened, ProjectSource};
 use crate::place_reader::ContentMap;
 use crate::ref_name::RefName;
+use crate::repair_rule::RepairRule;
 use crate::run_error::RunError;
+use crate::toolchain_pass::toolchained;
+use crate::toolchain_step::RefusedMap;
 use crate::written::Written;
 use crate::{EngineHost, RunRequest};
 
 const DRAFT_THREAD_COUNT: u32 = 64;
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum RepairRule {
-	Index(Option<PathBuf>),
-	Never,
-	Worktree,
-}
 
 pub(crate) struct FixPass<'run> {
 	pub folder_parent: &'run Path,
@@ -48,21 +45,8 @@ pub(crate) struct Repaired {
 	pub warning_list: Vec<String>,
 }
 
-impl RepairRule {
-	fn index_file(&self) -> Option<&Path> {
-		match self {
-			Self::Index(index_file) => index_file.as_deref(),
-			Self::Never | Self::Worktree => None,
-		}
-	}
-
-	pub(crate) const fn tells_all(&self) -> bool {
-		matches!(self, Self::Index(_))
-	}
-}
-
 impl FixPass<'_> {
-	fn check_run<'call>(&'call self, opened: &'call Opened) -> CheckRun<'call> {
+	pub(crate) fn check_run<'call>(&'call self, opened: &'call Opened) -> CheckRun<'call> {
 		CheckRun::new(
 			self.session,
 			self.host,
@@ -83,10 +67,15 @@ impl FixPass<'_> {
 					|(planned, _)| matches!(&planned.check.kind, Kind::Command(command) if command.fix.is_some()),
 				)
 				.collect();
-			if fix_list.is_empty() || *self.rule != RepairRule::Worktree {
+			if *self.rule != RepairRule::Worktree {
 				return None;
 			}
 			let run = self.check_run(opened);
+			let has_new_lock = repaired_lock_set(&run, repairable_list(opened)).await;
+			if fix_list.is_empty() && !has_new_lock {
+				run.finish().await;
+				return None;
+			}
 			let (_switch, stop) = StopSignal::pair();
 			let mut warning_list = Vec::new();
 			for (planned, ready) in fix_list {
@@ -155,20 +144,29 @@ impl FixPass<'_> {
 		}
 	}
 
-	fn reopened(&self) -> LocalFuture<'_, Result<Opened, RunError>> {
+	pub(crate) fn reopened(
+		&self,
+		refused_map: RefusedMap,
+	) -> LocalFuture<'_, Result<Opened, RunError>> {
 		Box::pin(async move {
 			let source = self.source.clone();
 			let request = self.request.clone();
-			on_thread(move || source.reopened(&request))
+			let opened = on_thread(move || source.reopened(&request))
 				.await
-				.map_err(|error| RunError::new(app::Exit::OsError, error.to_string()))?
+				.map_err(|error| RunError::new(app::Exit::OsError, error.to_string()))??;
+			Ok(Opened {
+				refused_map,
+				..opened
+			})
 		})
 	}
 
 	pub(crate) fn repaired(&self, opened: Opened) -> LocalFuture<'_, Result<Repaired, RunError>> {
 		Box::pin(async move {
+			let fresh = toolchained(self, opened).await?;
+			let refused_map = fresh.refused_map.clone();
 			let mut repaired = Repaired {
-				opened,
+				opened: fresh,
 				path_list: Vec::new(),
 				warning_list: Vec::new(),
 			};
@@ -178,7 +176,7 @@ impl FixPass<'_> {
 			let before = repaired.opened.workspace.listing.tree.clone();
 			if let Some(warning_list) = self.command_fixed(&repaired.opened).await {
 				repaired.warning_list.extend(warning_list);
-				repaired.opened = self.reopened().await?;
+				repaired.opened = self.reopened(refused_map.clone()).await?;
 			}
 			if self.session.proceed().is_err() {
 				return Ok(repaired);
@@ -189,7 +187,7 @@ impl FixPass<'_> {
 					if !written.change_list.is_empty() {
 						let staged = self.staged(&repaired.opened, &written).await;
 						repaired.warning_list.extend(staged);
-						repaired.opened = self.reopened().await?;
+						repaired.opened = self.reopened(refused_map.clone()).await?;
 					}
 					repaired.warning_list.extend(written.warning_list);
 				}
@@ -272,6 +270,7 @@ fn repairable_list(opened: &Opened) -> impl Iterator<Item = (&Arc<PlannedCheck>,
 			PlanState::Ready(ready) => Some((planned, &**ready)),
 			PlanState::Blocked(_) | PlanState::Skipped(_) => None,
 		})
+		.filter(|(planned, _)| !opened.refused_map.contains_key(&planned.check.name))
 		.filter(|(_, ready)| !(ready.run_list.is_empty() && ready.failed_list.is_empty()))
 }
 

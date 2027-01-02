@@ -55,6 +55,8 @@ mod moved_package;
 #[cfg(test)]
 mod moved_unit;
 #[cfg(test)]
+mod old_finding;
+#[cfg(test)]
 mod open_file_limit;
 #[cfg(test)]
 mod other_encoding;
@@ -72,6 +74,8 @@ mod own_touch;
 mod pair;
 #[cfg(test)]
 mod pinned;
+#[cfg(test)]
+mod prepared_project;
 #[cfg(test)]
 mod project;
 #[cfg(test)]

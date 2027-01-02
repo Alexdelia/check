@@ -6,6 +6,8 @@ use crate::definition::{definition_text, rule_text};
 use crate::work_folder::nearest_of;
 use crate::{ConfigName, DirectoryRule, FileRule, Kind, PartialExclude, Stage};
 
+const BUILD_PRESET_LIST: [&str; 3] = ["clippy", "doctest", "rustdoc"];
+
 #[derive(Clone, Debug)]
 pub struct Check {
 	pub after_list: Vec<String>,
@@ -79,6 +81,15 @@ impl Check {
 	#[must_use]
 	pub fn folder_of(&self, file: &Path) -> &Path {
 		self.own_folder_of(file).unwrap_or(&self.directory)
+	}
+
+	#[must_use]
+	pub fn is_cargo_build(&self) -> bool {
+		matches!(self.kind, Kind::Command(_))
+			&& self
+				.preset
+				.as_deref()
+				.is_some_and(|preset| BUILD_PRESET_LIST.contains(&preset))
 	}
 
 	#[must_use]

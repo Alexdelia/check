@@ -3,6 +3,7 @@ use std::path::Path;
 use source::Code;
 use toml::{Table, Value};
 
+use crate::manifest::package;
 use crate::project_view::ProjectView;
 
 const BUILD_SCRIPT: &str = "build.rs";
@@ -43,7 +44,7 @@ pub(crate) fn hides_what_a_build_reads(
 }
 
 fn build(manifest: &Table) -> Option<&Value> {
-	manifest.get("package")?.get("build")
+	package(manifest)?.get("build")
 }
 
 fn declares_what_it_reads(project: &ProjectView<'_>, script: &Path) -> bool {
@@ -64,7 +65,7 @@ fn declares_what_it_reads(project: &ProjectView<'_>, script: &Path) -> bool {
 }
 
 fn finds_script(manifest: &Table) -> bool {
-	manifest.contains_key("package")
+	package(manifest).is_some()
 		&& build(manifest).is_none_or(|value| *value == Value::Boolean(true))
 }
 

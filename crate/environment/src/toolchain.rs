@@ -7,16 +7,20 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
 use capture::{Call, Capture};
-use once::{ContentHash, KeyEncoder};
+use lockfile::LockFile;
+use once::{ContentHash, KeyEncoder, Store};
 
 use crate::memo::Memo;
 
+pub(crate) const ABSENT: &str = "absent toolchain ";
 const COMPILER: &str = "rustc";
 const DOMAIN: &str = "toolchain";
+const LOCK_FILE: &str = "toolchain.lock";
 const NO_DOWNLOAD: (&str, &str) = ("RUSTUP_AUTO_INSTALL", "0");
 const PROXY: &str = "rustup";
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 const VERSION_ARGUMENT: &str = "-vV";
+pub(crate) const WHOLE: &str = "toolchain ";
 
 #[derive(Clone, Copy)]
 pub(crate) struct Toolchain<'chain> {
@@ -28,14 +32,18 @@ pub(crate) struct Toolchain<'chain> {
 
 impl Toolchain<'_> {
 	fn answer(&self, call: &Call) -> String {
-		self.capture
-			.run(call)
-			.ok()
-			.filter(|captured| captured.passed() && !captured.stdout.is_empty())
-			.map_or_else(
-				|| format!("unknown at {now}", now = self.memo.now),
-				|captured| ContentHash::of(&captured.stdout).to_string(),
-			)
+		let _one_at_a_time = LockFile::exclusive(&toolchain_lock(self.memo.store)).ok();
+		let now = self.memo.now;
+		let Ok(captured) = self.capture.run(call) else {
+			return format!("unknown at {now}");
+		};
+		if captured.passed() && !captured.stdout.is_empty() {
+			return format!("{WHOLE}{hash}", hash = ContentHash::of(&captured.stdout));
+		}
+		absent_name(&captured.error_text()).map_or_else(
+			|| format!("unknown at {now}"),
+			|name| format!("{ABSENT}{name} at {now}"),
+		)
 	}
 
 	pub(crate) fn text(&self, proxy: &Path, real: &Path) -> io::Result<String> {
@@ -69,6 +77,12 @@ impl Toolchain<'_> {
 	}
 }
 
+fn absent_name(text: &str) -> Option<&str> {
+	let (_, rest) = text.split_once("toolchain '")?;
+	let (name, end) = rest.split_once('\'')?;
+	end.starts_with(" is not installed").then_some(name)
+}
+
 pub(crate) fn is_proxy(path: &Path, real: &Path) -> bool {
 	let is_rustup = |file: &Path| file.file_name() == Some(OsStr::new(PROXY));
 	!is_rustup(path) && (is_rustup(real) || is_same_file(real, &real.with_file_name(PROXY)))
@@ -85,4 +99,9 @@ fn is_same_file(one: &Path, other: &Path) -> bool {
 			.map(|metadata| (metadata.dev(), metadata.ino()))
 	};
 	file(one).is_some_and(|found| file(other) == Some(found))
+}
+
+#[must_use]
+pub fn toolchain_lock(store: &Store) -> PathBuf {
+	store.root().with_file_name(LOCK_FILE)
 }

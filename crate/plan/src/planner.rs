@@ -218,7 +218,7 @@ impl<'plan> Planner<'plan> {
 			.change
 			.as_ref()
 			.filter(|_| is_whole && !scope.is_narrowed);
-		let known = recorded.as_ref().map(|memory| (memory, basis));
+		let known = (recorded.as_ref(), basis);
 		let mut answer = stored_answer(self, check, unit_list, &identity, known, store)
 			.map_err(|error| UnreadStore::error(self.store, error))?;
 		let held_map = answer.leave_binary_out(survey, &self.binary, &self.held)?;

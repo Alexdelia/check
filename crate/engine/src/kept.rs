@@ -1,6 +1,4 @@
-use std::collections::BTreeSet;
 use std::io;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,16 +12,13 @@ use crate::check_end::{CheckEnd, Verdict, Warning};
 use crate::check_job::CheckJob;
 use crate::execution::Execution;
 use crate::judged::Judged;
-use crate::movement::Movement;
 use crate::recorded::{OwnTrace, keep_recorded};
 use crate::ruling::Outcome;
 use crate::shared_package::{moved_refusal, package_refusal};
 use crate::stored::Keeping;
 use crate::trace_report::FirstRun;
 use crate::tracing::RunTrace;
-use crate::unkeyed_input::unkeyed_message;
-use crate::writer::Writer;
-use crate::writer_memory::WriterMemory;
+use crate::unkeyed_message::unkeyed_message;
 
 const CHANGED_BY_THE_TRACE: &str = "it ran traced, and a program of it behaves otherwise then";
 
@@ -79,8 +74,18 @@ pub(crate) fn kept<'call>(
 		};
 		match found {
 			Ok(None) => {
+				let outcome = recorded_outcome(&judged.judgment);
 				let whole = keeping(job, judged.judgment);
-				stored(job, move || whole.keep_whole()).await;
+				let built_input = judged.built_input;
+				stored(job, move || {
+					if let Some(input) = &built_input {
+						whole
+							.planned
+							.keep_built(&whole.store, input, outcome, whole.now)?;
+					}
+					whole.keep_whole()
+				})
+				.await;
 			}
 			Ok(Some(Obstacle::Note(text))) => end.note = Some(text),
 			Ok(Some(Obstacle::Told)) => {}
@@ -124,6 +129,9 @@ fn not_stored(cause: &str) -> String {
 }
 
 fn obstacle(job: &CheckJob<'_>, execution: &Execution<'_>, judged: &Judged) -> Option<Obstacle> {
+	if job.planned.check.is_cargo_build() && judged.built_input.is_none() {
+		return Some(Obstacle::Told);
+	}
 	judged
 		.unkeyed_input_list
 		.first()
@@ -200,59 +208,12 @@ fn recorded<'call>(
 	})
 }
 
-pub(crate) fn remembered_change<'call>(
-	job: &'call CheckJob<'call>,
-	movement: &'call Movement,
-	path_set: &'call BTreeSet<PathBuf>,
-) -> LocalFuture<'call, ()> {
-	Box::pin(async move {
-		let known_set = job.planned.own_change_set();
-		let still_set: BTreeSet<PathBuf> = known_set
-			.iter()
-			.filter(|path| !job.run.opened.is_forced || movement.written_set.contains(*path))
-			.chain(path_set)
-			.cloned()
-			.collect();
-		let Some(key) = job
-			.planned
-			.own_change_key()
-			.filter(|_| still_set != *known_set)
-		else {
-			return;
-		};
-		let store = job.run.opened.store.clone();
-		stored(job, move || store.keep_path_set(&key, &still_set)).await;
-	})
-}
-
-pub(crate) fn remembered_writer<'call>(
-	job: &'call CheckJob<'call>,
-	movement: &'call Movement,
-	writer: &'call Writer,
-) -> LocalFuture<'call, ()> {
-	Box::pin(async move {
-		let known = &movement.memory;
-		let still_replaced = known.replaced_set.intersection(&movement.written_set);
-		let found_replaced = writer.replaced_set.intersection(&movement.touched_set);
-		let memory = WriterMemory {
-			folder_set: movement
-				.stirred_set
-				.iter()
-				.filter(|folder| {
-					known.folder_set.contains(*folder) || job.attempt.stirred_set.contains(*folder)
-				})
-				.cloned()
-				.collect(),
-			replaced_set: still_replaced.chain(found_replaced).cloned().collect(),
-		};
-		let is_forced = job.run.opened.is_forced;
-		if memory == *known && !is_forced {
-			return;
-		}
-		let store = job.run.opened.store.clone();
-		let identity = job.ready.identity;
-		stored(job, move || memory.keep(&store, &identity)).await;
-	})
+const fn recorded_outcome(judgment: &Judgment) -> RecordedOutcome {
+	if judgment.failed_list.is_empty() {
+		RecordedOutcome::Passed
+	} else {
+		RecordedOutcome::Failed
+	}
 }
 
 pub(crate) fn share<'call>(

@@ -146,11 +146,13 @@ fn target_folder_built_without_coverage_is_built_again_with_it() {
 	let floor = sandbox.coverage.take();
 	drop(sandbox.passed());
 	sandbox.coverage = floor;
+	sandbox.target = "covered-target";
 	let covered = sandbox.passed();
 	let total = covered.report().coverage.unwrap();
 	assert_eq!((total.line.covered, total.line.total), (16, 16));
 	assert_eq!(sandbox.passed().label_list, ["build"]);
 	sandbox.coverage = None;
+	sandbox.target = "target";
 	assert_eq!(sandbox.passed().report().coverage, None);
 	let file_list: Vec<_> = fs::read_dir(sandbox.root().join("part"))
 		.unwrap()

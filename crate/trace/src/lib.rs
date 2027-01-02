@@ -83,6 +83,8 @@ mod recorded_input;
 #[cfg(test)]
 mod recorded_input_test;
 #[cfg(test)]
+mod recorded_join_test;
+#[cfg(test)]
 mod recorded_link_test;
 #[cfg(test)]
 mod recorded_name_test;

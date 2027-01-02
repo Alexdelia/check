@@ -12,11 +12,11 @@ use ui::OutputOption;
 use workspace::Target;
 
 use crate::absent_tool::absent_tool_text;
-use crate::fix_pass::RepairRule;
 use crate::opened::{Opened, Opening, ProjectSource};
 use crate::pinned::PinnedRun;
 use crate::plan_view::plan_text;
 use crate::ref_name::RefName;
+use crate::repair_rule::RepairRule;
 use crate::report_document::{DocumentSource, document_value, failure_document};
 use crate::report_session::ReportSession;
 use crate::run_error::RunError;

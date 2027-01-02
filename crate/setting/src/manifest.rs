@@ -14,6 +14,8 @@ const DEPENDENCY_KEY_LIST: [&str; 5] = [
 ];
 const GLOB_SIGN_LIST: [char; 3] = ['*', '?', '['];
 pub(crate) const MANIFEST: &str = "Cargo.toml";
+const OLD_PACKAGE_KEY: &str = "project";
+const PACKAGE_KEY: &str = "package";
 const PATH_KEY: &str = "path";
 const WORKSPACE_KEY: &str = "workspace";
 
@@ -92,6 +94,12 @@ pub(crate) fn outside_member_list(manifest: &Table, directory: &Path) -> Vec<Pat
 		.collect()
 }
 
+pub(crate) fn package(manifest: &Table) -> Option<&Value> {
+	manifest
+		.get(PACKAGE_KEY)
+		.or_else(|| manifest.get(OLD_PACKAGE_KEY))
+}
+
 pub(crate) fn parsed(text: &str) -> Option<Table> {
 	text.parse().ok()
 }
@@ -124,7 +132,7 @@ pub(crate) fn workspace(manifest: &Table) -> Option<&Table> {
 }
 
 pub(crate) fn workspace_pointer(manifest: &Table) -> Option<&str> {
-	manifest.get("package")?.get(WORKSPACE_KEY)?.as_str()
+	package(manifest)?.get(WORKSPACE_KEY)?.as_str()
 }
 
 fn collect_path<'text>(table: &'text Table, found: &mut Vec<&'text str>) {

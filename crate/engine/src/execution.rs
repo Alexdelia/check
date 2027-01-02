@@ -13,10 +13,12 @@ use tree::Git;
 use crate::admission::Admission;
 use crate::attempt::{AttemptEnd, TraceWish};
 use crate::blind_copy::blind_text;
+use crate::build_cut::BuildCut;
 use crate::cargo_folder::cargo_folder;
 use crate::check_end::CheckEnd;
 use crate::check_job::CheckJob;
 use crate::check_log::log_head;
+use crate::crate_step::{prepared_variable_list, unprepared};
 use crate::folder_watch::FolderWatch;
 use crate::input_stamp::InputStamp;
 use crate::judged::judged;
@@ -29,11 +31,12 @@ use crate::shared_package::{package_state, refused_package};
 use crate::start_mark::start_time;
 use crate::step_lane::StepLane;
 use crate::stopwatch::Stopwatch;
-use crate::tracing::{Tracing, tracing};
+use crate::tracing::{Tracer, Tracing, build_tracer, tracing};
 use crate::unit_flow::{UnitFlow, judged_beside_store};
 
 pub(crate) struct Prepared {
 	pub blind_text: Option<String>,
+	pub build_tracer: Option<Tracer>,
 	pub env_list: Vec<(OsString, OsString)>,
 	pub folder: CheckFolder,
 	pub folder_watch: Arc<FolderWatch>,
@@ -86,6 +89,9 @@ fn allowed<'call>(
 ) -> LocalFuture<'call, io::Result<AttemptEnd>> {
 	Box::pin(async move {
 		let place = &admission.place;
+		if let Some(end) = unprepared(job, place).await {
+			return Ok(end);
+		}
 		if let Some(refused) = refused_package(job, place).await? {
 			return Ok(AttemptEnd::ended(refused));
 		}
@@ -155,15 +161,18 @@ pub(crate) fn prepared<'call>(
 		let folder = job.run.check_folder(&environment.link_list).await?;
 		let target_dir = job.target_dir(admission);
 		let root = &admission.place.root;
-		let env_list = environment
-			.variable_list(&folder.place(root))
+		let own_list = environment.variable_list(&folder.place(root));
+		let prepared_list = prepared_variable_list(job, &admission.place, &own_list);
+		let env_list = own_list
 			.into_iter()
+			.chain(prepared_list)
 			.chain(job.cargo_variable_list(admission.held(), target_dir.as_ref()))
 			.collect();
 		let package_state = package_state(job, &admission.place).await?;
 		let mark = start_time(&folder.scratch)?;
 		Ok(Prepared {
 			blind_text: blind_text(job, &admission.place).await,
+			build_tracer: build_tracer(job).await,
 			env_list,
 			folder_watch: folder_watch(job, root.clone(), mark).await?,
 			package_state,
@@ -204,9 +213,14 @@ pub(crate) fn step_lane<'call>(
 	stopwatch: &'call Stopwatch<'call>,
 ) -> StepLane<'call> {
 	let asks_itself = matches!(job.planned.check.kind, Kind::Test(_));
+	let cut = prepared
+		.target_dir
+		.clone()
+		.and_then(|folder| BuildCut::new(&job.planned.check, folder));
 	StepLane {
 		slot: admission.slot.as_ref().filter(|_| !asks_itself),
-		tracer: prepared.tracing.tracer(),
+		cut: cut.filter(|_| prepared.tracing.tracer().is_none()),
+		tracer: prepared.tracing.tracer().or(prepared.build_tracer.as_ref()),
 		..StepLane::new(&job.planned.check.name, job.run, job.stop, stopwatch)
 	}
 }

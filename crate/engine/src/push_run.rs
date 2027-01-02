@@ -5,9 +5,9 @@ use tree::Git;
 use workspace::{BaseRule, Target};
 
 use crate::RunRequest;
-use crate::fix_pass::RepairRule;
 use crate::hook_run::HookRun;
 use crate::ref_name::RefName;
+use crate::repair_rule::RepairRule;
 use crate::report_session::ReportSession;
 use crate::run::{Start, StartEnd};
 use crate::run_error::RunError;

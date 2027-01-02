@@ -1,3 +1,4 @@
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::ops::Bound;
@@ -79,6 +80,28 @@ impl RecordedPart {
 			}
 		}
 		false
+	}
+
+	pub(crate) fn joined(mut self, other: Self) -> Option<Self> {
+		if self.input_map.is_empty() {
+			return Some(other);
+		}
+		if !other.input_map.is_empty() && self.root != other.root {
+			return None;
+		}
+		for (name, seen) in other.input_map {
+			match self.input_map.entry(name) {
+				Entry::Occupied(mut known) => {
+					let fuller = known.get().fuller(&seen)?.clone();
+					drop(known.insert(fuller));
+				}
+				Entry::Vacant(free) => {
+					let _: &mut Fingerprint = free.insert(seen);
+				}
+			}
+		}
+		self.own_set.extend(other.own_set);
+		Some(self)
 	}
 
 	fn now(

@@ -9,7 +9,7 @@ fn force_builds_the_members_and_runs_all() {
 	assert!(judged_like_plain(&sandbox).report().passed);
 	sandbox.force = true;
 	let forced = judged_like_plain(&sandbox);
-	assert_eq!(forced.label_list, ["clean", "build", "metadata", "test"]);
+	assert_eq!(forced.label_list, ["build", "metadata", "test"]);
 	assert_eq!(forced.report().binary_run, 3);
 	assert!(forced.report().text.starts_with("built (2): part, tool\n"));
 }

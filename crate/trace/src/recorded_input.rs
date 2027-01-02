@@ -55,6 +55,14 @@ impl RecordedInput {
 			.chain(&self.environment.input_map)
 	}
 
+	#[must_use]
+	pub fn joined(self, other: Self) -> Option<Self> {
+		Some(Self {
+			environment: self.environment.joined(other.environment)?,
+			tree: self.tree.joined(other.tree)?,
+		})
+	}
+
 	pub fn new(trace: &Trace, place: &Place<'_>) -> io::Result<Self> {
 		let (tree, environment) = Recording::new(trace, place).recorded()?;
 		Ok(Self { environment, tree })

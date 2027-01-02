@@ -129,3 +129,4 @@ pub use program_origin::program_origin;
 pub use recipe::Recipe;
 pub use shared_package::{ImportedSource, PackageChange, PackageState, SharedPackage};
 pub use terminal_variable::terminal_variable_map;
+pub use toolchain::toolchain_lock;

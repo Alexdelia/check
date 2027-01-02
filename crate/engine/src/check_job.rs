@@ -166,7 +166,9 @@ impl CheckJob<'_> {
 	}
 
 	pub(crate) fn target_dir(&self, admission: &Admission<'_>) -> Option<PathBuf> {
-		cargo_folder(&self.planned.check).map(|name| admission.place.target.join(name))
+		let folder = cargo_folder(&self.planned.check)?;
+		let environment = self.ready.environment.build_folder();
+		Some(admission.place.target.join(folder).join(environment))
 	}
 
 	pub(crate) fn timeout(&self) -> Duration {

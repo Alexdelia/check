@@ -44,13 +44,6 @@ impl DiskInput {
 		self.0.get(path)?.id
 	}
 
-	pub(crate) fn id_map(&self) -> BTreeMap<PathBuf, ObjectId> {
-		self.0
-			.iter()
-			.filter_map(|(path, file)| Some((path.clone(), file.id?)))
-			.collect()
-	}
-
 	pub(crate) fn moved<'path>(
 		&self,
 		root: &Path,

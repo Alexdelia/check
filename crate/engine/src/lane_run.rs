@@ -30,6 +30,7 @@ impl<'lane, 'run> LaneRun<'lane, 'run> {
 			let supervised = self
 				.lane
 				.tracer
+				.filter(|_| self.is_traced())
 				.map(|tracer| tracer.expect(self.cut.clone()));
 			let word_list = self.lane.word_list(supervised.as_ref());
 			let brief_helper = BriefHelper::default();
@@ -91,7 +92,6 @@ impl<'lane, 'run> LaneRun<'lane, 'run> {
 			};
 			self.lane
 				.record(&step.call, clock.elapsed().saturating_sub(begun), &run);
-			self.lane.keep_unit_set(&run);
 			if self.lane.is_stopped() {
 				return StepEnd::Stopped;
 			}
@@ -100,6 +100,10 @@ impl<'lane, 'run> LaneRun<'lane, 'run> {
 			}
 			step_end(&run)
 		})
+	}
+
+	const fn is_traced(&self) -> bool {
+		self.cut.is_some() || self.lane.cut.is_none()
 	}
 
 	fn keep_report(&self, supervised: Supervised, was_cut: bool) -> LocalFuture<'_, ()> {

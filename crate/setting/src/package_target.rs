@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use toml::{Table, Value};
 
 use crate::listed_source::ListedSource;
+use crate::manifest::package;
 use crate::relative_path::{climbed, resolved};
 use crate::target_kind::KIND_LIST;
 
@@ -95,7 +96,7 @@ impl Package<'_> {
 	}
 
 	fn setting(&self, key: &str) -> Option<&Value> {
-		self.manifest.get("package")?.get(key)
+		package(self.manifest)?.get(key)
 	}
 }
 

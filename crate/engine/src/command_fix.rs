@@ -10,11 +10,11 @@ use verdict::{JudgeEnd, Judgment, Subject};
 
 use crate::admission::{Admission, lane_list, slot, visit};
 use crate::attempt::{Attempt, TraceWish};
+use crate::cargo_target::CargoTarget;
 use crate::check_job::CheckJob;
 use crate::check_run::CheckRun;
 use crate::execution::{Execution, prepared};
 use crate::flight_turn::duration_text;
-use crate::judged::{cargo_prepared, cargo_settled};
 use crate::progress::ProgressView;
 use crate::repair_refusal::writable_subject_list;
 use crate::step_lane::StepLane;
@@ -129,7 +129,10 @@ impl CommandFix<'_> {
 				progress: &progress,
 				step: &step,
 			};
-			cargo_prepared(job, &execution).await?;
+			let unit = match CargoTarget::of(job, &execution) {
+				None => None,
+				Some(target) => target.prepare().await?,
+			};
 			let judgment = repair_command(&CommandRequest {
 				check: &self.planned.check,
 				command,
@@ -145,7 +148,9 @@ impl CommandFix<'_> {
 				subject_list,
 			})
 			.await;
-			cargo_settled(job, &execution, &[])?;
+			if let Some(target) = CargoTarget::of(job, &execution) {
+				drop(target.recorded(unit).await?);
+			}
 			Ok(judgment)
 		})
 	}

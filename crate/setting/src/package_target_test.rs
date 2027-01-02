@@ -195,3 +195,18 @@ fn ignored_target_is_found_by_its_place() {
 		]
 	);
 }
+
+#[test]
+fn old_name_of_the_package_table_gives_the_same_target() {
+	let manifest = "[project]\nname = \"tool\"\nversion = \"0.1.0\"\nbuild = \"make.rs\"\n";
+	let file_list = [
+		("Cargo.toml", manifest),
+		("make.rs", ""),
+		("src/main.rs", ""),
+	];
+
+	assert_eq!(
+		sample(&file_list).found().unwrap(),
+		["make.rs 2015", "src/main.rs 2015"]
+	);
+}

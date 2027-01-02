@@ -25,6 +25,8 @@ mod sandbox;
 #[cfg(test)]
 mod seed;
 #[cfg(test)]
+mod shelf;
+#[cfg(test)]
 mod system_step;
 #[cfg(test)]
 mod target_folder;

@@ -1,29 +1,27 @@
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::io;
 use std::path::PathBuf;
 
 use capture::LocalFuture;
 use judge::{CommandRequest, StoredTestMemory, TestRuleRequest, judge_command, judge_test};
 use rewrite::{FormatRequest, judge_format};
-use rust::StaleGuard;
 use setting::{CacheRule, Kind, TestRule, ToolCommand, ToolFormat};
-use tree::ObjectId;
+use trace::RecordedInput;
 use verdict::{Breakage, JudgeEnd, Judgment, Subject};
 
-use crate::cargo_folder::{DOC, cargo_folder};
 use crate::cargo_target::CargoTarget;
 use crate::check_job::CheckJob;
 use crate::companion::companion_list;
 use crate::execution::Execution;
 use crate::package_memory::PackageMemory;
 use crate::place_reader::place_reader;
-use crate::unkeyed_input::unkeyed_input_list;
 
 const PROFILE_FOLDER: &str = "profile";
 
 #[derive(Debug)]
 pub(crate) struct Judged {
+	pub built_input: Option<RecordedInput>,
 	pub judgment: Judgment,
 	pub unkeyed_input_list: Vec<PathBuf>,
 }
@@ -31,6 +29,7 @@ pub(crate) struct Judged {
 impl From<Judgment> for Judged {
 	fn from(judgment: Judgment) -> Self {
 		Self {
+			built_input: None,
 			unkeyed_input_list: Vec::new(),
 			judgment,
 		}
@@ -57,66 +56,6 @@ impl Judged {
 	}
 }
 
-pub(crate) fn cargo_prepared<'call>(
-	job: &'call CheckJob<'call>,
-	execution: &'call Execution<'call>,
-) -> LocalFuture<'call, io::Result<()>> {
-	Box::pin(async move {
-		let (Some(folder), Some(target_dir)) = (
-			cargo_folder(&job.planned.check),
-			&execution.prepared.target_dir,
-		) else {
-			return Ok(());
-		};
-		let target = CargoTarget {
-			env_list: &execution.prepared.env_list,
-			environment: &job.ready.environment.build_text(),
-			folder,
-			input_map: &input_map(job),
-			is_forced: job.run.opened.is_forced,
-			is_guarded: is_guarded(job),
-			repository: &job.run.opened.workspace.repository,
-			root: &execution.admission.place.root,
-			scratch: &execution.prepared.folder.scratch,
-			step: execution.step,
-			target_dir,
-		};
-		target.prepare().await.map_err(|error| {
-			let place = target_dir.display();
-			io::Error::new(error.kind(), format!("cannot prepare {place}: {error}"))
-		})
-	})
-}
-
-pub(crate) fn cargo_settled(
-	job: &CheckJob<'_>,
-	execution: &Execution<'_>,
-	unkeyed_input_list: &[PathBuf],
-) -> io::Result<()> {
-	let Some(target_dir) = execution
-		.prepared
-		.target_dir
-		.as_ref()
-		.filter(|_| is_guarded(job))
-	else {
-		return Ok(());
-	};
-	let guard = StaleGuard::new(target_dir);
-	let is_unseen = cargo_folder(&job.planned.check) == Some(DOC) && !unkeyed_input_list.is_empty();
-	if is_unseen {
-		guard.forget()
-	} else {
-		guard.settle(&execution.admission.place.root)
-	}
-	.map_err(|error| {
-		let folder = target_dir.display();
-		io::Error::new(
-			error.kind(),
-			format!("cannot keep the state of {folder}: {error}"),
-		)
-	})
-}
-
 fn command_judged<'call>(
 	job: &'call CheckJob<'call>,
 	execution: &'call Execution<'call>,
@@ -139,16 +78,7 @@ fn command_judged<'call>(
 			subject_list: &subject_list,
 		})
 		.await;
-		if !matches!(judgment.end, JudgeEnd::Judged) {
-			return judgment.into();
-		}
-		match unkeyed_input_list(job, execution, judgment.failed_list.is_empty()).await {
-			Ok(unkeyed_input_list) => Judged {
-				judgment,
-				unkeyed_input_list,
-			},
-			Err(error) => Judged::broken(format!("cannot read what the build read: {error}")),
-		}
+		judgment.into()
 	})
 }
 
@@ -180,36 +110,30 @@ fn format_judged<'call>(
 	})
 }
 
-fn is_guarded(job: &CheckJob<'_>) -> bool {
-	!matches!(job.planned.check.kind, Kind::Test(_))
-}
-
-fn input_map(job: &CheckJob<'_>) -> BTreeMap<PathBuf, ObjectId> {
-	let listing = job.listing();
-	job.ready
-		.input_set
-		.iter()
-		.filter_map(|path| {
-			listing
-				.get()
-				.tree
-				.get(path)
-				.map(|entry| (path.clone(), entry.id))
-		})
-		.collect()
-}
-
 pub(crate) fn judged<'call>(
 	job: &'call CheckJob<'call>,
 	execution: &'call Execution<'call>,
 ) -> LocalFuture<'call, Judged> {
 	Box::pin(async move {
-		if let Err(error) = cargo_prepared(job, execution).await {
-			return Judged::broken(error.to_string());
-		}
+		let Some(target) = CargoTarget::of(job, execution) else {
+			return kind_judged(job, execution).await;
+		};
+		let unit = match target.prepare().await {
+			Err(error) => {
+				return Judged::broken(format!("cannot prepare the target folder: {error}"));
+			}
+			Ok(unit) => unit,
+		};
 		let judged = kind_judged(job, execution).await;
-		cargo_settled(job, execution, &judged.unkeyed_input_list)
-			.map_or_else(|error| Judged::broken(error.to_string()), |()| judged)
+		match target.recorded(unit).await {
+			Err(error) => Judged::broken(format!(
+				"cannot keep the state of the target folder: {error}"
+			)),
+			Ok(built_input) => Judged {
+				built_input,
+				..judged
+			},
+		}
 	})
 }
 
@@ -268,6 +192,7 @@ fn test_judged<'call>(
 		.await;
 		drop(memory);
 		Judged {
+			built_input: None,
 			unkeyed_input_list: judged.unkeyed_input_list,
 			judgment: judged.judgment,
 		}

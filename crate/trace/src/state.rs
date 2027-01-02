@@ -45,6 +45,28 @@ impl Fingerprint {
 		}
 	}
 
+	pub(crate) fn fuller<'seen>(&'seen self, other: &'seen Self) -> Option<&'seen Self> {
+		if self.holds(other) {
+			return Some(self);
+		}
+		if (self.state == State::Absent) != (other.state == State::Absent) {
+			return None;
+		}
+		if self.access == other.access {
+			let is_same_link = self.link == other.link;
+			return match (&self.state, &other.state) {
+				(State::Link, _) if is_same_link => Some(other),
+				(_, State::Link) if is_same_link => Some(self),
+				_ => None,
+			};
+		}
+		Some(if self.access.stronger(other.access) == self.access {
+			self
+		} else {
+			other
+		})
+	}
+
 	pub(crate) fn holds(&self, now: &Self) -> bool {
 		let is_nothing_again =
 			self.access == Access::Absent && now.link.is_none() && now.state == State::Absent;

@@ -18,11 +18,12 @@ use crate::check_run::CheckRun;
 use crate::disabled_row::tell_disabled;
 use crate::document::{Document, DocumentError};
 use crate::finding_view::counted;
-use crate::fix_pass::{FixPass, RepairRule, Repaired};
+use crate::fix_pass::{FixPass, Repaired};
 use crate::idle_source::IdleSource;
 use crate::index_guard::IndexGuard;
 use crate::outside_start::remember_outside;
 use crate::ref_name::RefName;
+use crate::repair_rule::RepairRule;
 use crate::report_document::{
 	DocumentSource, document_error, document_value, failure_document, joined_document,
 };

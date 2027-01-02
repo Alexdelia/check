@@ -35,10 +35,12 @@ pub(crate) struct CheckEnd {
 	pub duration: Duration,
 	pub finding_list: Vec<Finding>,
 	pub is_refused: bool,
+	pub is_unprepared: bool,
 	pub left_out: LeftOut,
 	pub log: Option<PathBuf>,
 	pub log_head: String,
 	pub note: Option<String>,
+	pub old: usize,
 	pub origin: Origin,
 	pub shows_stored: bool,
 	pub text: String,
@@ -89,10 +91,12 @@ impl CheckEnd {
 			duration: Duration::ZERO,
 			finding_list: Vec::new(),
 			is_refused: false,
+			is_unprepared: false,
 			left_out: LeftOut::NOTHING,
 			log: None,
 			log_head: String::new(),
 			note: None,
+			old: 0,
 			origin: Origin::Run,
 			shows_stored: false,
 			text: String::new(),
@@ -117,6 +121,13 @@ impl CheckEnd {
 		Self {
 			origin: Origin::Stored,
 			..Self::judged(failure_list)
+		}
+	}
+
+	pub(crate) fn unprepared(reason: &str) -> Self {
+		Self {
+			is_unprepared: true,
+			..Self::not_run(reason)
 		}
 	}
 }

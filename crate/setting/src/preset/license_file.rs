@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use toml::{Table, Value};
 
+use crate::manifest::package;
 use crate::preset::nearest_config::NearestConfig;
 use crate::preset::tool_argv::config_path_list;
 use crate::relative_path::resolved;
@@ -78,11 +79,11 @@ fn judges_the_workspace(config: &Table) -> bool {
 fn manifest_name_list(manifest: &Table) -> Vec<&str> {
 	let shared = manifest.get("workspace");
 	[
-		manifest.get("package"),
+		package(manifest),
 		shared.and_then(|workspace| workspace.get("package")),
 	]
 	.into_iter()
 	.flatten()
-	.filter_map(|package| package.get(FILE_KEY)?.as_str())
+	.filter_map(|known| known.get(FILE_KEY)?.as_str())
 	.collect()
 }

@@ -73,6 +73,23 @@ fn package_without_edition_has_the_one_cargo_gives_it() {
 }
 
 #[test]
+fn old_name_of_the_package_table_is_read_like_the_new_one() {
+	let old = Request::default().file(
+		"Cargo.toml",
+		"[project]\nname = \"app\"\nedition = \"2021\"\n",
+	);
+	let silent = Request::default().file("Cargo.toml", "[project]\nname = \"app\"\n");
+	let both = Request::default().file(
+		"Cargo.toml",
+		"[package]\nedition = \"2018\"\n[project]\nedition = \"2021\"\n",
+	);
+
+	assert_eq!(edition(&old).as_deref(), Some("2021"));
+	assert_eq!(edition(&silent).as_deref(), Some("2015"));
+	assert_eq!(edition(&both).as_deref(), Some("2018"));
+}
+
+#[test]
 fn edition_nobody_names_is_asked_for() {
 	let member = Request::default()
 		.directory("crate/app")

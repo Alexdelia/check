@@ -8,6 +8,7 @@ const BUILD: &str = "fn main() {\n\tprintln!(\"cargo::rerun-if-changed=build.rs\
 const FULL: [&str; 2] = ["run", "full"];
 const LOCK: &str = "version = 4\n\n[[package]]\nname = \"sample\"\nversion = \"0.1.0\"\n";
 const MANIFEST: &str = "[package]\nname = \"sample\"\nversion = \"0.1.0\"\nedition = \"2024\"\n";
+const SILENT: &str = "fn main() {\n\tprintln!(\"cargo::rerun-if-changed=build.rs\");\n\tassert_eq!(std::fs::read_to_string(\"data.txt\").unwrap(), \"good\");\n}\n";
 
 fn cargo_project(preset: &str, source: &str) -> Project {
 	let project = Project::new(&format!("preset = [\"{preset}\"]\n"));
@@ -26,7 +27,7 @@ fn passed_text(project: &Project, argument_list: &[&str]) -> String {
 }
 
 #[test]
-fn build_that_reads_an_ignored_file_is_judged_each_time() {
+fn build_that_reads_an_ignored_file_is_stored_until_that_file_changes() {
 	for (preset, source, file) in [
 		("clippy", "include!(\"../made.rs\");\n", "made.rs"),
 		("rustdoc", "include!(\"../made.rs\");\n", "made.rs"),
@@ -34,35 +35,25 @@ fn build_that_reads_an_ignored_file_is_judged_each_time() {
 		let project = cargo_project(preset, source);
 		project.write(file, "");
 		project.commit("sample");
-		for _ in 0_i32..2_i32 {
-			let text = passed_text(&project, &FULL);
-			assert!(
-				text.contains(&format!(
-					"{preset}: git ignores {file}, which the build reads: result not stored"
-				)),
-				"{text}"
-			);
-		}
+		assert!(!passed_text(&project, &FULL).contains("not stored"));
+		let again = passed_text(&project, &FULL);
+		assert!(again.contains("CACHE 1"), "{preset} {again}");
 		project.write(file, "pub fn broken( {}");
 		assert_eq!(project.code(&FULL), 1_i32, "{preset}");
 	}
 }
 
 #[test]
-fn build_that_reads_a_file_outside_of_the_repository_is_judged_each_time() {
+fn build_that_reads_a_file_outside_of_the_repository_is_stored_until_that_file_changes() {
 	let project = cargo_project(
 		"clippy",
 		"/// Word.\npub const WORD: &str = include_str!(\"../../word.txt\");\n",
 	);
 	fs::write(project.path("word.txt"), "a").unwrap();
 	project.commit("sample");
-	let text = passed_text(&project, &FULL);
-	assert!(
-		text.contains(
-			"word.txt is outside of the repository and the build reads it: result not stored"
-		),
-		"{text}"
-	);
+	assert!(!passed_text(&project, &FULL).contains("not stored"));
+	let again = passed_text(&project, &FULL);
+	assert!(again.contains("CACHE 1"), "{again}");
 	fs::remove_file(project.path("word.txt")).unwrap();
 	assert_eq!(project.code(&FULL), 1_i32);
 }
@@ -139,4 +130,20 @@ fn submodule_whose_commit_is_not_here_is_named() {
 		text.contains("submodule library judged as an empty folder, its commit is not here"),
 		"{text}"
 	);
+}
+
+#[test]
+fn file_a_build_script_keeps_silent_about_is_noticed() {
+	for preset in ["clippy", "rustdoc", "test"] {
+		let project = cargo_project(preset, "");
+		project.write("build.rs", SILENT);
+		project.write("data.txt", "good");
+		project.commit("sample");
+		assert_eq!(project.code(&FULL), 0_i32, "{preset}");
+		assert_eq!(project.code(&FULL), 0_i32, "{preset}");
+		project.write("data.txt", "bad");
+		assert_eq!(project.code(&FULL), 1_i32, "{preset}");
+		project.write("data.txt", "good");
+		assert_eq!(project.code(&FULL), 0_i32, "{preset}");
+	}
 }

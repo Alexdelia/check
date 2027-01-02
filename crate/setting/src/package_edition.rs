@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use toml::{Table, Value};
 
-use crate::manifest::{holds_workspace, workspace};
+use crate::manifest::{holds_workspace, package, workspace};
 use crate::project_view::ProjectView;
 
 const EDITION: &str = "edition";
@@ -27,10 +27,10 @@ impl Declared {
 	}
 
 	pub(crate) fn read(manifest: &Table) -> Self {
-		let Some(package) = manifest.get("package") else {
+		let Some(known) = package(manifest) else {
 			return Self::Missing;
 		};
-		match package.get(EDITION) {
+		match known.get(EDITION) {
 			None => Self::Edition(EDITION_WITHOUT_KEY.to_owned()),
 			Some(Value::String(edition)) => Self::Edition(edition.clone()),
 			Some(_) => Self::Inherited,
