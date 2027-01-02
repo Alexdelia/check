@@ -5,10 +5,6 @@ use once::{Key, KeyEncoder};
 
 const VERSION: u32 = 1;
 
-pub(crate) fn any_left_out() -> Key {
-	KeyEncoder::new("any left out", VERSION).key()
-}
-
 pub(crate) fn dated_pass(unit: &Key, limit: Duration) -> Key {
 	let mut encoder = KeyEncoder::new("dated pass", VERSION);
 	encoder.push_key(unit);
@@ -39,10 +35,6 @@ pub(crate) fn group(unit_list: &[Key]) -> Key {
 		encoder.push_key(unit);
 	}
 	encoder.key()
-}
-
-pub(crate) fn left_out(unit: &Key) -> Key {
-	derived("left out", unit)
 }
 
 pub(crate) fn next_pass(pass: &Key) -> Key {

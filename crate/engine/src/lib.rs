@@ -32,6 +32,9 @@ mod cut_line_test;
 mod disabled_row;
 mod document;
 mod engine_host;
+mod excluded_help;
+#[cfg(test)]
+mod excluded_help_test;
 mod execution;
 mod finding_notice;
 mod finding_view;

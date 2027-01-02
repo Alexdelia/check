@@ -1,4 +1,3 @@
-use std::collections::BTreeSet;
 use std::io;
 use std::time::Duration;
 
@@ -6,12 +5,10 @@ use jiff::Timestamp;
 use once::{Key, Ledger, Store};
 use serde::de::DeserializeOwned;
 
-use crate::verdict_store::stored_left_out;
 use crate::{Failure, Recall, dated_pass, unit_key};
 
 #[derive(Debug)]
 pub struct CheckMemory {
-	has_left_out: bool,
 	ledger: Ledger,
 	limit: Option<Duration>,
 	store: Store,
@@ -43,12 +40,6 @@ impl CheckMemory {
 
 	pub(crate) fn group(&self, group: &Key, now: Timestamp) -> io::Result<Option<Vec<Key>>> {
 		self.stored(group, now)
-	}
-
-	fn has_lost_left_out(&self, unit: &Key, now: Timestamp) -> io::Result<bool> {
-		Ok(self.has_left_out
-			&& self.ledger.contains(&unit_key::left_out(unit))
-			&& stored_left_out(&self.store, unit, now)?.is_none())
 	}
 
 	fn keep_dated_pass(
@@ -84,24 +75,6 @@ impl CheckMemory {
 		Ok(group)
 	}
 
-	pub fn keep_left_out(
-		&mut self,
-		unit: &Key,
-		finding_set: &BTreeSet<Key>,
-		now: Timestamp,
-	) -> io::Result<()> {
-		let place = unit_key::left_out(unit);
-		if finding_set.is_empty() && !self.ledger.contains(&place) {
-			return Ok(());
-		}
-		if stored_left_out(&self.store, unit, now)?.as_ref() != Some(finding_set) {
-			self.store
-				.put_value(&place, &serde_json::to_vec(finding_set)?)?;
-		}
-		self.has_left_out = true;
-		self.ledger.add(&[unit_key::any_left_out(), place])
-	}
-
 	pub fn keep_pass(&mut self, unit_list: &[Key], now: Timestamp) -> io::Result<()> {
 		if let Some(limit) = self.limit {
 			return self.keep_dated_pass(unit_list, limit, now);
@@ -116,9 +89,8 @@ impl CheckMemory {
 		self.ledger.add(&pass_list)
 	}
 
-	pub(crate) fn new(ledger: Ledger, limit: Option<Duration>, store: Store) -> Self {
+	pub(crate) const fn new(ledger: Ledger, limit: Option<Duration>, store: Store) -> Self {
 		Self {
-			has_left_out: ledger.contains(&unit_key::any_left_out()),
 			ledger,
 			limit,
 			store,
@@ -126,17 +98,6 @@ impl CheckMemory {
 	}
 
 	pub fn recall(&self, unit: &Key, now: Timestamp) -> io::Result<Recall> {
-		let known = self.recall_verdict(unit, now)?;
-		Ok(
-			if known == Recall::Passed && self.has_lost_left_out(unit, now)? {
-				Recall::Unknown
-			} else {
-				known
-			},
-		)
-	}
-
-	fn recall_verdict(&self, unit: &Key, now: Timestamp) -> io::Result<Recall> {
 		if let Some(limit) = self.limit {
 			return Ok(self.dated_recall(unit, limit, now));
 		}

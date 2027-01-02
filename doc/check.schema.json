@@ -1187,7 +1187,7 @@
       "type": "string"
     },
     "marker": {
-      "description": "1 run per folder that holds a file of this name; `exclude` of the same check takes folders away, and with `parser` and `finding_exit` what is found in them",
+      "description": "1 run per folder that holds a file of this name; `exclude` of the same check takes whole folders away",
       "not": {
         "pattern": "^/|(^|/)\\.\\.(/|$)|^(\\./+)*\\.?$|^\\s*$"
       },

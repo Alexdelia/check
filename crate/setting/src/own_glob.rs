@@ -6,7 +6,7 @@ use crate::entry::Entry;
 use crate::glob_cache::GlobCache;
 use crate::{FileRule, OwnGlob, PathRegex, SettingError, UnitRule};
 
-const EXCLUDE_KEY: &str = "exclude";
+pub(crate) const EXCLUDE_KEY: &str = "exclude";
 pub const FILE_KEY: &str = "file";
 const KEY_LIST: [&str; 3] = [EXCLUDE_KEY, FILE_KEY, "input"];
 const NEGATION: char = '!';
@@ -67,6 +67,7 @@ fn own_glob(
 		place: element.place().line_text(),
 		rule: FileRule::layered(cache, &[wanted], &[], &Arc::default())
 			.map_err(|cause| element.error(cause))?,
+		takes_no_folder: false,
 	})
 }
 
@@ -76,5 +77,6 @@ fn own_regex(key: &'static str, element: &Entry<'_>, regex: &PathRegex) -> OwnGl
 		pattern: regex.text().to_owned(),
 		place: element.place().line_text(),
 		rule: FileRule::of_regex(regex.clone()),
+		takes_no_folder: false,
 	}
 }

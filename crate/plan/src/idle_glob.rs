@@ -21,6 +21,9 @@ pub(crate) fn idle_glob_list(check: &Check, survey: &Survey<'_>) -> io::Result<V
 	{
 		if matches_something(glob, survey)? {
 			has_match |= is_chosen_file(glob);
+			if glob.takes_no_folder {
+				warning_list.push(idle_folder_warning(check, glob));
+			}
 		} else if is_file_name(glob) {
 			name_list.push(glob);
 		} else {
@@ -31,6 +34,16 @@ pub(crate) fn idle_glob_list(check: &Check, survey: &Survey<'_>) -> io::Result<V
 		warning_list.insert(0, warning(check, first, &name_list));
 	}
 	Ok(warning_list)
+}
+
+fn idle_folder_warning(check: &Check, glob: &OwnGlob) -> String {
+	format!(
+		"{place}: check.{name}: '{pattern}' in '{key}' takes no judged folder away: take it out, exclude it in the configuration of the tool",
+		key = glob.key,
+		name = check.name,
+		pattern = shown_pattern(glob),
+		place = glob.place
+	)
 }
 
 fn is_chosen_file(glob: &OwnGlob) -> bool {

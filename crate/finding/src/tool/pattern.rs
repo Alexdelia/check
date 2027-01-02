@@ -22,10 +22,6 @@ pub(crate) fn error(pattern: &str) -> Option<String> {
 		.then(|| "needs a named group `message` or `path`".to_owned())
 }
 
-pub(crate) fn line_finding(regex: &Regex, line: &str) -> Option<Finding> {
-	finding(&regex.captures(line)?)
-}
-
 pub(crate) fn parse(pattern: &str, output: Output<'_>) -> Parsed {
 	let mut report = Report::default();
 	if let Ok(regex) = Regex::new(pattern) {
@@ -33,7 +29,7 @@ pub(crate) fn parse(pattern: &str, output: Output<'_>) -> Parsed {
 			.stdout
 			.lines()
 			.chain(output.stderr.lines())
-			.filter_map(|line| line_finding(&regex, line))
+			.filter_map(|line| finding(&regex.captures(line)?))
 			.for_each(|finding| report.add(finding));
 	}
 

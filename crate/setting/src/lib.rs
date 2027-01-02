@@ -58,6 +58,9 @@ mod glob_text_test;
 mod gone_key;
 mod graph;
 mod idle_exclude;
+mod idle_folder;
+#[cfg(test)]
+mod idle_folder_test;
 mod idle_input;
 mod initial_config;
 mod initial_file;

@@ -1,7 +1,5 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::Arc;
-
-use once::Key;
 
 use crate::{Failure, Remark, Subject, UnitEnd};
 
@@ -9,7 +7,6 @@ use crate::{Failure, Remark, Subject, UnitEnd};
 pub struct Judgment {
 	pub end: JudgeEnd,
 	pub failed_list: Vec<FailedUnit>,
-	pub left_out_map: BTreeMap<Subject, BTreeSet<Key>>,
 	pub note: Option<String>,
 	pub passed_list: Vec<Subject>,
 	pub remark_list: Vec<Remark>,
@@ -43,15 +40,7 @@ impl Judgment {
 	pub fn add(&mut self, end: UnitEnd) {
 		match end {
 			UnitEnd::Failed(failed) => self.failed_list.push(failed),
-			UnitEnd::Passed {
-				left_out_set,
-				subject,
-			} => {
-				if !left_out_set.is_empty() {
-					drop(self.left_out_map.insert(subject.clone(), left_out_set));
-				}
-				self.passed_list.push(subject);
-			}
+			UnitEnd::Passed(subject) => self.passed_list.push(subject),
 		}
 	}
 
@@ -79,8 +68,6 @@ impl Judgment {
 	pub fn without(mut self, subject_set: &BTreeSet<Subject>) -> Self {
 		self.failed_list
 			.retain(|failed| !subject_set.contains(&failed.subject));
-		self.left_out_map
-			.retain(|subject, _| !subject_set.contains(subject));
 		self.passed_list
 			.retain(|subject| !subject_set.contains(subject));
 		self
@@ -91,7 +78,6 @@ impl Judgment {
 		Self {
 			end,
 			failed_list: Vec::new(),
-			left_out_map: BTreeMap::new(),
 			note: None,
 			passed_list: Vec::new(),
 			remark_list: Vec::new(),

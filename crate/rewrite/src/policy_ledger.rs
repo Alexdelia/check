@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -54,7 +53,6 @@ impl PolicyLedger {
 				change_list: self.change_list,
 				judgment: Judgment {
 					end: JudgeEnd::Judged,
-					left_out_map: BTreeMap::new(),
 					note: None,
 					passed_list: self.passed_list,
 					remark_list: Vec::new(),

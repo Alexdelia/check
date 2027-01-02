@@ -93,3 +93,23 @@ fn work_folder_of_a_file_is_read_by_what_runs_in_it() {
 		.to_vec();
 	assert_eq!(found, ["one", "one/x", ""]);
 }
+
+#[test]
+fn exclude_that_takes_no_folder_away_is_told_once() {
+	let bench = Bench::new(
+		&format!("{MARKED}exclude = [\"old/\",\n\"new/gen.json\", \"never/\", \"!keep\"]\n"),
+		&[
+			("keep", ""),
+			("new/gen.json", ""),
+			("new/p.json", ""),
+			("old/p.json", ""),
+		],
+	);
+	assert_eq!(
+		bench.plan().warning_list,
+		[
+			"check.toml:6: check.a: 'new/gen.json' in 'exclude' takes no judged folder away: take it out, exclude it in the configuration of the tool",
+			"check.toml:6: check.a: 'never/' matches no file"
+		]
+	);
+}

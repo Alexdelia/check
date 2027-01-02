@@ -8,7 +8,6 @@ use crate::answer::{Answer, CallEnd};
 use crate::batch_verdict::BatchRule;
 use crate::breakage::broken;
 use crate::end_rank::stronger;
-use crate::excluded_finding::ExcludedTally;
 use crate::finding_rule::FindingRule;
 use crate::tally::Tally;
 use crate::target::{Target, takes_file};
@@ -22,7 +21,6 @@ pub(crate) struct JudgeState<'run> {
 	end: JudgeEnd,
 	extra_count: usize,
 	is_cut: bool,
-	left_out: ExcludedTally,
 	request: &'run CommandRequest<'run>,
 	rule: BatchRule,
 	tally: Tally,
@@ -81,11 +79,9 @@ impl<'run> JudgeState<'run> {
 		};
 		let (failed_list, passed_list) = self.tally.finish(self.rule.finding);
 		let is_passed = end == JudgeEnd::Judged && failed_list.is_empty();
-		let (left_out_map, left_out_remark) = self.left_out.finish(self.request.check);
 		Judgment {
 			end,
 			failed_list,
-			left_out_map,
 			note: None,
 			passed_list,
 			remark_list: self
@@ -93,7 +89,6 @@ impl<'run> JudgeState<'run> {
 				.remark(&self.request.check.name)
 				.into_iter()
 				.filter(|_| is_passed)
-				.chain(left_out_remark)
 				.collect(),
 			text: told,
 		}
@@ -126,7 +121,6 @@ impl<'run> JudgeState<'run> {
 			}
 			Target::Project => Subject::Project,
 		};
-		self.left_out.add(subject.clone(), &answer.left_out);
 		let has_failing = answer
 			.finding_list
 			.iter()
@@ -166,7 +160,6 @@ impl<'run> JudgeState<'run> {
 			end: JudgeEnd::Judged,
 			extra_count: 0,
 			is_cut: false,
-			left_out: ExcludedTally::default(),
 			request,
 			rule: BatchRule {
 				finding: FindingRule {
@@ -204,10 +197,7 @@ impl<'run> JudgeState<'run> {
 	}
 
 	fn tell_settled(&self, subject: &Subject) {
-		let settled = self
-			.tally
-			.settled(subject, self.rule.finding, &self.left_out);
-		if let Some(end) = settled {
+		if let Some(end) = self.tally.settled(subject, self.rule.finding) {
 			(self.request.settled)(end);
 		}
 	}

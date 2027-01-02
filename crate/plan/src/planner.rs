@@ -18,7 +18,6 @@ use crate::idle_choice::idle_choice_list;
 use crate::outside_memory::judged_change;
 use crate::own_change::own_change_set;
 use crate::parallel;
-use crate::stored_left_out::left_out_warning;
 use crate::survey::Survey;
 use crate::surveyed_state::surveyed_state;
 use crate::unread_store::UnreadStore;
@@ -158,7 +157,6 @@ impl<'plan> Planner<'plan> {
 			&self.stamp_table,
 		);
 		let state = surveyed_state(self, &survey, environment, &basis, store, work)?;
-		warning_list.extend(left_out_warning(check, &state, store, self.now)?);
 		Ok((state, basis, warning_list))
 	}
 }

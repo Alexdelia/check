@@ -8,6 +8,7 @@ use verdict::Breakage;
 
 use crate::check_end::{CheckEnd, Origin, Verdict, Warning};
 use crate::cut_line::cut_line;
+use crate::excluded_help::excluded_help;
 use crate::finding_notice::finding_head;
 use crate::finding_view::FindingView;
 use crate::message::message;
@@ -86,7 +87,9 @@ impl<'run> RowTeller<'run> {
 	}
 
 	fn tell_finding_list(&self, row: &ReportRowHandle<'_>, planned: &PlannedCheck, end: &CheckEnd) {
-		let hint = planned.check.hint.as_deref();
+		let global_exclude = &self.hint.opened.workspace.project.exclude;
+		let hint =
+			excluded_help(global_exclude, &planned.check, end).or(planned.check.hint.as_deref());
 		let raw = unread_finding(planned, end);
 		let told_list: Vec<&Finding> = end
 			.finding_list

@@ -46,10 +46,10 @@ mod hadolint_test;
 mod json;
 pub(crate) mod json_draft;
 mod json_fact;
-pub(crate) mod json_key;
+mod json_key;
 #[cfg(test)]
 mod json_key_test;
-pub(crate) mod json_state;
+mod json_state;
 mod json_told;
 pub(crate) mod json_walk;
 mod network_failure;
