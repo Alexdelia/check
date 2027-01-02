@@ -81,3 +81,32 @@ fn option_in_a_configuration_the_run_read_is_found() {
 		);
 	}
 }
+
+#[test]
+fn option_handed_to_a_program_that_runs_pytest_is_found() {
+	let folder = TempDir::new().unwrap();
+	let pytest = "lib/_pytest/main.py";
+	for (word_list, added, read, wanted) in [
+		(
+			&["python3", "run.py", "-q", "--lf"][..],
+			None,
+			pytest,
+			Some("--lf"),
+		),
+		(&["./run", "--sw-skip"], None, pytest, Some("--sw-skip")),
+		(
+			&["python3", "run.py"],
+			Some("-q --sw"),
+			pytest,
+			Some("--sw"),
+		),
+		(&["python3", "run.py", "-q"], None, pytest, None),
+		(&["python3", "run.py", "--lf"], Some("--lf"), "run.py", None),
+	] {
+		assert_eq!(
+			choice(folder.path(), &[read], call(word_list, added)).as_deref(),
+			wanted,
+			"{word_list:?} {read}"
+		);
+	}
+}

@@ -174,9 +174,15 @@ fn command_that_chooses_by_its_last_run_is_never_stored() {
 
 #[test]
 fn choice_made_inside_a_script_is_never_stored() {
-	for script in ["pytest --lf", "PYTEST_ADDOPTS=--lf pytest"] {
+	for script in [
+		"pytest --lf",
+		"PYTEST_ADDOPTS=--lf pytest",
+		"python3 run.py --lf",
+	] {
 		let project = project(SETTING, script);
 		project.tool("pytest", "");
+		project.tool("python3", "read -r _ <_pytest/main.py");
+		project.write("_pytest/main.py", "1\n");
 		for turn in 1..=2 {
 			assert_eq!(
 				project.shown(&FULL),

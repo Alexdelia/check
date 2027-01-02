@@ -80,7 +80,7 @@ fn added_option(config: &str) -> String {
 	found
 }
 
-fn chosen(text: &str) -> Option<String> {
+pub(crate) fn chosen(text: &str) -> Option<String> {
 	option_list(text)
 		.find(|word| PYTEST_OPTION_LIST.contains(word))
 		.map(str::to_owned)

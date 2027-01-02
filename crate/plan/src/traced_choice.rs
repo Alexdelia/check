@@ -6,7 +6,7 @@ use std::path::{Component, Path};
 use trace::{Access, TestCall, Trace};
 
 use crate::remembered_choice::{
-	ADDED_OPTION_VARIABLE, CONFIG_LIST, PYTEST_LIST, chosen_in_config, option_list,
+	ADDED_OPTION_VARIABLE, CONFIG_LIST, PYTEST_LIST, chosen, chosen_in_config, option_list,
 	remembered_choice,
 };
 use crate::started_call::named_config_list;
@@ -20,6 +20,12 @@ pub(crate) fn traced_choice(trace: &Trace) -> Option<String> {
 	call_list
 		.iter()
 		.find_map(chosen_in_call)
+		.or_else(|| {
+			call_list
+				.iter()
+				.find_map(chosen_in_any_word)
+				.filter(|_| has_read_pytest(trace))
+		})
 		.or_else(|| chosen_in_a_read_config(trace))
 		.or_else(|| {
 			read_iter(trace)
@@ -33,7 +39,14 @@ fn chosen_in_a_read_config(trace: &Trace) -> Option<String> {
 	read_iter(trace)
 		.filter(|path| is_named(path, &CONFIG_LIST) || is_named(path, &named_list))
 		.find_map(|path| chosen_in_config(&fs::read_to_string(path).ok()?))
-		.filter(|_| read_iter(trace).any(is_of_pytest))
+		.filter(|_| has_read_pytest(trace))
+}
+
+fn chosen_in_any_word(call: &TestCall) -> Option<String> {
+	call.word_list
+		.iter()
+		.chain(&call.added_option)
+		.find_map(|word| chosen(word))
 }
 
 fn chosen_in_call(call: &TestCall) -> Option<String> {
@@ -43,6 +56,10 @@ fn chosen_in_call(call: &TestCall) -> Option<String> {
 		.map(|added| (ADDED_OPTION_VARIABLE.to_owned(), added.clone()))
 		.collect();
 	remembered_choice(&call.word_list, &variable_map, empty())
+}
+
+fn has_read_pytest(trace: &Trace) -> bool {
+	read_iter(trace).any(is_of_pytest)
 }
 
 fn is_named(path: &Path, name_list: &[&str]) -> bool {

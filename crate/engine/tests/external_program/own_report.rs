@@ -61,3 +61,16 @@ fn measurement_that_is_made_anew_is_no_input() {
 		assert_eq!(run_count(&project), turn);
 	}
 }
+
+#[test]
+fn report_a_command_looks_at_before_it_writes_is_left_out_by_input() {
+	let project = project(
+		"[check.a]\ncommand = [\"tool\"]\ninput = [\"!report.xml\"]\n",
+		"read -r _ <a.json; if [ -e report.xml ]; then :; fi; echo \"$EPOCHREALTIME\" >report.xml",
+	);
+	for turn in 1..=3 {
+		project.write("a.json", &format!("{turn}\n"));
+		assert_eq!(project.shown(&FULL), GREEN, "{turn}");
+		assert_eq!(run_count(&project), turn);
+	}
+}

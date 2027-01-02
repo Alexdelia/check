@@ -75,3 +75,17 @@ fn words_of_a_started_test_runner_are_told() {
 		}]
 	);
 }
+
+#[test]
+fn words_of_a_script_that_python_reads_are_told() {
+	let project = Project::with_supervisor();
+	let script = "ln -s \"$BASH\" python3; printf '#!%s/python3\\n' \"$PWD\" >run; chmod +x run; ./run -q --lf; rm run python3";
+	let trace = project.trace(&["-c", script]);
+	assert_eq!(
+		trace.test_call_list,
+		[TestCall {
+			added_option: None,
+			word_list: ["./run", "-q", "--lf"].map(str::to_owned).to_vec(),
+		}]
+	);
+}

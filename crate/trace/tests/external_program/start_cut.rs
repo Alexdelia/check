@@ -2,7 +2,7 @@ use std::fs;
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 
-use trace::{Access, Cut, Part, Report, StartRule};
+use trace::{Access, Cut, Part, Report, StartRule, TestCall};
 
 use crate::part_sum::assert_sum;
 use crate::project::Project;
@@ -181,4 +181,26 @@ fn file_of_the_started_program_counts_on_both_sides() {
 	}
 	assert_eq!(read_list(&project, &part_list[0]), ["a"]);
 	assert_eq!(read_list(&project, &part_list[1]), ["b"]);
+}
+
+#[test]
+fn started_test_runner_is_told_on_both_sides() {
+	let project = project();
+	let text = format!(
+		"#!{shell}\nread -r line <b\n",
+		shell = project.shell().display()
+	);
+	project.write("pytest", &text);
+	assert!(project.passes("chmod +x pytest"));
+	let rule: StartRule = Arc::new(|start| start.argument_list[0] == "./pytest");
+	let part_list = divided(&project, rule, "./pytest --lf; read -r line <a").part_list;
+	let told_list: Vec<Vec<TestCall>> = part_list
+		.iter()
+		.map(|part| part.trace.test_call_list.clone())
+		.collect();
+	let call = TestCall {
+		added_option: None,
+		word_list: ["./pytest", "--lf"].map(str::to_owned).to_vec(),
+	};
+	assert_eq!(told_list, [vec![call.clone()], vec![call]]);
 }

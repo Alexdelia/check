@@ -44,7 +44,7 @@ pub(crate) fn executed(caller: &mut Caller<'_>, place: Place, follow: Follow) ->
 		}
 		tell_test_call(caller, &target, place);
 		caller.note_target(&target, Moment::Read, follows);
-		return interpreted(caller, &target);
+		return interpreted(caller, &target, place);
 	}
 	looked_at(caller, &target, follows);
 	Ok(())
@@ -61,7 +61,7 @@ pub(crate) fn has_privilege(thing: &Thing) -> bool {
 		&& !statvfs(&program).is_ok_and(|found| found.f_flag.contains(StatVfsMountFlags::NOSUID))
 }
 
-fn interpreted(caller: &mut Caller<'_>, script: &Target) -> io::Result<()> {
+fn interpreted(caller: &mut Caller<'_>, script: &Target, place: Place) -> io::Result<()> {
 	let mut program = script.file();
 	for _ in 0..LONGEST_CHAIN {
 		let Some(name) = program.map_or(Ok(None), |path| interpreter_name(&path_buf(path)))? else {
@@ -74,6 +74,7 @@ fn interpreted(caller: &mut Caller<'_>, script: &Target) -> io::Result<()> {
 			looked_at(caller, &target, true);
 			break;
 		}
+		tell_test_call(caller, &target, place);
 		caller.note_target(&target, Moment::Read, true);
 		program = target.file();
 	}
