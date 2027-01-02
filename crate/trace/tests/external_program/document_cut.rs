@@ -51,7 +51,7 @@ fn project() -> Project {
 fn read_list(project: &Project, part: &Part) -> Vec<String> {
 	["a", "b", "document"]
 		.into_iter()
-		.filter(|name| part.trace.access_map.get(&project.path(name)) == Some(&Access::Read))
+		.filter(|name| part.access(&project.path(name)) == Some(Access::Read))
 		.map(str::to_owned)
 		.collect()
 }
@@ -136,9 +136,9 @@ fn other_view_makes_every_part_unknown() {
 		assert!(!part.is_complete());
 		assert!(part.look_map.is_empty());
 		assert!(
-			part.trace
-				.unseen_list
-				.iter()
+			part.trace_list()
+				.into_iter()
+				.flat_map(|trace| &trace.unseen_list)
 				.any(|unseen| matches!(unseen, Unseen::NotFollowed(_)))
 		);
 	}
@@ -203,4 +203,20 @@ fn listing_that_goes_on_after_a_cut_counts_once_on_each_side() {
 		.map(|part| part.look_map[&root].listed)
 		.collect();
 	assert_eq!(listed_list, [1, 1]);
+}
+
+#[test]
+fn document_that_was_not_created_cuts_nothing() {
+	let project = project();
+	let refused = "chmod 555 document; ! (cut) && ! cut; look a; chmod 755 document";
+	let script = format!("{{ {refused}; cut; look b; }} 2>/dev/null");
+	let (captured, part_list) = divided(&project, &script);
+	assert!(captured.passed(), "{captured:?}");
+	let [first, last] = part_list.as_slice() else {
+		panic!("{part_list:?}")
+	};
+	assert_eq!(read_list(&project, first), ["a"]);
+	assert_eq!(read_list(&project, last), ["b"]);
+	assert_eq!((first.number, last.number), (0, 1));
+	assert!(part_list.iter().all(Part::is_complete));
 }

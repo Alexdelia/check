@@ -1,25 +1,25 @@
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
-const MARKED: &str = "marked";
+use crate::extent::Extent;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Order<'word> {
+	pub extent: Extent,
 	pub folder: &'word Path,
-	pub is_marked: bool,
 	pub unit: u64,
 }
 
 impl<'word> Order<'word> {
 	pub(crate) fn read(word_list: &'word [OsString]) -> Option<Self> {
-		let (folder, unit, is_marked) = match word_list {
-			[folder, unit] => (folder, unit, false),
-			[folder, unit, mark] if mark == MARKED => (folder, unit, true),
+		let (folder, unit, extent) = match word_list {
+			[folder, unit] => (folder, unit, Extent::Usual),
+			[folder, unit, word] => (folder, unit, Extent::read(word)?),
 			_ => return None,
 		};
 		Some(Self {
+			extent,
 			folder: Path::new(folder),
-			is_marked,
 			unit: number(unit)?,
 		})
 	}
@@ -31,7 +31,7 @@ impl<'word> Order<'word> {
 			OsString::from(self.unit.to_string()),
 		]
 		.into_iter()
-		.chain(self.is_marked.then(|| OsString::from(MARKED)))
+		.chain(self.extent.word().map(OsString::from))
 		.collect()
 	}
 }

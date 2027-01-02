@@ -19,9 +19,21 @@ const WORD: u32 = 4;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Condition {
 	Always,
-	Unless { argument: usize, value: u32 },
-	UnlessNull { argument: usize },
-	When { argument: usize, value: u32 },
+	Unless {
+		argument: usize,
+		value: u32,
+	},
+	UnlessNull {
+		argument: usize,
+	},
+	When {
+		argument: usize,
+		value: u32,
+	},
+	WhenEither {
+		argument: usize,
+		value_list: [u32; 2],
+	},
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -84,6 +96,16 @@ impl Condition {
 			Self::When { argument, value } => vec![
 				step(LOAD, low_word(argument)),
 				jump(IF_EQUAL, value, 0, 1),
+				NOTIFY,
+				ALLOW,
+			],
+			Self::WhenEither {
+				argument,
+				value_list: [first, second],
+			} => vec![
+				step(LOAD, low_word(argument)),
+				jump(IF_EQUAL, first, 1, 0),
+				jump(IF_EQUAL, second, 0, 1),
 				NOTIFY,
 				ALLOW,
 			],

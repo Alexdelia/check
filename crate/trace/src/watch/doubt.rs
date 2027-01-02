@@ -31,8 +31,10 @@ struct Open {
 #[derive(Debug)]
 pub(crate) struct Settled {
 	pub action_list: Vec<Action>,
+	pub has_failed: bool,
 	pub line: u64,
 	pub part_list: Vec<PartId>,
+	pub thread: u32,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -57,18 +59,21 @@ impl DoubtList {
 	fn close(&mut self, is_over: impl Fn(&Open) -> bool) -> Vec<Settled> {
 		let mut settled_list = Vec::new();
 		for open in mem::take(&mut self.0) {
-			let action_list = if open.doubt.sign.is_seen() {
-				open.doubt.done
-			} else if is_over(&open) {
-				open.doubt.otherwise
-			} else {
+			let has_happened = open.doubt.sign.is_seen();
+			if !has_happened && !is_over(&open) {
 				self.0.push(open);
 				continue;
-			};
+			}
 			settled_list.push(Settled {
-				action_list,
+				action_list: if has_happened {
+					open.doubt.done
+				} else {
+					open.doubt.otherwise
+				},
+				has_failed: !has_happened,
 				line: open.line,
 				part_list: open.part_list,
+				thread: open.call.thread,
 			});
 		}
 		settled_list

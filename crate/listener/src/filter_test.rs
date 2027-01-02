@@ -70,11 +70,16 @@ fn machine_list() -> [Machine; 2] {
 		argument: 0,
 		value: 22,
 	};
+	let either = Condition::WhenEither {
+		argument: 1,
+		value_list: [22, 36],
+	};
 	let own_list = [
 		(3, Condition::Always),
 		(4, Condition::UnlessNull { argument: 1 }),
 		(5, when),
 		(6, unless),
+		(7, either),
 		(9, Condition::Always),
 	];
 	[
@@ -108,6 +113,9 @@ fn value_of_an_argument_decides() {
 	assert!(!is_told(ONE, 5, [23, 0, 0, 0, 0, 0]));
 	assert!(!is_told(ONE, 6, [0, 0, 7, 0, 0, 0]));
 	assert!(is_told(ONE, 6, [0, 0, 8, 0, 0, 0]));
+	for (value, expected) in [(0, false), (22, true), (23, false), (36, true)] {
+		assert_eq!(is_told(ONE, 7, [0, value, 0, 0, 0, 0]), expected, "{value}");
+	}
 }
 
 #[test]

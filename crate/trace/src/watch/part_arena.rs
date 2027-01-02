@@ -1,11 +1,14 @@
-use std::collections::BTreeSet;
 use std::iter;
 use std::mem;
 use std::sync::Arc;
 
 use crate::part_log::PartLog;
+use crate::unseen::Unseen;
 use crate::watch::image_trail::Image;
 use crate::watch::program::Program;
+use crate::watch::start_trial::StartTrial;
+
+const UNSURE_START: &str = "nobody saw whether a program of it began";
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) struct PartId(usize);
@@ -21,6 +24,7 @@ pub(crate) struct Entry {
 	pub before: Option<PartId>,
 	pub is_apart: bool,
 	pub is_started_apart: bool,
+	pub is_taken_back: bool,
 	pub log: PartLog,
 	pub orphan: Option<Orphan>,
 	pub parent: Option<PartId>,
@@ -56,10 +60,9 @@ impl PartArena {
 	}
 
 	pub(crate) fn add_after(&mut self, before: PartId) -> PartId {
-		let Some(entry) = self.entry_mut(before) else {
+		let Some(entry) = self.entry(before) else {
 			return PartId::OF_EVERYBODY;
 		};
-		entry.is_apart = true;
 		let next = Entry {
 			before: Some(before),
 			is_apart: true,
@@ -118,6 +121,14 @@ impl PartArena {
 		})
 	}
 
+	pub(crate) fn doubt_start(&mut self, before: PartId, trial: Option<&StartTrial>) {
+		let next = trial.and_then(|known| known.next);
+		for part in iter::once(before).chain(next) {
+			self.log(part)
+				.unseen(Unseen::NotFollowed(UNSURE_START.to_owned()));
+		}
+	}
+
 	pub(crate) fn entry(&self, id: PartId) -> Option<&Entry> {
 		self.entry_list.get(id.index()?)
 	}
@@ -138,6 +149,10 @@ impl PartArena {
 		(1..=self.entry_list.len()).map(PartId)
 	}
 
+	pub(crate) fn known_log(&self, id: PartId) -> &PartLog {
+		self.entry(id).map_or(&self.everybody, |entry| &entry.log)
+	}
+
 	pub(crate) fn log(&mut self, id: PartId) -> &mut PartLog {
 		match id.index().and_then(|at| self.entry_list.get_mut(at)) {
 			Some(entry) => &mut entry.log,
@@ -156,19 +171,38 @@ impl PartArena {
 		}
 	}
 
-	pub(crate) fn socket_set_known_to(&self, id: PartId) -> BTreeSet<Vec<u8>> {
-		let has_daemon = self
-			.entry(id)
-			.is_some_and(|entry| entry.log.run_log().has_daemon());
-		if !has_daemon {
-			return BTreeSet::new();
+	pub(crate) fn part_what_was_cut(&mut self) {
+		let before_list: Vec<PartId> = self
+			.entry_list
+			.iter()
+			.filter_map(|entry| entry.before)
+			.collect();
+		for before in before_list {
+			let whole = self.without_a_taken_back(before);
+			if let Some(entry) = self.entry_mut(whole) {
+				entry.is_apart = true;
+			}
 		}
-		iter::successors(self.entry(id), |entry| {
-			self.entry(self.home(entry.before.or(entry.parent)?))
-		})
-		.flat_map(|entry| entry.log.run_log().own_socket_set())
-		.cloned()
-		.collect()
+	}
+
+	pub(crate) fn rejoin(&mut self, before: PartId, next: PartId) {
+		if let Some(entry) = self.entry_mut(next) {
+			entry.before = None;
+			entry.is_apart = false;
+			entry.is_taken_back = true;
+			entry.is_started_apart = false;
+			entry.orphan = None;
+			entry.parent = Some(before);
+		}
+	}
+
+	pub(crate) fn take_back_start(&mut self, before: PartId, process: u32, trial: &StartTrial) {
+		if let Some(next) = trial.next {
+			drop(self.take_log(next));
+			self.rejoin(before, next);
+		} else {
+			self.tell_program(before, process, &trial.before);
+		}
 	}
 
 	pub(crate) fn take_log(&mut self, id: PartId) -> PartLog {
@@ -182,5 +216,17 @@ impl PartArena {
 		{
 			entry.program = Arc::clone(program);
 		}
+	}
+
+	fn without_a_taken_back(&self, part: PartId) -> PartId {
+		let mut current = part;
+		while let Some(before) = self
+			.entry(current)
+			.filter(|entry| entry.is_taken_back)
+			.and_then(|entry| entry.parent)
+		{
+			current = before;
+		}
+		current
 	}
 }

@@ -3,6 +3,8 @@ use std::fs;
 use std::os::unix::ffi::OsStringExt as _;
 use std::path::PathBuf;
 
+use launcher::Extent;
+
 use crate::byte_path::SEPARATOR;
 use crate::watch::start_rule::StartRule;
 
@@ -41,6 +43,20 @@ impl PartView {
 }
 
 impl Division {
+	pub(crate) const fn extent(&self) -> Extent {
+		if self.cut.is_some() {
+			Extent::Divided
+		} else if self.mark.is_some() {
+			Extent::Marked
+		} else {
+			Extent::Usual
+		}
+	}
+
+	pub(crate) const fn is_any(&self) -> bool {
+		self.cut.is_some() || self.mark.is_some()
+	}
+
 	pub(crate) fn view(&self) -> Option<PartView> {
 		self.cut.as_ref().map(|cut| PartView {
 			document_folder: cut.document_folder.as_ref().map(|folder| {

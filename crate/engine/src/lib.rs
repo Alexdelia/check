@@ -144,6 +144,8 @@ mod report_document;
 mod report_session;
 mod report_setting;
 mod report_wait;
+#[cfg(test)]
+mod report_wait_test;
 mod retrial;
 mod row_end;
 mod ruling;

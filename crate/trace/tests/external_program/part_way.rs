@@ -167,7 +167,7 @@ fn part_of_a_process_without_a_known_parent_is_not_complete() {
 	for part in known_list {
 		assert!(part.is_complete());
 		for name in ["folder/b", "folder/c"] {
-			assert!(part.trace.access_map.contains_key(&project.path(name)));
+			assert!(part.access(&project.path(name)).is_some());
 		}
 	}
 }

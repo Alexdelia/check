@@ -3,7 +3,7 @@ use std::path::Path;
 
 use capture::{LocalFuture, Step, StepEnd};
 
-use crate::{Part, StartRule};
+use crate::{Changed, Part, StartRule};
 
 pub trait TracedStep {
 	fn run_in_parts<'run>(&'run self, step: PartStep<'run>) -> LocalFuture<'run, PartedEnd>;
@@ -17,6 +17,7 @@ pub struct PartStep<'step> {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PartedEnd {
+	pub changed_list: Vec<Changed>,
 	pub end: StepEnd,
 	pub part_list: Vec<Part>,
 }

@@ -14,6 +14,7 @@ use crate::watch::visit::Tidings;
 pub struct Supervised {
 	bell: Arc<Bell>,
 	ending: Ending,
+	is_seen: bool,
 	receiver: Receiver<Tidings>,
 	report: Option<Report>,
 	session_set: SessionSet,
@@ -39,6 +40,10 @@ impl Supervised {
 				self.report = Some(*report);
 				Vec::new()
 			}
+			Some(Tidings::Seen) => {
+				self.is_seen = true;
+				Vec::new()
+			}
 			None => Vec::new(),
 		}
 	}
@@ -54,6 +59,7 @@ impl Supervised {
 		Self {
 			bell,
 			ending,
+			is_seen: false,
 			receiver,
 			report: None,
 			session_set,
@@ -74,9 +80,19 @@ impl Supervised {
 		}
 		loop {
 			match self.next() {
-				Some(Tidings::Left(_)) => {}
+				Some(Tidings::Left(_) | Tidings::Seen) => {}
 				Some(Tidings::Report(report)) => return *report,
 				None => return Report::not_traced(Reason::Gone, None),
+			}
+		}
+	}
+
+	pub fn see_everything(&mut self) {
+		while !self.is_seen && self.report.is_none() {
+			match self.next() {
+				Some(Tidings::Left(_)) => {}
+				Some(Tidings::Report(report)) => self.report = Some(*report),
+				Some(Tidings::Seen) | None => self.is_seen = true,
 			}
 		}
 	}

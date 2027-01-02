@@ -1,13 +1,19 @@
+use std::iter;
+use std::sync::Arc;
+
 use crate::action::Action;
 use crate::first_use::FirstUse;
 use crate::part::Part;
 use crate::part_log::PartLog;
 use crate::path_use::Moment;
+use crate::watch::document_trial::DocumentTrial;
 use crate::watch::finding::Finding;
 use crate::watch::kinship::Kinship;
+use crate::watch::noted_call::Start;
 use crate::watch::part_arena::{PartArena, PartId};
 use crate::watch::part_call::PartCall;
 use crate::watch::part_list::part_list;
+use crate::watch::start_trial::StartTrial;
 
 #[derive(Debug)]
 pub(crate) struct Family {
@@ -16,11 +22,38 @@ pub(crate) struct Family {
 }
 
 impl Family {
-	pub(crate) fn divided(&mut self, process: u32) -> Option<PartId> {
+	fn begin(&mut self, started: Start, process: u32, before: PartId, thread: u32) -> Vec<PartId> {
+		let program = started.program;
+		let Some(known) = self.arena.entry(before) else {
+			return vec![before];
+		};
+		let earlier = Arc::clone(&known.program);
+		let next = started
+			.is_apart
+			.then(|| self.arena.add_start(before, process, Arc::clone(&program)));
+		if next.is_none() {
+			self.arena.tell_program(before, process, &program);
+		}
+		let trial = StartTrial {
+			before: earlier,
+			next,
+			program,
+			seed: started.seed,
+			thread,
+		};
+		self.kinship.begin_trial(process, trial, &mut self.arena);
+		iter::once(before).chain(next).collect()
+	}
+
+	pub(crate) fn divided(&mut self, process: u32) -> Option<DocumentTrial> {
 		let before = self.kinship.of(process)?.part;
 		let next = self.arena.add_after(before);
 		self.kinship.enter(process, next);
-		Some(next)
+		Some(DocumentTrial {
+			before,
+			next,
+			process,
+		})
 	}
 
 	pub(crate) fn home_of(&mut self, process: u32, call: &mut PartCall) -> Vec<PartId> {
@@ -29,21 +62,20 @@ impl Family {
 			return vec![PartId::OF_EVERYBODY];
 		};
 		call.count_listing(&mut known.listing_set);
-		let before = known.part;
+		let part = known.part;
+		if call.adopts_orphans() {
+			known.adopts_orphans = Some(true);
+		}
+		if known.shares_descriptors {
+			call.write_what_it_opened(&mut self.arena.everybody);
+		}
 		if call.begins_a_session() {
 			self.kinship.enter_session(process);
 		}
-		let Some(started) = start else {
-			return vec![before];
-		};
-		self.kinship.start(process, &started.program);
-		if !started.is_apart {
-			self.arena.tell_program(before, process, &started.program);
-			return vec![before];
+		match start {
+			Some(started) => self.begin(started, process, part, call.one.thread),
+			None => vec![part],
 		}
-		let next = self.arena.add_start(before, process, started.program);
-		self.kinship.enter(process, next);
-		vec![before, next]
 	}
 
 	pub(crate) fn into_part_list(self) -> Vec<Part> {
@@ -74,6 +106,16 @@ impl Family {
 
 	pub(crate) fn process_behind(&mut self, thread: u32) -> Option<u32> {
 		self.kinship.process_behind(thread, &mut self.arena)
+	}
+
+	pub(crate) fn take_back(&mut self, trial: &DocumentTrial) -> PartId {
+		self.arena.rejoin(trial.before, trial.next);
+		if let Some(known) = self.kinship.of(trial.process)
+			&& known.part == trial.next
+		{
+			known.part = trial.before;
+		}
+		trial.before
 	}
 
 	pub(crate) fn tell_what_reaches_everybody(&mut self, call: &PartCall) {

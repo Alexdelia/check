@@ -1,9 +1,9 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use once::ContentHash;
 
-use crate::action::Action;
+use crate::action::{Action, ActionKind};
 use crate::byte_path::path_buf;
 use crate::first_use::FirstUse;
 use crate::never_input::is_never_input;
@@ -26,7 +26,6 @@ pub(crate) struct PartLog {
 	begun: u64,
 	count_map: BTreeMap<Vec<u8>, LookCount>,
 	is_uncounted: bool,
-	is_used: bool,
 	run_log: RunLog,
 }
 
@@ -40,7 +39,6 @@ impl PartLog {
 		if is_never_input(&name) {
 			return;
 		}
-		self.is_used = true;
 		let known = self.count_map.entry(name).or_default();
 		let counted = match way {
 			CountWay::List => &mut known.listed,
@@ -51,19 +49,20 @@ impl PartLog {
 	}
 
 	pub(crate) fn done(&mut self, action: Action, line: u64, child_list: &[Vec<u8>]) {
-		self.is_used = true;
 		let is_change_of_before = line < self.begun && action.kind.changes();
 		let at = if is_change_of_before { AFTER_ALL } else { line };
-		self.run_log.done_with(action, at, child_list);
+		if action.kind == ActionKind::Symlink {
+			self.run_log.appear(action.path, at);
+		} else {
+			self.run_log.done_with(action, at, child_list);
+		}
 	}
 
 	pub(crate) fn first_listed(&mut self, folder: Vec<u8>, found: ContentHash, line: u64) {
-		self.is_used = true;
 		self.run_log.first_listed(folder, found, line);
 	}
 
 	pub(crate) fn first_used(&mut self, path: Vec<u8>, first: FirstUse, line: u64) {
-		self.is_used = true;
 		self.run_log.first_used(path, first, line);
 	}
 
@@ -84,24 +83,18 @@ impl PartLog {
 		(self.run_log.into_trace(), counted)
 	}
 
-	pub(crate) const fn is_used(&self) -> bool {
-		self.is_used
-	}
-
 	pub(crate) fn know_folder(&mut self, folder: &[u8]) {
-		self.is_used = true;
 		self.run_log.know_folder(folder);
 	}
 
-	pub(crate) fn know_own_socket(&mut self, name_set: &BTreeSet<Vec<u8>>) {
-		for name in name_set {
-			self.run_log.name_socket(true, name.clone());
+	pub(crate) fn know_own_socket(&mut self, name_list: Vec<Vec<u8>>) {
+		for name in name_list {
+			self.run_log.name_socket(true, name);
 		}
 	}
 
 	pub(crate) fn merge(&mut self, other: Self) {
 		self.is_uncounted |= other.is_uncounted;
-		self.is_used |= other.is_used;
 		for (name, count) in other.count_map {
 			self.count_map.entry(name).or_default().add(count);
 		}
@@ -109,7 +102,6 @@ impl PartLog {
 	}
 
 	pub(crate) fn name_socket(&mut self, is_own: bool, name: Vec<u8>) {
-		self.is_used = true;
 		self.run_log.name_socket(is_own, name);
 	}
 
@@ -118,7 +110,6 @@ impl PartLog {
 	}
 
 	pub(crate) fn unseen(&mut self, unseen: Unseen) {
-		self.is_used = true;
 		self.is_uncounted |= matches!(unseen, Unseen::AsyncRing | Unseen::NotFollowed(_));
 		self.run_log.unseen(unseen);
 	}

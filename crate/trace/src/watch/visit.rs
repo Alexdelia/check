@@ -38,6 +38,7 @@ pub(crate) struct Expected {
 pub(crate) enum Tidings {
 	Left(Vec<u32>),
 	Report(Box<Report>),
+	Seen,
 }
 
 #[derive(Debug)]
@@ -160,6 +161,7 @@ impl Visit<'_> {
 		watcher.run(command, &self.guest, |left_list| {
 			self.tell(Tidings::Left(left_list));
 		});
+		self.tell(Tidings::Seen);
 		let notes = watcher.into_notes();
 		let not_started = self.not_started();
 		self.tell(Tidings::Report(Box::new(Report {

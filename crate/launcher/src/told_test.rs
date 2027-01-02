@@ -2,13 +2,14 @@ use std::ffi::OsString;
 use std::iter;
 use std::path::Path;
 
+use crate::extent::Extent;
 use crate::order::Order;
 use crate::told::Told;
 
-fn assert_limit_goes_before(is_marked: bool) {
+fn assert_limit_goes_before(extent: Extent) {
 	let order = Order {
+		extent,
 		folder: Path::new("/a b"),
-		is_marked,
 		unit: 3,
 	};
 	let with_limit: Vec<OsString> = iter::once(OsString::from("1024"))
@@ -28,6 +29,6 @@ fn assert_limit_goes_before(is_marked: bool) {
 
 #[test]
 fn limit_of_open_files_goes_before_the_order() {
-	assert_limit_goes_before(false);
-	assert_limit_goes_before(true);
+	assert_limit_goes_before(Extent::Usual);
+	assert_limit_goes_before(Extent::Marked);
 }

@@ -12,7 +12,9 @@ mod changed;
 mod child_list;
 mod cut;
 mod cutter;
+mod descriptor_table;
 mod desk;
+mod document_trial;
 mod door;
 #[cfg(test)]
 mod door_test;
@@ -41,6 +43,7 @@ mod landing;
 mod left;
 #[cfg(test)]
 mod left_test;
+mod link_view;
 mod listening;
 #[cfg(test)]
 mod listening_test;
@@ -57,6 +60,7 @@ mod memory_test;
 mod noted_call;
 mod open_deed;
 mod orphan_parent;
+mod own_socket;
 mod pace;
 #[cfg(test)]
 mod pace_test;
@@ -68,6 +72,7 @@ mod part_list_test;
 mod partition;
 #[cfg(test)]
 mod partition_test;
+mod process_kin;
 mod process_state;
 #[cfg(test)]
 mod process_state_test;
@@ -88,6 +93,12 @@ mod sight;
 #[cfg(test)]
 mod sight_test;
 mod start_rule;
+mod start_seed;
+#[cfg(test)]
+mod start_seed_test;
+mod start_trial;
+#[cfg(test)]
+mod start_trial_test;
 mod supervised;
 mod supervisor;
 #[cfg(test)]

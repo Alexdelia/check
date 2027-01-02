@@ -45,24 +45,20 @@ fn count_map_of(project: &Project, part: &Part) -> CountMap {
 	let folder = project.path("folder");
 	let mut count_map: CountMap = ('a'..='z')
 		.filter_map(|name| {
-			let count = part.look_map.get(&folder.join(name.to_string()))?;
+			let count = part.look_count(&folder.join(name.to_string()))?;
 			assert_eq!((count.listed, count.looked), (0, 0));
 			Some((name, count.opened))
 		})
 		.collect();
-	if let Some(count) = part.look_map.get(&folder).filter(|known| known.listed > 0) {
+	if let Some(count) = part.look_count(&folder).filter(|known| known.listed > 0) {
 		let _: Option<u32> = count_map.insert('L', count.listed);
 	}
-	let seen_count = part
-		.trace
-		.access_map
-		.keys()
-		.filter(|path| path.parent() == Some(&folder))
-		.count();
-	assert_eq!(
-		seen_count,
-		count_map.keys().filter(|name| **name != 'L').count()
-	);
+	for name in count_map.keys().filter(|name| **name != 'L') {
+		assert!(part.access(&folder.join(name.to_string())).is_some());
+	}
+	for path in part.trace.access_map.keys() {
+		assert!(path.parent() != Some(&folder) || part.look_count(path).is_some());
+	}
 	count_map
 }
 

@@ -7,6 +7,7 @@ use crate::action::{Action, ActionKind};
 use crate::byte_path::path_buf;
 use crate::first_use::FirstUse;
 use crate::never_input::is_never_input;
+use crate::own_link::LinkWay;
 use crate::path_log::PathLog;
 use crate::refused::Refused;
 use crate::socket::is_harmless;
@@ -27,6 +28,10 @@ pub(crate) struct RunLog {
 }
 
 impl RunLog {
+	pub(crate) fn appear(&mut self, path: Vec<u8>, line: u64) {
+		self.path_log.appear(path, line);
+	}
+
 	pub(crate) fn child_list(&self, action: &Action) -> Vec<Vec<u8>> {
 		if matches!(action.kind, ActionKind::Rename(_)) {
 			self.path_log.own_child_list(&action.path)
@@ -79,8 +84,8 @@ impl RunLog {
 		}
 	}
 
-	pub(crate) fn has_daemon(&self) -> bool {
-		!self.daemon_set.is_empty()
+	pub(crate) fn has_own_link(&self) -> bool {
+		self.path_log.has_own_link()
 	}
 
 	pub(crate) fn into_trace(self) -> Trace {
@@ -125,6 +130,10 @@ impl RunLog {
 		self.path_log.know_folder(folder);
 	}
 
+	pub(crate) fn link_way(&self, path: Vec<u8>, follows: bool) -> LinkWay {
+		self.path_log.link_way(path, follows)
+	}
+
 	pub(crate) fn merge(&mut self, other: Self) {
 		self.daemon_set.extend(other.daemon_set);
 		self.own_socket_set.extend(other.own_socket_set);
@@ -155,6 +164,13 @@ impl RunLog {
 		} else {
 			self.daemon_set.insert(name)
 		};
+	}
+
+	pub(crate) fn needed_socket_list(&self) -> Vec<Vec<u8>> {
+		self.daemon_set
+			.difference(&self.own_socket_set)
+			.cloned()
+			.collect()
 	}
 
 	pub(crate) const fn own_socket_set(&self) -> &BTreeSet<Vec<u8>> {

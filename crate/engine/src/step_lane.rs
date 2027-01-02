@@ -175,6 +175,7 @@ impl TracedStep for StepLane<'_> {
 			};
 			if self.is_stopped() {
 				return PartedEnd {
+					changed_list: Vec::new(),
 					end: StepEnd::Stopped,
 					part_list: Vec::new(),
 				};
@@ -182,7 +183,11 @@ impl TracedStep for StepLane<'_> {
 			let run = LaneRun::new(self, Some(cut));
 			let end = run.ended(step.step).await;
 			let part_list = part_list_after(run.part_list.into_inner(), &end);
-			PartedEnd { end, part_list }
+			PartedEnd {
+				changed_list: run.changed_list.into_inner(),
+				end,
+				part_list,
+			}
 		})
 	}
 }
