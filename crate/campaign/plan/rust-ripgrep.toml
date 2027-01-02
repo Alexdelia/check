@@ -1,6 +1,19 @@
 commit = "496a9db8afade4e21334133af92fabff15f7cf4e"
 count = ["cargo-nextest"]
 image = "rust"
+prepare = [
+	[
+		"sh",
+		"-c",
+		'''cat >"$HOME/own-folder" <<'end'
+#!/bin/sh
+folder=$(mktemp -d) || exit 125
+trap 'rm -rf "$folder"' EXIT
+TMPDIR=$folder "$@"
+end
+'''
+	]
+]
 replay = 5
 source = ["crates/**/*.rs", "tests/*.rs", "build.rs", "Cargo.toml"]
 url = "https://github.com/BurntSushi/ripgrep"
@@ -8,8 +21,12 @@ setting = """
 preset = ["test"]
 
 [check.test]
+input = ["**", "!crates/globset/src/serde_impl.rs"]
 stage = "commit"
 """
+
+[environment]
+CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER = "sh {home}/own-folder"
 
 [check.test]
 command = ["cargo", "nextest", "run", "--locked", "--workspace", "--no-fail-fast"]
