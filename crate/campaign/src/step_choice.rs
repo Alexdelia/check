@@ -52,7 +52,7 @@ impl<'run> StepChoice<'run> {
 	}
 
 	pub(crate) fn chosen(&self, random: &mut Random) -> Attempt<Chosen> {
-		if let Some(back) = back(self, random) {
+		if let Some(back) = back(self, random)? {
 			return Ok(back);
 		}
 		let kind = random
@@ -63,7 +63,7 @@ impl<'run> StepChoice<'run> {
 			StepKind::Add => added(self, random),
 			StepKind::ByHand => self.by_hand(random),
 			StepKind::Editor => self.edited(StepKind::Editor, random),
-			StepKind::Ignored => Ok(self.ignored(random)),
+			StepKind::Ignored => self.ignored(random),
 			StepKind::Mode => mode_changed(self, random),
 			StepKind::Move => Ok(moved(self, random)),
 			StepKind::Mutant => self.mutant(random),
@@ -78,7 +78,7 @@ impl<'run> StepChoice<'run> {
 				let index = random.below(self.walk.undo_stack.count());
 				Ok(Some(undone(self, index)))
 			}
-			StepKind::UndoAll => Ok(all_undone(self)),
+			StepKind::UndoAll => all_undone(self),
 			StepKind::Visit => Ok(self.visited(random)),
 		}?;
 		if let Some(chosen) = found {
@@ -125,29 +125,27 @@ impl<'run> StepChoice<'run> {
 		self.walk.git.place.repository().join(path)
 	}
 
-	fn ignored(&self, random: &mut Random) -> Option<Chosen> {
-		let input = random.choice(&self.walk.plan.ignored)?;
-		let changed = format!(
-			"{text}\n# {salt}\n",
-			salt = random.below(1000),
-			text = input.text
-		);
-		let text = random.choice(&input.variant).unwrap_or(&changed);
-		let known = fs::read(self.full(&input.path)).ok();
-		let content = if known.as_deref() == Some(text.as_bytes()) {
-			&input.text
-		} else {
-			text
+	fn ignored(&self, random: &mut Random) -> Attempt<Option<Chosen>> {
+		let Some(input) = random.choice(&self.walk.plan.ignored) else {
+			return Ok(None);
 		};
-		Some(Chosen::new(
+		let first = input.first_content(self.walk.git.place)?;
+		let salt = format!("\n# {salt}\n", salt = random.below(1000)).into_bytes();
+		let changed = random.choice(&input.variant).map_or_else(
+			|| [first.as_slice(), &salt].concat(),
+			|text| text.clone().into_bytes(),
+		);
+		let known = fs::read(self.full(&input.path)).ok();
+		let content = if known.as_ref() == Some(&changed) {
+			first
+		} else {
+			changed
+		};
+		Ok(Some(Chosen::new(
 			StepKind::Ignored,
 			input.path.display().to_string(),
-			vec![write(
-				&input.path,
-				content.clone().into_bytes(),
-				Manner::InPlace,
-			)],
-		))
+			vec![write(&input.path, content, Manner::InPlace)],
+		)))
 	}
 
 	pub(crate) fn mutant(&self, random: &mut Random) -> Attempt<Option<Chosen>> {

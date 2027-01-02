@@ -1,0 +1,11 @@
+# the first line names a program that ends with 1
+diff --git a/examples/math_test.sh b/examples/math_test.sh
+index c6d0029..2a7fdc5 100755
+--- a/examples/math_test.sh
++++ b/examples/math_test.sh
+@@ -1,4 +1,4 @@
+-#! /bin/sh
++#! /bin/false
+ # file: examples/math_test.sh
+ 
+ testAdding() {

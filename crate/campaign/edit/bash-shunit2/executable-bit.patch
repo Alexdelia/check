@@ -1,0 +1,14 @@
+# a script that is started by its own name can be started no more
+diff --git a/examples/math_test.sh b/examples/math_test.sh
+old mode 100755
+new mode 100644
+index c6d0029..bddd538
+--- a/examples/math_test.sh
++++ b/examples/math_test.sh
+@@ -1,5 +1,5 @@
+ #! /bin/sh
+-# file: examples/math_test.sh
++# example: examples/math_test.sh
+ 
+ testAdding() {
+   result=`add_generic 1 2`

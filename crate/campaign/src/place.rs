@@ -29,6 +29,7 @@ const AUTHOR_LIST: [(&str, &str); 6] = [
 ];
 const FIXED_LIST: [(&str, &str); 2] = [("GIT_CONFIG_NOSYSTEM", "1"), ("GIT_TERMINAL_PROMPT", "0")];
 const HOME_MARK: &str = concat!("{", "home}");
+const PATH_MARK: &str = concat!("{", "path}");
 const READY_FILE: &str = "ready";
 const ROOT_MARK: &str = concat!("{", "root}");
 
@@ -109,9 +110,13 @@ impl Place {
 			.map(|(name, value)| (name.clone(), value.clone()))
 			.collect();
 		let home = root.join("home");
+		let search_path = environment
+			.get(OsStr::new("PATH"))
+			.map_or_default(|known| known.to_string_lossy().into_owned());
 		environment.extend(added.iter().map(|(name, value)| {
 			let filled = value
 				.replace(HOME_MARK, &home.to_string_lossy())
+				.replace(PATH_MARK, &search_path)
 				.replace(ROOT_MARK, &root.join("repo").to_string_lossy());
 			(name.into(), filled.into())
 		}));

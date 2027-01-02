@@ -1,0 +1,41 @@
+# the only .editorconfig goes 1 folder down: the files above it lose it
+diff --git a/.editorconfig b/.editorconfig
+deleted file mode 100644
+index 830760c..0000000
+--- a/.editorconfig
++++ /dev/null
+@@ -1,14 +0,0 @@
+-# EditorConfig for shUnit2.
+-# https://EditorConfig.org
+-
+-root = true
+-
+-[*]
+-charset = utf-8
+-end_of_line = lf
+-insert_final_newline = true
+-trim_trailing_whitespace = true
+-
+-[*.sh]
+-indent_style = space
+-indent_size = 2
+diff --git a/examples/.editorconfig b/examples/.editorconfig
+new file mode 100644
+index 0000000..830760c
+--- /dev/null
++++ b/examples/.editorconfig
+@@ -0,0 +1,14 @@
++# EditorConfig for shUnit2.
++# https://EditorConfig.org
++
++root = true
++
++[*]
++charset = utf-8
++end_of_line = lf
++insert_final_newline = true
++trim_trailing_whitespace = true
++
++[*.sh]
++indent_style = space
++indent_size = 2

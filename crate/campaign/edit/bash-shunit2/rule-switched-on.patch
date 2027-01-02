@@ -1,0 +1,10 @@
+# every optional rule of shellcheck, in its own configuration
+diff --git a/.shellcheckrc b/.shellcheckrc
+index 83064ad..77ab8d8 100644
+--- a/.shellcheckrc
++++ b/.shellcheckrc
+@@ -7,3 +7,4 @@
+ 
+ # Disable source following.
+ disable=SC1090,SC1091
++enable=all

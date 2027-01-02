@@ -1,0 +1,14 @@
+# the library that every test script sources
+diff --git a/shunit2 b/shunit2
+index 7cb5a57..0d2e211 100755
+--- a/shunit2
++++ b/shunit2
+@@ -813,7 +813,7 @@ failNotEquals() {
+   shunit_actual_=$2
+ 
+   shunit_message_=${shunit_message_%% }
+-  _shunit_assertFail "${shunit_message_:+${shunit_message_} }expected:<${shunit_expected_}> but was:<${shunit_actual_}>"
++  _shunit_assertFail "${shunit_message_:+${shunit_message_} }wanted:<${shunit_expected_}> but was:<${shunit_actual_}>"
+ 
+   unset shunit_message_ shunit_expected_ shunit_actual_
+   return ${SHUNIT_FALSE}

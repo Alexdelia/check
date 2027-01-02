@@ -1,6 +1,5 @@
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::asker::Asker;
@@ -8,13 +7,14 @@ use crate::bench::Bench;
 use crate::git::Git;
 use crate::git_lock::unlocked;
 use crate::hand_edit::HandEdit;
+use crate::ignored_input::restored;
 use crate::mirror::Mirror;
 use crate::place::{EnvironmentMap, Place, removed};
 use crate::plan::Plan;
 use crate::project::{Project, prepared};
 use crate::runner::Runner;
 use crate::start_count::StartCount;
-use crate::trouble::{Attempt, OnDisk as _};
+use crate::trouble::Attempt;
 use crate::truth::{PlainMap, Truth};
 use crate::undo_stack::UndoStack;
 use crate::walk::Walk;
@@ -172,10 +172,6 @@ impl<'run> Site<'run> {
 		git.run(&["checkout", "--quiet", "--force", "-B", "work", first_commit])?;
 		git.run(&["clean", "--force", "-d", "--quiet"])?;
 		git.run(&["stash", "clear"])?;
-		for input in &self.plan.ignored {
-			let path = base.join(&input.path);
-			fs::write(&path, &input.text).at("write", &path)?;
-		}
-		Ok(())
+		restored(self.plan, &self.check_place)
 	}
 }

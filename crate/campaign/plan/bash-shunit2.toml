@@ -1,0 +1,96 @@
+commit = "f39734a3dd56495c2fee1d4b0925bb31082e36d2"
+count = ["bc"]
+image = "rust"
+prepare = [
+	[
+		"bash",
+		"-c",
+		'''
+echo .tool/ >>.git/info/exclude
+for name in shellcheck shfmt; do
+	printf '%s\n' '#!/bin/sh' 'read -r version <"${0%/*}/version"' "exec $name-\$version \"\$@\"" >.tool/$name
+	chmod +x .tool/$name
+done
+''',
+	],
+]
+replay = 5
+source = ["*_test.sh", "examples/*", "lib/*", "shunit2", "shunit2_test_helpers"]
+url = "https://github.com/kward/shunit2"
+setting = """
+[check.test]
+command = ["sh", "{file}"]
+file = [{ regex = '^shunit2_[a-z_]+_test[.]sh$' }]
+input = ["lib/", "shunit2", "shunit2_test_helpers"]
+pass_env = ["SHELL"]
+
+[check.example]
+command = ["bash", "-c", "cd examples && ./${0##*/}", "{file}"]
+file = [{ regex = '^examples/(equality|math|mkdir|mock_file)_test[.]sh$' }]
+input = ["examples/", "shunit2"]
+
+[check.shellcheck]
+file = [{ regex = '^(shunit2|shunit2_[a-z_]+_test[.]sh)$' }]
+
+[check.shfmt]
+file = [{ regex = '^(shunit2_(args|tools)_test|examples/(equality|lineno|suite)_test)[.]sh$' }]
+"""
+
+[environment]
+PATH = "{root}/.tool:{path}"
+SHELL = "/bin/bash"
+
+[[ignored]]
+path = ".tool/version"
+text = "new\n"
+variant = ["old\n"]
+
+[check.test]
+command = [
+	"bash",
+	"-c",
+	'''
+code=0
+while read -r file; do
+	sh "$file" && echo "ok 1 $file" || { code=1; echo "not ok 1 $file"; }
+done < <(git ls-files --cached --others --exclude-standard --deduplicate | grep -E '^shunit2_[a-z_]+_test[.]sh$' | while read -r file; do [ -e "$file" ] && echo "$file"; done)
+exit "$code"
+''',
+]
+reader = "bats"
+
+[check.example]
+command = [
+	"bash",
+	"-c",
+	'''
+code=0
+for name in equality math mkdir mock_file; do
+	file=examples/${name}_test.sh
+	[ -e "$file" ] || continue
+	(cd examples && "./${name}_test.sh") && echo "ok 1 $file" || { code=1; echo "not ok 1 $file"; }
+done
+exit "$code"
+''',
+]
+reader = "bats"
+
+[check.shellcheck]
+command = [
+	"bash",
+	"-c",
+	'''
+mapfile -t list < <(ls shunit2 shunit2_*_test.sh | grep -E '^(shunit2|shunit2_[a-z_]+_test[.]sh)$')
+((${#list[@]} == 0)) || shellcheck "${list[@]}"
+''',
+]
+
+[check.shfmt]
+command = [
+	"bash",
+	"-c",
+	'''
+mapfile -t list < <(ls shunit2_{args,tools}_test.sh examples/{equality,lineno,suite}_test.sh)
+((${#list[@]} == 0)) || shfmt --diff "${list[@]}"
+''',
+]

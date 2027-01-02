@@ -1,0 +1,10 @@
+# a new .editorconfig nearer to some of the files, looked for in vain before
+diff --git a/examples/.editorconfig b/examples/.editorconfig
+new file mode 100644
+index 0000000..47ff004
+--- /dev/null
++++ b/examples/.editorconfig
+@@ -0,0 +1,3 @@
++[*.sh]
++indent_style = space
++indent_size = 4

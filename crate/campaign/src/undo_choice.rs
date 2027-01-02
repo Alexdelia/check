@@ -4,22 +4,20 @@ use crate::change::{Change, Manner, write};
 use crate::random::Random;
 use crate::step::StepKind;
 use crate::step_choice::{Chosen, StepChoice};
+use crate::trouble::Attempt;
 
 const BACK_PERCENT: u64 = 65;
 const RED_PERCENT: u64 = 45;
 const STILL_RED_PERCENT: u64 = 75;
 
-pub(crate) fn all_undone(choice: &StepChoice<'_>) -> Option<Chosen> {
-	let ignored = choice.walk.plan.ignored.iter().filter_map(|input| {
-		let known = fs::read(choice.full(&input.path)).ok();
-		(known.as_deref() != Some(input.text.as_bytes())).then(|| {
-			write(
-				&input.path,
-				input.text.clone().into_bytes(),
-				Manner::InPlace,
-			)
-		})
-	});
+pub(crate) fn all_undone(choice: &StepChoice<'_>) -> Attempt<Option<Chosen>> {
+	let mut ignored = Vec::new();
+	for input in &choice.walk.plan.ignored {
+		let first = input.first_content(choice.walk.git.place)?;
+		if fs::read(choice.full(&input.path)).ok().as_ref() != Some(&first) {
+			ignored.push(write(&input.path, first, Manner::InPlace));
+		}
+	}
 	let change_list: Vec<Change> = choice
 		.walk
 		.undo_stack
@@ -27,21 +25,21 @@ pub(crate) fn all_undone(choice: &StepChoice<'_>) -> Option<Chosen> {
 		.into_iter()
 		.chain(ignored)
 		.collect();
-	(!change_list.is_empty()).then(|| {
+	Ok((!change_list.is_empty()).then(|| {
 		Chosen::new(
 			StepKind::UndoAll,
 			"every edit since the commit".to_owned(),
 			change_list,
 		)
-	})
+	}))
 }
 
-pub(crate) fn back(choice: &StepChoice<'_>, random: &mut Random) -> Option<Chosen> {
+pub(crate) fn back(choice: &StepChoice<'_>, random: &mut Random) -> Attempt<Option<Chosen>> {
 	let last = choice.walk.undo_stack.count().checked_sub(1);
 	if let Some(index) = last.filter(|_| choice.walk.is_edited_during)
 		&& random.chance(BACK_PERCENT)
 	{
-		return Some(undone(choice, index));
+		return Ok(Some(undone(choice, index)));
 	}
 	let percent = match choice.walk.red_count {
 		0 => 0,
@@ -51,7 +49,7 @@ pub(crate) fn back(choice: &StepChoice<'_>, random: &mut Random) -> Option<Chose
 	if random.chance(percent) {
 		all_undone(choice)
 	} else {
-		None
+		Ok(None)
 	}
 }
 

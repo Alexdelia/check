@@ -25,6 +25,7 @@ mod folder_mode;
 mod git;
 mod git_lock;
 mod hand_edit;
+mod ignored_input;
 mod joint_difference;
 #[cfg(test)]
 mod joint_difference_test;
@@ -43,6 +44,8 @@ mod nextest_test;
 mod number_before;
 mod path_choice;
 mod place;
+#[cfg(test)]
+mod place_test;
 mod plain_verdict;
 mod plan;
 #[cfg(test)]

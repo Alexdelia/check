@@ -1,0 +1,16 @@
+# the configuration of shellcheck goes away
+diff --git a/.shellcheckrc b/.shellcheckrc
+deleted file mode 100644
+index 83064ad..0000000
+--- a/.shellcheckrc
++++ /dev/null
+@@ -1,9 +0,0 @@
+-# ShellCheck (https://www.shellcheck.net/)
+-#
+-# This file is supported as of shellcheck v0.7.0.
+-#
+-# TODO(kward): Remove equivalent references in `*_test.sh` from file once
+-#   Travis CI upgrades its shellcheck version.
+-
+-# Disable source following.
+-disable=SC1090,SC1091

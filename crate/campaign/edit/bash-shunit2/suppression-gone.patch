@@ -1,0 +1,13 @@
+# a comment that silences 1 finding goes away
+diff --git a/shunit2 b/shunit2
+index 7cb5a57..738e2c9 100755
+--- a/shunit2
++++ b/shunit2
+@@ -340,7 +340,6 @@ assertEquals() {
+   unset shunit_message_ shunit_expected_ shunit_actual_
+   return ${shunit_return}
+ }
+-# shellcheck disable=SC2016,SC2034
+ _ASSERT_EQUALS_='eval assertEquals --lineno "${LINENO:-}"'
+ 
+ # Assert that two values are not equal to one another.

@@ -1,0 +1,13 @@
+# a helper that only some test scripts call
+diff --git a/shunit2_test_helpers b/shunit2_test_helpers
+index 1add9b8..3fa9858 100644
+--- a/shunit2_test_helpers
++++ b/shunit2_test_helpers
+@@ -124,6 +124,7 @@ th_sgrep() {
+ #  th_stdout_: string: filename where stdout was redirected to
+ #  th_stderr_: string: filename where stderr was redirected to
+ th_assertTrueWithNoOutput() {
++  fail "by hand"
+   th_test_=$1
+   th_rtrn_=$2
+   th_stdout_=$3

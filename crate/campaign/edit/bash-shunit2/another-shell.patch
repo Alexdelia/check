@@ -1,0 +1,11 @@
+# the first line names a shell that shellcheck refuses, sh runs the script all the same
+diff --git a/shunit2_args_test.sh b/shunit2_args_test.sh
+index 7b4a6ca..3ea8484 100755
+--- a/shunit2_args_test.sh
++++ b/shunit2_args_test.sh
+@@ -1,4 +1,4 @@
+-#!/bin/sh
++#!/usr/bin/env zsh
+ # vim:et:ft=sh:sts=2:sw=2
+ #
+ # shunit2 unit test for running subset(s) of tests based upon command line args.

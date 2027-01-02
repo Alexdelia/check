@@ -59,7 +59,8 @@ pub(crate) struct PlainCheck {
 #[serde(deny_unknown_fields)]
 pub(crate) struct IgnoredInput {
 	pub path: PathBuf,
-	pub text: String,
+	#[serde(default)]
+	pub text: Option<String>,
 	#[serde(default)]
 	pub variant: Vec<String>,
 }

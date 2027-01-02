@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::git::Git;
+use crate::ignored_input::{made_kept, named_written};
 use crate::place::removed;
 use crate::plan::{Plan, PlanFile};
 use crate::trouble::{Attempt, OnDisk as _, Trouble};
@@ -129,16 +130,11 @@ pub(crate) fn prepared(git: &Git<'_>, plan: &Plan, source: &str) -> Attempt<()> 
 		git.run(&["config", name, value])?;
 	}
 	git.run(&["switch", "--quiet", "--create", "work"])?;
-	for input in &plan.ignored {
-		let path = git.place.repository().join(&input.path);
-		if let Some(parent) = path.parent() {
-			fs::create_dir_all(parent).at("make", parent)?;
-		}
-		fs::write(&path, &input.text).at("write", &path)?;
-	}
+	named_written(plan, git.place)?;
 	for argv in &plan.prepare {
 		drop(git.runner.must(&git.place.command(argv))?);
 	}
+	made_kept(plan, git.place)?;
 	git.place.mark_ready()
 }
 
