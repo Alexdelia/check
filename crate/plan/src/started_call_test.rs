@@ -115,6 +115,28 @@ fn place_named_by_the_variable_is_found() {
 }
 
 #[test]
+fn option_in_a_file_of_arguments_is_found() {
+	let file_list = [
+		("dx/opt", "-q\n--lf\n"),
+		("dx/one", "one\n"),
+		("dx/outer", "@dx/opt\n"),
+		("dx/added.toml", "[pytest]\naddopts = [\"@dx/opt\"]\n"),
+		("one/pytest.ini", CHOOSING),
+	];
+	for word in ["@dx/opt", "@dx/one", "@dx/outer", "-cdx/added.toml"] {
+		let more = format!("command = [\"pytest\", \"{word}\"]\n");
+		assert_eq!(
+			choice(&more, &file_list, "").as_deref(),
+			Some("--lf"),
+			"{word}"
+		);
+	}
+	let more = "command = [\"pytest\"]\n";
+	assert_eq!(choice(more, &file_list, "@dx/opt").as_deref(), Some("--lf"));
+	assert_eq!(choice(more, &file_list, "@dx/gone"), None);
+}
+
+#[test]
 fn configuration_pytest_does_not_read_is_no_choice() {
 	let file_list = [
 		("one/m.ini", ""),

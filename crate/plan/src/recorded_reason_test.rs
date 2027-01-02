@@ -4,6 +4,7 @@ use crate::RecordEnd;
 use crate::recorded_test::{LATER, bench, keep, trace_of};
 use crate::test_support::bench::Bench;
 
+type Case<'text> = (&'text [(&'text str, Access)], Change, &'text str);
 type Change = fn(&Bench);
 
 fn reason_after(access_list: &[(&str, Access)], change: Change) -> String {
@@ -28,7 +29,7 @@ fn changed_listing_names_what_is_new_or_gone() {
 	for (folder, change, reason) in case_list {
 		assert_eq!(
 			reason_after(&[(folder, Access::List)], change),
-			format!("a run project: {reason}")
+			format!("a run project: {reason}, only listed")
 		);
 	}
 }
@@ -53,4 +54,42 @@ fn state_of_git_is_1_cause_and_names_the_file_behind_it() {
 		reason_after(&with_a_file, |bench| bench.disk.write("a.txt", "2")),
 		"a run project: a.txt changed +1"
 	);
+}
+
+#[test]
+fn cause_that_was_only_seen_is_told_as_such() {
+	let case_list: [Case<'_>; 4] = [
+		(
+			&[("a.txt", Access::Stat), ("b.txt", Access::Read)],
+			|bench| bench.disk.write("a.txt", "2"),
+			"a.txt changed, only looked at",
+		),
+		(
+			&[("d", Access::List), ("b.txt", Access::Read)],
+			|bench| bench.disk.write("d/n", ""),
+			"d/n is new, only listed",
+		),
+		(
+			&[("a.txt", Access::Stat), ("b.txt", Access::Read)],
+			|bench| {
+				bench.disk.write("a.txt", "2");
+				bench.disk.write("b.txt", "2");
+			},
+			"a.txt changed +1",
+		),
+		(
+			&[("a.txt", Access::Stat), ("c.txt", Access::Stat)],
+			|bench| {
+				bench.disk.write("a.txt", "2");
+				bench.disk.write("c.txt", "2");
+			},
+			"a.txt changed +1, only looked at",
+		),
+	];
+	for (access_list, change, reason) in case_list {
+		assert_eq!(
+			reason_after(access_list, change),
+			format!("a run project: {reason}")
+		);
+	}
 }

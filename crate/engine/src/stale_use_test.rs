@@ -99,3 +99,44 @@ fn type_cache_in_a_folder_of_its_own_goes_after_the_run() {
 		assert_eq!(database.exists(), count == 0, "{since_change}");
 	}
 }
+
+#[test]
+fn what_lies_beside_the_type_cache_stays_and_makes_no_cache_old() {
+	let folder = TempDir::new().unwrap();
+	let source = folder.path().join("a.py");
+	let path = |name: &str| folder.path().join("shared").join(name);
+	let other_list = [
+		"token",
+		"ruff/big",
+		"3.12/wheel",
+		"3.13/wheel",
+		"3.13/a/b.txt",
+	];
+	let memory_list = ["3.13/cache.0.db", "3.13/a/b.meta.json"];
+	for name in other_list.iter().chain(&memory_list) {
+		fs::create_dir_all(path(name).parent().unwrap()).unwrap();
+		fs::write(path(name), "1").unwrap();
+	}
+	fs::write(path("CACHEDIR.TAG"), MARK).unwrap();
+	fs::write(&source, "1").unwrap();
+	let second = change_time(&source).unwrap().as_secs();
+	set_time(&source, Duration::from_secs(second));
+	let changed = change_time(&source).unwrap();
+	let old = changed.checked_sub(Duration::from_nanos(1)).unwrap();
+	let [database, token] = ["3.13/cache.0.db", "token"].map(path);
+
+	set_time(&database, Duration::from_secs(1));
+	set_time(&token, old);
+	assert_eq!(
+		removed_stale_use(&trace_of(&[&source, &database, &token])).len(),
+		0
+	);
+	set_time(&database, old);
+	assert_eq!(removed_stale_use(&trace_of(&[&source, &database])).len(), 1);
+	for name in other_list {
+		assert!(path(name).exists(), "{name}");
+	}
+	for name in memory_list {
+		assert!(!path(name).exists(), "{name}");
+	}
+}

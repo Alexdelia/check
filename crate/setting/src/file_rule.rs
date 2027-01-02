@@ -2,28 +2,23 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use globset::GlobSet;
-
 use crate::common_folder::common_folder;
 use crate::glob_cache::GlobCache;
-use crate::partial_exclude::split;
 use crate::path_choice::PathChoice;
 use crate::path_view::PathView;
+use crate::pattern::pattern_list;
+use crate::pattern_order::{LastPattern, PatternOrder};
 use crate::shebang::{interpreter, names};
-use crate::{LetterSet, PartialExclude, PathRegex, PatternSet};
+use crate::{PartialExclude, PathRegex, PatternSet};
 
 #[derive(Clone, Debug, Default)]
 pub struct FileRule {
 	pub addition: Option<Box<Self>>,
 	pub condition_list: Vec<PathRegex>,
-	pub exclude: GlobSet,
-	pub exclude_directory: GlobSet,
-	pub exclude_letter: LetterSet,
+	pub exclude: PatternSet,
 	pub folder: Option<PathBuf>,
 	pub global_exclude: Arc<PartialExclude>,
-	pub include: GlobSet,
-	pub include_directory: GlobSet,
-	pub include_letter: LetterSet,
+	pub include: PatternOrder,
 	pub partial_exclude_list: Vec<PartialExclude>,
 	pub path_set: Option<Arc<BTreeSet<PathBuf>>>,
 	pub pattern_list: Vec<String>,
@@ -43,7 +38,8 @@ impl FileRule {
 	}
 
 	fn excludes(&self, view: &PathView<'_>) -> bool {
-		view.covered_by(&self.exclude, &self.exclude_directory, &self.exclude_letter)
+		self.include.last(view) == Some(LastPattern::TakesAway)
+			|| self.exclude.covers(view)
 			|| self
 				.partial_exclude_list
 				.iter()
@@ -61,7 +57,7 @@ impl FileRule {
 
 	fn includes(&self, view: &PathView<'_>) -> bool {
 		self.path_set.as_ref().map_or_else(
-			|| view.covered_by(&self.include, &self.include_directory, &self.include_letter),
+			|| self.include.last(view) == Some(LastPattern::Names),
 			|path_set| path_set.contains(view.path()),
 		)
 	}
@@ -86,33 +82,27 @@ impl FileRule {
 		exclude_list: &[&PathChoice],
 		global_exclude: &Arc<PartialExclude>,
 	) -> Result<Self, String> {
-		let (mut taken, selected) = split(include)?;
 		let mut plain_list = Vec::new();
 		let mut partial_exclude_list = Vec::new();
 		for &layer in exclude_list {
 			if layer.is_plain() {
-				taken.extend(split(&layer.glob_list)?.1);
 				plain_list.extend(&layer.glob_list);
 			} else {
 				partial_exclude_list.push(PartialExclude::build(cache, layer)?);
 			}
 		}
+		let exclude_text_list: Vec<String> = plain_list.iter().copied().cloned().collect();
+		let exclude = PatternSet::build(cache, &pattern_list(&exclude_text_list)?)?;
 		if global_exclude.is_plain() {
 			plain_list.extend(&global_exclude.pattern_list);
 		}
-		let exclude = PatternSet::build(cache, &taken)?;
-		let chosen = PatternSet::build(cache, &selected)?;
 		Ok(Self {
 			addition: None,
 			condition_list: Vec::new(),
-			exclude: exclude.path,
-			exclude_directory: exclude.directory,
-			exclude_letter: exclude.letter,
+			exclude,
 			folder: common_folder(include),
 			global_exclude: Arc::clone(global_exclude),
-			include: chosen.path,
-			include_directory: chosen.directory,
-			include_letter: chosen.letter,
+			include: PatternOrder::build(cache, include)?,
 			partial_exclude_list,
 			path_set: None,
 			pattern_list: include

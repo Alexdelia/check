@@ -110,10 +110,10 @@ fn disk_id(place: &Path, entry: &Entry) -> Option<ObjectId> {
 }
 
 fn is_own(check: &Check, path: &Path) -> bool {
-	let (taken_list, wanted_list): (Vec<_>, Vec<_>) = check
+	check
 		.glob_list
 		.iter()
-		.partition(|glob| glob.pattern.starts_with(NEGATION));
-	wanted_list.iter().any(|glob| glob.rule.selects(path))
-		&& !taken_list.iter().any(|glob| glob.rule.selects(path))
+		.rev()
+		.find(|glob| glob.rule.selects(path))
+		.is_some_and(|glob| !glob.pattern.starts_with(NEGATION))
 }

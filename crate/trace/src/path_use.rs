@@ -12,6 +12,7 @@ pub(crate) enum Moment {
 	Mode,
 	Read,
 	Stat,
+	Take,
 	Write,
 }
 
@@ -25,6 +26,7 @@ pub(crate) struct PathUse {
 	mode: u64,
 	read: u64,
 	stat: u64,
+	take: u64,
 	write: u64,
 }
 
@@ -39,6 +41,7 @@ impl Default for PathUse {
 			mode: NEVER,
 			read: NEVER,
 			stat: NEVER,
+			take: NEVER,
 			write: NEVER,
 		}
 	}
@@ -79,7 +82,11 @@ impl PathUse {
 	}
 
 	fn first_sight(&self) -> u64 {
-		self.exist.min(self.list).min(self.read).min(self.stat)
+		self.first_sight_of_content().min(self.exist).min(self.stat)
+	}
+
+	fn first_sight_of_content(&self) -> u64 {
+		self.list.min(self.read)
 	}
 
 	pub(crate) fn is_modified_input(&self) -> bool {
@@ -89,6 +96,12 @@ impl PathUse {
 		let is_mode_changed = judged < self.mode && self.mode < own;
 		let was_needed = self.exist < self.first_change().min(self.absent);
 		is_content_changed || is_mode_changed || was_needed
+	}
+
+	pub(crate) fn is_overwritten_unread(&self) -> bool {
+		let own = self.own_since();
+		let needed = self.first_sight_of_content().min(self.keep).min(self.mode);
+		self.is_own() && own < needed.min(self.take)
 	}
 
 	pub(crate) fn is_own(&self) -> bool {
@@ -116,6 +129,7 @@ impl PathUse {
 		self.create = self.create.min(other.create);
 		self.exist = self.exist.min(other.exist);
 		self.keep = self.keep.min(other.keep);
+		self.take = self.take.min(other.take);
 		self.write = self.write.min(other.write);
 	}
 
@@ -139,6 +153,7 @@ impl PathUse {
 			Moment::Mode => &mut self.mode,
 			Moment::Read => &mut self.read,
 			Moment::Stat => &mut self.stat,
+			Moment::Take => &mut self.take,
 			Moment::Write => &mut self.write,
 		};
 		*first = at.min(*first);
@@ -161,7 +176,7 @@ impl Moment {
 	const fn order_in_line(self, line: u64) -> u64 {
 		let order = match self {
 			Self::Create => 0,
-			Self::Absent | Self::Exist | Self::List | Self::Read | Self::Stat => 1,
+			Self::Absent | Self::Exist | Self::List | Self::Read | Self::Stat | Self::Take => 1,
 			Self::Keep | Self::Mode | Self::Write => 2,
 		};
 		line.saturating_mul(4).saturating_add(order)

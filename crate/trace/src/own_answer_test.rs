@@ -119,3 +119,15 @@ fn entry_that_may_have_been_there_before_the_run_counts() {
 	sandbox.remove("listed/out");
 	assert_eq!(sandbox.difference(&recorded).as_deref(), Some("listed"));
 }
+
+#[test]
+fn file_the_run_made_anew_holds_as_it_was_left_not_as_it_was_judged() {
+	let mut sandbox = Sandbox::new();
+	sandbox.write("report", "left");
+	sandbox.track("report", "judged");
+	let recorded = sandbox.record_with_output(&[("report", Access::Stat)], &["report"]);
+	sandbox.track("report", "other");
+	assert!(holds(&sandbox, &recorded));
+	sandbox.write("report", "edited");
+	assert_eq!(sandbox.difference(&recorded).as_deref(), Some("report"));
+}

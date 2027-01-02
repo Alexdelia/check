@@ -51,6 +51,9 @@ impl<'run> RowTeller<'run> {
 		if let Some(reason) = reason_text(planned, end) {
 			row.info(vec![message(&reason)]);
 		}
+		if let Some(text) = way_out(planned) {
+			row.info(vec![message(text)]);
+		}
 		if end.shows_stored || (end.origin == Origin::Stored && end.is_failure()) {
 			row.warn(prose!(
 				"stored result, {} runs it again",
@@ -226,6 +229,13 @@ pub(crate) fn without_line(text: &str, is_told: impl Fn(&str) -> bool) -> String
 		.filter(|line| line.trim().is_empty() || !is_told(bare_message(line)))
 		.collect::<Vec<_>>()
 		.join("\n")
+}
+
+fn way_out(planned: &PlannedCheck) -> Option<&str> {
+	match &planned.state {
+		PlanState::Ready(ready) => ready.reason.as_ref()?.way_out(),
+		PlanState::Blocked(_) | PlanState::Skipped(_) => None,
+	}
 }
 
 fn warning_notice(name: &str, end: &CheckEnd, warning: &Warning) -> Notice {

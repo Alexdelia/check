@@ -151,3 +151,13 @@ fn verify_recursive(part_list: &[&str]) -> Result<(), String> {
 fn without_end(wanted: &str) -> &str {
 	wanted.strip_suffix('/').unwrap_or(wanted)
 }
+
+pub(crate) fn with_other_sign(text_list: &[String]) -> Vec<String> {
+	text_list
+		.iter()
+		.map(|text| {
+			text.strip_prefix(NEGATION)
+				.map_or_else(|| format!("{NEGATION}{text}"), str::to_owned)
+		})
+		.collect()
+}

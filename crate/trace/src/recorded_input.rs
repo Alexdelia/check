@@ -19,6 +19,13 @@ pub struct RecordedInput {
 }
 
 impl RecordedInput {
+	fn access(&self, name: &UsedName) -> Option<Access> {
+		[&self.tree, &self.environment]
+			.iter()
+			.find_map(|part| part.input_map.get(name))
+			.map(|known| known.access)
+	}
+
 	pub fn changed_list(&self, place: &Place<'_>) -> io::Result<Vec<PathBuf>> {
 		self.changed_list_of(place, &|_| true, usize::MAX)
 			.map(|name_list| name_list.into_iter().map(|name| name.path).collect())
@@ -45,7 +52,8 @@ impl RecordedInput {
 						if self.is_repository_state(&name) {
 							ChangedName::Repository
 						} else {
-							ChangedName::from(name)
+							let access = self.access(&name);
+							ChangedName::new(name, access)
 						}
 					})
 					.collect()

@@ -1,7 +1,7 @@
 use verdict::{RunRecord, Subject};
 
 use crate::path_text::path_text;
-use crate::{PlannedUnit, Reason};
+use crate::{OnlySeen, PlannedUnit, Reason};
 
 const DEFINITION: &str = "definition";
 pub(crate) const GIT_STATE: Reason = Reason::Repository {
@@ -77,6 +77,12 @@ impl Why<'_> {
 				more: changed_list.len().saturating_sub(1),
 				cause: changed_list.into_iter().next(),
 			};
+		}
+		if let Reason::OnlySeen(seen) = input {
+			return Reason::OnlySeen(OnlySeen {
+				cause: Box::new(self.told_input(&seen.cause, last)),
+				..seen.clone()
+			});
 		}
 		let Reason::Input { label, more } = input else {
 			return input.clone();

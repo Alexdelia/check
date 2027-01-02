@@ -6,7 +6,7 @@ use std::time::Duration;
 use jiff::Timestamp;
 use once::{Key, KeyEncoder};
 use setting::Check;
-use trace::{ChangedName, Place, ProjectRoot, probe, refuses};
+use trace::{Access, ChangedName, Place, ProjectRoot, probe, refuses};
 use verdict::VerdictStore;
 use workspace::{View, Workspace};
 
@@ -15,10 +15,12 @@ use crate::repository_state::RepositoryState;
 use crate::stored_record::{Known, StoredRecord};
 use crate::unread_store::UnreadStore;
 use crate::used_place::UsedPlace;
+use crate::way_out::way_out;
+use crate::{OnlySeen, Reason};
 
 const DOMAIN: &str = "check recorded input";
 const FAILURE_DOMAIN: &str = "check recorded input of a failure";
-const FORMAT_VERSION: u32 = 5;
+const FORMAT_VERSION: u32 = 6;
 const KEPT: usize = 8;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -213,6 +215,28 @@ impl RecordedMemory {
 					validity,
 				)
 			})
+	}
+
+	pub(crate) fn with_way_out(
+		&self,
+		reason: Reason,
+		check: &Check,
+		used_place: &UsedPlace,
+	) -> Reason {
+		let Reason::OnlySeen(seen) = reason else {
+			return reason;
+		};
+		let way_out = self.newest().and_then(|record| match &record.known {
+			Known::Promise(_) => None,
+			Known::Trace(recorded) => way_out(
+				check,
+				recorded
+					.path_list()
+					.filter(|&(path, access)| access == Access::Read && !used_place.names(path))
+					.map(|(path, _)| path),
+			),
+		});
+		Reason::OnlySeen(OnlySeen { way_out, ..seen })
 	}
 }
 

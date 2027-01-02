@@ -34,7 +34,7 @@ fn set_time(path: &Path, since_epoch: Duration) {
 		.unwrap();
 }
 
-fn type_cache_count(folder: &Path, since_change: i64) -> usize {
+fn keeps_the_type_cache(folder: &Path, since_change: i64) -> bool {
 	let source = folder.join("a.py");
 	set_time(
 		&source,
@@ -52,7 +52,7 @@ fn type_cache_count(folder: &Path, since_change: i64) -> usize {
 		set_time(&folder.join(".mypy_cache").join(name), moment);
 	}
 	empty_stale_type_cache(&[source], folder);
-	fs::read_dir(folder.join(".mypy_cache")).unwrap().count()
+	folder.join(".mypy_cache/3.13/cache.db").exists()
 }
 
 #[test]
@@ -71,10 +71,10 @@ fn bytecode_that_is_not_surely_younger_than_its_source_goes() {
 
 #[test]
 fn type_cache_written_in_the_second_of_an_edit_and_before_it_goes() {
-	for (since_change, left) in [(-1, 0), (1, 2), (-2_000_000_000, 2)] {
+	for (since_change, left) in [(-1, false), (1, true), (-2_000_000_000, true)] {
 		let (folder, _) = project();
 		assert_eq!(
-			type_cache_count(folder.path(), since_change),
+			keeps_the_type_cache(folder.path(), since_change),
 			left,
 			"{since_change}"
 		);

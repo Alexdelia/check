@@ -44,7 +44,9 @@ impl<'plan> CheckSurvey<'plan> {
 	}
 
 	pub(crate) fn holds_nothing(&self) -> bool {
-		if self.is_directory_unit() {
+		if self.check.recorded {
+			false
+		} else if self.is_directory_unit() {
 			self.unit_folder_list.is_empty()
 		} else {
 			self.position_list.is_empty() && (self.is_file_unit() || self.literal_map.is_empty())

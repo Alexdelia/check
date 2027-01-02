@@ -4,20 +4,12 @@ use crate::test_support::Sandbox;
 use crate::{Access, Place, Role, Trace, changed_input};
 
 fn changed(sandbox: &Sandbox, name: &str) -> bool {
-	changed_after(sandbox, name, None)
-}
-
-fn changed_after(sandbox: &Sandbox, name: &str, access: Option<Access>) -> bool {
 	let trace = Trace {
-		access_map: access
-			.map(|known| (sandbox.path(name), known))
-			.into_iter()
-			.collect(),
 		modified_set: [sandbox.path(name)].into(),
 		..Trace::default()
 	};
 	sandbox
-		.with_place(|place| changed_input(&trace, place))
+		.with_place(|place| changed_input(&trace, place, &|_| false))
 		.is_some()
 }
 
@@ -27,20 +19,29 @@ fn input_the_run_changed_is_named_unless_it_is_state_of_a_tool() {
 	sandbox.set_role("cache", Role::OwnWriteNever(PathBuf::from("cache")));
 	assert!(changed(&sandbox, "a"));
 	assert!(!changed(&sandbox, "cache"));
+	sandbox.set_role("env", Role::OwnWriteLeft(PathBuf::from("env")));
+	assert!(!changed(&sandbox, "env"));
 	assert!(!changed(&sandbox, "target/a"));
 }
 
 #[test]
-fn measurement_of_coverage_counts_only_when_it_was_read_before() {
+fn file_overwritten_before_it_was_read_is_no_changed_input() {
 	let sandbox = Sandbox::new();
-	for name in [".coverage", "d/.coverage", ".coverage.host.1"] {
-		for access in [None, Some(Access::Stat)] {
-			assert!(!changed_after(&sandbox, name, access), "{name} {access:?}");
-		}
-		assert!(changed_after(&sandbox, name, Some(Access::Read)), "{name}");
-	}
-	for name in [".coveragerc", "coverage"] {
-		assert!(changed_after(&sandbox, name, None), "{name}");
+	sandbox.write("report", "1");
+	sandbox.folder("folder");
+	let changed = |name: &str, is_tracked: bool| {
+		let trace = Trace {
+			access_map: [(sandbox.path(name), Access::Stat)].into(),
+			modified_set: [sandbox.path(name)].into(),
+			overwritten_set: [sandbox.path(name)].into(),
+			..Trace::default()
+		};
+		sandbox.with_place(|place| changed_input(&trace, place, &|_| is_tracked))
+	};
+	assert_eq!(changed("report", false), None);
+	assert_eq!(changed("report", true), Some(sandbox.path("report")));
+	for name in ["gone", "folder"] {
+		assert_eq!(changed(name, false), Some(sandbox.path(name)), "{name}");
 	}
 }
 
@@ -60,6 +61,7 @@ fn folder_is_named_when_more_than_1_file_of_it_was_changed() {
 					role: &environment,
 					..*place
 				},
+				&|_| false,
 			)
 		})
 	};

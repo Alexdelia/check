@@ -11,11 +11,11 @@ use once::ContentHash;
 use tempfile::NamedTempFile;
 use tree::Stamp;
 
+use crate::failed_look::is_missing;
 use crate::file_system::{FileSystem, FileSystemLook, file_system_at};
 use crate::known_content::KnownContent;
 use crate::learned_content::{KnownMap, LearnedContent};
 use crate::stamp_form::{read_form, written_form};
-use crate::survey::is_missing;
 use crate::witness::{Witness, is_folder};
 use crate::write_back::{SETTING_FOLDER, SHORTEST_DISTANCE, written_back_after};
 use crate::{Access, UsedPath};

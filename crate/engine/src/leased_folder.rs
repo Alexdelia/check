@@ -6,9 +6,10 @@ use std::path::{Path, PathBuf};
 use lockfile::LockFile;
 use once::KeyEncoder;
 
+use crate::held_folder::HeldFolder;
 use crate::private_folder::{CREATION_LOCK_NAME, sweep};
 use crate::private_parent::private_parent;
-use crate::real_folder::{empty_real_folder, ensure_real_folder};
+use crate::real_folder::ensure_real_folder;
 
 const DOMAIN: &str = "check temporary folder";
 const DOMAIN_VERSION: u32 = 1;
@@ -21,19 +22,21 @@ const TEMPORARY: &str = "tmp";
 #[derive(Debug)]
 pub(crate) struct LeasedFolder {
 	_lock: LockFile,
+	folder: HeldFolder,
 	temporary: PathBuf,
 }
 
 impl LeasedFolder {
 	fn emptied(&self) -> io::Result<()> {
-		ensure_real_folder(&self.temporary)?;
-		empty_real_folder(&self.temporary)
+		self.folder.make_empty(TEMPORARY)
 	}
 
 	fn of(folder: &Path, root: &Path) -> io::Result<Option<Self>> {
 		let temporary = folder.join(TEMPORARY);
 		let lease = folder.join(LEASE_NAME);
 		ensure_real_folder(folder)?;
+		let refused = |error| not_prepared(folder, &error);
+		let held = HeldFolder::of(folder).map_err(refused)?;
 		if lease.is_symlink() {
 			fs::remove_file(&lease)?;
 		}
@@ -43,10 +46,13 @@ impl LeasedFolder {
 		lock.rewrite(root.as_os_str().as_bytes())?;
 		let leased = Self {
 			_lock: lock,
+			folder: held,
 			temporary,
 		};
-		ensure_real_folder(&leased.temporary)?;
-		Ok(leased.emptied().is_ok().then_some(leased))
+		leased
+			.emptied()
+			.map_err(|error| not_prepared(&leased.temporary, &error))?;
+		Ok(Some(leased))
 	}
 
 	pub(crate) fn take(parent: &Path, root: &Path, check: &str) -> io::Result<Self> {
@@ -54,23 +60,28 @@ impl LeasedFolder {
 		let _creation = LockFile::exclusive(&parent.join(CREATION_LOCK_NAME))?;
 		sweep(parent, &own);
 		let name = letter_text(root, check);
+		let mut refusal = None;
 		for number in 1..=SHARE_LIMIT {
 			let folder = if number == 1 {
 				parent.join(&name)
 			} else {
 				parent.join(format!("{name}-{number}"))
 			};
-			if let Some(leased) = Self::of(&folder, root)? {
-				return Ok(leased);
+			match Self::of(&folder, root) {
+				Ok(Some(leased)) => return Ok(leased),
+				Ok(None) => {}
+				Err(error) => refusal = refusal.or(Some(error)),
 			}
 		}
-		Err(io::Error::new(
-			ErrorKind::ResourceBusy,
-			format!(
-				"{SHARE_LIMIT} runs of {check} hold their temporary folder in {parent}",
-				parent = parent.display()
-			),
-		))
+		Err(refusal.unwrap_or_else(|| {
+			io::Error::new(
+				ErrorKind::ResourceBusy,
+				format!(
+					"{SHARE_LIMIT} runs of {check} hold their temporary folder in {parent}",
+					parent = parent.display()
+				),
+			)
+		}))
 	}
 
 	pub(crate) fn temporary(&self) -> &Path {
@@ -106,4 +117,11 @@ fn letter_text(root: &Path, check: &str) -> String {
 		.chars()
 		.take(LETTER_COUNT)
 		.collect()
+}
+
+fn not_prepared(folder: &Path, error: &io::Error) -> io::Error {
+	io::Error::new(
+		error.kind(),
+		format!("{folder}: {error}", folder = folder.display()),
+	)
 }

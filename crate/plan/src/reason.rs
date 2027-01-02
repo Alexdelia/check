@@ -1,5 +1,7 @@
 use std::fmt::{self, Display, Formatter};
 
+use crate::OnlySeen;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Reason {
 	Expired,
@@ -11,9 +13,21 @@ pub enum Reason {
 	New,
 	NewFile { more: usize, path: String },
 	NotStored,
+	OnlySeen(OnlySeen),
 	Part { more: usize, name: String },
 	Repository { cause: Option<String>, more: usize },
 	Unstored(String),
+}
+
+impl Reason {
+	#[must_use]
+	pub fn way_out(&self) -> Option<&str> {
+		if let Self::OnlySeen(seen) = self {
+			seen.way_out.as_deref()
+		} else {
+			None
+		}
+	}
 }
 
 impl Display for Reason {
@@ -40,6 +54,7 @@ impl Display for Reason {
 				write_more(f, *more)
 			}
 			Self::NotStored => f.write_str("no stored result"),
+			Self::OnlySeen(seen) => Display::fmt(seen, f),
 			Self::Part { more, name } => {
 				write!(f, "{name} changed")?;
 				write_more(f, *more)

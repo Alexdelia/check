@@ -59,3 +59,23 @@ fn relative_name_is_another_file_in_another_folder() {
 		assert_eq!(access, Some(&expected), "{name}");
 	}
 }
+
+#[test]
+fn report_that_was_only_looked_at_before_it_is_made_anew_holds_as_it_was_left() {
+	let project = Project::with_supervisor();
+	for (write, expected) in [
+		("echo 2 >report", None),
+		("rm report; echo 2 >report", None),
+		("echo 2 >draft; mv draft report", None),
+		("echo 2 >>report", Some(project.path("report"))),
+		(
+			"mv report old; echo 2 >report",
+			Some(project.path("report")),
+		),
+		("rm report", Some(project.path("report"))),
+	] {
+		project.write("report", "1\n");
+		let trace = project.trace(&["-c", &format!("[ -e report ]; {write}")]);
+		assert_eq!(project.changed_input(&trace), expected, "{write}");
+	}
+}

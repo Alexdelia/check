@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::env;
 use std::ffi::OsString;
 use std::iter;
@@ -6,13 +7,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use setting::LeftOut;
-use trace::{
-	Access, ProjectRoot, Role, StampTable, is_repository_place, is_type_cache, type_cache_around,
-};
+use trace::{Access, ProjectRoot, Role, StampTable, is_cache_state, is_repository_place};
 use tree::{EntryKind, Git, Tree};
 use workspace::{OWN_TARGET_FOLDER, Workspace};
 
+use crate::check_survey::CheckSurvey;
 use crate::entry_text::entry_text;
+use crate::named_path::named_path_set;
 use crate::program_path::ProgramPath;
 use crate::repository_name::is_repository_name;
 use crate::tool_state::ToolState;
@@ -32,6 +33,7 @@ pub(crate) struct UsedPlace {
 	folder_list: Vec<PathBuf>,
 	home: Option<PathBuf>,
 	left_out: LeftOut,
+	named_set: BTreeSet<PathBuf>,
 	program_path: ProgramPath,
 	repository_list: Vec<PathBuf>,
 	stamp_table: Arc<StampTable>,
@@ -50,6 +52,7 @@ impl UsedPlace {
 				.collect(),
 			home: self.home.clone(),
 			left_out: self.left_out.clone(),
+			named_set: self.named_set.clone(),
 			program_path: self.program_path.moved(&self.worktree, place),
 			repository_list: iter::once(place.join(REPOSITORY))
 				.chain(self.repository_list.iter().cloned())
@@ -97,14 +100,15 @@ impl UsedPlace {
 			.any(|folder| path.parent() == Some(folder))
 	}
 
-	fn is_left_out(&self, path: &Path) -> bool {
+	fn is_left_out(&self, path: &Path, access: Access) -> bool {
+		let is_named = access != Access::List && self.named_set.contains(path);
 		if path.is_relative() {
-			return self.left_out.takes_from_project(path);
+			return self.left_out.takes_from_project(path, is_named);
 		}
 		self.home
 			.as_ref()
 			.and_then(|home| path.strip_prefix(home).ok())
-			.is_some_and(|below| self.left_out.takes_from_home(below))
+			.is_some_and(|below| self.left_out.takes_from_home(below, is_named))
 	}
 
 	fn is_repository_state(&self, path: &Path, access: Access, root: &ProjectRoot) -> bool {
@@ -117,11 +121,19 @@ impl UsedPlace {
 		}) && (is_listed || !is_repository_place(path))
 	}
 
-	pub(crate) fn leaving_out(self, left_out: &LeftOut) -> Self {
+	pub(crate) fn leaving_out(self, survey: &CheckSurvey<'_>) -> Self {
+		if !survey.check.recorded {
+			return self;
+		}
 		Self {
-			left_out: left_out.clone(),
+			left_out: survey.check.left_out.clone(),
+			named_set: named_path_set(survey, &self.program_path),
 			..self
 		}
+	}
+
+	pub(crate) fn names(&self, path: &Path) -> bool {
+		self.named_set.contains(path)
 	}
 
 	pub(crate) fn new(
@@ -152,6 +164,7 @@ impl UsedPlace {
 			fixed_list: fixed_list(&workspace.root, variable_list),
 			folder_list: vec![workspace.repository.temporary()],
 			left_out: LeftOut::default(),
+			named_set: BTreeSet::new(),
 			program_path: ProgramPath::new(
 				folder_of(PATH).map_or_default(|list| env::split_paths(&list).collect()),
 			),
@@ -178,7 +191,7 @@ impl UsedPlace {
 			return Role::Never;
 		}
 		let path = root.name(absolute);
-		if self.is_left_out(&path) {
+		if self.is_left_out(&path, access) {
 			return Role::Never;
 		}
 		if self.is_repository_state(absolute, access, root) {
@@ -197,10 +210,11 @@ impl UsedPlace {
 		if is_known_folder(&path) {
 			return Role::Tree { id: None, path };
 		}
-		let is_in_a_type_cache = type_cache_around(absolute).is_some()
-			|| (path.is_relative() && is_type_cache(absolute));
-		if self.tool_state.is_known_by_name(&path) || is_in_a_type_cache {
+		if self.tool_state.is_known_by_name(&path) || is_cache_state(absolute) {
 			return Role::Never;
+		}
+		if self.tool_state.is_environment_of_a_runner(absolute) {
+			return Role::OwnWriteLeft(path);
 		}
 		if self.tool_state.is_known_by_writing(&path, tree) {
 			return Role::OwnWriteNever(path);

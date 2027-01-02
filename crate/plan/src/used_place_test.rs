@@ -5,6 +5,7 @@ use std::sync::Arc;
 use trace::{Access, ProjectRoot, Role};
 
 use crate::recorded_test::bench;
+use crate::test_support::bench::Bench;
 use crate::used_place::UsedPlace;
 
 fn environment(name: &str) -> Role {
@@ -96,23 +97,24 @@ fn state_of_the_repository_is_told_from_its_place_and_from_the_own_folder() {
 	}
 }
 
+fn tool_role(bench: &Bench, name: &str) -> Role {
+	let workspace = bench.workspace();
+	let place = &bench.disk.root;
+	UsedPlace::new(&workspace, &[("HOME".into(), "/h".into())], Arc::default())
+		.at(place, &[])
+		.role(
+			&place.join(name),
+			Access::Read,
+			&ProjectRoot::new(place),
+			&workspace.listing.tree,
+		)
+}
+
 #[test]
 fn state_of_a_tool_is_known_by_its_name_or_by_who_wrote_it() {
 	let bench = bench();
 	bench.disk.write("app/pubspec.yaml", "");
-	let workspace = bench.workspace();
-	let place = &bench.disk.root;
-	let used_place =
-		UsedPlace::new(&workspace, &[("HOME".into(), "/h".into())], Arc::default()).at(place, &[]);
-	let root = ProjectRoot::new(place);
-	let role = |name: &str| {
-		used_place.role(
-			&place.join(name),
-			Access::Read,
-			&root,
-			&workspace.listing.tree,
-		)
-	};
+	let role = |name: &str| tool_role(&bench, name);
 	for name in [
 		"d/__pycache__/a.pyc",
 		".mypy_cache",
@@ -141,6 +143,37 @@ fn state_of_a_tool_is_known_by_its_name_or_by_who_wrote_it() {
 		"d/build/a",
 	] {
 		assert_eq!(role(name), environment(name), "{name}");
+	}
+}
+
+#[test]
+fn environment_of_a_test_runner_counts_as_the_run_left_it() {
+	let mut bench = bench();
+	bench.ignore(".tox/py/pyvenv.cfg", "");
+	bench.ignore(".nox/t/conda-meta/history", "");
+	for name in [
+		".tox/py",
+		".tox/py/lib/site-packages",
+		".tox/py/lib/tmp/a",
+		".nox/t/bin/a",
+	] {
+		assert_eq!(
+			tool_role(&bench, name),
+			Role::OwnWriteLeft(name.into()),
+			"{name}"
+		);
+	}
+	for name in [
+		".tox/log/a",
+		".tox/py/.tox-info.json",
+		".tox/py/log/1-commands[0].log",
+		".tox/py/tmp",
+	] {
+		assert_eq!(
+			tool_role(&bench, name),
+			Role::OwnWriteNever(name.into()),
+			"{name}"
+		);
 	}
 }
 
@@ -240,6 +273,9 @@ fn type_cache_of_mypy_is_known_wherever_it_lies() {
 	let mark = "# This file is a cache directory tag automatically created by mypy.\n";
 	bench.ignore(".cache/own/CACHEDIR.TAG", mark);
 	bench.disk.write("../own/CACHEDIR.TAG", mark);
+	for name in ["own", "other"] {
+		bench.ignore(&format!(".cache/{name}/3.13/cache.db"), "");
+	}
 	bench.ignore(".cache/other/CACHEDIR.TAG", "Signature: 1\n");
 	let workspace = bench.workspace();
 	let place = &bench.disk.root;
@@ -254,11 +290,17 @@ fn type_cache_of_mypy_is_known_wherever_it_lies() {
 		)
 	};
 	for name in [
-		".cache/own",
+		".cache/own/3.13",
 		".cache/own/3.13/cache.0.db-shm",
 		".cache/own/CACHEDIR.TAG",
 	] {
 		assert_eq!(role(name), Role::Never, "{name}");
 	}
-	assert_ne!(role(".cache/other/3.13/cache.db"), Role::Never);
+	for name in [
+		".cache/own",
+		".cache/own/a.whl",
+		".cache/other/3.13/cache.db",
+	] {
+		assert_eq!(role(name), environment(name), "{name}");
+	}
 }

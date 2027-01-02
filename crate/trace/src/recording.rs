@@ -6,12 +6,13 @@ use std::path::{Path, PathBuf};
 
 use crate::absent_inside::without_the_inside_of_nothing;
 use crate::counted_path::CountedPath;
+use crate::failed_look::named_error;
 use crate::inode::{Inode, shared_set};
 use crate::interpreter::interpreter;
 use crate::never_input::{is_in_store, is_never_input};
 use crate::recorded_part::RecordedPart;
 use crate::state::{Fingerprint, State};
-use crate::survey::{Survey, named_error};
+use crate::survey::Survey;
 use crate::unusable_input::{changed_under_another_name, unusable_input};
 use crate::used_name::{NameKind, UsedName};
 use crate::way::Way;
@@ -227,6 +228,7 @@ impl<'place> Recording<'place> {
 			.iter()
 			.map(|written| survey.entry(written).end)
 			.collect();
+		survey.leaves(&written_set);
 		Self {
 			next_map: BTreeMap::new(),
 			own_answer_set: BTreeSet::new(),

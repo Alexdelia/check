@@ -123,7 +123,8 @@ impl<'plan> NamedPart<'plan> {
 
 	fn add_to(&self, draft: &mut PartDraft) -> io::Result<()> {
 		for path in self.path_set.difference(&self.config_set) {
-			if !self.survey.is_judged_by_folder(path)
+			if !self.survey.check.left_out.takes_from_project(path, true)
+				&& !self.survey.is_judged_by_folder(path)
 				&& let Some(mut value) =
 					ProjectValue::find(self.survey.survey, path, Reach::Worktree)?
 			{

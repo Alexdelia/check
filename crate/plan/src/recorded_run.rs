@@ -6,7 +6,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use jiff::Timestamp;
 use once::Key;
 use trace::{
-	Access, Place, RecordedInput, Refused, Trace, Unseen, UsedPath, changed_input, used_list,
+	Access, Place, ProjectRoot, RecordedInput, Refused, Trace, Unseen, UsedPath, changed_input,
+	used_list,
 };
 use tree::EntryKind;
 use verdict::VerdictStore;
@@ -104,7 +105,9 @@ impl RecordedRun<'_> {
 			return Err(RecordEnd::LeftOut(cause));
 		}
 		with_place(self.view, used_place, |place| {
-			if let Some(path) = changed_input(self.trace, place) {
+			let root = ProjectRoot::new(self.view.place);
+			let is_tracked = |path: &Path| self.view.listing.is_tracked(&root.name(path));
+			if let Some(path) = changed_input(self.trace, place, &is_tracked) {
 				let named = self.named(&path);
 				return Err(RecordEnd::OwnChange(if path.is_dir() {
 					named.join("")

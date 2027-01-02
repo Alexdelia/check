@@ -96,7 +96,7 @@ fn exclude_and_negation_take_away() {
 	);
 	assert_eq!(
 		selected(&["!a.md", "*.md"], &["b.md"], &path_list),
-		["c/d.md"]
+		["a.md", "c/d.md"]
 	);
 }
 

@@ -62,7 +62,7 @@ impl Basis {
 			own_change_set,
 			remembered_choice: StartedCall::new(survey, &variable_list).remembered_choice(),
 			used_place: UsedPlace::new(workspace, &variable_list, Arc::clone(stamp_table))
-				.leaving_out(&survey.check.left_out),
+				.leaving_out(survey),
 			variable_set: named
 				.chain(environment.project_program_list.iter().cloned())
 				.collect(),

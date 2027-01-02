@@ -54,10 +54,10 @@ fn input_of_a_command_that_judges_the_project_adds_and_takes_away() {
 	assert!(counted.selects(Path::new("own/a")) && !counted.selects(Path::new("a/b")));
 	assert!(plain.counted.is_none());
 	let left_out = &check.left_out;
-	assert!(left_out.takes_from_project(Path::new("a/log/b")));
-	assert!(!left_out.takes_from_project(Path::new(".tool/count")));
-	assert!(left_out.takes_from_home(Path::new(".tool/count")));
-	assert!(!left_out.takes_from_home(Path::new("a/log/b")));
+	assert!(left_out.takes_from_project(Path::new("a/log/b"), false));
+	assert!(!left_out.takes_from_project(Path::new(".tool/count"), false));
+	assert!(left_out.takes_from_home(Path::new(".tool/count"), false));
+	assert!(!left_out.takes_from_home(Path::new("a/log/b"), false));
 	let changed = "[check.x]\ncommand = [\"x\"]\ninput = [\"!~/.tool/count\"]\n";
 	assert_ne!(plain.definition(), only_check(changed).definition());
 }

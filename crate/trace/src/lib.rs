@@ -4,6 +4,9 @@ mod action;
 mod answer;
 mod argument;
 mod byte_path;
+mod cache_state;
+#[cfg(test)]
+mod cache_state_test;
 mod call;
 mod call_path;
 #[cfg(test)]
@@ -23,6 +26,7 @@ mod environment_part;
 #[cfg(test)]
 mod environment_part_test;
 mod execute_bit;
+mod failed_look;
 mod file_system;
 #[cfg(test)]
 mod file_system_test;
@@ -52,6 +56,7 @@ mod loader_test;
 mod lookup;
 #[cfg(test)]
 mod lookup_test;
+mod marked_folder;
 #[cfg(test)]
 mod moved_change_test;
 mod name_table;
@@ -126,8 +131,6 @@ mod tracer;
 #[cfg(test)]
 mod tracer_test;
 mod type_cache;
-#[cfg(test)]
-mod type_cache_test;
 mod unseen;
 mod unusable_input;
 #[cfg(test)]
@@ -149,6 +152,7 @@ mod write_back;
 mod write_back_test;
 
 pub use access::Access;
+pub use cache_state::is_cache_state;
 pub use changed_input::changed_input;
 pub use changed_name::ChangedName;
 pub use environment_part::EnvironmentPart;
@@ -165,7 +169,7 @@ pub use test_call::TestCall;
 pub use tool_name::is_tool_state;
 pub use trace_text::Trace;
 pub use tracer::tracer_argument_list;
-pub use type_cache::{is_type_cache, type_cache_around};
+pub use type_cache::{is_type_memory, type_cache_around};
 pub use unseen::Unseen;
 pub use used_path::{UsedPath, used_list};
 pub use watch::{

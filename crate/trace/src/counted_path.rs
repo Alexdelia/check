@@ -55,7 +55,7 @@ impl CountedPath {
 		root: &ProjectRoot,
 	) -> io::Result<Option<Self>> {
 		Ok(Some(match (place.role)(absolute, access) {
-			Role::Environment(path) | Role::OwnWriteNever(path) => {
+			Role::Environment(path) | Role::OwnWriteLeft(path) | Role::OwnWriteNever(path) => {
 				Self::environment(NameKind::Path, path)
 			}
 			Role::Foreign(_) if access == Access::Absent => {

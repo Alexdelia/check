@@ -98,12 +98,53 @@ fn folder_that_cannot_be_made_is_named() {
 	let leased = LeasedFolder::take(&parent, Path::new("/p"), "a").unwrap();
 	let own = leased.temporary().parent().unwrap().to_path_buf();
 	drop(leased);
-	fs::remove_dir_all(own.join("tmp")).unwrap();
-	fs::set_permissions(&own, Permissions::from_mode(0o500)).unwrap();
+	fs::remove_dir_all(&own).unwrap();
+	fs::set_permissions(&parent, Permissions::from_mode(0o500)).unwrap();
 	let refused = LeasedFolder::take(&parent, Path::new("/p"), "a");
-	fs::set_permissions(&own, Permissions::from_mode(0o700)).unwrap();
-	if let Err(error) = refused {
-		let text = error.to_string();
-		assert!(text.starts_with(own.to_str().unwrap()), "{text}");
+	fs::set_permissions(&parent, Permissions::from_mode(0o700)).unwrap();
+	let text = refused.unwrap_err().to_string();
+	assert!(text.starts_with(own.to_str().unwrap()), "{text}");
+}
+
+#[test]
+fn link_in_place_of_the_folder_above_leads_nowhere_at_the_end_of_the_run() {
+	let folder = TempDir::new().unwrap();
+	let precious = folder.path().join("precious");
+	fs::create_dir_all(precious.join("tmp")).unwrap();
+	fs::write(precious.join("tmp/file"), "1").unwrap();
+	let parent = folder.path().join("check-1.tmp");
+	let leased = LeasedFolder::take(&parent, Path::new("/p"), "a").unwrap();
+	let own = leased.temporary().parent().unwrap().to_path_buf();
+	fs::remove_dir_all(&own).unwrap();
+	symlink(&precious, &own).unwrap();
+	drop(leased);
+	assert_eq!(fs::read(precious.join("tmp/file")).unwrap(), b"1");
+}
+
+#[test]
+fn folder_whose_rights_were_taken_is_used_again() {
+	let folder = TempDir::new().unwrap();
+	let parent = folder.path().join("check-1.tmp");
+	let take = || LeasedFolder::take(&parent, Path::new("/p"), "a").unwrap();
+	let temporary = take().temporary().to_path_buf();
+	let own = temporary.parent().unwrap();
+	for mode in [0, 0o500] {
+		let leased = take();
+		assert_eq!(leased.temporary(), temporary, "{mode:o}");
+		fs::create_dir_all(temporary.join("deep/deeper")).unwrap();
+		fs::write(temporary.join("deep/deeper/file"), "1").unwrap();
+		for path in [
+			&temporary.join("deep/deeper"),
+			&temporary.join("deep"),
+			&temporary,
+		] {
+			fs::set_permissions(path, Permissions::from_mode(mode)).unwrap();
+		}
+		drop(leased);
+		assert_eq!(fs::read_dir(&temporary).unwrap().count(), 0, "{mode:o}");
+		for path in [temporary.as_path(), own] {
+			fs::set_permissions(path, Permissions::from_mode(mode)).unwrap();
+		}
 	}
+	assert_eq!(take().temporary(), temporary);
 }

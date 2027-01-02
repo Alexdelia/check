@@ -12,7 +12,7 @@ use crate::part_draft::FORMAT_VERSION;
 use crate::survey::SurveyedFile;
 use crate::unit_key::kind_number;
 
-const FORMAT: &str = concat!("check selection 1 ", env!("CARGO_PKG_VERSION"));
+const FORMAT: &str = concat!("check selection 2 ", env!("CARGO_PKG_VERSION"));
 const LISTING_DOMAIN: &str = "check selection listing";
 const NEWEST_COUNT: usize = 16;
 const RULE_DOMAIN: &str = "check selection rule";

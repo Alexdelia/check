@@ -8,7 +8,7 @@ use crate::input_value::InputValue;
 use crate::origin::Origin;
 use crate::own_glob::own_glob_list;
 use crate::path_choice::PathChoice;
-use crate::pattern::{is_negated, pattern_list};
+use crate::pattern::{is_negated, pattern_list, with_other_sign};
 use crate::preset_scope::{include_list, named_glob_list, reads_every_file};
 use crate::project_view::ProjectView;
 use crate::script_glob::script_glob_list;
@@ -19,7 +19,6 @@ use crate::{
 };
 
 const EVERY_FILE: &str = "**";
-const NEGATION: char = '!';
 
 #[derive(Clone, Debug)]
 pub(crate) struct Selection {
@@ -56,9 +55,9 @@ impl SelectionSource<'_> {
 	}
 
 	fn exclude_list(self, recorded: bool) -> Result<Vec<PartialExclude>, String> {
-		let taken = without_sign(self.named_list().iter().chain(self.given()));
 		[
-			PathChoice::from(taken),
+			PathChoice::from(with_other_sign(self.named_list())),
+			PathChoice::from(with_other_sign(self.given())),
 			self.value
 				.exclude
 				.clone()
@@ -66,7 +65,7 @@ impl SelectionSource<'_> {
 				.unwrap_or_default(),
 		]
 		.iter()
-		.filter(|choice| !choice.is_empty())
+		.filter(|choice| !choice.takes_nothing() && !choice.is_empty())
 		.map(|choice| PartialExclude::build(self.cache, choice))
 		.collect()
 	}
@@ -105,18 +104,17 @@ impl SelectionSource<'_> {
 	}
 
 	fn file_input(self) -> Result<Option<FileRule>, String> {
-		let added_list = self.added_list();
-		let taken_list = self.taken_list();
-		let own = if added_list.is_empty() {
+		let given = self.given();
+		let own = if self.added_list().is_empty() {
 			None
 		} else {
-			Some(self.input_rule(&[added_list, taken_list.clone()].concat(), &[])?)
+			Some(self.input_rule(given, &[])?)
 		};
 		match self.origin.preset() {
 			Some(preset) if !self.reach.input_list.is_empty() => {
-				self.reach_rule(preset, own, taken_list).map(Some)
+				self.reach_rule(preset, own).map(Some)
 			}
-			None if own.is_none() && !taken_list.is_empty() => self.other_input().map(Some),
+			None if own.is_none() && !given.is_empty() => self.other_input().map(Some),
 			_ => Ok(own),
 		}
 	}
@@ -180,7 +178,7 @@ impl SelectionSource<'_> {
 		if !recorded {
 			return Ok(LeftOut::default());
 		}
-		LeftOut::build(self.cache, &without_sign(self.given().iter()))
+		LeftOut::build(self.cache, self.given())
 	}
 
 	fn named_list(&self) -> &[String] {
@@ -191,13 +189,13 @@ impl SelectionSource<'_> {
 	}
 
 	fn other_input(self) -> Result<FileRule, String> {
-		self.input_rule(&[owned(&[EVERY_FILE]), self.taken_list()].concat(), &[])
+		self.input_rule(&[owned(&[EVERY_FILE]), self.given().to_vec()].concat(), &[])
 	}
 
 	fn part_input(self, preset: &Preset) -> Result<FileRule, String> {
-		let taken = self.taken_list();
+		let given = self.given();
 		let reach = self.reach;
-		let include = [include_list(preset.file, reach), taken.clone()].concat();
+		let include = [include_list(preset.file, reach), given.to_vec()].concat();
 		let exclude = if reach.whole || (reach.named && !self.project.is_listed()) {
 			&[]
 		} else {
@@ -210,16 +208,17 @@ impl SelectionSource<'_> {
 			..self.input_rule(&include, exclude)?
 		};
 		let addition = [
-			self.added_list(),
 			named_glob_list(preset.file, self.project, reach),
 			reach.input_list.clone(),
 		]
 		.concat();
-		if addition.is_empty() {
+		if addition.is_empty() && self.added_list().is_empty() {
 			return Ok(base);
 		}
 		Ok(FileRule {
-			addition: Some(Box::new(self.input_rule(&[addition, taken].concat(), &[])?)),
+			addition: Some(Box::new(
+				self.input_rule(&[addition, given.to_vec()].concat(), &[])?,
+			)),
 			..base
 		})
 	}
@@ -232,17 +231,12 @@ impl SelectionSource<'_> {
 		}
 	}
 
-	fn reach_rule(
-		self,
-		preset: &Preset,
-		own: Option<FileRule>,
-		taken_list: Vec<String>,
-	) -> Result<FileRule, String> {
+	fn reach_rule(self, preset: &Preset, own: Option<FileRule>) -> Result<FileRule, String> {
 		let include = [
 			owned(preset.file.include),
 			not_negated(self.named_list()),
 			self.reach.input_list.clone(),
-			taken_list,
+			self.given().to_vec(),
 		]
 		.concat();
 		Ok(FileRule {
@@ -250,14 +244,6 @@ impl SelectionSource<'_> {
 			shebang_list: owned(preset.file.shebang),
 			..self.input_rule(&include, &[])?
 		})
-	}
-
-	fn taken_list(self) -> Vec<String> {
-		self.given()
-			.iter()
-			.filter(|text| is_negated(text))
-			.cloned()
-			.collect()
 	}
 }
 
@@ -271,11 +257,4 @@ fn not_negated(text_list: &[String]) -> Vec<String> {
 
 fn owned(text_list: &[&str]) -> Vec<String> {
 	text_list.iter().map(|&text| text.to_owned()).collect()
-}
-
-fn without_sign<'text>(text_iter: impl Iterator<Item = &'text String>) -> Vec<String> {
-	text_iter
-		.filter_map(|text| text.strip_prefix(NEGATION))
-		.map(str::to_owned)
-		.collect()
 }

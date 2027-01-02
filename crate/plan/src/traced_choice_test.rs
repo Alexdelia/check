@@ -81,3 +81,23 @@ fn option_in_a_configuration_the_run_read_is_found() {
 		);
 	}
 }
+
+#[test]
+fn option_in_a_file_of_arguments_the_run_read_is_found() {
+	let folder = TempDir::new().unwrap();
+	for (name, text) in [
+		("opt", "-q\n--lf\n"),
+		("named", "-c\nown.ini\n"),
+		("own.ini", "[pytest]\naddopts = --sw\n"),
+	] {
+		fs::write(folder.path().join(name), text).unwrap();
+	}
+	for (word, read_list, wanted) in [
+		("@ci/opt", &["opt"][..], Some("--lf")),
+		("@named", &["named", "own.ini", "bin/pytest"], Some("--sw")),
+		("@opt", &[], None),
+	] {
+		let found = choice(folder.path(), read_list, call(&["pytest", word], None));
+		assert_eq!(found.as_deref(), wanted, "{word}");
+	}
+}

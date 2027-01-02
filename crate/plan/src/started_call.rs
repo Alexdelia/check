@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use setting::{Check, Kind, VARIANT_PLACEHOLDER};
 
+use crate::argument_file::with_argument_file;
 use crate::check_survey::CheckSurvey;
 use crate::named_file::under_root;
 use crate::remembered_choice::{
@@ -25,11 +26,21 @@ pub(crate) struct StartedCall<'plan> {
 }
 
 impl<'plan> StartedCall<'plan> {
-	fn argument_list(&self) -> Vec<&str> {
+	fn argument_file(&self, name: &str) -> Option<String> {
+		self.config(&self.path_at(&self.survey.check.directory, name)?)
+	}
+
+	fn argument_list(&self) -> Vec<String> {
 		self.word_list
 			.iter()
 			.chain(self.variable_map.get(ADDED_OPTION_VARIABLE))
-			.flat_map(|word| once(word.as_str()).chain(option_list(word)))
+			.flat_map(|word| with_argument_file(word, &|name| self.argument_file(name)))
+			.flat_map(|text| {
+				option_list(&text)
+					.map(str::to_owned)
+					.chain([text.clone()])
+					.collect::<Vec<_>>()
+			})
 			.collect()
 	}
 
@@ -40,7 +51,8 @@ impl<'plan> StartedCall<'plan> {
 	}
 
 	fn config_set(&self) -> BTreeSet<PathBuf> {
-		let argument_list = self.argument_list();
+		let owned_list = self.argument_list();
+		let argument_list: Vec<&str> = owned_list.iter().map(String::as_str).collect();
 		let named_list = named_config_list(&argument_list);
 		let mut config_set = BTreeSet::new();
 		let mut folder_set: BTreeSet<PathBuf> = self
@@ -111,6 +123,7 @@ impl<'plan> StartedCall<'plan> {
 			once_with(|| self.config_set())
 				.flatten()
 				.filter_map(|path| self.config(&path)),
+			&|name| self.argument_file(name),
 		)
 	}
 

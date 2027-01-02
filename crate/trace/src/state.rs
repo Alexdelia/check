@@ -76,6 +76,10 @@ impl Fingerprint {
 }
 
 impl State {
+	pub(crate) const fn is_content(&self) -> bool {
+		matches!(self, Self::Content(_) | Self::ProgramContent(..))
+	}
+
 	pub(crate) const fn is_unreadable(&self) -> bool {
 		matches!(
 			self,

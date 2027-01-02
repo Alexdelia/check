@@ -53,6 +53,11 @@ impl PathLog {
 		self.note(path, Moment::Write, false, line);
 	}
 
+	fn move_away(&mut self, path: Vec<u8>, line: u64) {
+		self.note(path.clone(), Moment::Take, false, line);
+		self.leave(path, line);
+	}
+
 	pub(crate) fn name(&self, path: Vec<u8>) -> Vec<u8> {
 		self.real_folder_set.reduced(normal(path))
 	}
@@ -96,9 +101,9 @@ impl PathLog {
 		if let Some(text) = self.own_link_map.remove(&from) {
 			drop(self.own_link_map.insert(to.clone(), text));
 		}
-		self.leave(from, line);
+		self.move_away(from, line);
 		match landing {
-			Landing::Exchange => self.leave(to, line),
+			Landing::Exchange => self.move_away(to, line),
 			Landing::Fresh => self.arrive(to, line),
 			Landing::Replace => self.note(to, Moment::Write, false, line),
 		}

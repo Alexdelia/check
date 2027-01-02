@@ -73,6 +73,7 @@ fn block(
 
 fn changed_input(
 	planner: &Planner<'_>,
+	check: &Check,
 	recorded: Option<&RecordedMemory>,
 	basis: &Basis,
 	answer: &Answer<'_>,
@@ -82,7 +83,8 @@ fn changed_input(
 	};
 	let changed_list = memory.changed_name_list(planner.workspace, basis.used_place());
 	let reason = recorded_reason(&changed_list, planner.workspace, basis.used_place())
-		.filter(|_| !planner.option.force);
+		.filter(|_| !planner.option.force)
+		.map(|found| memory.with_way_out(found, check, basis.used_place()));
 	(reason, changed_source_list(&changed_list))
 }
 
@@ -90,7 +92,9 @@ fn changed_source_list(changed_list: &[ChangedName]) -> Vec<PathBuf> {
 	changed_list
 		.iter()
 		.filter_map(|name| match name {
-			ChangedName::Path(path) => Some(path),
+			ChangedName::Listed(path) | ChangedName::LookedAt(path) | ChangedName::Path(path) => {
+				Some(path)
+			}
 			ChangedName::Address(_) | ChangedName::Program(_) | ChangedName::Repository => None,
 		})
 		.filter(|path| path.extension().is_some_and(|end| end == PYTHON_END))
@@ -151,7 +155,8 @@ pub(crate) fn surveyed_state(
 	if answer.is_empty() {
 		return Ok(PlanState::Skipped(SkipReason::NoFile));
 	}
-	let (input, changed_source_list) = changed_input(planner, recorded.as_ref(), basis, &answer);
+	let (input, changed_source_list) =
+		changed_input(planner, check, recorded.as_ref(), basis, &answer);
 	let whole_change = whole_change(planner, is_whole && !scope.is_narrowed);
 	ReadyDraft {
 		answer,

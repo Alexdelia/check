@@ -84,10 +84,8 @@ impl<'project> ProjectView<'project> {
 			.iter()
 			.filter(|_| leaves_setting_out(exclude))
 			.filter_map(|path| literal_glob(path));
-		let exclude_list: Vec<String> = exclude
-			.iter()
-			.map(|&text| text.to_owned())
-			.chain(setting_glob_list)
+		let exclude_list: Vec<String> = setting_glob_list
+			.chain(exclude.iter().map(|&text| text.to_owned()))
 			.collect();
 		FileRule::new(&[EVERY_FILE.to_owned()], &exclude_list).unwrap_or_default()
 	}

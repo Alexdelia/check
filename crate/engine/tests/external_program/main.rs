@@ -73,7 +73,13 @@ mod own_command;
 #[cfg(test)]
 mod own_copy;
 #[cfg(test)]
+mod own_environment;
+#[cfg(test)]
+mod own_old_report;
+#[cfg(test)]
 mod own_report;
+#[cfg(test)]
+mod own_selection;
 #[cfg(test)]
 mod own_touch;
 #[cfg(test)]

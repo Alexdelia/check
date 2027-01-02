@@ -3,10 +3,9 @@ use std::fs::{self, Metadata};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use tree::Stamp;
-
 use crate::counted_path::CountedPath;
 use crate::execute_bit::{execute_bit_set, execute_bit_set_of_git};
+use crate::failed_look::{refused_or, unreachable_state};
 use crate::listing::{NameRole, listing};
 use crate::never_input::is_in_store;
 use crate::project_root::{ProjectRoot, below};
@@ -18,7 +17,9 @@ use crate::{Access, Place, Role};
 
 #[derive(Debug)]
 pub(crate) struct Survey<'place> {
+	left_set: BTreeSet<PathBuf>,
 	place: &'place Place<'place>,
+	reads_disk: bool,
 	root: ProjectRoot,
 	way_table: WayTable,
 }
@@ -103,7 +104,7 @@ impl<'place> Survey<'place> {
 		);
 		if !is_link {
 			let judged = if let Role::Tree { id, path: _path } = role {
-				id
+				id.filter(|_| !self.is_left_by_the_run(absolute))
 			} else {
 				None
 			};
@@ -127,6 +128,33 @@ impl<'place> Survey<'place> {
 			link: fs::read_link(absolute).ok(),
 			state,
 		})
+	}
+
+	pub(crate) fn fingerprint_of_disk(
+		&mut self,
+		name: &UsedName,
+		access: Access,
+		own_set: &BTreeSet<PathBuf>,
+	) -> io::Result<Fingerprint> {
+		self.reads_disk = true;
+		let found = self.fingerprint(name, access, own_set);
+		self.reads_disk = false;
+		found
+	}
+
+	fn is_left_by_the_run(&mut self, absolute: &Path) -> bool {
+		if self.reads_disk {
+			return true;
+		}
+		if self.left_set.is_empty() {
+			return false;
+		}
+		let real = self.entry(absolute).end;
+		self.left_set.contains(&real)
+	}
+
+	pub(crate) fn leaves(&mut self, left_set: &BTreeSet<PathBuf>) {
+		self.left_set.clone_from(left_set);
 	}
 
 	pub(crate) fn link(&self, name: &UsedName) -> Fingerprint {
@@ -194,7 +222,9 @@ impl<'place> Survey<'place> {
 
 	pub(crate) fn new(place: &'place Place<'place>) -> Self {
 		Self {
+			left_set: BTreeSet::new(),
 			place,
+			reads_disk: false,
 			root: ProjectRoot::new(place.root),
 			way_table: WayTable::default(),
 		}
@@ -258,38 +288,5 @@ impl<'place> Survey<'place> {
 
 	pub(crate) fn way(&mut self, absolute: &Path) -> Way {
 		self.way_table.through(absolute)
-	}
-}
-
-pub(crate) fn is_missing(error: &io::Error) -> bool {
-	matches!(error.kind(), ErrorKind::NotADirectory | ErrorKind::NotFound)
-}
-
-pub(crate) fn named_error(path: &Path, error: &io::Error) -> io::Error {
-	io::Error::new(
-		error.kind(),
-		format!("{path}: {error}", path = path.display()),
-	)
-}
-
-fn refused_or(path: &Path, error: &io::Error, metadata: &Metadata) -> io::Result<State> {
-	if is_missing(error) {
-		Ok(State::Absent)
-	} else if error.kind() == ErrorKind::PermissionDenied {
-		Ok(if metadata.is_dir() {
-			State::UnreadableFolder(execute_bit_set(metadata))
-		} else {
-			State::UnreadableFile(Stamp::of(metadata))
-		})
-	} else {
-		Err(named_error(path, error))
-	}
-}
-
-fn unreachable_state(error: &io::Error) -> State {
-	if is_missing(error) {
-		State::Absent
-	} else {
-		State::Unreadable
 	}
 }

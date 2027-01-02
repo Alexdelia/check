@@ -2,6 +2,9 @@ mod age_limit;
 mod answer;
 #[cfg(test)]
 mod appeared_input_test;
+mod argument_file;
+#[cfg(test)]
+mod argument_file_test;
 mod basis;
 mod binary_file;
 mod blocked_state;
@@ -42,6 +45,8 @@ mod named_file;
 #[cfg(test)]
 mod named_file_test;
 mod named_part;
+mod named_path;
+mod only_seen;
 #[cfg(test)]
 mod outside_link_test;
 mod outside_memory;
@@ -91,6 +96,8 @@ mod recorded_reason;
 mod recorded_reason_test;
 mod recorded_run;
 #[cfg(test)]
+mod recorded_selection_test;
+#[cfg(test)]
 mod recorded_test;
 mod remembered_choice;
 #[cfg(test)]
@@ -138,6 +145,9 @@ mod used_place_test;
 mod watched_folder;
 #[cfg(test)]
 mod watched_folder_test;
+mod way_out;
+#[cfg(test)]
+mod way_out_test;
 mod whole_tree;
 #[cfg(test)]
 mod whole_tree_test;
@@ -146,6 +156,7 @@ mod work;
 mod worktree_stamp;
 
 pub use basis::Basis;
+pub use only_seen::{OnlySeen, Sight};
 pub use outside_memory::OutsideMemory;
 pub use outward_input::{OutwardDifference, OutwardInput};
 pub use plan::{Plan, plan};

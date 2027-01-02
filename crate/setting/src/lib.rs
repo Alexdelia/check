@@ -111,6 +111,9 @@ mod path_regex;
 mod path_regex_test;
 mod path_view;
 mod pattern;
+mod pattern_order;
+#[cfg(test)]
+mod pattern_order_test;
 mod pattern_set;
 #[cfg(test)]
 mod pattern_test;
@@ -211,6 +214,7 @@ pub use nix_setting::NixSetting;
 pub use own_glob::FILE_KEY;
 pub use partial_exclude::PartialExclude;
 pub use path_regex::PathRegex;
+pub use pattern_order::PatternOrder;
 pub use pattern_set::PatternSet;
 pub use preset::{
 	FILE_PLACEHOLDER, Preset, PresetFile, PresetInput, PresetReach, PresetUnit, ROOT_PLACEHOLDER,

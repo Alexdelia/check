@@ -60,9 +60,7 @@ impl Movement {
 	}
 
 	pub(crate) fn seen_in(self, root: &Path, trace: &Trace) -> Self {
-		if !trace.unseen_list.is_empty() {
-			return self;
-		}
+		let sees_all = trace.unseen_list.is_empty();
 		let seen_set = inside_set(root, trace.access_map.keys().chain(&trace.written_set));
 		let own_set = inside_set(
 			root,
@@ -80,7 +78,8 @@ impl Movement {
 		let listed_set = inside_set(root, listed);
 		let is_seen = |path: &PathBuf| {
 			!is_own(path)
-				&& (seen_set.contains(path)
+				&& (!sees_all
+					|| seen_set.contains(path)
 					|| path
 						.parent()
 						.is_some_and(|folder| listed_set.contains(folder)))

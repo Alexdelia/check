@@ -11,6 +11,7 @@ const DART_BUILD_LIST: [&str; 2] = ["build", "hooks_runner"];
 const DART_STATE_LIST: [&str; 4] = ["dartdev", "flutter_build", "pub/bin", "test"];
 const DART_TOOL: &str = ".dart_tool";
 const ENVIRONMENT_FOLDER_LIST: [&str; 2] = [".nox", ".tox"];
+const ENVIRONMENT_STATE_LIST: [&str; 3] = [".tox-info.json", "log", "tmp"];
 const HOME_STATE_LIST: [&str; 3] = [".config/flutter/tool_state", ".dart-tool", ".dartServer"];
 const NIX: &str = "nix";
 const NIX_FETCH_MEMORY: &str = "fetcher-cache-";
@@ -28,6 +29,16 @@ pub(crate) struct ToolState {
 }
 
 impl ToolState {
+	pub(crate) fn is_environment_of_a_runner(&self, absolute: &Path) -> bool {
+		ENVIRONMENT_FOLDER_LIST
+			.iter()
+			.flat_map(|name| folder_named(absolute, name))
+			.any(|top| {
+				let is_state = absolute.strip_prefix(top).is_ok_and(is_state_of_a_runner);
+				!is_state && self.installed.is_around(absolute, top)
+			})
+	}
+
 	pub(crate) fn is_fetch_memory_of_nix(&self, path: &Path) -> bool {
 		self.user_folder_list
 			.iter()
@@ -83,6 +94,13 @@ impl ToolState {
 				.collect(),
 		}
 	}
+}
+
+fn is_state_of_a_runner(below: &Path) -> bool {
+	below
+		.iter()
+		.nth(1)
+		.is_some_and(|name| ENVIRONMENT_STATE_LIST.iter().any(|known| name == *known))
 }
 
 fn folder_named<'path>(path: &'path Path, name: &str) -> impl Iterator<Item = &'path Path> {

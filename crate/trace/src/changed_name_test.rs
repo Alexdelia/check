@@ -7,14 +7,26 @@ use crate::{Access, ChangedName, Place, RecordedInput, Role};
 
 #[test]
 fn changed_name_tells_what_kind_of_thing_changed() {
-	for (kind, wanted) in [
-		(NameKind::Address, ChangedName::Address("x".into())),
-		(NameKind::Path, ChangedName::Path(PathBuf::from("x"))),
-		(NameKind::Program, ChangedName::Program("x".into())),
-		(NameKind::Target, ChangedName::Path(PathBuf::from("x"))),
+	let path = || PathBuf::from("x");
+	for (kind, access, wanted) in [
+		(
+			NameKind::Address,
+			Access::Stat,
+			ChangedName::Address("x".into()),
+		),
+		(NameKind::Path, Access::Absent, ChangedName::Path(path())),
+		(NameKind::Path, Access::List, ChangedName::Listed(path())),
+		(NameKind::Path, Access::Read, ChangedName::Path(path())),
+		(NameKind::Path, Access::Stat, ChangedName::LookedAt(path())),
+		(
+			NameKind::Program,
+			Access::Stat,
+			ChangedName::Program("x".into()),
+		),
+		(NameKind::Target, Access::Stat, ChangedName::Path(path())),
 	] {
 		assert_eq!(
-			ChangedName::from(UsedName::new(kind, PathBuf::from("x"))),
+			ChangedName::new(UsedName::new(kind, path()), Some(access)),
 			wanted
 		);
 	}

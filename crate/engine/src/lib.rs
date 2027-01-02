@@ -47,6 +47,7 @@ mod folder_watch;
 mod folder_watch_test;
 mod forwarded;
 mod free_place;
+mod held_folder;
 mod hook_difference;
 #[cfg(test)]
 mod hook_difference_test;

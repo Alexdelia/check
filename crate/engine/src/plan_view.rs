@@ -1,4 +1,4 @@
-use plan::{Block, PlanState, PlannedCheck, ReadyCheck, SkipReason};
+use plan::{Block, PlanState, PlannedCheck, ReadyCheck, Reason, SkipReason};
 use setting::UnitRule;
 
 use crate::absent_tool::absent_tool_text;
@@ -83,12 +83,17 @@ fn ready_line(planned: &PlannedCheck, ready: &ReadyCheck) -> String {
 		.reason
 		.as_ref()
 		.map_or_else(|| "new".to_owned(), ToString::to_string);
+	let help = ready
+		.reason
+		.as_ref()
+		.and_then(Reason::way_out)
+		.map_or_default(|text| format!("\nhelp: {text}"));
 	if planned.check.unit == UnitRule::File {
 		let count = ready.run_list.len();
 		let word = if count == 1 { "file" } else { "files" };
 		format!("{name} {count} {word}, {reason}")
 	} else {
-		format!("{name} {reason}")
+		format!("{name} {reason}{help}")
 	}
 }
 

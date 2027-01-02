@@ -1,6 +1,10 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use toml::{Table, Value};
+
+use crate::argument_file::with_argument_file;
+
 const ADDED_OPTION_KEY: &str = "addopts";
 pub(crate) const ADDED_OPTION_VARIABLE: &str = "PYTEST_ADDOPTS";
 const BATS: &str = "bats";
@@ -30,7 +34,8 @@ const QUOTE_LIST: [char; 6] = ['"', '\'', ',', '[', ']', '='];
 pub fn remembered_choice<ConfigList>(
 	word_list: &[String],
 	variable_map: &BTreeMap<String, String>,
-	config_list: ConfigList,
+	mut config_list: ConfigList,
+	read: &dyn Fn(&str) -> Option<String>,
 ) -> Option<String>
 where
 	ConfigList: Iterator<Item = String>,
@@ -52,16 +57,19 @@ where
 	}
 	word_list
 		.iter()
-		.find_map(|word| chosen(word))
-		.or_else(|| chosen(variable_map.get(ADDED_OPTION_VARIABLE)?))
-		.or_else(|| {
-			config_list
-				.map(|config| added_option(&config))
-				.find_map(|text| chosen(&text))
-		})
+		.find_map(|word| chosen(word, read))
+		.or_else(|| chosen(variable_map.get(ADDED_OPTION_VARIABLE)?, read))
+		.or_else(|| config_list.find_map(|config| chosen_in_config(&config, read)))
 }
 
 fn added_option(config: &str) -> String {
+	config.parse::<Table>().map_or_else(
+		|_| added_option_by_line(config),
+		|table| added_option_of(&table).join("\n"),
+	)
+}
+
+fn added_option_by_line(config: &str) -> String {
 	let mut is_inside = false;
 	let mut found = String::new();
 	for line in config.lines() {
@@ -80,14 +88,38 @@ fn added_option(config: &str) -> String {
 	found
 }
 
-fn chosen(text: &str) -> Option<String> {
-	option_list(text)
-		.find(|word| PYTEST_OPTION_LIST.contains(word))
-		.map(str::to_owned)
+fn added_option_of(table: &Table) -> Vec<String> {
+	table
+		.iter()
+		.flat_map(|(key, value)| match value {
+			Value::Table(inner) => added_option_of(inner),
+			_ if key != ADDED_OPTION_KEY => Vec::new(),
+			Value::Array(word_list) => word_list
+				.iter()
+				.filter_map(Value::as_str)
+				.map(str::to_owned)
+				.collect(),
+			Value::String(text) => vec![text.clone()],
+			Value::Boolean(_) | Value::Datetime(_) | Value::Float(_) | Value::Integer(_) => {
+				Vec::new()
+			}
+		})
+		.collect()
 }
 
-pub(crate) fn chosen_in_config(config: &str) -> Option<String> {
-	chosen(&added_option(config))
+fn chosen(text: &str, read: &dyn Fn(&str) -> Option<String>) -> Option<String> {
+	with_argument_file(text, read).iter().find_map(|found| {
+		option_list(found)
+			.find(|word| PYTEST_OPTION_LIST.contains(word))
+			.map(str::to_owned)
+	})
+}
+
+pub(crate) fn chosen_in_config(
+	config: &str,
+	read: &dyn Fn(&str) -> Option<String>,
+) -> Option<String> {
+	chosen(&added_option(config), read)
 }
 
 pub(crate) fn option_list(text: &str) -> impl Iterator<Item = &str> {

@@ -18,6 +18,7 @@ pub struct Trace {
 	pub first_own_map: BTreeMap<PathBuf, Stamp>,
 	pub first_seen_map: BTreeMap<PathBuf, Stamp>,
 	pub modified_set: BTreeSet<PathBuf>,
+	pub overwritten_set: BTreeSet<PathBuf>,
 	pub refused_set: BTreeSet<Refused>,
 	pub replaced_set: BTreeSet<PathBuf>,
 	pub test_call_list: Vec<TestCall>,

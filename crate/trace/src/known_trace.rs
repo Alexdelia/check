@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::survey::is_missing;
+use crate::failed_look::is_missing;
 use crate::{Access, Trace};
 
 pub(crate) fn known_trace(path_list: &[(PathBuf, Access)], root: &Path) -> Trace {

@@ -243,3 +243,25 @@ fn only_a_file_whose_whole_content_is_new_is_replaced() {
 		assert_eq!(trace.replaced_set.contains(path), is_replaced, "{call}");
 	}
 }
+
+#[test]
+fn file_is_overwritten_unread_only_when_nothing_needed_its_content() {
+	let over = r#"open("x", O_WRONLY|O_CREAT|O_TRUNC, 0666) = 3</work/x>"#;
+	let look = r#"stat("x", {st_mode=S_IFREG|0644}) = 0"#;
+	let read_it = r#"open("x", O_RDONLY) = 3</work/x>"#;
+	for (call_list, expected) in [
+		(&[look, over][..], true),
+		(&[look, r#"unlink("x") = 0"#, over], true),
+		(&[look, r#"rename("y", "x") = 0"#], true),
+		(&[over, read_it], true),
+		(&[read_it, over], false),
+		(&[r#"truncate("x", 0) = 0"#, over], false),
+		(&[r#"rename("x", "y") = 0"#, over], false),
+		(&[r#"chmod("x", 0600) = 0"#, over], false),
+		(&[look], false),
+	] {
+		let text = format!("1 {text}\n", text = call_list.join("\n1 "));
+		let is_overwritten = read(&text).overwritten_set.contains(Path::new("/work/x"));
+		assert_eq!(is_overwritten, expected, "{call_list:?}");
+	}
+}

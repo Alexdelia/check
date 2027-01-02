@@ -88,10 +88,13 @@ impl RecordedPart {
 		survey: &mut Survey<'_>,
 	) -> io::Result<Fingerprint> {
 		if recorded.state == State::Link {
-			Ok(survey.link(name))
-		} else {
-			survey.fingerprint(name, recorded.access, &self.own_set)
+			return Ok(survey.link(name));
 		}
+		let judged = survey.fingerprint(name, recorded.access, &self.own_set)?;
+		if recorded.holds(&judged) || !recorded.state.is_content() {
+			return Ok(judged);
+		}
+		survey.fingerprint_of_disk(name, recorded.access, &self.own_set)
 	}
 
 	pub(crate) fn of(

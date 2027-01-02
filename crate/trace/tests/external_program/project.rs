@@ -46,7 +46,7 @@ impl Project {
 	}
 
 	pub(crate) fn changed_input(&self, trace: &Trace) -> Option<PathBuf> {
-		self.with_place(|place| changed_input(trace, place))
+		self.with_place(|place| changed_input(trace, place, &|_| false))
 	}
 
 	pub(crate) fn difference(&self, recorded: &RecordedInput) -> Option<String> {

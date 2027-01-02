@@ -1,23 +1,26 @@
-use std::fs::metadata;
+use std::fs::{metadata, symlink_metadata};
 use std::path::{Path, PathBuf};
 
 use tree::Stamp;
 
 use crate::{Access, Place, Role, Trace};
 
-const MEASUREMENT: &str = ".coverage";
-const PART_PREFIX: &[u8] = b".coverage.";
-
 #[must_use]
-pub fn changed_input(trace: &Trace, place: &Place<'_>) -> Option<PathBuf> {
+pub fn changed_input(
+	trace: &Trace,
+	place: &Place<'_>,
+	is_tracked: &dyn Fn(&Path) -> bool,
+) -> Option<PathBuf> {
 	let changed_list: Vec<&PathBuf> = trace
 		.modified_set
 		.iter()
 		.filter(|path| {
 			let role = (place.role)(path, Access::Read);
-			!matches!(role, Role::Never | Role::OwnWriteNever(_))
-				&& !stays_empty(trace, path)
-				&& !is_measured_anew(trace, path)
+			!matches!(
+				role,
+				Role::Never | Role::OwnWriteLeft(_) | Role::OwnWriteNever(_)
+			) && !stays_empty(trace, path)
+				&& (is_tracked(path) || !is_left_anew(trace, path))
 		})
 		.collect();
 	let first = *changed_list.first()?;
@@ -27,18 +30,16 @@ pub fn changed_input(trace: &Trace, place: &Place<'_>) -> Option<PathBuf> {
 			.filter(|path| path.parent() == Some(folder));
 		let is_state = matches!(
 			(place.role)(folder, Access::List),
-			Role::Environment(_) | Role::OwnWriteNever(_)
+			Role::Environment(_) | Role::OwnWriteLeft(_) | Role::OwnWriteNever(_)
 		);
 		is_state && beside.count() > 1
 	});
 	Some(folder.map_or_else(|| first.clone(), Path::to_path_buf))
 }
 
-fn is_measured_anew(trace: &Trace, path: &Path) -> bool {
-	let is_measurement = path.file_name().is_some_and(|name| {
-		name == MEASUREMENT || name.as_encoded_bytes().starts_with(PART_PREFIX)
-	});
-	is_measurement && trace.access_map.get(path) != Some(&Access::Read)
+fn is_left_anew(trace: &Trace, path: &Path) -> bool {
+	trace.overwritten_set.contains(path)
+		&& symlink_metadata(path).is_ok_and(|found| found.is_file())
 }
 
 fn stays_empty(trace: &Trace, path: &Path) -> bool {

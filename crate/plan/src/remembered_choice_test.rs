@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::remembered_choice;
 
-const CHOICE_LIST: [(&[&str], &str, &str, &str); 15] = [
+const CHOICE_LIST: [(&[&str], &str, &str, &str); 18] = [
 	(&["pytest", "--lf"], "", "", "--lf"),
 	(&["uv", "run", "pytest", "--sw"], "", "", "--sw"),
 	(&["pytest", "--sw-skip"], "", "", "--sw-skip"),
@@ -42,6 +42,19 @@ const CHOICE_LIST: [(&[&str], &str, &str, &str); 15] = [
 		"--sw",
 	),
 	(
+		&["pytest"],
+		"",
+		"[tool.pytest.ini_options]\naddopts = \"\"\"\n-q\ntests\n--lf\n\"\"\"\n",
+		"--lf",
+	),
+	(
+		&["pytest"],
+		"",
+		"[tool.pytest]\naddopts = [\n  # words\n\n\"tests\", \"--sw\"]\n",
+		"--sw",
+	),
+	(&["pytest"], "", "[pytest]\naddopts = @opt\n", "--sw"),
+	(
 		&["bats", "--filter-status", "failed", "a"],
 		"",
 		"",
@@ -58,7 +71,12 @@ const CHOICE_LIST: [(&[&str], &str, &str, &str); 15] = [
 fn choice(word_list: &[&str], added: &str, config: &str) -> Option<String> {
 	let owned: Vec<String> = word_list.iter().map(|&word| word.to_owned()).collect();
 	let variable_map = BTreeMap::from([("PYTEST_ADDOPTS".to_owned(), added.to_owned())]);
-	remembered_choice(&owned, &variable_map, [config.to_owned()].into_iter())
+	remembered_choice(
+		&owned,
+		&variable_map,
+		[config.to_owned()].into_iter(),
+		&|name| (name == "opt").then(|| "--sw\n".to_owned()),
+	)
 }
 
 #[test]
@@ -85,6 +103,11 @@ fn other_words_are_no_remembered_choice() {
 			"[pytest]\naddopts = -q\nmarkers =\n    --lf: a mark\n",
 		),
 		(&["pytest"], "[pytest]\n# addopts = --lf\n"),
+		(
+			&["pytest"],
+			"# addopts = \"--lf\"\n[tool.pytest]\nmarkers = [\"--lf: a mark\"]\n",
+		),
+		(&["pytest", "@other", "a@opt"], ""),
 		(&["tool"], "[pytest]\naddopts = --lf\n"),
 	] {
 		assert_eq!(choice(word_list, "", config), None, "{word_list:?}");
